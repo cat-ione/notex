@@ -7,7 +7,8 @@
 
 import { headingOf } from './markdown';
 import { markdownToDoc } from './mdfile';
-import { BOX_KINDS, BOX_NAME, NUMBERED_BOX, ch, math, numberLabels, uid, type BoxKind, type Doc, type Id, type Item } from './model';
+import { BOX_KINDS, BOX_NAME, NUMBERED_BOX, ch, math, uid, type BoxKind, type Doc, type Id, type Item, type NoteSettings } from './model';
+import { numberLabels } from './numbering';
 
 /** Characters escaped in the LaTeX (\$ \_ …), kept apart from markdown till the note is read. */
 const KEEP: Record<string, string> = { $: '', _: '', '#': '', '*': '', '`': '', '|': '', '=': '', '~': '', '>': '' };
@@ -59,6 +60,8 @@ const HEADINGS: Record<string, string> = { part: '#', chapter: '#', section: '#'
 type State = {
   /** The file's own theorem environments, by name. */
   envs: Record<string, BoxKind>;
+  /** The file numbers its headings (some \section without a *): those with one get {-}. */
+  numbered?: boolean;
   /** Each numbered display formula's label, in order (null: none). */
   eqLabels: (string | null)[];
   /** Each box's label, in order. */
@@ -69,6 +72,8 @@ type State = {
 
 /** A LaTeX file as a note. `dropped`: the kinds of thing it left out (tikz pictures, images…). */
 export function latexToDoc(src: string): Doc & { dropped?: string[] } {
+  // (notex's export suggests its preamble in comments: numbering within sections is read there too)
+  const within = WITHIN.test(src);
   src = stripComments(src.replace(/\r\n?/g, '\n'));
   const st: State = { envs: { ...BOX_ENVS }, eqLabels: [], boxLabels: [], dropped: new Set() };
   // the file's theorem environments: \newtheorem{lem}[theorem]{Lemma}
@@ -85,10 +90,14 @@ export function latexToDoc(src: string): Doc & { dropped?: string[] } {
     const t = `\\section*{${braced(src, title.index + title[0].length - 1)[0]}}\n\n`;
     body = /\\maketitle/.test(body) ? body.replace(/\\maketitle/, t) : t + body;
   }
+  st.numbered = /\\(?:chapter|section|subsection|subsubsection)(?![a-zA-Z*])\s*[[{]/.test(body);
   const lines = blocks(body, st, 0, false);
   const doc: Doc = markdownToDoc(lines.join('\n'));
   // numbered within sections (or chapters): the note numbered within its headings
-  if (WITHIN.test(src)) doc.settings = { numbering: 'heading' };
+  const settings: NoteSettings = {};
+  if (within) settings.numbering = 'heading';
+  if (st.numbered) settings.headings = true;
+  if (Object.keys(settings).length) doc.settings = settings;
   resolve(doc, st);
   return st.dropped.size ? { ...doc, dropped: [...st.dropped] } : doc;
 }
@@ -265,7 +274,9 @@ function blocks(s: string, st: State, depth: number, inBox: boolean): string[] {
         j = opt[1];
         const [t, after] = braced(s, j);
         flush();
-        out.push(`${HEADINGS[name]} ${inline(t, st).replace(/\s+/g, ' ').trim()}`);
+        // (in a file numbering its headings, one LaTeX doesn't number is left out: {-})
+        const off = st.numbered && (star || name === 'paragraph' || name === 'subparagraph') ? ' {-}' : '';
+        out.push(`${HEADINGS[name]} ${inline(t, st).replace(/\s+/g, ' ').trim()}${off}`);
         // (its \label right after it: a section can't be referred to in a note)
         i = after;
         continue;

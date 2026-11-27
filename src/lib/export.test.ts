@@ -229,6 +229,23 @@ describe('boxes, boxes to tick, numbered formulas, references and links', () => 
     // (the number's dot isn't left in the name)
     expect(tex).toContain(String.raw`Lemma~\ref{nx:t}`);
   });
+  it('numbered headings as \\section and \\subsection; one with {-} starred (its {-} not in it)', () => {
+    // (as the editor has them: a {-} is markers)
+    const off = (t: string, kind: 'h1' | 'h2') => block([...chars(t), ...chars(' {-}').map((c) => ({ ...c, m: true as const }))], kind);
+    const tex = docToLatex({ ...doc([off('Intro', 'h1'), block(chars('A'), 'h1'), block(chars('a'), 'h2'), off('Aside', 'h2')]), settings: { headings: true } });
+    expect(tex).toContain(String.raw`\section*{Intro}`);
+    expect(tex).toContain(String.raw`\section{A}`);
+    expect(tex).toContain(String.raw`\subsection{a}`);
+    expect(tex).toContain(String.raw`\subsection*{Aside}`);
+    expect(tex).not.toContain('{-}');
+  });
+  it('numbered headings and numbers within them: LaTeX steps the sections itself; a ## before any # is 1, not 0.1', () => {
+    const eq = Object.assign(math([sym('E')], true), { num: true as const });
+    const tex = docToLatex({ ...doc([block(chars('first'), 'h2'), block(chars('A'), 'h1'), block([eq])]), settings: { headings: true, numbering: 'heading' } });
+    expect(tex).not.toContain('stepcounter');
+    expect(tex).toContain(String.raw`%   \counterwithin*{equation}{section}`);
+    expect(tex).toContain(String.raw`%   \renewcommand{\thesubsection}{\ifnum\value{section}>0 \thesection.\fi\arabic{subsection}}`);
+  });
   it('numbered through the note, or with nothing numbered, headings stay as they were', () => {
     const eq = Object.assign(math([sym('E')], true), { num: true as const });
     expect(docToLatex(doc([block(chars('Sums'), 'h1'), block([eq])]))).not.toContain('stepcounter');

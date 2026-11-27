@@ -25,7 +25,7 @@ import { besideNote, labelOffsetAt, layoutRow, measureLabel, noteItems, noteText
 import { docToLatex } from './export';
 import { inlineItems, parsePaste, type PastedBlock } from './paste';
 import { docToMarkdown } from './mdfile';
-import { BOLD, CODE, HIGHLIGHT, ITALIC, LINK, MARK, OBJ, STRIKE, closesFence, fenceOf, headingOf, parseInline, ruleBlock, type Link } from './markdown';
+import { BOLD, CODE, HIGHLIGHT, ITALIC, LINK, MARK, OBJ, STRIKE, closesFence, fenceOf, headingOf, parseInline, ruleBlock, unnumberedOf, type Link } from './markdown';
 import { settingsOf, withMarkdown, type FileParts } from './format';
 import { welcomeDoc } from './welcome';
 import { imageSrc, pickImageFiles } from './images';
@@ -52,7 +52,8 @@ import { Finder } from './editor/find.svelte';
 import { Tables } from './editor/tables.svelte';
 import { labelled } from './sketch/shapes';
 import type { Placed } from './sketch/shapes';
-import { allIds, block, BOX_KINDS, BOX_NAME, ch, chars, cloneRow, cmd, isFigure, isListKind, isRefItem, MAX_INDENT, math, numberLabels, plainCopy, NUMBERED_BOX, sym, uid, type BoxKind, type NoteSettings, type MSym, type Attach, type NoteAt, type Char, type Arrow, type Block, type Mark, type MarkKind, type BlockKind, type Doc, type Id, type Item, type MathItem, type MCmd, type MNode, type MRow } from './model';
+import { allIds, block, BOX_KINDS, BOX_NAME, ch, chars, cloneRow, cmd, isFigure, isListKind, isRefItem, MAX_INDENT, math, plainCopy, NUMBERED_BOX, sym, uid, type BoxKind, type NoteSettings, type MSym, type Attach, type NoteAt, type Char, type Arrow, type Block, type Mark, type MarkKind, type BlockKind, type Doc, type Id, type Item, type MathItem, type MCmd, type MNode, type MRow } from './model';
+import { headingNumbers, numberLabels } from './numbering';
 
 export type Mode = 'text' | 'math' | 'pick' | 'style' | 'hint' | 'palette' | 'sketch';
 
@@ -2677,12 +2678,14 @@ export class Editor {
   private deriveBlock(blk: Block): boolean {
     const items = blk.items;
     const text = plainText(items);
-    let changed = false, prefix = 0;
+    let changed = false, prefix = 0, suffix = items.length;
     if (blk.kind === 'p' || blk.kind === 'h1' || blk.kind === 'h2' || blk.kind === 'h3') {
       const h = headingOf(text);
       const kind: BlockKind = h ? (['h1', 'h2', 'h3'] as const)[Math.min(h.level, 3) - 1] : 'p';
       if (kind !== blk.kind) (blk.kind = kind), (changed = true);
       prefix = h?.prefix ?? 0;
+      // (a heading's {-}, leaving it unnumbered: a marker too)
+      if (h) suffix = Math.max(prefix, items.length - unnumberedOf(text));
       // (a horizontal line: all of it markers, a line drawn in their place)
       if (ruleBlock(blk)) prefix = items.length;
     }
@@ -2691,7 +2694,7 @@ export class Editor {
     for (let o = 0; o < items.length; o++) {
       const it = items[o];
       if (it.t !== 'c') continue;
-      const f = !flags ? 0 : o < prefix ? MARK : flags[o];
+      const f = !flags ? 0 : o < prefix || o >= suffix ? MARK : flags[o];
       const want = [!!(f & BOLD), !!(f & ITALIC), !!(f & CODE), !!(f & MARK), !!(f & STRIKE), !!(f & HIGHLIGHT), !!(f & LINK)];
       const keys = ['b', 'i', 'c', 'm', 's', 'h', 'l'] as const;
       for (let k = 0; k < keys.length; k++)
@@ -3106,6 +3109,9 @@ export class Editor {
    */
   labels = $derived(numberLabels(this.doc.blocks, this.doc.settings?.numbering === 'heading'));
 
+  /** Each numbered heading's number, 2.1, when the note numbers its headings (none with {-}). */
+  headingNums = $derived(this.doc.settings?.headings ? headingNumbers(this.doc.blocks) : new Map<Id, string>());
+
   /** Change one of the note's own settings (undone as an edit); a default isn't kept. */
   setNoteSetting<K extends keyof NoteSettings>(key: K, value: NoteSettings[K] | undefined) {
     this.checkpoint();
@@ -3121,6 +3127,13 @@ export class Editor {
     const within = this.doc.settings?.numbering !== 'heading';
     this.setNoteSetting('numbering', within ? 'heading' : undefined);
     this.flash(within ? 'numbered within headings: (2.5), Theorem 2.3' : 'numbered through the note: (1), Theorem 1');
+  }
+
+  /** Number this note's headings, 2 and 2.1 ({-} at a heading's end leaves it out), or not. */
+  toggleHeadingNumbers() {
+    const on = !this.doc.settings?.headings;
+    this.setNoteSetting('headings', on || undefined);
+    this.flash(on ? 'headings numbered: 1, 1.1 ({-} at the end of one leaves it out)' : 'headings not numbered');
   }
 
   /** References show what they point at now (a renumbering, or a target gone: ?). */
@@ -3223,7 +3236,11 @@ export class Editor {
     const labels = this.labels;
     this.doc.blocks.forEach((blk, b) => {
       const L = this.level(blk);
-      if (L) out.push({ b, level: L, text: plainText(blk.items).replace(/^#{1,6}\s+/, '').replace(new RegExp(OBJ, 'g'), '…').trim() || '(empty heading)', folded: !!blk.fold });
+      if (L) {
+        const words = plainText(blk.items).slice(0, blk.items.length - unnumberedOf(plainText(blk.items))).replace(/^#{1,6}\s+/, '').replace(new RegExp(OBJ, 'g'), '…').trim();
+        const n = this.headingNums.get(blk.id);
+        out.push({ b, level: L, text: (n ? n + ' ' : '') + (words || '(empty heading)'), folded: !!blk.fold });
+      }
       else if (blk.box && NUMBERED_BOX.has(blk.box.k) && this.boxStarts(b)) {
         const words = plainText(blk.items).replace(new RegExp(OBJ, 'g'), '…').trim();
         out.push({ b, level: 4, text: `${labels.get(blk.box.id) ?? BOX_NAME[blk.box.k]}${words ? ' · ' + words.slice(0, 40) : ''}`, box: blk.box.k, folded: false });

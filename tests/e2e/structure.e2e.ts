@@ -304,6 +304,20 @@ test.describe('folding and the outline', () => {
     await page.mouse.click(mark.x + 3, mark.y + 3);
     await expect(page.locator('.block.h3 .foldbtn.folded')).toHaveCount(1);
   });
+  test('\\numberheadings numbers the headings, the outline too; {-} at the end of one leaves it out, its {-} faded like the #', async ({ page }) => {
+    for (const line of ['# One', '## Sub', 'text', '# Aside {-}', '# Two']) await type(page, line + '\n');
+    await command(page, 'numberheadings');
+    await expect(page.locator('.secnum')).toHaveText(['1', '1.1', '2']);
+    // (the caret elsewhere: the {-} is a marker, as the #s are)
+    const aside = page.locator('.block.h1').nth(1);
+    expect(await aside.locator('.ch.mk').count()).toBe(2 + 4);
+    await page.keyboard.press('Control+Shift+o');
+    await expect(page.locator('.outline .item .text')).toHaveText(['1 One', '1.1 Sub', 'Aside', '2 Two']);
+    // undone as an edit, and kept with the note
+    expect(await ed(page, (e) => e.doc.settings)).toEqual({ headings: true });
+    await page.keyboard.press('Control+z');
+    await expect(page.locator('.secnum')).toHaveCount(0);
+  });
   test('find unfolds what it finds', async ({ page }) => {
     await sections(page);
     await page.keyboard.press('Control+Home');

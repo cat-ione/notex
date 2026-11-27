@@ -23,6 +23,12 @@
       value: () => (ed.doc.settings?.numbering === 'heading' ? 'within headings' : 'through the note'),
       change: () => ed.toggleNumbering(),
     },
+    {
+      label: 'heading numbers',
+      tip: 'On: headings are numbered 1, 1.1, 1.1.1, kept up to date as sections come and go. {-} at the end of a heading leaves that one out. Kept in this note (\\numberheadings switches it too).',
+      value: () => (ed.doc.settings?.headings ? 'on' : 'off'),
+      change: () => ed.toggleHeadingNumbers(),
+    },
     { section: 'all notes', label: 'theme', tip: 'Colour scheme: midnight, phosphor or paper. Define your own under "themes" in the config file.', value: () => ed.config.theme, change: (d) => ed.cycleTheme(d) },
     { label: 'text size', tip: 'Font size of the note, in pixels.', value: () => `${ed.config.fontSize}px`, change: (d) => ed.updateConfig({ fontSize: clamp(ed.config.fontSize + d, 11, 28) }) },
     { label: 'page width', tip: 'Maximum width of the page, in pixels. Wider pages fit more on a line.', value: () => `${ed.config.pageWidth}px`, change: (d) => ed.updateConfig({ pageWidth: clamp(ed.config.pageWidth + d * 40, 480, 1600) }) },

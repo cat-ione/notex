@@ -67,25 +67,6 @@ export const BOX_NAME: Record<BoxKind, string> = {
   theorem: 'Theorem', lemma: 'Lemma', proposition: 'Proposition', corollary: 'Corollary', definition: 'Definition',
   example: 'Example', remark: 'Remark', proof: 'Proof', quote: '',
 };
-/**
- * What each numbered thing is called, by id: a numbered display formula's `(3)`, a numbered
- * box's `Theorem 2` (formulas count on their own, boxes together). `within`: each # heading
- * starts both counts again and comes first, (2.5) and Theorem 2.3 (before the first, plain).
- */
-export function numberLabels(blocks: Block[], within = false): Map<Id, string> {
-  const out = new Map<Id, string>();
-  let eq = 0, bx = 0, h = 0;
-  for (let b = 0; b < blocks.length; b++) {
-    const blk = blocks[b], box = blk.box;
-    if (within && blk.kind === 'h1') (h++), (eq = bx = 0);
-    const pre = h ? `${h}.` : '';
-    if (box && NUMBERED_BOX.has(box.k) && blocks[b - 1]?.box?.id !== box.id) out.set(box.id, `${BOX_NAME[box.k]} ${pre}${++bx}`);
-    // (a display formula is a line of its own)
-    const m = blk.items[0];
-    if (m?.t === 'm' && m.display && m.num) out.set(m.id, `(${pre}${++eq})`);
-  }
-  return out;
-}
 /** A reference's target is a formula (shown as (3)) or a box (Theorem 2). */
 export const isRefItem = (it: Item | undefined): it is MathItem & { root: [MSym] } => it?.t === 'm' && it.root.length === 1 && it.root[0].k === 'sym' && !!it.root[0].ref;
 /** Blocks shown as a figure with a caption under it: an image, a diagram. */
@@ -126,9 +107,10 @@ export type NoteAt = { dx: number; dy: number };
 /**
  * Settings kept in the note itself (not the app's): only what differs from the default is
  * there, so a note without any is a note with the defaults. `numbering: 'heading'`: formulas and
- * numbered boxes count again from each # heading, (2.5) and Theorem 2.3.
+ * numbered boxes count again from each # heading, (2.5) and Theorem 2.3. `headings`: headings
+ * are numbered, 2 and 2.1 (but one with {-} at its end).
  */
-export type NoteSettings = { numbering?: 'heading' };
+export type NoteSettings = { numbering?: 'heading'; headings?: true };
 
 /** `ink`: what's drawn on top of the note, each shape pinned to a block (see sketch/shapes.ts). */
 export type Doc = { blocks: Block[]; arrows: Arrow[]; marks: Mark[]; ink?: Placed[]; settings?: NoteSettings };

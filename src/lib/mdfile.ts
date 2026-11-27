@@ -7,7 +7,8 @@
 // as >, images inline. Drawings (arrows, marks, diagrams, what's drawn on the note) have no
 // markdown: they're counted, to say so.
 
-import { block, chars, isRefItem, math, numberLabels, uid, type Block, type BoxKind, type Doc, type Item, type MSym } from './model';
+import { block, chars, isRefItem, math, uid, type Block, type BoxKind, type Doc, type Item, type MSym } from './model';
+import { numberLabels } from './numbering';
 import { toLatex } from './math/latex';
 import { parseLatex } from './math/parse';
 import { parsePaste } from './paste';

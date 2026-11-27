@@ -8,6 +8,7 @@
 import { BOX_NAME, NUMBERED_BOX, isRefItem, type Arrow, type Block, type BoxKind, type Doc, type Id, type Item, type Mark, type MRow, type MSym } from './model';
 import { OBJ, parseInline, ruleBlock, type Link } from './markdown';
 import { cellSpans, findTables } from './tables';
+import { unnumbered } from './numbering';
 import { toLatex, toLatexWrapped, type Wraps } from './math/latex';
 import { CMDS } from './math/defs';
 import { noteRuns, noteTex } from './labels';
@@ -135,6 +136,10 @@ export function docToLatex(doc: Doc): string {
   const eqs = doc.blocks.some((b) => b.items[0]?.t === 'm' && b.items[0].display && b.items[0].num);
   const thms = doc.blocks.some((b) => b.box && NUMBERED_BOX.has(b.box.k));
   const within = doc.settings?.numbering === 'heading' && (eqs || thms);
+  const numberedHeadings = !!doc.settings?.headings;
+  // (a ## before the first numbered #: 1 in the note, so not 0.1 in LaTeX)
+  const firstSection = doc.blocks.findIndex((b) => b.kind === 'h1' && !unnumbered(b));
+  const subFirst = numberedHeadings && doc.blocks.some((b, i) => b.kind === 'h2' && !unnumbered(b) && (firstSection < 0 || i < firstSection));
   const need = new Set<keyof typeof PKG>();
   const taken: Span[] = [];
   let skipped = 0;
@@ -345,10 +350,13 @@ export function docToLatex(doc: Doc): string {
       out.push(`\\begin{${box.k}}${named ? `[${named[1]}]` : ''}${NUMBERED_BOX.has(box.k) ? `\\label{${labelOf(box.id)}}` : ''}`);
     }
     if (ruleBlock(blk)) out.push('\\noindent\\rule{\\linewidth}{0.4pt}\n');
-    // (numbered within headings: each one counts as a section, for the numbers after it)
-    else if (blk.kind === 'h1') out.push(`\\section*{${body}}` + (within ? '\\stepcounter{section}' : ''));
-    else if (blk.kind === 'h2') out.push(`\\subsection*{${body}}`);
-    else if (blk.kind === 'h3') out.push(`\\subsubsection*{${body}}`);
+    else if (blk.kind === 'h1' || blk.kind === 'h2' || blk.kind === 'h3') {
+      // numbered headings numbered by LaTeX (but those with {-}, whose {-} are markers: not in
+      // the body); unnumbered # headings still count as sections when numbers are within them
+      const star = numberedHeadings && !unnumbered(blk) ? '' : '*';
+      const step = star && within && blk.kind === 'h1' && !unnumbered(blk) ? '\\stepcounter{section}' : '';
+      out.push(`\\${{ h1: '', h2: 'sub', h3: 'subsub' }[blk.kind]}section${star}{${body}}${step}`);
+    }
     else if (list && blk.kind === 'li' && blk.check !== undefined) (need.add('amssymb'), out.push(`${pad(depth)}\\item[$${blk.check ? '\\boxtimes' : '\\square'}$] ${body}`));
     else if (list) out.push(`${pad(depth)}\\item ${body}`);
     else out.push(body + (overlays.has(b) ? '' : '\n'));
@@ -381,12 +389,13 @@ export function docToLatex(doc: Doc): string {
     if (thm.includes('remark')) head.push('%   \\theoremstyle{remark}', `%   ${def('remark')}`);
   }
   // numbered within headings: counted again from each section, plain before the first (as in the note)
+  const plainFirst = (c: string) => `%   \\renewcommand{\\the${c}}{\\ifnum\\value{section}>0 \\thesection.\\fi\\arabic{${c}}}`;
+  if ((within || subFirst) && !head.length) head.push('% preamble:');
   if (within) {
-    if (!head.length) head.push('% preamble:');
-    const plainFirst = (c: string) => `%   \\renewcommand{\\the${c}}{\\ifnum\\value{section}>0 \\thesection.\\fi\\arabic{${c}}}`;
     if (eqs) head.push('%   \\counterwithin*{equation}{section}', plainFirst('equation'));
     if (thms) head.push(plainFirst('theorem'));
   }
+  if (subFirst) head.push(plainFirst('subsection'));
   if (names.size) head.push('% (drawings use tikzmark: compile twice)');
   if (images) head.push(`% ${images} image(s): save them from the note as image1, image2, …`);
   if (doc.ink?.length) head.push(`% ${doc.ink.length} drawing(s) on the note itself are not exported (diagrams are)`);

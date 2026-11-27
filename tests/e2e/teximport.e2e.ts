@@ -46,8 +46,10 @@ test('a LaTeX file dropped on the page opens as a note: sections, theorems, numb
   await drop(page, 'lecture 4.tex', TEX);
   await expect.poll(() => ed(page, (e) => e.file.name)).toBe('lecture 4');
   expect(await kinds(page)).toEqual(['h1', 'h1', 'p', 'p', 'p', 'li', 'li']);
-  expect((await text(page)).split('\n').slice(0, 3)).toEqual(['# Lecture 4', '# Lagrange', '(Lagrange) The order of a subgroup $H\\le G$ divides $|G|$.']);
+  expect((await text(page)).split('\n').slice(0, 3)).toEqual(['# Lecture 4 {-}', '# Lagrange', '(Lagrange) The order of a subgroup $H\\le G$ divides $|G|$.']);
   await expect(page.locator('.boxhead')).toHaveText(['Theorem 1.']);
+  // (its sections numbered: so are the note's headings, but the title, which LaTeX doesn't number)
+  await expect(page.locator('.secnum')).toHaveText(['1']);
   // the formula numbered, and the references showing what they point at
   expect(await formulas(page)).toContain('|G|=[G:H]\\,|H|');
   await expect(page.locator('.eqn')).toHaveText('(1)');

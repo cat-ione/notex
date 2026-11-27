@@ -1,0 +1,44 @@
+import { describe, expect, it } from 'vitest';
+import { block, chars, math, sym, type Block, type BoxKind } from './model';
+import { headingNumbers, numberLabels } from './numbering';
+
+describe('numberLabels', () => {
+  const eq = () => Object.assign(math([sym('E')], true), { num: true as const });
+  const boxed = (k: BoxKind, id: string): Block => ({ ...block(chars('So.')), box: { k, id } });
+  const H = (t: string) => block(chars('# ' + t), 'h1');
+  const names = (blocks: Block[], within: boolean) => [...numberLabels(blocks, within).values()];
+  const note = () => [block([eq()]), H('A'), block([eq()]), boxed('theorem', 't1'), boxed('theorem', 't1'), boxed('definition', 'd1'), block(chars('## sub'), 'h2'), block([eq()]), H('B'), block([eq()]), boxed('lemma', 'l1')];
+
+  it('counts formulas, and boxes together, through the note', () => {
+    expect(names(note(), false)).toEqual(['(1)', '(2)', 'Theorem 1', 'Definition 2', '(3)', '(4)', 'Lemma 3']);
+  });
+  it('within headings, starts again at each # heading and puts its number first (plain before the first)', () => {
+    expect(names(note(), true)).toEqual(['(1)', '(1.1)', 'Theorem 1.1', 'Definition 1.2', '(1.2)', '(2.1)', 'Lemma 2.1']);
+  });
+  it('leaves out unnumbered formulas and boxes', () => {
+    expect(names([block([math([sym('x')], true)]), boxed('proof', 'p'), boxed('remark', 'r')], true)).toEqual([]);
+  });
+});
+
+describe('headingNumbers', () => {
+  const h = (level: 1 | 2 | 3, t: string) => block(chars('#'.repeat(level) + ' ' + t), `h${level}`);
+  const nums = (blocks: Block[]) => blocks.map((b) => headingNumbers(blocks).get(b.id) ?? '-');
+
+  it('numbers each level within the one above: 1, 1.1, 1.1.1, 2', () => {
+    expect(nums([h(1, 'A'), h(2, 'a'), h(3, 'x'), h(3, 'y'), h(2, 'b'), h(1, 'B'), h(3, 'z')])).toEqual(['1', '1.1', '1.1.1', '1.1.2', '1.2', '2', '2.0.1']);
+  });
+  it('leaves a heading with {-} or {.unnumbered} out, and it counts for nothing', () => {
+    expect(nums([h(1, 'Intro {-}'), h(1, 'A'), h(2, 'Aside {.unnumbered}'), h(2, 'a'), block(chars('text'))])).toEqual(['-', '1', '-', '1.1', '-']);
+  });
+  it('a deeper heading before any above it starts at 1, not 0.1', () => {
+    expect(nums([h(2, 'a'), h(2, 'b'), h(3, 'x')])).toEqual(['1', '2', '2.1']);
+  });
+});
+
+describe('numberLabels and unnumbered headings', () => {
+  it('a # heading with {-} starts no section: numbers within headings go on from the one before', () => {
+    const eq = () => Object.assign(math([sym('E')], true), { num: true as const });
+    const blocks = [block(chars('# A'), 'h1'), block([eq()]), block(chars('# Aside {-}'), 'h1'), block([eq()]), block(chars('# B'), 'h1'), block([eq()])];
+    expect([...numberLabels(blocks, true).values()]).toEqual(['(1.1)', '(1.2)', '(2.1)']);
+  });
+});

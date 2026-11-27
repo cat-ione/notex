@@ -29,7 +29,9 @@ describe('LaTeX import', () => {
 
   it('reads sections as headings, and the title where \\maketitle puts it', () => {
     const d = latexToDoc('\\title{Group theory}\n\\begin{document}\n\\maketitle\n\\section{Groups}\ntext\n\\subsection*{Subgroups}\n\\subsubsection{Cosets}\n\\end{document}');
-    expect(lines(d)).toEqual(['# Group theory', '# Groups', 'text', '## Subgroups', '### Cosets']);
+    expect(lines(d)).toEqual(['# Group theory {-}', '# Groups', 'text', '## Subgroups {-}', '### Cosets']);
+    // (numbered sections: the note numbers its headings, but those LaTeX doesn't)
+    expect(d.settings).toEqual({ headings: true });
   });
 
   it('reads inline and display math', () => {
@@ -82,10 +84,10 @@ describe('LaTeX import', () => {
 \begin{equation}\label{b} y \end{equation}
 See \ref{t}, \eqref{a} and \eqref{b}.`;
     const within = latexToDoc(String.raw`\documentclass{article}\numberwithin{equation}{section}\begin{document}` + body + String.raw`\end{document}`);
-    expect(within.settings).toEqual({ numbering: 'heading' });
+    expect(within.settings).toEqual({ numbering: 'heading', headings: true });
     expect(within.blocks.at(-1)!.items.filter(isRefItem).map((i) => (i.root[0] as MSym).v)).toEqual(['Theorem 1.1', '(1)', '(1.1)']);
     const through = doc(body);
-    expect(through.settings).toBeUndefined();
+    expect(through.settings).toEqual({ headings: true });
     expect(through.blocks.at(-1)!.items.filter(isRefItem).map((i) => (i.root[0] as MSym).v)).toEqual(['Theorem 1', '(1)', '(2)']);
   });
 
@@ -94,7 +96,7 @@ See \ref{t}, \eqref{a} and \eqref{b}.`;
     // (as the editor has it: the heading read from its text, its # a marker)
     const asRead: Doc = { ...first, blocks: first.blocks.map((b) => (b.items[0]?.t === 'c' && b.items[0].ch === '#' ? { ...b, kind: 'h1', items: b.items.map((it, o) => (o < 2 ? { ...it, m: true as const } : it)) } : b)) };
     const again = latexToDoc(docToLatex(asRead));
-    expect(again.settings).toEqual({ numbering: 'heading' });
+    expect(again.settings).toEqual({ numbering: 'heading', headings: true });
     expect(lines(again)).toEqual(lines(first));
   });
 

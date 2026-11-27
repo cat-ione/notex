@@ -310,6 +310,12 @@ export class Palette {
         run: () => this.ed.toggleNumbering(),
         tags: 'numbering setting',
       },
+      {
+        name: 'numberheadings',
+        desc: this.ed.doc.settings?.headings ? 'stop numbering the headings' : 'number the headings: 1, 1.1, 1.1.1 ({-} at the end of one leaves it out; this note)',
+        run: () => this.ed.toggleHeadingNumbers(),
+        tags: 'numbering setting section',
+      },
       { name: 'link', desc: 'link to a note: [[its name]]; a web address links by itself', run: () => this.ed.typeText('[[]]', 2) },
       { name: 'fold', desc: 'fold or unfold the section under this heading  ctrl+.', run: () => this.ed.toggleFold() },
       { name: 'foldall', desc: 'fold every section', run: () => this.ed.foldAll(true) },

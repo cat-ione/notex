@@ -2,10 +2,10 @@
   import { onMount } from 'svelte';
   import { fly, scale, fade } from 'svelte/transition';
   import { cubicOut, backOut } from 'svelte/easing';
-  import { Editor } from '$lib/editor.svelte';
+  import { Editor, plainText } from '$lib/editor.svelte';
   import { marked } from '$lib/match';
   import { mouseMoved } from '$lib/geom';
-  import { ruleBlock } from '$lib/markdown';
+  import { headingOf, ruleBlock } from '$lib/markdown';
   import MathView from './MathView.svelte';
   import ArrowLayer from './ArrowLayer.svelte';
   import MarkLayer from './MarkLayer.svelte';
@@ -413,6 +413,16 @@
     ed.touch();
   }
 
+  // numbered headings: the number, after the #s (which hang in the margin while shown), by block id
+  const secnums = $derived.by(() => {
+    const out = new Map<string, { at: number; n: string }>();
+    for (const blk of ed.doc.blocks) {
+      const n = ed.headingNums.get(blk.id);
+      if (n) out.set(blk.id, { at: (headingOf(plainText(blk.items))?.prefix ?? 1) - 1, n });
+    }
+    return out;
+  });
+
   // numbered list items: each counts on from the one before at its depth (a bullet at that
   // depth, or anything that isn't a list, starts again; going back out keeps the outer count)
   const listNums = $derived.by(() => {
@@ -561,7 +571,7 @@
           style:--hang={reveal?.b === b && reveal.hang ? reveal.hang : undefined}
         >
           <!-- (no whitespace between these: in the pre-wrap text it would show) -->
-          {#if row}{@const cells = cellSpans(blk.items)}{#each cells as [s, e], c (c)}<span class="td" class:csel={selectedCell(b, c)} data-c={c} style:text-align={row.aligns[c] ?? undefined}>{@render cellWall(blk.items[s - 1])}{#each blk.items.slice(s, e) as it, k (it.id)}{@render item(blk, b, it, s + k)}{/each}{#if c === cells.length - 1}{@render cellWall(blk.items[e])}<span class="eol" data-eol={blk.id}>&#8203;</span>{/if}</span>{/each}{:else}{@render blockHead(blk, b)}{#each blk.items as it, o (it.id)}{@render item(blk, b, it, o)}{/each}<span class="eol" data-eol={blk.id}>&#8203;</span>{#if blk.box?.k === 'proof' && ed.boxEnds(b)}<span class="qed">∎</span>{/if}{#if blk.fold && ed.foldedCount(b)}<span class="foldinfo">⋯ {ed.foldedCount(b)} {ed.foldedCount(b) === 1 ? 'line' : 'lines'}</span>{/if}{/if}
+          {#if row}{@const cells = cellSpans(blk.items)}{#each cells as [s, e], c (c)}<span class="td" class:csel={selectedCell(b, c)} data-c={c} style:text-align={row.aligns[c] ?? undefined}>{@render cellWall(blk.items[s - 1])}{#each blk.items.slice(s, e) as it, k (it.id)}{@render item(blk, b, it, s + k)}{/each}{#if c === cells.length - 1}{@render cellWall(blk.items[e])}<span class="eol" data-eol={blk.id}>&#8203;</span>{/if}</span>{/each}{:else}{@render blockHead(blk, b)}{@const sec = secnums.get(blk.id)}{#each blk.items as it, o (it.id)}{@render item(blk, b, it, o)}{#if sec?.at === o}<span class="secnum">{sec.n}</span>{/if}{/each}<span class="eol" data-eol={blk.id}>&#8203;</span>{#if blk.box?.k === 'proof' && ed.boxEnds(b)}<span class="qed">∎</span>{/if}{#if blk.fold && ed.foldedCount(b)}<span class="foldinfo">⋯ {ed.foldedCount(b)} {ed.foldedCount(b) === 1 ? 'line' : 'lines'}</span>{/if}{/if}
         </div>
       {/each}
 
@@ -897,6 +907,13 @@
   .block.boxed[data-box='remark'] .boxhead {
     font-weight: 600;
     font-style: italic;
+  }
+  /* a numbered heading's number: before its words, quieter than them */
+  .secnum {
+    margin-right: 0.6em;
+    color: var(--muted);
+    font-weight: 600;
+    user-select: none;
   }
   .qed {
     float: right;
