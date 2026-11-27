@@ -1,12 +1,13 @@
 // Pasting text from elsewhere: a chat answer, a web page, another notes app, a LaTeX
 // source. Its math comes in as formulas ($…$, $$…$$, \(…\), \[…\]); its markdown as the
 // text it is (notex reads **bold**, `code`, # headings and ``` fences from the text), lists
-// as lists (- / 1., nested by indentation).
+// as lists (- / 1. / a) / (i)…, nested by indentation).
 
-import { chars, math, type BlockKind, type Item } from './model';
+import { chars, math, type BlockKind, type Item, type ListMarker } from './model';
+import { parseMarker } from './numbering';
 import { parseLatex } from './math/parse';
 
-export type PastedBlock = { kind: BlockKind; indent?: number; items: Item[] };
+export type PastedBlock = { kind: BlockKind; indent?: number; marker?: ListMarker; items: Item[] };
 
 /**
  * One line of text as items: formulas from $…$ / $$…$$ (not prices: `$5 and $10` stays
@@ -61,6 +62,8 @@ export function parsePaste(text: string): PastedBlock[] {
   const lines = normalizeMath(text).split('\n');
   if (lines.length === 1 && !fences.length) return [{ kind: 'p', items: inlineItems(lines[0]) }];
   const out: PastedBlock[] = [];
+  // each depth's numbering style so far (an item's v) is Roman after iv), a letter after u))
+  const styles: (ListMarker | '1.' | undefined)[] = [];
   for (const raw of lines) {
     const fence = /^\u0000(\d+)$/.exec(raw);
     if (fence) {
@@ -70,11 +73,18 @@ export function parsePaste(text: string): PastedBlock[] {
     if (!raw.trim()) continue;
     const line = raw.replace(/\t/g, '  ');
     let m: RegExpExecArray | null;
+    const item = /^(\s*)([-*+]|\d+[.)]|\(?[a-z]{1,5}[.)])\s+(.*)$/.exec(line);
+    const indent = item ? Math.min(4, Math.floor(item[1].length / 2)) : 0;
+    const bullet = !!item && /^[-*+]$/.test(item[2]);
+    const mk = item && !bullet ? parseMarker(item[2], styles[indent]) : null;
     if ((m = /^\s*(#{1,6})\s+(.*)$/.exec(line))) out.push({ kind: 'p', items: inlineItems(`${m[1]} ${m[2]}`) });
-    else if ((m = /^(\s*)(?:[-*+]|(\d+)[.)])\s+(.*)$/.exec(line))) {
-      const indent = Math.min(4, Math.floor(m[1].length / 2));
-      out.push({ kind: m[2] ? 'ol' : 'li', ...(indent ? { indent } : {}), items: inlineItems(m[3]) });
+    else if (item && (bullet || mk)) {
+      out.push({ kind: mk ? 'ol' : 'li', ...(indent ? { indent } : {}), ...(mk?.marker ? { marker: mk.marker } : {}), items: inlineItems(item[3]) });
+      styles.length = indent + 1;
+      styles[indent] = mk ? (mk.marker ?? '1.') : undefined;
+      continue;
     } else out.push({ kind: 'p', items: inlineItems(line.trim()) });
+    styles.length = 0;
   }
   return out.length ? out : [{ kind: 'p', items: [] }];
 }

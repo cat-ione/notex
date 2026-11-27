@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { block, chars, math, sym, type Block, type BoxKind } from './model';
-import { headingNumbers, numberLabels } from './numbering';
+import { block, chars, math, sym, type Block, type BoxKind, type ListMarker } from './model';
+import { headingNumbers, listLabel, listLabels, numberLabels, parseMarker } from './numbering';
 
 describe('numberLabels', () => {
   const eq = () => Object.assign(math([sym('E')], true), { num: true as const });
@@ -40,5 +40,30 @@ describe('numberLabels and unnumbered headings', () => {
     const eq = () => Object.assign(math([sym('E')], true), { num: true as const });
     const blocks = [block(chars('# A'), 'h1'), block([eq()]), block(chars('# Aside {-}'), 'h1'), block([eq()]), block(chars('# B'), 'h1'), block([eq()])];
     expect([...numberLabels(blocks, true).values()]).toEqual(['(1.1)', '(1.2)', '(2.1)']);
+  });
+});
+
+describe('numbered list items', () => {
+  const ol = (marker?: ListMarker, indent = 0): Block => ({ ...block(chars('x'), 'ol'), ...(marker ? { marker } : {}), ...(indent ? { indent } : {}) });
+  it('number in their style: 3., c), (c), iv., (iv), and on past z as aa', () => {
+    expect([listLabel(3), listLabel(3, 'a)'), listLabel(3, '(a)'), listLabel(4, 'i.'), listLabel(4, '(i)'), listLabel(27, 'a.'), listLabel(14, 'i)')]).toEqual(['3.', 'c)', '(c)', 'iv.', '(iv)', 'aa.', 'xiv)']);
+  });
+  it('count on at their depth: 1. then a) b) under it, 2. after; another style at a depth starts again', () => {
+    const blocks = [ol(), ol('a)', 1), ol('a)', 1), ol(), ol('(i)', 1), ol('a)', 1), block(chars('p')), ol('a)')];
+    expect(listLabels(blocks)).toEqual(['1.', 'a)', 'b)', '2.', '(i)', 'a)', undefined, 'a)']);
+  });
+  it('read a marker as typed: letters, Roman numerals, numbers', () => {
+    expect(parseMarker('a)')).toEqual({ marker: 'a)', n: 1 });
+    expect(parseMarker('(b)')).toEqual({ marker: '(a)', n: 2 });
+    expect(parseMarker('i.')).toEqual({ marker: 'i.', n: 1 });
+    expect(parseMarker('(iv)')).toEqual({ marker: '(i)', n: 4 });
+    expect(parseMarker('3.')).toEqual({ marker: undefined, n: 3 });
+    expect(parseMarker('1)')).toEqual({ marker: '1)', n: 1 });
+  });
+  it('an i after h is a letter, a single v or x a letter unless after Roman numerals; words are not markers', () => {
+    expect(parseMarker('i)', 'a)')).toEqual({ marker: 'a)', n: 9 });
+    expect(parseMarker('v.')).toEqual({ marker: 'a.', n: 22 });
+    expect(parseMarker('v.', 'i.')).toEqual({ marker: 'i.', n: 5 });
+    expect([parseMarker('ok.'), parseMarker('mix.'), parseMarker('(a.'), parseMarker('(1)')]).toEqual([null, null, null, null]);
   });
 });

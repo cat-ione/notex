@@ -169,6 +169,8 @@ export function welcomeDoc(): Doc {
       P('Tab indents an item, Shift+Tab brings it back', 'ol'),
       P('like this', 'li', 1),
       P('and this', 'li', 2),
+      { ...P('a) (a) a. i. (i) at a line’s start letter or number it in Roman numerals, for a problem’s parts', 'ol', 1), marker: 'a)' },
+      { ...P('Enter goes on with b), (ii) and so on', 'ol', 1), marker: 'a)' },
       P('- starts a bullet list, # a heading, ``` a code block, coloured by its language:', 'ol'),
       { ...P('def mean(xs):', 'code'), lang: 'py' },
       P('    return sum(xs) / len(xs)', 'code'),

@@ -386,7 +386,8 @@ test('a typo still finds the command, and Enter runs it', async ({ page }) => {
 
 test('a word of what a command does finds it', async ({ page }) => {
   await type(page, '\\heading');
-  expect((await names(page)).slice(0, 3)).toEqual(['h1', 'h2', 'h3']);
+  // (with \numberheadings, whose name has the word in it)
+  expect((await names(page)).slice(0, 4)).toEqual(expect.arrayContaining(['h1', 'h2', 'h3']));
 });
 
 test('in math, a typo finds the command too', async ({ page }) => {

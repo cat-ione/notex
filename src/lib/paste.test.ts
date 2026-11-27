@@ -33,6 +33,19 @@ describe('pasting', () => {
       ['ol', 0, 'second'],
     ]);
   });
+  it('keeps lettered and Roman lists in their style; v after iv is Roman, after u a letter; words are not markers', () => {
+    const b = parsePaste('1. first\n  a) part\n  b) part\n    (iv) four\n    (v) five\nu. you\nv. vee\netc. and so on');
+    expect(b.map((x) => [x.kind, x.indent ?? 0, x.marker ?? ''])).toEqual([
+      ['ol', 0, ''],
+      ['ol', 1, 'a)'],
+      ['ol', 1, 'a)'],
+      ['ol', 2, '(i)'],
+      ['ol', 2, '(i)'],
+      ['ol', 0, 'a.'],
+      ['ol', 0, 'a.'],
+      ['p', 0, ''],
+    ]);
+  });
   it('one line is just text', () => {
     expect(parsePaste('# not a heading')[0]).toMatchObject({ kind: 'p' });
   });

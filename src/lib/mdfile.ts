@@ -8,7 +8,7 @@
 // markdown: they're counted, to say so.
 
 import { block, chars, isRefItem, math, uid, type Block, type BoxKind, type Doc, type Item, type MSym } from './model';
-import { numberLabels } from './numbering';
+import { listLabels, numberLabels } from './numbering';
 import { toLatex } from './math/latex';
 import { parseLatex } from './math/parse';
 import { parsePaste } from './paste';
@@ -26,8 +26,9 @@ function lineText(items: Item[]): string {
 export function docToMarkdown(doc: Doc): { text: string; lost: number } {
   const blocks = doc.blocks, tables = findTables(blocks);
   let lost = doc.arrows.length + doc.marks.length + (doc.ink?.length ?? 0);
-  // numbered lists count on as in the note, and numbered formulas are tagged as numbered there
-  const count: number[] = [];
+  // numbered lists count on as in the note (b), (ii)… as pandoc writes them), and numbered
+  // formulas are tagged as numbered there
+  const listNums = listLabels(blocks);
   const nums = numberLabels(blocks, doc.settings?.numbering === 'heading');
   const lines: string[] = [];
   /** Whether block `b` follows `b - 1` with no blank line: list items, table rows, code lines. */
@@ -43,7 +44,6 @@ export function docToMarkdown(doc: Doc): { text: string; lost: number } {
     const quote = box ? '> ' : '';
     if (!tight(b) || first || (box && !blocks[b - 1]?.box)) lines.push(box && !first ? '>' : '');
     if (first && box && box.k !== 'quote') lines.push(`> [!${box.k}]`);
-    if (blk.kind !== 'ol') count.length = Math.min(count.length, blk.indent ?? 0);
     const out: string[] = [];
     const row = tables.get(b);
     if (row) {
@@ -59,11 +59,8 @@ export function docToMarkdown(doc: Doc): { text: string; lost: number } {
     } else if (blk.kind === 'li' || blk.kind === 'ol') {
       const d = blk.indent ?? 0;
       const tick = blk.kind === 'li' && blk.check !== undefined ? (blk.check ? '[x] ' : '[ ] ') : '';
-      count.length = d + 1;
-      count[d] = blk.kind === 'ol' ? (count[d] ?? 0) + 1 : 0;
-      out.push(`${'  '.repeat(d)}${blk.kind === 'ol' ? `${count[d]}.` : '-'} ${tick}${lineText(blk.items)}`);
+      out.push(`${'  '.repeat(d)}${listNums[b] ?? '-'} ${tick}${lineText(blk.items)}`);
     } else out.push(lineText(blk.items));
-    if (blk.kind !== 'li' && blk.kind !== 'ol') count.length = 0;
     lines.push(...out.map((l) => quote + l));
   });
   // (no blank line first, one newline at the end)
@@ -94,6 +91,7 @@ function readLines(lines: string[]): Block[] {
     for (const p of parsePaste(chunk.join('\n') + '\n')) {
       const blk = block(p.items, p.kind);
       if (p.indent) blk.indent = p.indent;
+      if (p.marker) blk.marker = p.marker;
       // - [ ] / - [x]: a box to tick
       const head = p.items.slice(0, 4).map((i) => (i.t === 'c' ? i.ch : '')).join('');
       if (p.kind === 'li' && /^\[( |x|X)\] $/.test(head)) (blk.check = head[1] !== ' '), blk.items.splice(0, 4);

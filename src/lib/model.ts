@@ -39,7 +39,7 @@ export type BlockKind = 'p' | 'h1' | 'h2' | 'h3' | 'li' | 'ol' | 'code' | 'fence
  *
  * `check`: a list item with a box to tick (true: ticked). `box`: the block is in a box — a
  * theorem, a definition, a proof, a quote… — with the blocks next to it that share its `id`.
- * `fold`: a heading whose section is folded away.
+ * `fold`: a heading whose section is folded away. `marker`: a numbered list item's style, a) or (i).
  */
 export type Block = {
   id: Id;
@@ -56,7 +56,10 @@ export type Block = {
   check?: boolean;
   box?: Box;
   fold?: true;
+  marker?: ListMarker;
 };
+/** How a numbered list item (`ol`) is numbered, when not 1. 2. 3.: by letters or Roman numerals. */
+export type ListMarker = '1)' | 'a.' | 'a)' | '(a)' | 'i.' | 'i)' | '(i)';
 /** The kinds of box: numbered ones (theorem… example) count together, as in many books. */
 export type BoxKind = 'theorem' | 'lemma' | 'proposition' | 'corollary' | 'definition' | 'example' | 'remark' | 'proof' | 'quote';
 export type Box = { k: BoxKind; id: Id };

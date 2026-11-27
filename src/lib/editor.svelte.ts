@@ -53,7 +53,7 @@ import { Tables } from './editor/tables.svelte';
 import { labelled } from './sketch/shapes';
 import type { Placed } from './sketch/shapes';
 import { allIds, block, BOX_KINDS, BOX_NAME, ch, chars, cloneRow, cmd, isFigure, isListKind, isRefItem, MAX_INDENT, math, plainCopy, NUMBERED_BOX, sym, uid, type BoxKind, type NoteSettings, type MSym, type Attach, type NoteAt, type Char, type Arrow, type Block, type Mark, type MarkKind, type BlockKind, type Doc, type Id, type Item, type MathItem, type MCmd, type MNode, type MRow } from './model';
-import { headingNumbers, numberLabels } from './numbering';
+import { headingNumbers, numberLabels, parseMarker } from './numbering';
 
 export type Mode = 'text' | 'math' | 'pick' | 'style' | 'hint' | 'palette' | 'sketch';
 
@@ -1244,6 +1244,7 @@ export class Editor {
     if (!blk.items.length && blocks.length > 1 && this.b !== NOTE_B) {
       blk.kind = blocks[0].kind;
       if (blocks[0].indent) blk.indent = blocks[0].indent;
+      if (blocks[0].marker) blk.marker = blocks[0].marker;
     }
     const tail = blk.items.splice(this.o);
     blk.items.push(...blocks[0].items);
@@ -1251,7 +1252,7 @@ export class Editor {
       this.o += blocks[0].items.length;
       blk.items.push(...tail);
     } else {
-      const rest = blocks.slice(1).map((p) => Object.assign(block(p.items, p.kind), p.indent ? { indent: p.indent } : {}));
+      const rest = blocks.slice(1).map((p) => Object.assign(block(p.items, p.kind), p.indent ? { indent: p.indent } : {}, p.marker ? { marker: p.marker } : {}));
       const last = rest[rest.length - 1];
       this.o = last.items.length;
       last.items.push(...tail);
@@ -2371,6 +2372,7 @@ export class Editor {
         const rest = b.items.splice(this.o);
         const nb = block(rest, list ? b.kind : 'p');
         if (list && b.indent) nb.indent = b.indent;
+        if (list && b.marker) nb.marker = b.marker;
         // (a box to tick goes on, unticked; ticked, it goes with its text)
         if (list && b.check !== undefined) {
           const moved = !b.items.length && rest.length > 0;
@@ -2418,6 +2420,7 @@ export class Editor {
           // at the start of a nested item: out a level first
           this.checkpoint();
           blk.indent--;
+          this.takeListStyle(this.b);
         } else if (isListKind(blk.kind)) {
           // (headings and code are their text: their line joins the one before, as any)
           this.checkpoint();
@@ -2465,6 +2468,7 @@ export class Editor {
             this.checkpoint();
             if (d) blk.indent = d;
             else delete blk.indent;
+            this.takeListStyle(this.b);
           }
         }
         return true;
@@ -2945,11 +2949,11 @@ export class Editor {
   /** What puts the caret's line back as it is now, the caret in it as text, `typed` typed at the caret. */
   private lineNow(typed = ''): () => void {
     const blk = this.blk, b = this.b, o = this.o;
-    const was = { items: blk.items.slice(), kind: blk.kind, check: blk.check, box: blk.box, indent: blk.indent };
+    const was = { items: blk.items.slice(), kind: blk.kind, check: blk.check, box: blk.box, indent: blk.indent, marker: blk.marker };
     return () => {
       blk.items.splice(0, blk.items.length, ...was.items);
       blk.kind = was.kind;
-      for (const k of ['check', 'box', 'indent'] as const) {
+      for (const k of ['check', 'box', 'indent', 'marker'] as const) {
         if (was[k] === undefined) delete blk[k];
         else (blk as any)[k] = was[k];
       }
@@ -2980,17 +2984,49 @@ export class Editor {
     return true;
   }
 
+  /**
+   * A numbered item moved in or out: numbered as the list it's now in (back out of (i) (ii),
+   * it's 2. again), found in the item before it at its depth; with none, it stays as it was.
+   */
+  private takeListStyle(b: number) {
+    const blk = this.doc.blocks[b], d = blk.indent ?? 0;
+    if (blk.kind !== 'ol') return;
+    for (let k = b - 1; k >= 0; k--) {
+      const prev = this.doc.blocks[k], pd = prev.indent ?? 0;
+      if (!isListKind(prev.kind) || pd < d) return;
+      if (pd > d) continue;
+      if (prev.kind === 'ol' && prev.marker) blk.marker = prev.marker;
+      else delete blk.marker;
+      return;
+    }
+  }
+
   /** `- `, `1. `, `[ ] `, `> ` at a line's start: a list item, a box to tick, a quote; true if one was made. */
   private markdownShortcut(): boolean {
     if (this.noteEd.note) return false; // (a note is no heading or list)
     const blk = this.blk;
     const text = blk.items.slice(0, this.o).map((i) => (i.t === 'c' ? i.ch : '\0')).join('');
-    const map: Record<string, BlockKind> = { '- ': 'li', '* ': 'li', '1. ': 'ol', '1) ': 'ol' };
+    const listable = blk.kind === 'p' || isListKind(blk.kind);
     // (in a list item, `- ` / `1. ` switch its kind instead of being typed)
-    if (map[text] && (blk.kind === 'p' || isListKind(blk.kind))) {
+    if ((text === '- ' || text === '* ') && listable) {
       blk.items.splice(0, this.o);
-      blk.kind = map[text];
+      blk.kind = 'li';
       delete blk.check;
+      delete blk.marker;
+      this.o = 0;
+      return true;
+    }
+    // `1. `, `a) `, `(i) `…: a numbered item in that style, the first of a list (1, a, i) or the
+    // next after an item numbered so just above (`b) ` under `a)`); the number itself is counted
+    const above = this.doc.blocks[this.b - 1];
+    const prev = above?.kind === 'ol' && (above.indent ?? 0) === (blk.indent ?? 0) ? (above.marker ?? '1.') : undefined;
+    const mk = listable && /^\S{2,5} $/.test(text) ? parseMarker(text.trim(), prev) : null;
+    if (mk && (mk.n === 1 || (prev && (mk.marker ?? '1.') === prev))) {
+      blk.items.splice(0, this.o);
+      blk.kind = 'ol';
+      delete blk.check;
+      if (mk.marker) blk.marker = mk.marker;
+      else delete blk.marker;
       this.o = 0;
       return true;
     }

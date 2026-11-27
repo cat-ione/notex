@@ -106,6 +106,11 @@ describe('lists in the file', () => {
 });
 
 describe('boxes, numbered formulas and references', () => {
+  it('a numbered list item keeps its style; a bullet keeps none', () => {
+    const a = Object.assign(block(chars('part'), 'ol'), { marker: '(a)' as const }), b = Object.assign(block(chars('dot'), 'li'), { marker: 'a)' as const });
+    const back = deserialize(serialize({ blocks: [a, b, block(chars('n'), 'ol')], arrows: [], marks: [] }));
+    expect(back.blocks.map((x) => x.marker)).toEqual(['(a)', undefined, undefined]);
+  });
   it('keep their kind, their box and its id, a folded heading, a formula number and a reference', () => {
     const eq = Object.assign(math([sym('E')], true), { num: true as const });
     const ref = math([{ k: 'sym', id: 'r1', v: '(1)', ref: eq.id }]);

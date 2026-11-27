@@ -58,6 +58,12 @@ describe('LaTeX import', () => {
     expect(lines(d)).toEqual(['li one', 'ol+1 inner', 'li[ ] todo', 'li[x] done']);
   });
 
+  it('reads enumitem labels and the enumerate package’s styles as lettered and Roman lists', () => {
+    const d = doc(String.raw`\begin{enumerate}[label=(\alph*)]\item one \begin{enumerate}[i.]\item sub\item sub\end{enumerate}\item two\end{enumerate}`);
+    expect(lines(d)).toEqual(['ol one', 'ol+1 sub', 'ol+1 sub', 'ol two']);
+    expect(d.blocks.map((b) => b.marker)).toEqual(['(a)', 'i.', 'i.', '(a)']);
+  });
+
   it('reads theorems, proofs and quotes as boxes, a theorem with its name', () => {
     const d = doc('\\begin{theorem}[Lagrange]\nThe order divides.\n\\end{theorem}\n\\begin{proof}\nCount cosets.\n\nDone.\n\\end{proof}\n\\begin{quote}Said.\\end{quote}');
     expect(lines(d)).toEqual(['[theorem] (Lagrange) The order divides.', '[proof] Count cosets.', '[proof] Done.', '[quote] Said.']);

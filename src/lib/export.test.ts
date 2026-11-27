@@ -200,6 +200,24 @@ describe('boxes, boxes to tick, numbered formulas, references and links', () => 
     expect(tex).toContain('\\begin{quote}\nsaid');
     expect(tex).not.toContain('newtheorem{quote}');
   });
+  it('lettered and Roman lists as enumitem labels, a new list where the style changes', () => {
+    const ol = (t: string, marker?: 'a)' | '(i)', indent = 0) => Object.assign(block(chars(t), 'ol'), marker ? { marker } : {}, indent ? { indent } : {});
+    const tex = docToLatex(doc([ol('one'), ol('part', 'a)', 1), ol('sub', '(i)', 2), ol('two'), ol('x', '(i)')]));
+    expect(tex).toContain(String.raw`\begin{enumerate}
+  \item one
+  \begin{enumerate}[label=\alph*)]
+    \item part
+    \begin{enumerate}[label=(\roman*)]
+      \item sub
+    \end{enumerate}
+  \end{enumerate}
+  \item two
+\end{enumerate}
+\begin{enumerate}[label=(\roman*)]
+  \item x
+\end{enumerate}`);
+    expect(tex).toContain(String.raw`\usepackage{enumitem}`);
+  });
   it('boxes to tick as square and crossed items', () => {
     const a = Object.assign(block(chars('milk'), 'li'), { check: false }), b = Object.assign(block(chars('eggs'), 'li'), { check: true });
     const tex = docToLatex(doc([a, b]));

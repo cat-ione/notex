@@ -5,7 +5,7 @@
 // between places (arrows, circles, notes) wraps its targets in
 // \tikzmarknode{...}{...} and is drawn in a tikz overlay after the paragraph.
 
-import { BOX_NAME, NUMBERED_BOX, isRefItem, type Arrow, type Block, type BoxKind, type Doc, type Id, type Item, type Mark, type MRow, type MSym } from './model';
+import { BOX_NAME, NUMBERED_BOX, isRefItem, type Arrow, type Block, type BoxKind, type Doc, type Id, type Item, type ListMarker, type Mark, type MRow, type MSym } from './model';
 import { OBJ, parseInline, ruleBlock, type Link } from './markdown';
 import { cellSpans, findTables } from './tables';
 import { unnumbered } from './numbering';
@@ -128,6 +128,11 @@ const PKG = {
   amssymb: '\\usepackage{amssymb}',
   amsthm: '\\usepackage{amsthm}',
   hyperref: '\\usepackage{hyperref}',
+  enumitem: '\\usepackage{enumitem}',
+};
+/** A numbered list's style as enumitem's label. */
+const ENUM_LABEL: Record<ListMarker, string> = {
+  '1)': '\\arabic*)', 'a.': '\\alph*.', 'a)': '\\alph*)', '(a)': '(\\alph*)', 'i.': '\\roman*.', 'i)': '\\roman*)', '(i)': '(\\roman*)',
 };
 
 export function docToLatex(doc: Doc): string {
@@ -281,13 +286,15 @@ export function docToLatex(doc: Doc): string {
   };
 
   const out: string[] = [];
-  // open lists, outermost first (a nested item opens one inside the item before it)
-  const lists: ('itemize' | 'enumerate')[] = [];
+  // open lists, outermost first (a nested item opens one inside the item before it), each as
+  // it began: itemize, enumerate, or enumerate[label=…]
+  const lists: string[] = [];
   const pad = (n: number) => '  '.repeat(n);
   let images = 0;
   const tables = findTables(doc.blocks);
+  const closeList = () => out.push(`${pad(lists.length - 1)}\\end{${lists.pop()!.replace(/\[.*/, '')}}`);
   const closeLists = () => {
-    while (lists.length) out.push(`${pad(lists.length - 1)}\\end{${lists.pop()}}`);
+    while (lists.length) closeList();
   };
   const boxes = new Set<BoxKind>();
   const emit = (blk: Block, b: number) => {
@@ -334,11 +341,13 @@ export function docToLatex(doc: Doc): string {
     }
     const list = blk.kind === 'li' || blk.kind === 'ol';
     const depth = list ? (blk.indent ?? 0) + 1 : 0;
-    const env = blk.kind === 'ol' ? 'enumerate' : 'itemize';
-    while (lists.length > depth || (depth && lists.length === depth && lists[depth - 1] !== env)) out.push(`${pad(lists.length - 1)}\\end{${lists.pop()}}`);
+    // (a numbered list in another style, a) or (ii): enumitem's label; a new style, a new list)
+    const env = blk.kind === 'ol' ? `enumerate${blk.marker ? `[label=${ENUM_LABEL[blk.marker]}]` : ''}` : 'itemize';
+    if (blk.kind === 'ol' && blk.marker) need.add('enumitem');
+    while (lists.length > depth || (depth && lists.length === depth && lists[depth - 1] !== env)) closeList();
     while (lists.length < depth) {
       const e = lists.length === depth - 1 ? env : 'itemize';
-      out.push(`${pad(lists.length)}\\begin{${e}}`);
+      out.push(`${pad(lists.length)}\\begin{${e.replace(/\[.*/, '')}}${/\[.*/.exec(e)?.[0] ?? ''}`);
       lists.push(e);
     }
     let body = inline(blk.items, b);

@@ -29,6 +29,7 @@
   import { isDesktop, setWindowTitle } from '$lib/files';
   import { base } from '$app/paths';
   import { BOX_NAME, isFigure, type Block, type Char, type Item } from '$lib/model';
+  import { listLabels } from '$lib/numbering';
   import { highlight, type Tk } from '$lib/highlight';
   import { cellSpans, findTables } from '$lib/tables';
 
@@ -423,24 +424,8 @@
     return out;
   });
 
-  // numbered list items: each counts on from the one before at its depth (a bullet at that
-  // depth, or anything that isn't a list, starts again; going back out keeps the outer count)
-  const listNums = $derived.by(() => {
-    const out: (number | undefined)[] = [];
-    const count: number[] = [];
-    for (const blk of ed.doc.blocks) {
-      if (blk.kind !== 'li' && blk.kind !== 'ol') {
-        count.length = 0;
-        out.push(undefined);
-        continue;
-      }
-      const d = blk.indent ?? 0;
-      count.length = d + 1;
-      count[d] = blk.kind === 'ol' ? (count[d] ?? 0) + 1 : 0;
-      out.push(blk.kind === 'ol' ? count[d] : undefined);
-    }
-    return out;
-  });
+  // numbered list items: 3., b), (ii)… (see listLabels)
+  const listNums = $derived(listLabels(ed.doc.blocks));
 </script>
 
 <!-- Invisible line spacers that make room for drawings, and probes marking the
@@ -806,12 +791,12 @@
   }
   /* numbered: the number (counted in Editor: listNums), right-aligned against the text */
   .block.ol::after {
-    content: attr(data-n) '.';
+    content: attr(data-n);
     position: absolute;
-    left: calc(var(--bx, 0px) + var(--indent, 0) * 1.4em - 0.6em);
-    width: 1.8em;
+    /* (its right edge where the text starts: a long one, (viii), reaches further left) */
+    right: calc(100% - var(--bx, 0px) - var(--indent, 0) * 1.4em - 1.2em);
     top: 0;
-    text-align: right;
+    white-space: nowrap;
     font-family: var(--mono);
     color: var(--accent);
     transform: scale(0.82);

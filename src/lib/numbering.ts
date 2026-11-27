@@ -3,7 +3,7 @@
 // page, the outline, the exports and the LaTeX import all count here, so they agree.
 
 import { OBJ, unnumberedOf } from './markdown';
-import { BOX_NAME, NUMBERED_BOX, type Block, type Id } from './model';
+import { BOX_NAME, NUMBERED_BOX, type Block, type Id, type ListMarker } from './model';
 
 const textOf = (blk: Block) => blk.items.map((it) => (it.t === 'c' ? it.ch : OBJ)).join('');
 const LEVEL: Record<string, number> = { h1: 0, h2: 1, h3: 2 };
@@ -51,4 +51,71 @@ export function numberLabels(blocks: Block[], within = false): Map<Id, string> {
     if (m?.t === 'm' && m.display && m.num) out.set(m.id, `(${pre}${++eq})`);
   }
   return out;
+}
+
+// ── numbered list items: 1. 2., a) b), (i) (ii)… ──
+
+const alpha = (n: number) => {
+  let s = '';
+  for (; n > 0; n = Math.floor((n - 1) / 26)) s = String.fromCharCode(97 + ((n - 1) % 26)) + s;
+  return s;
+};
+const ROMAN: [number, string][] = [[1000, 'm'], [900, 'cm'], [500, 'd'], [400, 'cd'], [100, 'c'], [90, 'xc'], [50, 'l'], [40, 'xl'], [10, 'x'], [9, 'ix'], [5, 'v'], [4, 'iv'], [1, 'i']];
+const roman = (n: number) => ROMAN.reduce((s, [v, r]) => {
+  for (; n >= v; n -= v) s += r;
+  return s;
+}, '');
+
+/** The `n`th item's number in a style: 3 as `3.`, `c)`, `(iii)`. */
+export function listLabel(n: number, marker?: ListMarker): string {
+  const m = marker ?? '1.';
+  return m.replace(/[1ai]/, m.includes('a') ? alpha(n) : m.includes('i') ? roman(n) : String(n));
+}
+
+/**
+ * Each block's list number as shown (`3.`, `b)`, `(ii)`), undefined if it has none: each item
+ * counts on from the one before at its depth; a bullet there, another style, or anything that
+ * isn't a list starts again (going back out keeps the outer count).
+ */
+export function listLabels(blocks: Block[]): (string | undefined)[] {
+  const out: (string | undefined)[] = [];
+  const count: number[] = [], style: (ListMarker | '1.' | '')[] = [];
+  for (const blk of blocks) {
+    if (blk.kind !== 'li' && blk.kind !== 'ol') {
+      count.length = style.length = 0;
+      out.push(undefined);
+      continue;
+    }
+    const d = blk.indent ?? 0, s = blk.kind === 'ol' ? (blk.marker ?? '1.') : '';
+    count.length = style.length = d + 1;
+    count[d] = s && style[d] === s ? count[d] + 1 : s ? 1 : 0;
+    style[d] = s;
+    out.push(s ? listLabel(count[d], blk.marker) : undefined);
+  }
+  return out;
+}
+
+/**
+ * A list item's marker as typed or written: `a)`, `(ii)`, `3.` → its style and number (null:
+ * not one). i, v, x, l make Roman numerals (to 89), but a single v, x or l (or an i after h) only
+ * after an item numbered that way (`after`).
+ */
+export function parseMarker(s: string, after?: ListMarker | '1.'): { marker?: ListMarker; n: number } | null {
+  const m = /^(\()?(\d{1,3}|[a-z]+)([.)])$/.exec(s);
+  if (!m || (m[1] && m[3] !== ')')) return null;
+  const [, open, t, close] = m;
+  if (/^\d/.test(t)) return open ? null : { marker: close === ')' ? '1)' : undefined, n: +t };
+  const style = (k: 'a' | 'i') => `${open ? '(' : ''}${k}${close}` as ListMarker;
+  const romanAfter = !!after && after.includes('i');
+  const value = romanValue(t);
+  const isRoman = value > 0 && roman(value) === t && (t === 'i' ? !(after?.includes('a')) : t.length > 1 || romanAfter);
+  if (isRoman) return { marker: style('i'), n: value };
+  return t.length === 1 ? { marker: style('a'), n: t.charCodeAt(0) - 96 } : null;
+}
+function romanValue(t: string): number {
+  if (!/^[ivxl]+$/.test(t)) return 0;
+  const v: Record<string, number> = { i: 1, v: 5, x: 10, l: 50 };
+  let n = 0;
+  for (let k = 0; k < t.length; k++) n += v[t[k]] < (v[t[k + 1]] ?? 0) ? -v[t[k]] : v[t[k]];
+  return n;
 }

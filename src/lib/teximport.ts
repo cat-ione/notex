@@ -8,7 +8,7 @@
 import { headingOf } from './markdown';
 import { markdownToDoc } from './mdfile';
 import { BOX_KINDS, BOX_NAME, NUMBERED_BOX, ch, math, uid, type BoxKind, type Doc, type Id, type Item, type NoteSettings } from './model';
-import { numberLabels } from './numbering';
+import { numberLabels, parseMarker } from './numbering';
 
 /** Characters escaped in the LaTeX (\$ \_ …), kept apart from markdown till the note is read. */
 const KEEP: Record<string, string> = { $: '', _: '', '#': '', '*': '', '`': '', '|': '', '=': '', '~': '', '>': '' };
@@ -338,8 +338,16 @@ function environment(env: string, body: string, st: State, depth: number, inBox:
     const items = splitTop(body.replace(/^\s*\[[^\]]*\]/, ''), '\\item').slice(1);
     const out: string[] = [];
     const pad = '  '.repeat(depth);
+    const numbered = base === 'enumerate' || base === 'compactenum' || base === 'inparaenum';
+    // its style: enumitem's [label=(\alph*)], or the enumerate package's [(a)], [i.]… (as a
+    // first item would be written: a list counts its items itself)
+    const arg = /^\s*\[([^\]]*)\]/.exec(body)?.[1] ?? '';
+    const label = (/label\s*=\s*\{?([^,}]*)\}?/.exec(arg)?.[1] ?? (/^[^=]*$/.test(arg) ? arg : ''))
+      .replace(/\\alph\*/, 'a').replace(/\\roman\*/, 'i').replace(/\\arabic\*/, '1').replace(/\s/g, '').toLowerCase();
+    const style = numbered && parseMarker(label);
+    const start = style && style.n === 1 ? `${label} ` : '1. ';
     for (let item of items) {
-      let mark = base === 'enumerate' || base === 'compactenum' || base === 'inparaenum' ? '1. ' : '- ';
+      let mark = numbered ? start : '- ';
       const opt = /^\s*\[((?:[^\][]|\{[^}]*\})*)\]/.exec(item);
       if (opt) {
         item = item.slice(opt[0].length);
@@ -356,7 +364,7 @@ function environment(env: string, body: string, st: State, depth: number, inBox:
         continue;
       }
       lines[first] = pad + mark + lines[first].trim();
-      out.push(...lines.map((l, k) => (k === first || /^\s*([-*+]|\d+[.)])\s/.test(l) ? l : l.trim())));
+      out.push(...lines.map((l, k) => (k === first || /^\s*([-*+]|\d+[.)]|\(?[a-z]{1,5}[.)])\s/.test(l) ? l : l.trim())));
     }
     return out;
   }

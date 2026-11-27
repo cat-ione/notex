@@ -28,6 +28,13 @@ describe('a note as markdown', () => {
     const d: Doc = { ...doc([block([eq()]), block(chars('# A'), 'h1'), block([eq()]), block(chars('# B'), 'h1'), block([eq()])]), settings: { numbering: 'heading' } };
     expect(md(d).match(/\\tag\{[\d.]+\}/g)).toEqual(['\\tag{1}', '\\tag{1.1}', '\\tag{2.1}']);
   });
+  it('lettered and Roman lists as pandoc writes them, and read back in their style', () => {
+    const ol = (t: string, marker?: 'a)' | '(i)', indent = 0) => Object.assign(block(chars(t), 'ol'), marker ? { marker } : {}, indent ? { indent } : {});
+    const d = doc([ol('one'), ol('part', 'a)', 1), ol('part', 'a)', 1), ol('sub', '(i)', 2), ol('sub', '(i)', 2), ol('two')]);
+    const text = md(d);
+    expect(text).toBe('1. one\n  a) part\n  b) part\n    (i) sub\n    (ii) sub\n2. two\n');
+    expect(markdownToDoc(text).blocks.map((b) => b.marker ?? '')).toEqual(['', 'a)', 'a)', '(i)', '(i)', '']);
+  });
   it('boxes to tick as - [ ] and - [x]', () => {
     const d = doc([Object.assign(block(chars('milk'), 'li'), { check: false }), Object.assign(block(chars('eggs'), 'li'), { check: true })]);
     expect(md(d)).toBe('- [ ] milk\n- [x] eggs\n');

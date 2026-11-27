@@ -40,7 +40,28 @@ test('headings, bullets, numbered lists and nesting', async ({ page }) => {
   expect(await kinds(page)).toEqual(['h1', 'h2', 'li', 'li', 'li:1', 'li', 'ol', 'ol']);
   // numbers are counted on
   const nums = await page.locator('.block.ol').evaluateAll((els) => els.map((e) => e.getAttribute('data-n')));
-  expect(nums).toEqual(['1', '2']);
+  expect(nums).toEqual(['1.', '2.']);
+});
+
+test('a problem set: 1. then a) b) under it, (i) (ii) under those, each going on with Enter; b) typed goes on too', async ({ page }) => {
+  await type(page, '1. Groups\n');
+  await page.keyboard.press('Tab');
+  await type(page, 'a) closure\nassociativity\n');
+  await page.keyboard.press('Tab');
+  await type(page, '(i) left\nright\n');
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Shift+Tab');
+  await type(page, 'Rings\n\n');
+  // typed by hand, item by item, as on paper
+  await type(page, 'a. first\n\n');
+  await type(page, 'b. second');
+  const nums = await page.locator('.block.ol').evaluateAll((els) => els.map((e) => [e.getAttribute('data-n'), getComputedStyle(e, '::after').content]));
+  expect(nums.map(([n]) => n)).toEqual(['1.', 'a)', 'b)', '(i)', '(ii)', '2.', 'a.', 'b.']);
+  expect(nums[3][1]).toBe('"(i)"');
+  expect(await text(page)).toBe(['Groups', 'closure', 'associativity', 'left', 'right', 'Rings', 'first', 'second'].join('\n'));
+  // the label's right edge where the text starts, however long it is
+  const edges = await page.locator('.block.ol[data-depth="2"]').evaluateAll((els) => els.map((e) => e.querySelector('.ch')!.getBoundingClientRect().left));
+  expect(edges[0]).toBe(edges[1]);
 });
 
 test('markdown: bold, italic and code, markers hidden away from the caret', async ({ page }) => {
