@@ -5,8 +5,9 @@
 // What a note has no place for (pictures, tikz, layout commands) is left out; a command it
 // doesn't know keeps its text.
 
+import { headingOf } from './markdown';
 import { markdownToDoc } from './mdfile';
-import { BOX_KINDS, BOX_NAME, NUMBERED_BOX, ch, math, uid, type BoxKind, type Doc, type Id, type Item } from './model';
+import { BOX_KINDS, BOX_NAME, NUMBERED_BOX, ch, math, numberLabels, uid, type BoxKind, type Doc, type Id, type Item } from './model';
 
 /** Characters escaped in the LaTeX (\$ \_ …), kept apart from markdown till the note is read. */
 const KEEP: Record<string, string> = { $: '', _: '', '#': '', '*': '', '`': '', '|': '', '=': '', '~': '', '>': '' };
@@ -33,7 +34,7 @@ const DROP = new Set(['tikzpicture', 'tikzcd', 'thebibliography', 'comment', 'fi
 const VERBATIM = new Set(['verbatim', 'verbatim*', 'lstlisting', 'minted', 'Verbatim', 'alltt', 'code']);
 
 /** Commands whose argument is left out with them (layout, metadata). */
-const DROP_ARGS = new Set(['label', 'vspace', 'vspace*', 'hspace', 'hspace*', 'setlength', 'addtolength', 'setcounter', 'addtocounter', 'pagestyle', 'thispagestyle', 'bibliographystyle', 'bibliography', 'input', 'include', 'includegraphics', 'usepackage', 'documentclass', 'newcommand', 'renewcommand', 'providecommand', 'DeclareMathOperator', 'newtheorem', 'theoremstyle', 'numberwithin', 'geometry', 'hypersetup', 'graphicspath', 'tikzset', 'pgfplotsset', 'definecolor', 'newenvironment', 'renewenvironment', 'author', 'date', 'title', 'index', 'phantom', 'hphantom', 'vphantom']);
+const DROP_ARGS = new Set(['label', 'vspace', 'vspace*', 'hspace', 'hspace*', 'setlength', 'addtolength', 'setcounter', 'addtocounter', 'pagestyle', 'thispagestyle', 'bibliographystyle', 'bibliography', 'input', 'include', 'includegraphics', 'usepackage', 'documentclass', 'newcommand', 'renewcommand', 'providecommand', 'DeclareMathOperator', 'newtheorem', 'theoremstyle', 'numberwithin', 'counterwithin', 'counterwithin*', 'stepcounter', 'refstepcounter','geometry', 'hypersetup', 'graphicspath', 'tikzset', 'pgfplotsset', 'definecolor', 'newenvironment', 'renewenvironment', 'author', 'date', 'title', 'index', 'phantom', 'hphantom', 'vphantom']);
 /** Commands that say nothing (spacing, layout). */
 const NOTHING = new Set(['noindent', 'indent', 'medskip', 'smallskip', 'bigskip', 'newpage', 'clearpage', 'cleardoublepage', 'pagebreak', 'linebreak', 'centering', 'raggedright', 'raggedleft', 'maketitle', 'tableofcontents', 'hfill', 'vfill', 'hline', 'toprule', 'midrule', 'bottomrule', 'appendix', 'frontmatter', 'mainmatter', 'backmatter', 'normalsize', 'small', 'footnotesize', 'scriptsize', 'tiny', 'large', 'Large', 'LARGE', 'huge', 'Huge', 'selectfont', 'protect', 'relax', 'null', 'leavevmode', 'nobreak', 'sloppy', 'item', 'bf', 'it', 'rm', 'sf', 'tt', 'em', 'displaystyle']);
 /** Commands as the characters they print. */
@@ -48,6 +49,11 @@ const WORDS: Record<string, string> = {
 const ACCENTS: Record<string, string> = { "'": '́', '`': '̀', '^': '̂', '"': '̈', '~': '̃', '=': '̄', '.': '̇', c: '̧', v: '̌', u: '̆', H: '̋', r: '̊', k: '̨' };
 /** Text styles as markdown: the marker each side. */
 const STYLES: Record<string, string> = { textbf: '**', bfseries: '**', emph: '*', textit: '*', textsl: '*', itshape: '*', texttt: '`', sout: '~~', st: '~~', hl: '==', underline: '', uline: '', textrm: '', textsf: '', textup: '', textnormal: '', textsc: '', mbox: '', text: '', makebox: '', fbox: '', framebox: '', textmd: '' };
+/**
+ * A file numbering within its sections or chapters: equations counted within them, a theorem
+ * numbered within them, or a heading stepping the section by hand (notex's own export).
+ */
+const WITHIN = /\\(?:numberwithin|counterwithin\*?)\s*\{equation\}\s*\{(?:section|chapter)\}|\\newtheorem\s*\{[^}]+\}\s*\{[^}]+\}\s*\[(?:section|chapter)\]|\\section\*\s*\{[^}]*\}\s*\\stepcounter\{section\}/;
 const HEADINGS: Record<string, string> = { part: '#', chapter: '#', section: '#', subsection: '##', subsubsection: '###', paragraph: '###', subparagraph: '###' };
 
 type State = {
@@ -80,7 +86,9 @@ export function latexToDoc(src: string): Doc & { dropped?: string[] } {
     body = /\\maketitle/.test(body) ? body.replace(/\\maketitle/, t) : t + body;
   }
   const lines = blocks(body, st, 0, false);
-  const doc = markdownToDoc(lines.join('\n'));
+  const doc: Doc = markdownToDoc(lines.join('\n'));
+  // numbered within sections (or chapters): the note numbered within its headings
+  if (WITHIN.test(src)) doc.settings = { numbering: 'heading' };
   resolve(doc, st);
   return st.dropped.size ? { ...doc, dropped: [...st.dropped] } : doc;
 }
@@ -522,24 +530,30 @@ function skipEmpty(s: string, i: number): number {
 
 /** References put in (to the numbered formulas and boxes their labels name), and kept characters back. */
 function resolve(doc: Doc, st: State) {
-  // (each with what it shows, numbered as the editor numbers them: see Editor.labels)
+  // (each with what it shows, numbered as the editor numbers them)
   const targets = new Map<string, { id: Id; box: boolean; shows: string }>();
-  let eq = 0, bx = 0, eqN = 0, bxN = 0;
+  // (headings aren't read from the text till the editor has the note: # lines, outside code, are)
+  let code = false;
+  const headed = doc.blocks.map((b) => {
+    const text = b.items.map((it) => (it.t === 'c' ? it.ch : '\0')).join('');
+    if (text.startsWith('```')) code = !code;
+    return !code && headingOf(text)?.level === 1 ? { ...b, kind: 'h1' as const } : b;
+  });
+  const labels = numberLabels(headed, doc.settings?.numbering === 'heading');
+  let eq = 0, bx = 0;
   const seen = new Set<Id>();
   for (const blk of doc.blocks) {
     if (blk.box && !seen.has(blk.box.id)) {
       seen.add(blk.box.id);
       const l = st.boxLabels[bx++];
       if (NUMBERED_BOX.has(blk.box.k)) {
-        const shows = `${BOX_NAME[blk.box.k]} ${++bxN}`;
-        if (l) targets.set(l, { id: blk.box.id, box: true, shows });
+        if (l) targets.set(l, { id: blk.box.id, box: true, shows: labels.get(blk.box.id)! });
       }
     }
     for (const it of blk.items) {
       if (it.t !== 'm' || !it.display || !it.num) continue;
       const l = st.eqLabels[eq++];
-      const shows = `(${++eqN})`;
-      if (l) targets.set(l, { id: it.id, box: false, shows });
+      if (l) targets.set(l, { id: it.id, box: false, shows: labels.get(it.id)! });
     }
   }
   for (const blk of doc.blocks) {

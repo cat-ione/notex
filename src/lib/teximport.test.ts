@@ -75,6 +75,29 @@ describe('LaTeX import', () => {
     expect(d.blocks[2].items.filter(isRefItem).map((i) => (i.root[0] as MSym).v)).toEqual(['Theorem 1', '(1)', '(1)']);
   });
 
+  it('numbers within sections when the file does, its references saying so', () => {
+    const body = String.raw`\begin{equation}\label{a} x \end{equation}
+\section{One}
+\begin{theorem}\label{t} Big. \end{theorem}
+\begin{equation}\label{b} y \end{equation}
+See \ref{t}, \eqref{a} and \eqref{b}.`;
+    const within = latexToDoc(String.raw`\documentclass{article}\numberwithin{equation}{section}\begin{document}` + body + String.raw`\end{document}`);
+    expect(within.settings).toEqual({ numbering: 'heading' });
+    expect(within.blocks.at(-1)!.items.filter(isRefItem).map((i) => (i.root[0] as MSym).v)).toEqual(['Theorem 1.1', '(1)', '(1.1)']);
+    const through = doc(body);
+    expect(through.settings).toBeUndefined();
+    expect(through.blocks.at(-1)!.items.filter(isRefItem).map((i) => (i.root[0] as MSym).v)).toEqual(['Theorem 1', '(1)', '(2)']);
+  });
+
+  it("reads back notex's export of a note numbered within headings", () => {
+    const first = latexToDoc(String.raw`\numberwithin{equation}{section}\begin{document}\section{A}\begin{equation}\label{e} x \end{equation}See \eqref{e}.\end{document}`);
+    // (as the editor has it: the heading read from its text, its # a marker)
+    const asRead: Doc = { ...first, blocks: first.blocks.map((b) => (b.items[0]?.t === 'c' && b.items[0].ch === '#' ? { ...b, kind: 'h1', items: b.items.map((it, o) => (o < 2 ? { ...it, m: true as const } : it)) } : b)) };
+    const again = latexToDoc(docToLatex(asRead));
+    expect(again.settings).toEqual({ numbering: 'heading' });
+    expect(lines(again)).toEqual(lines(first));
+  });
+
   it('keeps escaped characters as themselves, not markdown or math', () => {
     expect(lines(doc('costs \\$5 \\& 10\\% of a\\_b, \\#1 \\{x\\}'))).toEqual(['costs $5 & 10% of a_b, #1 {x}']);
   });
