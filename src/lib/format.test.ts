@@ -120,6 +120,18 @@ describe('boxes, numbered formulas and references', () => {
   });
 });
 
+describe("a note's own settings", () => {
+  const doc = (settings?: Doc['settings']): Doc => ({ blocks: [block(chars('x'))], arrows: [], marks: [], ...(settings ? { settings } : {}) });
+  it('are saved with it and opened again', () => {
+    expect(deserialize(serialize(doc({ numbering: 'heading' }))).settings).toEqual({ numbering: 'heading' });
+  });
+  it('are left out of the file when they are the defaults, and a note without them has the defaults', () => {
+    expect(encode(doc({})).settings).toBeUndefined();
+    expect(encode(doc()).settings).toBeUndefined();
+    expect(deserialize(serialize(doc())).settings).toBeUndefined();
+  });
+});
+
 describe('notes from before the markdown was text', () => {
   const v1 = (blocks: unknown[]) => JSON.stringify({ format: 'notex', version: 1, blocks, arrows: [] });
   it('get markers for their styles', () => {

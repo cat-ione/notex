@@ -10,13 +10,20 @@
 
   let { ed }: { ed: Editor } = $props();
 
-  type Row = { label: string; tip: string; value?: () => string; change?: (dir: 1 | -1) => void; act?: () => void; hint?: string | (() => string) };
+  type Row = { label: string; tip: string; section?: string; value?: () => string; change?: (dir: 1 | -1) => void; act?: () => void; hint?: string | (() => string) };
 
   const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n));
   const onCount = () => SUB_GROUPS.filter((g) => ed.config.typing.substitutions[g.id]).length;
   const mineCount = () => Object.keys(ed.config.snippets.math).length + Object.keys(ed.config.snippets.text).length;
   const rows: Row[] = [
-    { label: 'theme', tip: 'Colour scheme: midnight, phosphor or paper. Define your own under "themes" in the config file.', value: () => ed.config.theme, change: (d) => ed.cycleTheme(d) },
+    {
+      section: 'this note',
+      label: 'numbering',
+      tip: 'Through the note: formulas and theorems count on to the end, (12) and Theorem 7. Within headings: each # heading starts them again, (2.5) and Theorem 2.3. Kept in this note (\\numberwithin switches it too).',
+      value: () => (ed.doc.settings?.numbering === 'heading' ? 'within headings' : 'through the note'),
+      change: () => ed.toggleNumbering(),
+    },
+    { section: 'all notes', label: 'theme', tip: 'Colour scheme: midnight, phosphor or paper. Define your own under "themes" in the config file.', value: () => ed.config.theme, change: (d) => ed.cycleTheme(d) },
     { label: 'text size', tip: 'Font size of the note, in pixels.', value: () => `${ed.config.fontSize}px`, change: (d) => ed.updateConfig({ fontSize: clamp(ed.config.fontSize + d, 11, 28) }) },
     { label: 'page width', tip: 'Maximum width of the page, in pixels. Wider pages fit more on a line.', value: () => `${ed.config.pageWidth}px`, change: (d) => ed.updateConfig({ pageWidth: clamp(ed.config.pageWidth + d * 40, 480, 1600) }) },
     {
@@ -331,6 +338,7 @@
     {:else}
       <div class="title">settings</div>
       {#each rows as r, i}
+        {#if r.section}<div class="section">{r.section}</div>{/if}
         <div class="row" class:sel={i === sel} data-tip={r.tip} onmousemove={(e) => mouseMoved(e) && (sel = i)} onclick={() => (r.act ? r.act() : r.change?.(1))}>
           <span class="label">{r.label}</span>
           {#if r.value}

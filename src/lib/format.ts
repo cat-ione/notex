@@ -7,12 +7,13 @@
 //   { format: 'notex', version: 1,
 //     blocks: [{ kind, content: ['plain text', { s: 'bold text', b: 1 }, { m: MRow, id, d?: 1 }, ...] }],
 //     arrows: [{ from: ['c0.4', 'c0.5', '<math node id>'], to: [...], ... }],
-//     marks: [{ kind: 'circle', at: [...], ... }] }
+//     marks: [{ kind: 'circle', at: [...], ... }],
+//     settings?: { numbering: 'heading' } }   (the note's own settings, when not the defaults)
 //
 // Anchor forms: `c<block>.<offset>` a character, `b<block>` a whole block,
 // anything else a math item / math node id.
 
-import { block, ch, chars, type Arrow, type Box, type Mark, type Block, type BlockKind, type Doc, type Id, type Item, type MRow } from './model';
+import { block, ch, chars, type Arrow, type Box, type Mark, type Block, type BlockKind, type Doc, type Id, type Item, type MRow, type NoteSettings } from './model';
 import type { Placed, Shape } from './sketch/shapes';
 import { headingOf } from './markdown';
 import { structureTables } from './tables';
@@ -29,7 +30,7 @@ type FileMark = Omit<Mark, 'id'>;
 /** What's drawn on the note: each shape's block (`at`) as `b<index>`. */
 type FileInk = Placed;
 /** Version 2: the markdown is in the text (** ` # ```); version 1 had styles and kinds for it. */
-export type NoteFile = { format: 'notex'; version: 1 | 2; blocks: FileBlock[]; arrows: FileArrow[]; marks?: FileMark[]; ink?: FileInk[] };
+export type NoteFile = { format: 'notex'; version: 1 | 2; blocks: FileBlock[]; arrows: FileArrow[]; marks?: FileMark[]; ink?: FileInk[]; settings?: NoteSettings };
 
 /**
  * Each block's part of the file, by block, for blocks that never change once made (the
@@ -59,6 +60,7 @@ export function encode(doc: Doc, parts?: FileParts): NoteFile {
   // (a shape on a block that's gone goes too)
   const ink = (doc.ink ?? []).filter((s) => where.has(s.at)).map((s) => ({ ...s, at: where.get(s.at)! }) as FileInk);
   if (ink.length) file.ink = ink;
+  if (hasSettings(doc.settings)) file.settings = { ...doc.settings };
   return file;
 }
 
@@ -139,8 +141,13 @@ export function decode(file: NoteFile): Doc {
   const arrows: Arrow[] = file.arrows.map((a) => ({ ...a, id: `a${Date.now().toString(36)}${n++}`, from: a.from.map(resolve), to: a.to.map(resolve) }));
   const marks: Mark[] = (file.marks ?? []).map((m) => ({ ...m, id: `k${Date.now().toString(36)}${n++}`, at: m.at.map(resolve) }));
   const ink: Placed[] = (file.ink ?? []).map((s) => ({ ...s, at: resolve(s.at) }) as Placed).filter((s) => blocks.some((b) => b.id === s.at));
-  return withMarkdown({ blocks, arrows, marks, ...(ink.length ? { ink } : {}) });
+  return withMarkdown({ blocks, arrows, marks, ...(ink.length ? { ink } : {}), ...settingsOf(file.settings) });
 }
+
+/** Whether a note has settings of its own (an empty object is the defaults). */
+export const hasSettings = (s: NoteSettings | undefined): s is NoteSettings => !!s && Object.keys(s).length > 0;
+/** A note's settings as a part of its Doc: nothing when they're the defaults. */
+export const settingsOf = (s: NoteSettings | undefined): { settings?: NoteSettings } => (hasSettings(s) ? { settings: { ...s } } : {});
 
 /**
  * A note from before the markdown was in the text (styles, headings and code blocks as
@@ -214,5 +221,5 @@ export function deserialize(text: string): Doc {
   // Raw in-memory documents (older saves, clipboard JSON).
   const doc = data?.doc ?? data;
   if (!doc || !Array.isArray(doc.blocks)) throw new Error('not a notex note');
-  return withMarkdown({ blocks: doc.blocks, arrows: doc.arrows ?? [], marks: doc.marks ?? [], ...(doc.ink ? { ink: doc.ink } : {}) });
+  return withMarkdown({ blocks: doc.blocks, arrows: doc.arrows ?? [], marks: doc.marks ?? [], ...(doc.ink ? { ink: doc.ink } : {}), ...settingsOf(doc.settings) });
 }

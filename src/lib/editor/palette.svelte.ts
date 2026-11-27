@@ -304,6 +304,12 @@ export class Palette {
       ...BOX_KINDS.map((k): PaletteEntry => ({ name: k, desc: BOX_DESC[k], run: () => this.ed.setBox(k), keep: true, tags: 'box environment structure' })),
       { name: 'number', desc: 'number the display formula here: (1), (2)…', run: () => this.ed.toggleEqNumber() },
       { name: 'ref', desc: 'refer to a numbered formula or theorem: (3), Theorem 2', run: () => this.openPalette('ref') },
+      {
+        name: 'numberwithin',
+        desc: this.ed.doc.settings?.numbering === 'heading' ? 'number through the note again: (12), Theorem 7' : 'number within each # heading: (2.5), Theorem 2.3 (this note)',
+        run: () => this.ed.toggleNumbering(),
+        tags: 'numbering setting',
+      },
       { name: 'link', desc: 'link to a note: [[its name]]; a web address links by itself', run: () => this.ed.typeText('[[]]', 2) },
       { name: 'fold', desc: 'fold or unfold the section under this heading  ctrl+.', run: () => this.ed.toggleFold() },
       { name: 'foldall', desc: 'fold every section', run: () => this.ed.foldAll(true) },

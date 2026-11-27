@@ -26,7 +26,7 @@ import { docToLatex } from './export';
 import { inlineItems, parsePaste, type PastedBlock } from './paste';
 import { docToMarkdown } from './mdfile';
 import { BOLD, CODE, HIGHLIGHT, ITALIC, LINK, MARK, OBJ, STRIKE, closesFence, fenceOf, headingOf, parseInline, ruleBlock, type Link } from './markdown';
-import { withMarkdown, type FileParts } from './format';
+import { settingsOf, withMarkdown, type FileParts } from './format';
 import { welcomeDoc } from './welcome';
 import { imageSrc, pickImageFiles } from './images';
 import * as F from './files';
@@ -52,7 +52,7 @@ import { Finder } from './editor/find.svelte';
 import { Tables } from './editor/tables.svelte';
 import { labelled } from './sketch/shapes';
 import type { Placed } from './sketch/shapes';
-import { allIds, block, BOX_KINDS, BOX_NAME, ch, chars, cloneRow, cmd, isFigure, isListKind, isRefItem, MAX_INDENT, math, plainCopy, NUMBERED_BOX, sym, uid, type BoxKind, type MSym, type Attach, type NoteAt, type Char, type Arrow, type Block, type Mark, type MarkKind, type BlockKind, type Doc, type Id, type Item, type MathItem, type MCmd, type MNode, type MRow } from './model';
+import { allIds, block, BOX_KINDS, BOX_NAME, ch, chars, cloneRow, cmd, isFigure, isListKind, isRefItem, MAX_INDENT, math, numberLabels, plainCopy, NUMBERED_BOX, sym, uid, type BoxKind, type NoteSettings, type MSym, type Attach, type NoteAt, type Char, type Arrow, type Block, type Mark, type MarkKind, type BlockKind, type Doc, type Id, type Item, type MathItem, type MCmd, type MNode, type MRow } from './model';
 
 export type Mode = 'text' | 'math' | 'pick' | 'style' | 'hint' | 'palette' | 'sketch';
 
@@ -490,6 +490,7 @@ export class Editor {
       arrows: plainCopy(this.doc.arrows),
       marks: plainCopy(this.doc.marks),
       ...(this.doc.ink?.length ? { ink: plainCopy(this.doc.ink) } : {}),
+      ...settingsOf(this.doc.settings),
     };
   }
 
@@ -551,7 +552,8 @@ export class Editor {
       return j;
     });
     const ink = d.ink?.length ? `,"ink":${JSON.stringify(d.ink)}` : '';
-    return `{"blocks":[${parts.join(',')}],"arrows":${JSON.stringify(d.arrows)},"marks":${JSON.stringify(d.marks)}${ink}}`;
+    const settings = d.settings ? `,"settings":${JSON.stringify(d.settings)}` : '';
+    return `{"blocks":[${parts.join(',')}],"arrows":${JSON.stringify(d.arrows)},"marks":${JSON.stringify(d.marks)}${ink}${settings}}`;
   }
 
   // ── tips ──
@@ -726,6 +728,7 @@ export class Editor {
     this.doc.arrows = structuredClone(s.doc.arrows);
     this.doc.marks = structuredClone(s.doc.marks);
     this.doc.ink = s.doc.ink ? structuredClone(s.doc.ink) : undefined;
+    this.doc.settings = s.doc.settings ? { ...s.doc.settings } : undefined;
     this.doc.blocks.forEach((blk, i) => this.blockSnaps.set(blk, s.doc.blocks[i]));
     this.b = Math.min(s.b, this.doc.blocks.length - 1);
     this.o = Math.min(s.o, this.blk.items.length);
@@ -3098,21 +3101,27 @@ export class Editor {
 
   /**
    * What each numbered thing is called, by id: a numbered display formula's `(3)`, a
-   * numbered box's `Theorem 2` (theorems, lemmas… definitions and examples count together).
+   * numbered box's `Theorem 2` (theorems, lemmas… definitions and examples count together),
+   * or `(2.5)` and `Theorem 2.3` when the note numbers within its headings.
    */
-  labels = $derived.by(() => {
-    const out = new Map<Id, string>();
-    let eq = 0, bx = 0;
-    const blocks = this.doc.blocks;
-    for (let b = 0; b < blocks.length; b++) {
-      const blk = blocks[b], box = blk.box;
-      if (box && NUMBERED_BOX.has(box.k) && blocks[b - 1]?.box?.id !== box.id) out.set(box.id, `${BOX_NAME[box.k]} ${++bx}`);
-      // (a display formula is a line of its own)
-      const m = blk.items[0];
-      if (m?.t === 'm' && m.display && m.num) out.set(m.id, `(${++eq})`);
-    }
-    return out;
-  });
+  labels = $derived(numberLabels(this.doc.blocks, this.doc.settings?.numbering === 'heading'));
+
+  /** Change one of the note's own settings (undone as an edit); a default isn't kept. */
+  setNoteSetting<K extends keyof NoteSettings>(key: K, value: NoteSettings[K] | undefined) {
+    this.checkpoint();
+    const s = { ...this.doc.settings };
+    if (value === undefined) delete s[key];
+    else s[key] = value;
+    this.doc.settings = Object.keys(s).length ? s : undefined;
+    this.touch();
+  }
+
+  /** Number formulas and boxes within each # heading, (2.5) and Theorem 2.3, or through the note. */
+  toggleNumbering() {
+    const within = this.doc.settings?.numbering !== 'heading';
+    this.setNoteSetting('numbering', within ? 'heading' : undefined);
+    this.flash(within ? 'numbered within headings: (2.5), Theorem 2.3' : 'numbered through the note: (1), Theorem 1');
+  }
 
   /** References show what they point at now (a renumbering, or a target gone: ?). */
   private relabelRefs() {
@@ -3708,7 +3717,7 @@ export class Editor {
       const d = JSON.parse(await navigator.clipboard.readText());
       if (!Array.isArray(d.blocks)) throw 0;
       this.checkpoint();
-      this.doc = withMarkdown({ blocks: d.blocks, arrows: d.arrows ?? [], marks: d.marks ?? [] });
+      this.doc = withMarkdown({ blocks: d.blocks, arrows: d.arrows ?? [], marks: d.marks ?? [], ...settingsOf(d.settings) });
       this.derive(0, Infinity);
       this.b = 0;
       this.o = 0;
