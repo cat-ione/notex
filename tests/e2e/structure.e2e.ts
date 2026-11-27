@@ -291,6 +291,19 @@ test.describe('folding and the outline', () => {
     await page.waitForFunction(() => (window as any).__nx);
     await expect(page.locator('.block.folded')).toHaveCount(4);
   });
+  test('the fold mark sits in the middle of its heading’s line at every level, and a click near its edge still folds', async ({ page }) => {
+    for (const line of ['# One', 'a', '## Two', 'b', '### Three', 'c']) await type(page, line + '\n');
+    for (const kind of ['h1', 'h2', 'h3']) {
+      const head = page.locator(`.block.${kind}`).first();
+      const mark = (await head.locator('.foldbtn').boundingBox())!;
+      const ch = (await head.locator('.ch:not(.mk)').first().boundingBox())!;
+      expect(Math.abs(mark.y + mark.height / 2 - (ch.y + ch.height / 2))).toBeLessThan(2);
+      expect(mark.width).toBeGreaterThanOrEqual(24);
+    }
+    const mark = (await page.locator('.block.h3 .foldbtn').boundingBox())!;
+    await page.mouse.click(mark.x + 3, mark.y + 3);
+    await expect(page.locator('.block.h3 .foldbtn.folded')).toHaveCount(1);
+  });
   test('find unfolds what it finds', async ({ page }) => {
     await sections(page);
     await page.keyboard.press('Control+Home');

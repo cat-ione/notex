@@ -725,6 +725,7 @@
        their last size is remembered so the page doesn't jump */
     content-visibility: auto;
     contain-intrinsic-size: auto 2.1em;
+    /* (what's in the margin, as a heading's fold mark, must stay within this) */
     overflow-clip-margin: 40px;
   }
   .block::before {
@@ -902,18 +903,19 @@
     color: var(--muted);
     user-select: none;
   }
-  /* a heading's fold mark, in the margin: shown on hover, always when folded */
+  /* a heading's fold mark, in the margin: shown on hover, always when folded. As tall as the
+     heading's first line (its line height, in the heading's own size) so the mark sits in its
+     middle at every level, and wide enough to hit; only the mark itself is drawn small. (Inside
+     the block's overflow-clip-margin: past it, the mark can't be seen or clicked.) */
   .foldbtn {
     position: absolute;
-    left: -38px;
+    left: -40px;
     top: 0;
-    width: 16px;
-    height: 100%;
-    max-height: 2.1em;
+    width: 24px;
+    height: 1lh;
     display: flex;
     align-items: center;
     justify-content: center;
-    font-size: 0.6em;
     color: var(--muted);
     cursor: pointer;
     opacity: 0;
@@ -922,6 +924,8 @@
   }
   .foldbtn::after {
     content: '▾';
+    font-size: max(0.7em, 13px);
+    line-height: 1;
   }
   .foldbtn.folded::after {
     content: '▸';
