@@ -23,6 +23,11 @@ describe('a note as markdown', () => {
     const d = doc([block([...chars('so '), math([sym('x'), sym('+'), sym('1')]), ...chars('.')]), block([eq]), block([math([sym('F')], true)])]);
     expect(md(d)).toBe('so $x+1$.\n\n$$\nE \\tag{1}\n$$\n\n$$\nF\n$$\n');
   });
+  it('a numbered display formula tagged as the note numbers it, within headings too', () => {
+    const eq = () => Object.assign(math([sym('E')], true), { num: true as const });
+    const d: Doc = { ...doc([block([eq()]), block(chars('# A'), 'h1'), block([eq()]), block(chars('# B'), 'h1'), block([eq()])]), settings: { numbering: 'heading' } };
+    expect(md(d).match(/\\tag\{[\d.]+\}/g)).toEqual(['\\tag{1}', '\\tag{1.1}', '\\tag{2.1}']);
+  });
   it('boxes to tick as - [ ] and - [x]', () => {
     const d = doc([Object.assign(block(chars('milk'), 'li'), { check: false }), Object.assign(block(chars('eggs'), 'li'), { check: true })]);
     expect(md(d)).toBe('- [ ] milk\n- [x] eggs\n');

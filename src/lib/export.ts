@@ -131,6 +131,10 @@ const PKG = {
 
 export function docToLatex(doc: Doc): string {
   const ix = indexDoc(doc);
+  // numbered within headings (when anything is numbered): headings count as sections
+  const eqs = doc.blocks.some((b) => b.items[0]?.t === 'm' && b.items[0].display && b.items[0].num);
+  const thms = doc.blocks.some((b) => b.box && NUMBERED_BOX.has(b.box.k));
+  const within = doc.settings?.numbering === 'heading' && (eqs || thms);
   const need = new Set<keyof typeof PKG>();
   const taken: Span[] = [];
   let skipped = 0;
@@ -247,7 +251,7 @@ export function docToLatex(doc: Doc): string {
         const r = it.root[0] as MSym;
         refs = true;
         if (cur) (out += CLOSE(cur)), (cur = '');
-        out += pre + (/^\(/.test(r.v) ? `\\eqref{${labelOf(r.ref!)}}` : `${r.v.replace(/\s*\d+$/, '')}~\\ref{${labelOf(r.ref!)}}`) + post;
+        out += pre + (/^\(/.test(r.v) ? `\\eqref{${labelOf(r.ref!)}}` : `${r.v.replace(/\s*[\d.]+$/, '')}~\\ref{${labelOf(r.ref!)}}`) + post;
         return;
       }
       const st = styleOf(it);
@@ -341,7 +345,8 @@ export function docToLatex(doc: Doc): string {
       out.push(`\\begin{${box.k}}${named ? `[${named[1]}]` : ''}${NUMBERED_BOX.has(box.k) ? `\\label{${labelOf(box.id)}}` : ''}`);
     }
     if (ruleBlock(blk)) out.push('\\noindent\\rule{\\linewidth}{0.4pt}\n');
-    else if (blk.kind === 'h1') out.push(`\\section*{${body}}`);
+    // (numbered within headings: each one counts as a section, for the numbers after it)
+    else if (blk.kind === 'h1') out.push(`\\section*{${body}}` + (within ? '\\stepcounter{section}' : ''));
     else if (blk.kind === 'h2') out.push(`\\subsection*{${body}}`);
     else if (blk.kind === 'h3') out.push(`\\subsubsection*{${body}}`);
     else if (list && blk.kind === 'li' && blk.check !== undefined) (need.add('amssymb'), out.push(`${pad(depth)}\\item[$${blk.check ? '\\boxtimes' : '\\square'}$] ${body}`));
@@ -368,12 +373,19 @@ export function docToLatex(doc: Doc): string {
   // the boxes' environments (theorems… examples numbered together)
   const thm = [...boxes].filter((k) => NUMBERED_BOX.has(k) || k === 'remark');
   if (thm.length) {
-    const def = (k: BoxKind) => (k === 'remark' ? `\\newtheorem*{remark}{Remark}` : k === 'theorem' ? `\\newtheorem{theorem}{Theorem}` : `\\newtheorem{${k}}[theorem]{${BOX_NAME[k]}}`);
+    const def = (k: BoxKind) => (k === 'remark' ? `\\newtheorem*{remark}{Remark}` : k === 'theorem' ? `\\newtheorem{theorem}{Theorem}${within ? '[section]' : ''}` : `\\newtheorem{${k}}[theorem]{${BOX_NAME[k]}}`);
     const plain = thm.filter((k) => ['lemma', 'proposition', 'corollary'].includes(k));
     const defs = thm.filter((k) => k === 'definition' || k === 'example');
     head.push(`%   ${def('theorem')}`, ...plain.map((k) => `%   ${def(k)}`));
     if (defs.length) head.push('%   \\theoremstyle{definition}', ...defs.map((k) => `%   ${def(k)}`));
     if (thm.includes('remark')) head.push('%   \\theoremstyle{remark}', `%   ${def('remark')}`);
+  }
+  // numbered within headings: counted again from each section, plain before the first (as in the note)
+  if (within) {
+    if (!head.length) head.push('% preamble:');
+    const plainFirst = (c: string) => `%   \\renewcommand{\\the${c}}{\\ifnum\\value{section}>0 \\thesection.\\fi\\arabic{${c}}}`;
+    if (eqs) head.push('%   \\counterwithin*{equation}{section}', plainFirst('equation'));
+    if (thms) head.push(plainFirst('theorem'));
   }
   if (names.size) head.push('% (drawings use tikzmark: compile twice)');
   if (images) head.push(`% ${images} image(s): save them from the note as image1, image2, …`);

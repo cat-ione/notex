@@ -7,7 +7,7 @@
 // as >, images inline. Drawings (arrows, marks, diagrams, what's drawn on the note) have no
 // markdown: they're counted, to say so.
 
-import { block, chars, isRefItem, math, uid, type Block, type BoxKind, type Doc, type Item, type MSym } from './model';
+import { block, chars, isRefItem, math, numberLabels, uid, type Block, type BoxKind, type Doc, type Item, type MSym } from './model';
 import { toLatex } from './math/latex';
 import { parseLatex } from './math/parse';
 import { parsePaste } from './paste';
@@ -25,8 +25,9 @@ function lineText(items: Item[]): string {
 export function docToMarkdown(doc: Doc): { text: string; lost: number } {
   const blocks = doc.blocks, tables = findTables(blocks);
   let lost = doc.arrows.length + doc.marks.length + (doc.ink?.length ?? 0);
-  // numbered lists count on as in the note
+  // numbered lists count on as in the note, and numbered formulas are tagged as numbered there
   const count: number[] = [];
+  const nums = numberLabels(blocks, doc.settings?.numbering === 'heading');
   const lines: string[] = [];
   /** Whether block `b` follows `b - 1` with no blank line: list items, table rows, code lines. */
   const tight = (b: number) => {
@@ -53,7 +54,7 @@ export function docToMarkdown(doc: Doc): { text: string; lost: number } {
       out.push(`<!-- a diagram: not in markdown${blk.items.length ? ` (${lineText(blk.items)})` : ''} -->`);
     } else if (blk.items.length === 1 && blk.items[0].t === 'm' && blk.items[0].display) {
       const m = blk.items[0];
-      out.push('$$', toLatex(m.root).trim() + (m.num ? ` \\tag{${numberOf(doc, m.id)}}` : ''), '$$');
+      out.push('$$', toLatex(m.root).trim() + (m.num ? ` \\tag{${nums.get(m.id)?.slice(1, -1) ?? ''}}` : ''), '$$');
     } else if (blk.kind === 'li' || blk.kind === 'ol') {
       const d = blk.indent ?? 0;
       const tick = blk.kind === 'li' && blk.check !== undefined ? (blk.check ? '[x] ' : '[ ] ') : '';
@@ -67,19 +68,6 @@ export function docToMarkdown(doc: Doc): { text: string; lost: number } {
   // (no blank line first, one newline at the end)
   while (lines[0] === '') lines.shift();
   return { text: lines.join('\n').replace(/\s+$/, '') + '\n', lost };
-}
-
-/** A numbered formula's number, counted as the note counts them. */
-function numberOf(doc: Doc, id: string): number {
-  let n = 0;
-  for (const blk of doc.blocks) {
-    const m = blk.items[0];
-    if (m?.t === 'm' && m.display && m.num) {
-      n++;
-      if (m.id === id) return n;
-    }
-  }
-  return n;
 }
 
 /** A callout's type as a kind of box (Obsidian's own types as the nearest). */

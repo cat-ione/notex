@@ -216,6 +216,26 @@ describe('boxes, boxes to tick, numbered formulas, references and links', () => 
     expect(tex).toContain(`by \\eqref{nx:${eq.id}} and Theorem~\\ref{nx:tt}`);
     expect(tex).toContain('\\usepackage{amsmath}');
   });
+  it('numbered within headings: each heading steps the section, numbers count within it and plain before the first', () => {
+    const eq = Object.assign(math([sym('E')], true), { num: true as const });
+    const t = Object.assign(block(chars('So.')), { box: { k: 'lemma' as const, id: 't' } });
+    const ref = math([{ k: 'sym', id: 'r', v: 'Lemma 2.3', ref: 't' }]);
+    const tex = docToLatex({ ...doc([block(chars('Sums'), 'h1'), block([eq]), t, block([ref])]), settings: { numbering: 'heading' } });
+    expect(tex).toContain(String.raw`\section*{Sums}\stepcounter{section}`);
+    expect(tex).toContain(String.raw`%   \counterwithin*{equation}{section}`);
+    expect(tex).toContain(String.raw`%   \renewcommand{\theequation}{\ifnum\value{section}>0 \thesection.\fi\arabic{equation}}`);
+    expect(tex).toContain(String.raw`%   \newtheorem{theorem}{Theorem}[section]`);
+    expect(tex).toContain(String.raw`%   \renewcommand{\thetheorem}{\ifnum\value{section}>0 \thesection.\fi\arabic{theorem}}`);
+    // (the number's dot isn't left in the name)
+    expect(tex).toContain(String.raw`Lemma~\ref{nx:t}`);
+  });
+  it('numbered through the note, or with nothing numbered, headings stay as they were', () => {
+    const eq = Object.assign(math([sym('E')], true), { num: true as const });
+    expect(docToLatex(doc([block(chars('Sums'), 'h1'), block([eq])]))).not.toContain('stepcounter');
+    const tex = docToLatex({ ...doc([block(chars('Sums'), 'h1'), block(chars('x'))]), settings: { numbering: 'heading' } });
+    expect(tex).not.toContain('stepcounter');
+    expect(tex).not.toContain('preamble');
+  });
   it('links: a web address as \\url (no escapes), [text](address) as \\href, [[a note]] as its text', () => {
     const tex = docToLatex(doc([block(chars('see https://a.b/c_d and [docs](https://x.y/%7E) and [[Fourier]].'))]));
     expect(tex).toContain('see \\url{https://a.b/c_d} and \\href{https://x.y/\\%7E}{docs} and Fourier.');
