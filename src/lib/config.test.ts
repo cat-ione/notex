@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { allThemes, configToText, DEFAULT_CONFIG, parseConfig, withDefaults } from './config';
+import { allThemes, configToText, DEFAULT_CONFIG, forNote, getPath, parseConfig, setPath, withDefaults } from './config';
 
 describe('config', () => {
   it('fills in missing fields from defaults', () => {
@@ -28,5 +28,23 @@ describe('config', () => {
   it('lists built-in and custom themes once each', () => {
     const c = withDefaults({ themes: { midnight: { colors: {} }, neon: { colors: {} } } });
     expect(allThemes(c)).toEqual(['midnight', 'phosphor', 'paper', 'neon']);
+  });
+});
+
+describe("a note's own settings", () => {
+  it('go over the settings for all notes, nested ones too, leaving the rest as it is', () => {
+    const c = forNote(DEFAULT_CONFIG, { fontSize: 20, typing: { autoMath: false }, numbering: 'heading' });
+    expect([c.fontSize, c.typing.autoMath, c.typing.pairBrackets, c.numbering, c.theme]).toEqual([20, false, true, 'heading', 'midnight']);
+    expect(DEFAULT_CONFIG.fontSize).toBe(16);
+  });
+  it('only those a note can set, and only of the right type', () => {
+    const c = forNote(DEFAULT_CONFIG, { css: 'body{}', fontSize: 'big', ui: { toolbar: false } });
+    expect([c.css, c.fontSize, c.ui.toolbar]).toEqual(['', 16, true]);
+  });
+  it('set and taken away by path; an object left empty goes too', () => {
+    const s = setPath({}, 'typing.autoMath', false);
+    expect(s).toEqual({ typing: { autoMath: false } });
+    expect(getPath(s, 'typing.autoMath')).toBe(false);
+    expect(setPath(s, 'typing.autoMath', undefined)).toEqual({});
   });
 });

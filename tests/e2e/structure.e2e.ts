@@ -234,14 +234,16 @@ test.describe('numbered formulas and references', () => {
     expect(await ed(page, (e) => e.doc.settings)).toEqual({ numbering: 'heading' });
     await page.keyboard.press('Control+z');
     await expect(page.locator('.math.ref')).toHaveText('(2)');
-    // the settings' "this note" row says which, and switches it
+    // the settings' "this note" tab says which, and switches it
     await page.keyboard.press('Control+,');
+    await page.locator('.scrim .tab', { hasText: 'this note' }).click();
     const row = page.locator('.scrim .row', { has: page.locator('.label', { hasText: /^numbering$/ }) });
     await expect(row.locator('.value')).toContainText('through the note');
     await row.click();
     await expect(row.locator('.value')).toContainText('within headings');
     await page.keyboard.press('Escape');
     await expect(page.locator('.math.ref')).toHaveText('(2.1)');
+    expect(await ed(page, (e) => e.globalConfig.numbering)).toBe('through');
   });
   test('Backspace takes a reference away whole', async ({ page }) => {
     await display(page, 'a');

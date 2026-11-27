@@ -82,7 +82,7 @@ test('settings: the keys footer and ⏎ only after keys', async ({ page }) => {
   await page.keyboard.press('Control+,');
   await expect(page.locator('.scrim .foot')).toBeVisible();
   await expect(page.locator('.scrim .hint').first()).toContainText('⏎');
-  await page.locator('.scrim .title').click();
+  await page.locator('.scrim .title').click({ position: { x: 4, y: 4 } }); // (not on its tabs)
   await expect(page.locator('.scrim .foot')).toBeHidden();
   await expect(page.locator('.scrim .hint').first()).toContainText('›');
   await expect(page.locator('.scrim .hint').first()).not.toContainText('⏎');

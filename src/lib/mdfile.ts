@@ -8,7 +8,7 @@
 // markdown: they're counted, to say so.
 
 import { block, chars, isRefItem, math, uid, type Block, type BoxKind, type Doc, type Item, type MSym } from './model';
-import { listLabels, numberLabels } from './numbering';
+import { listLabels, numberLabels, numberingOf, type Numbering } from './numbering';
 import { toLatex } from './math/latex';
 import { parseLatex } from './math/parse';
 import { parsePaste } from './paste';
@@ -23,13 +23,13 @@ function lineText(items: Item[]): string {
 }
 
 /** The note as markdown, and how many drawings couldn't go in it. */
-export function docToMarkdown(doc: Doc): { text: string; lost: number } {
+export function docToMarkdown(doc: Doc, num: Numbering = numberingOf(doc.settings)): { text: string; lost: number } {
   const blocks = doc.blocks, tables = findTables(blocks);
   let lost = doc.arrows.length + doc.marks.length + (doc.ink?.length ?? 0);
   // numbered lists count on as in the note (b), (ii)… as pandoc writes them), and numbered
   // formulas are tagged as numbered there
   const listNums = listLabels(blocks);
-  const nums = numberLabels(blocks, doc.settings?.numbering === 'heading');
+  const nums = numberLabels(blocks, num.within);
   const lines: string[] = [];
   /** Whether block `b` follows `b - 1` with no blank line: list items, table rows, code lines. */
   const tight = (b: number) => {

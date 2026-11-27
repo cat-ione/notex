@@ -52,8 +52,8 @@ import { Finder } from './editor/find.svelte';
 import { Tables } from './editor/tables.svelte';
 import { labelled } from './sketch/shapes';
 import type { Placed } from './sketch/shapes';
-import { allIds, block, BOX_KINDS, BOX_NAME, ch, chars, cloneRow, cmd, isFigure, isListKind, isRefItem, MAX_INDENT, math, plainCopy, NUMBERED_BOX, OWN_COUNT, sym, uid, type BoxKind, type NoteSettings, type MSym, type Attach, type NoteAt, type Char, type Arrow, type Block, type Mark, type MarkKind, type BlockKind, type Doc, type Id, type Item, type MathItem, type MCmd, type MNode, type MRow } from './model';
-import { GIVEN, headingNumbers, numberLabels, parseMarker } from './numbering';
+import { allIds, block, BOX_KINDS, BOX_NAME, ch, chars, cloneRow, cmd, isFigure, isListKind, isRefItem, MAX_INDENT, math, plainCopy, NUMBERED_BOX, OWN_COUNT, sym, uid, type BoxKind, type MSym, type Attach, type NoteAt, type Char, type Arrow, type Block, type Mark, type MarkKind, type BlockKind, type Doc, type Id, type Item, type MathItem, type MCmd, type MNode, type MRow } from './model';
+import { GIVEN, headingNumbers, numberLabels, parseMarker, type Numbering } from './numbering';
 
 export type Mode = 'text' | 'math' | 'pick' | 'style' | 'hint' | 'palette' | 'sketch';
 
@@ -182,11 +182,16 @@ export class Editor {
   label = $state<{ text: string; at: number; anchor: number | null } | null>(null);
   message = $state('');
   showHelp = $state(false);
-  config = $state<C.Config>(C.DEFAULT_CONFIG);
+  /** The settings for all notes (what's saved in the config). */
+  globalConfig = $state<C.Config>(C.DEFAULT_CONFIG);
+  /** The settings in use: those for all notes, with what this note sets for itself over them. */
+  config = $derived(C.forNote(this.globalConfig, this.doc?.settings));
   showSettings = $state(false);
   settingsEditing = $state(false);
   /** Which page of the settings panel: the main list, or the substitutions. */
   settingsView = $state<'main' | 'subs'>('main');
+  /** Which settings the panel shows: those for all notes, or this note's own. */
+  settingsTab = $state<'all' | 'note'>('all');
 
   /** The note's file (path is null for unsaved notes or in the browser). */
   /** The note: its file (desktop), or its place among the notes kept in the browser (`id`). */
@@ -1094,7 +1099,7 @@ export class Editor {
 
   /** \markdown: a copy of the note saved as a markdown file (drawings aren't in it: said so). */
   async saveMarkdownCopy() {
-    const { text, lost } = docToMarkdown($state.snapshot(this.doc) as Doc);
+    const { text, lost } = docToMarkdown($state.snapshot(this.doc) as Doc, this.numbering);
     try {
       const where = await F.saveMarkdown(this.file.name, text);
       if (where) this.flash(`saved ${F.baseName(where)}.md${lost ? ` (without ${lost} drawing${lost === 1 ? '' : 's'}: markdown has none)` : ''}`);
@@ -3159,32 +3164,43 @@ export class Editor {
    * numbered box's `Theorem 2` (theorems, lemmas… definitions and examples count together),
    * or `(2.5)` and `Theorem 2.3` when the note numbers within its headings.
    */
-  labels = $derived(numberLabels(this.doc.blocks, this.doc.settings?.numbering === 'heading'));
+  labels = $derived(numberLabels(this.doc.blocks, this.config.numbering === 'heading'));
+
+  /** How this note is numbered (its settings over the settings for all notes), for the exports. */
+  get numbering(): Numbering {
+    return { within: this.config.numbering === 'heading', headings: this.config.headings };
+  }
 
   /** Each numbered heading's number, 2.1, when the note numbers its headings (none with {-}). */
-  headingNums = $derived(this.doc.settings?.headings ? headingNumbers(this.doc.blocks) : new Map<Id, string>());
+  headingNums = $derived(this.config.headings ? headingNumbers(this.doc.blocks) : new Map<Id, string>());
 
-  /** Change one of the note's own settings (undone as an edit); a default isn't kept. */
-  setNoteSetting<K extends keyof NoteSettings>(key: K, value: NoteSettings[K] | undefined) {
+  /**
+   * Set one of the note's own settings (a dotted path, one of C.NOTE_KEYS), undone as an edit;
+   * undefined: the note follows the setting for all notes again.
+   */
+  setNoteSetting(key: C.NoteKey, value: unknown) {
     this.checkpoint();
-    const s = { ...this.doc.settings };
-    if (value === undefined) delete s[key];
-    else s[key] = value;
+    const s = C.setPath(this.doc.settings ?? {}, key, value);
     this.doc.settings = Object.keys(s).length ? s : undefined;
     this.touch();
   }
 
+  /** Switch a note's setting to `value`: the note's own, unless that's what all notes have. */
+  private switchNoteSetting(key: C.NoteKey, value: unknown) {
+    this.setNoteSetting(key, value === C.getPath(this.globalConfig, key) ? undefined : value);
+  }
+
   /** Number formulas and boxes within each # heading, (2.5) and Theorem 2.3, or through the note. */
   toggleNumbering() {
-    const within = this.doc.settings?.numbering !== 'heading';
-    this.setNoteSetting('numbering', within ? 'heading' : undefined);
+    const within = this.config.numbering !== 'heading';
+    this.switchNoteSetting('numbering', within ? 'heading' : 'through');
     this.flash(within ? 'numbered within headings: (2.5), Theorem 2.3' : 'numbered through the note: (1), Theorem 1');
   }
 
   /** Number this note's headings, 2 and 2.1 ({-} at a heading's end leaves it out), or not. */
   toggleHeadingNumbers() {
-    const on = !this.doc.settings?.headings;
-    this.setNoteSetting('headings', on || undefined);
+    const on = !this.config.headings;
+    this.switchNoteSetting('headings', on);
     this.flash(on ? 'headings numbered: 1, 1.1 ({-} at the end of one leaves it out)' : 'headings not numbered');
   }
 
@@ -3729,7 +3745,13 @@ export class Editor {
   }
 
   private useConfig(c: C.Config) {
-    this.config = c;
+    this.globalConfig = c;
+    this.applyConfig();
+  }
+
+  /** Put the settings in use into effect (the page calls this whenever they change: another note too). */
+  applyConfig() {
+    const c = this.config;
     C.applyConfig(c);
     M.setMathSnippets(c.snippets.math);
     M.setLatexScripts(c.typing.latexScripts);
@@ -3738,11 +3760,11 @@ export class Editor {
     this.touch();
   }
 
-  /** Change some settings, apply them right away and persist. */
+  /** Change some settings for all notes, apply them right away and persist. */
   async updateConfig(patch: Partial<C.Config>) {
-    this.useConfig({ ...this.config, ...patch });
+    this.useConfig({ ...this.globalConfig, ...patch });
     try {
-      await C.saveConfig($state.snapshot(this.config) as C.Config);
+      await C.saveConfig($state.snapshot(this.globalConfig) as C.Config);
     } catch (e) {
       this.flash(`couldn't save config: ${e}`);
     }
@@ -3765,8 +3787,8 @@ export class Editor {
   }
 
   cycleTheme(dir = 1) {
-    const all = C.allThemes(this.config);
-    const i = all.indexOf(this.config.theme);
+    const all = C.allThemes(this.globalConfig);
+    const i = all.indexOf(this.globalConfig.theme);
     const theme = all[(i + dir + all.length) % all.length];
     this.updateConfig({ theme });
     this.flash(`theme: ${theme}`);
@@ -3834,7 +3856,7 @@ export class Editor {
 
   /** Show or hide one of the bars around the page. */
   toggleBar(bar: 'toolbar' | 'statusBar') {
-    this.updateConfig({ ui: { ...this.config.ui, [bar]: !this.config.ui[bar] } });
+    this.updateConfig({ ui: { ...this.globalConfig.ui, [bar]: !this.globalConfig.ui[bar] } });
   }
 
   // ───────────────────────── hints ─────────────────────────

@@ -8,7 +8,7 @@
 import { BOX_NAME, NUMBERED_BOX, OWN_COUNT, isRefItem, type Arrow, type Block, type Box, type BoxKind, type Doc, type Id, type Item, type ListMarker, type Mark, type MRow, type MSym } from './model';
 import { OBJ, parseInline, ruleBlock, type Link } from './markdown';
 import { cellSpans, findTables } from './tables';
-import { GIVEN, givenNumber, unnumbered } from './numbering';
+import { GIVEN, givenNumber, numberingOf, unnumbered, type Numbering } from './numbering';
 import { toLatex, toLatexWrapped, type Wraps } from './math/latex';
 import { CMDS } from './math/defs';
 import { noteRuns, noteTex } from './labels';
@@ -135,13 +135,14 @@ const ENUM_LABEL: Record<ListMarker, string> = {
   '1)': '\\arabic*)', 'a.': '\\alph*.', 'a)': '\\alph*)', '(a)': '(\\alph*)', 'i.': '\\roman*.', 'i)': '\\roman*)', '(i)': '(\\roman*)',
 };
 
-export function docToLatex(doc: Doc): string {
+/** The note as LaTeX; `num`: how it's numbered (the editor's settings, else its own). */
+export function docToLatex(doc: Doc, num: Numbering = numberingOf(doc.settings)): string {
   const ix = indexDoc(doc);
   // numbered within headings (when anything is numbered): headings count as sections
   const eqs = doc.blocks.some((b) => b.items[0]?.t === 'm' && b.items[0].display && b.items[0].num);
   const thms = doc.blocks.some((b) => b.box && NUMBERED_BOX.has(b.box.k));
-  const within = doc.settings?.numbering === 'heading' && (eqs || thms);
-  const numberedHeadings = !!doc.settings?.headings;
+  const within = num.within && (eqs || thms);
+  const numberedHeadings = num.headings;
   // (a ## before the first numbered #: 1 in the note, so not 0.1 in LaTeX)
   const firstSection = doc.blocks.findIndex((b) => b.kind === 'h1' && !unnumbered(b));
   const subFirst = numberedHeadings && doc.blocks.some((b, i) => b.kind === 'h2' && !unnumbered(b) && (firstSection < 0 || i < firstSection));

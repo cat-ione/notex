@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import { fly, scale, fade } from 'svelte/transition';
   import { cubicOut, backOut } from 'svelte/easing';
   import { Editor, plainText } from '$lib/editor.svelte';
@@ -127,6 +127,14 @@
   $effect(() => {
     void ed.palette?.sel, void ed.palette?.query;
     paletteList?.querySelector('.opt.sel')?.scrollIntoView({ block: 'nearest' });
+  });
+  // the settings in use put into effect when they change: another note open (its own settings),
+  // one of them changed or undone (only the settings themselves are what it follows)
+  let applied: string | undefined;
+  $effect(() => {
+    const now = JSON.stringify(ed.config);
+    if (applied !== undefined && now !== applied) untrack(() => ed.applyConfig());
+    applied = now;
   });
 
   // The caret stays solid while it moves (typing, arrows, clicks) and blinks once it rests.

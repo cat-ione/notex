@@ -31,7 +31,7 @@ describe('LaTeX import', () => {
     const d = latexToDoc('\\title{Group theory}\n\\begin{document}\n\\maketitle\n\\section{Groups}\ntext\n\\subsection*{Subgroups}\n\\subsubsection{Cosets}\n\\end{document}');
     expect(lines(d)).toEqual(['# Group theory {-}', '# Groups', 'text', '## Subgroups {-}', '### Cosets']);
     // (numbered sections: the note numbers its headings, but those LaTeX doesn't)
-    expect(d.settings).toEqual({ headings: true });
+    expect(d.settings).toEqual({ numbering: 'through', headings: true });
   });
 
   it('reads inline and display math', () => {
@@ -102,7 +102,7 @@ See \ref{t}, \eqref{a} and \eqref{b}.`;
     expect(within.settings).toEqual({ numbering: 'heading', headings: true });
     expect(within.blocks.at(-1)!.items.filter(isRefItem).map((i) => (i.root[0] as MSym).v)).toEqual(['Theorem 1.1', '(1)', '(1.1)']);
     const through = doc(body);
-    expect(through.settings).toEqual({ headings: true });
+    expect(through.settings).toEqual({ numbering: 'through', headings: true });
     expect(through.blocks.at(-1)!.items.filter(isRefItem).map((i) => (i.root[0] as MSym).v)).toEqual(['Theorem 1', '(1)', '(2)']);
   });
 

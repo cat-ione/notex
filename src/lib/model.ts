@@ -114,11 +114,12 @@ export type NoteAt = { dx: number; dy: number };
 
 /**
  * Settings kept in the note itself (not the app's): only what differs from the default is
- * there, so a note without any is a note with the defaults. `numbering: 'heading'`: formulas and
- * numbered boxes count again from each # heading, (2.5) and Theorem 2.3. `headings`: headings
- * are numbered, 2 and 2.1 (but one with {-} at its end).
+ * there, so a note without any follows the settings for all notes. Any of config.ts's
+ * NOTE_KEYS, nested as in the config: `numbering: 'heading'` (formulas and numbered boxes count
+ * again from each # heading, (2.5) and Theorem 2.3), `headings` (headings numbered, 2 and 2.1,
+ * but one with {-} at its end), `fontSize`, `typing: { autoMath }`…
  */
-export type NoteSettings = { numbering?: 'heading'; headings?: true };
+export type NoteSettings = { numbering?: 'through' | 'heading'; headings?: boolean; [key: string]: unknown };
 
 /** `ink`: what's drawn on top of the note, each shape pinned to a block (see sketch/shapes.ts). */
 export type Doc = { blocks: Block[]; arrows: Arrow[]; marks: Mark[]; ink?: Placed[]; settings?: NoteSettings };

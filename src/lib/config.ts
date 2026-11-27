@@ -52,6 +52,12 @@ export type Config = {
    */
   /** `snap`: in diagrams, to the grid, and a line's end to a box's edge (alt: the other way). */
   sketch: { penDraws: boolean; touch: 'auto' | 'draw' | 'scroll'; snap: boolean };
+  /**
+   * Numbers: formulas and numbered boxes counted `through` the note or again within each #
+   * heading (`heading`: (2.5), Theorem 2.3); `headings`: headings numbered, 1 and 1.1.
+   */
+  numbering: 'through' | 'heading';
+  headings: boolean;
 };
 
 export type Paper = 'A4' | 'Letter';
@@ -88,6 +94,8 @@ export const DEFAULT_CONFIG: Config = {
   highlightCode: true,
   rememberCommands: true,
   sketch: { penDraws: true, touch: 'auto', snap: false },
+  numbering: 'through',
+  headings: false,
 };
 
 const LOCAL_KEY = 'notex.config';
@@ -181,3 +189,41 @@ export function applyConfig(c: Config, extraCss = '') {
 }
 
 export const allThemes = (c: Config) => [...BUILTIN_THEMES, ...Object.keys(c.themes).filter((t) => !BUILTIN_THEMES.includes(t))];
+
+// ── a note's own settings: some of the above, set for one note over what's set for all ──
+
+/** The settings a note can set for itself (dotted paths into Config). */
+export const NOTE_KEYS = [
+  'numbering', 'headings', 'theme', 'fontSize', 'pageWidth', 'typing.latexScripts', 'typing.autoMath',
+  'typing.pairBrackets', 'typing.pairMarkdown', 'highlightCode', 'sketch.snap', 'pdf.theme', 'pdf.paper',
+] as const;
+export type NoteKey = (typeof NOTE_KEYS)[number];
+
+/** The value at a dotted path (`typing.autoMath`), if any. */
+export function getPath(o: unknown, path: string): unknown {
+  return path.split('.').reduce<unknown>((x, k) => (x && typeof x === 'object' ? (x as Record<string, unknown>)[k] : undefined), o);
+}
+
+/** A copy of `o` with the value at a dotted path set, or taken away (undefined: and any object left empty). */
+export function setPath<T extends object>(o: T, path: string, value: unknown): T {
+  const [k, ...rest] = path.split('.');
+  const out = { ...o } as Record<string, unknown>;
+  const v = rest.length ? setPath((out[k] as object) ?? {}, rest.join('.'), value) : value;
+  if (v === undefined || (rest.length && Object.keys(v as object).length === 0)) delete out[k];
+  else out[k] = v;
+  return out as T;
+}
+
+/**
+ * The settings for a note: everything set for all notes, with what the note sets for itself
+ * over it (only the settings a note can set, and only values of the right type).
+ */
+export function forNote(c: Config, note: object | undefined): Config {
+  if (!note) return c;
+  let out = c;
+  for (const key of NOTE_KEYS) {
+    const v = getPath(note, key);
+    if (v !== undefined && typeof v === typeof getPath(c, key)) out = setPath(out, key, v);
+  }
+  return out;
+}

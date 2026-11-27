@@ -4,133 +4,109 @@
   import { cubicOut } from 'svelte/easing';
   import { mouseMoved } from '$lib/geom';
   import type { Editor } from '$lib/editor.svelte';
-  import { allThemes, configToText, DEFAULT_CONFIG, openConfigExternally } from '$lib/config';
+  import { allThemes, configToText, DEFAULT_CONFIG, getPath, openConfigExternally, setPath, type NoteKey } from '$lib/config';
   import { SUB_GROUPS } from '$lib/math/defs';
   import { isDesktop } from '$lib/files';
 
   let { ed }: { ed: Editor } = $props();
 
-  type Row = { label: string; tip: string; section?: string; value?: () => string; change?: (dir: 1 | -1) => void; act?: () => void; hint?: string | (() => string) };
+  /** A row: a setting to change (←→), or something to open (⏎); `own`: the note sets it itself (`reset`: then follows all notes). */
+  type Row = { label: string; tip: string; section?: string; value?: () => string; change?: (dir: 1 | -1) => void; act?: () => void; hint?: string | (() => string); own?: () => boolean; reset?: () => void };
 
   const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n));
-  const onCount = () => SUB_GROUPS.filter((g) => ed.config.typing.substitutions[g.id]).length;
-  const mineCount = () => Object.keys(ed.config.snippets.math).length + Object.keys(ed.config.snippets.text).length;
-  const rows: Row[] = [
+  const cycle = <T,>(all: readonly T[], v: T, d: number) => all[(all.indexOf(v) + d + all.length) % all.length];
+  const onCount = () => SUB_GROUPS.filter((g) => ed.globalConfig.typing.substitutions[g.id]).length;
+  const mineCount = () => Object.keys(ed.globalConfig.snippets.math).length + Object.keys(ed.globalConfig.snippets.text).length;
+
+  /** A setting a note can set for itself too: how its value shows, and the next one either way. */
+  type Setting = { key: NoteKey; label: string; tip: string; show: (v: any) => string; step: (v: any, d: 1 | -1) => unknown };
+  const toggle = (key: NoteKey, label: string, tip: string, on = 'on', off = 'off'): Setting => ({ key, label, tip, show: (v) => (v ? on : off), step: (v) => !v });
+  const SETTINGS: Setting[] = [
     {
-      section: 'this note',
+      key: 'numbering',
       label: 'numbering',
-      tip: 'Through the note: formulas and theorems count on to the end, (12) and Theorem 7. Within headings: each # heading starts them again, (2.5) and Theorem 2.3. Kept in this note (\\numberwithin switches it too).',
-      value: () => (ed.doc.settings?.numbering === 'heading' ? 'within headings' : 'through the note'),
-      change: () => ed.toggleNumbering(),
+      tip: 'Through the note: formulas and theorems count on to the end, (12) and Theorem 7. Within headings: each # heading starts them again, (2.5) and Theorem 2.3 (\\numberwithin switches it for a note).',
+      show: (v) => (v === 'heading' ? 'within headings' : 'through the note'),
+      step: (v) => (v === 'heading' ? 'through' : 'heading'),
     },
+    toggle('headings', 'heading numbers', 'On: headings are numbered 1, 1.1, 1.1.1, kept up to date as sections come and go. {-} at the end of a heading leaves that one out (\\numberheadings switches it for a note).'),
+    { key: 'theme', label: 'theme', tip: 'Colour scheme: midnight, phosphor or paper. Define your own under "themes" in the config file.', show: (v) => v, step: (v, d) => cycle(allThemes(ed.globalConfig), v, d) },
+    { key: 'fontSize', label: 'text size', tip: 'Font size of the note, in pixels.', show: (v) => `${v}px`, step: (v, d) => clamp(v + d, 11, 28) },
+    { key: 'pageWidth', label: 'page width', tip: 'Maximum width of the page, in pixels. Wider pages fit more on a line.', show: (v) => `${v}px`, step: (v, d) => clamp(v + d * 40, 480, 1600) },
+    toggle('typing.latexScripts', 'superscripts & subscripts', 'LaTeX-style: ^ and _ take the next character or (…) group, so x^2+1 keeps +1 on the line. End with space: everything typed stays in the script until you press space.', 'LaTeX-style', 'end with space'),
+    toggle('typing.autoMath', 'detect math in text', 'Typing ^ or _ right after a word in text, like x^2 or a_n, turns it into math without typing $ first.'),
+    toggle('typing.pairBrackets', 'close brackets', 'Typing ( [ { or " adds the closing one after the caret. Typing the closing one steps over it, and Backspace between an empty pair removes both. With text selected, the brackets go around it.'),
+    toggle('typing.pairMarkdown', 'close markdown', 'Typing ` adds the closing backtick. Typing *, _, ` or ~ with text selected puts the marker on both sides of it, so selecting a word and typing ** makes it bold.'),
+    toggle('highlightCode', 'code colours', 'Colour code blocks by their language: ```py, ```js, ```cpp, ```julia, ```r, ```matlab and more. A theme sets the colours (--code-kw, --code-str, …).'),
+    toggle('sketch.snap', 'snap in diagrams', 'On: shapes go to a grid, and a line ending on a box meets its edge. Off: everything goes where you put it (a line ending on a box still moves with it). Alt while drawing: the other way.'),
+    { key: 'pdf.theme', label: 'PDF theme', tip: 'The colours a note is saved as a PDF in (\\pdf, ctrl+p). Paper suits a PDF to print; any theme works.', show: (v) => v, step: (v, d) => cycle(allThemes(ed.globalConfig), v, d) },
+    { key: 'pdf.paper', label: 'PDF paper', tip: 'The paper size for PDFs and printing.', show: (v) => v, step: (v) => (v === 'A4' ? 'Letter' : 'A4') },
+  ];
+
+  // all notes: each setting as set for all of them, then what only all notes have
+  const allRows: Row[] = [
+    ...SETTINGS.map((s): Row => ({
+      label: s.label,
+      tip: s.tip,
+      value: () => s.show(getPath(ed.globalConfig, s.key)),
+      change: (d) => ed.updateConfig(setPath(ed.globalConfig, s.key, s.step(getPath(ed.globalConfig, s.key), d))),
+    })),
     {
-      label: 'heading numbers',
-      tip: 'On: headings are numbered 1, 1.1, 1.1.1, kept up to date as sections come and go. {-} at the end of a heading leaves that one out. Kept in this note (\\numberheadings switches it too).',
-      value: () => (ed.doc.settings?.headings ? 'on' : 'off'),
-      change: () => ed.toggleHeadingNumbers(),
-    },
-    { section: 'all notes', label: 'theme', tip: 'Colour scheme: midnight, phosphor or paper. Define your own under "themes" in the config file.', value: () => ed.config.theme, change: (d) => ed.cycleTheme(d) },
-    { label: 'text size', tip: 'Font size of the note, in pixels.', value: () => `${ed.config.fontSize}px`, change: (d) => ed.updateConfig({ fontSize: clamp(ed.config.fontSize + d, 11, 28) }) },
-    { label: 'page width', tip: 'Maximum width of the page, in pixels. Wider pages fit more on a line.', value: () => `${ed.config.pageWidth}px`, change: (d) => ed.updateConfig({ pageWidth: clamp(ed.config.pageWidth + d * 40, 480, 1600) }) },
-    {
-      label: 'superscripts & subscripts',
-      tip: 'LaTeX-style: ^ and _ take the next character or (…) group, so x^2+1 keeps +1 on the line. End with space: everything typed stays in the script until you press space.',
-      value: () => (ed.config.typing.latexScripts ? 'LaTeX-style' : 'end with space'),
-      change: () => ed.updateConfig({ typing: { ...ed.config.typing, latexScripts: !ed.config.typing.latexScripts } }),
-    },
-    {
-      label: 'detect math in text',
-      tip: 'Typing ^ or _ right after a word in text, like x^2 or a_n, turns it into math without typing $ first.',
-      value: () => (ed.config.typing.autoMath ? 'on' : 'off'),
-      change: () => ed.updateConfig({ typing: { ...ed.config.typing, autoMath: !ed.config.typing.autoMath } }),
-    },
-    {
-      label: 'close brackets',
-      tip: 'Typing ( [ { or " adds the closing one after the caret. Typing the closing one steps over it, and Backspace between an empty pair removes both. With text selected, the brackets go around it.',
-      value: () => (ed.config.typing.pairBrackets ? 'on' : 'off'),
-      change: () => ed.updateConfig({ typing: { ...ed.config.typing, pairBrackets: !ed.config.typing.pairBrackets } }),
-    },
-    {
-      label: 'close markdown',
-      tip: 'Typing ` adds the closing backtick. Typing *, _, ` or ~ with text selected puts the marker on both sides of it, so selecting a word and typing ** makes it bold.',
-      value: () => (ed.config.typing.pairMarkdown ? 'on' : 'off'),
-      change: () => ed.updateConfig({ typing: { ...ed.config.typing, pairMarkdown: !ed.config.typing.pairMarkdown } }),
-    },
-    {
-      label: 'PDF theme',
-      tip: 'The colours a note is saved as a PDF in (\\pdf, ctrl+p). Paper suits a PDF to print; any theme works.',
-      value: () => ed.config.pdf.theme,
-      change: (d) => {
-        const ts = allThemes(ed.config);
-        const i = ts.indexOf(ed.config.pdf.theme);
-        ed.updateConfig({ pdf: { ...ed.config.pdf, theme: ts[(i + d + ts.length) % ts.length] } });
-      },
-    },
-    {
-      label: 'PDF paper',
-      tip: 'The paper size for PDFs and printing.',
-      value: () => ed.config.pdf.paper,
-      change: () => ed.updateConfig({ pdf: { ...ed.config.pdf, paper: ed.config.pdf.paper === 'A4' ? 'Letter' : 'A4' } }),
-    },
-    {
+      section: 'the app',
       label: 'toolbar',
       tip: 'The bar along the top with notes, saving, math, drawing, find and PDF. Hidden, everything is still on its keys (F1) and in the \\ commands.',
-      value: () => (ed.config.ui.toolbar ? 'shown' : 'hidden'),
+      value: () => (ed.globalConfig.ui.toolbar ? 'shown' : 'hidden'),
       change: () => ed.toggleBar('toolbar'),
     },
     {
       label: 'toolbar while typing',
       tip: 'Fades: the toolbar disappears while you type and comes back when the mouse moves. Stays: always there.',
-      value: () => (ed.config.ui.fadeToolbar ? 'fades' : 'stays'),
-      change: () => ed.updateConfig({ ui: { ...ed.config.ui, fadeToolbar: !ed.config.ui.fadeToolbar } }),
+      value: () => (ed.globalConfig.ui.fadeToolbar ? 'fades' : 'stays'),
+      change: () => ed.updateConfig({ ui: { ...ed.globalConfig.ui, fadeToolbar: !ed.globalConfig.ui.fadeToolbar } }),
     },
     {
       label: 'status bar',
       tip: 'The bar along the bottom: the mode, the keys for it, the note and its counts. Hidden, messages show for a moment in the corner.',
-      value: () => (ed.config.ui.statusBar ? 'shown' : 'hidden'),
+      value: () => (ed.globalConfig.ui.statusBar ? 'shown' : 'hidden'),
       change: () => ed.toggleBar('statusBar'),
-    },
-    {
-      label: 'code colours',
-      tip: 'Colour code blocks by their language: ```py, ```js, ```cpp, ```julia, ```r, ```matlab and more. A theme sets the colours (--code-kw, --code-str, …).',
-      value: () => (ed.config.highlightCode ? 'on' : 'off'),
-      change: () => ed.updateConfig({ highlightCode: !ed.config.highlightCode }),
     },
     {
       label: 'pen on the note',
       tip: 'Draws: a pen put on the note draws on it at once (typing goes back to the text). Off: a pen draws only while drawing (ctrl+shift+d, the toolbar pen), and is a pointer like any other otherwise.',
-      value: () => (ed.config.sketch.penDraws ? 'draws' : 'off'),
-      change: () => ed.updateConfig({ sketch: { ...ed.config.sketch, penDraws: !ed.config.sketch.penDraws } }),
+      value: () => (ed.globalConfig.sketch.penDraws ? 'draws' : 'off'),
+      change: () => ed.updateConfig({ sketch: { ...ed.globalConfig.sketch, penDraws: !ed.globalConfig.sketch.penDraws } }),
     },
     {
       label: 'fingers while drawing',
       tip: 'Auto: a finger draws until a pen has been used here, then it scrolls (a palm resting on the screen does nothing). Draw or scroll: always that.',
-      value: () => ed.config.sketch.touch,
-      change: (d) => {
-        const opts = ['auto', 'draw', 'scroll'] as const;
-        const i = opts.indexOf(ed.config.sketch.touch);
-        ed.updateConfig({ sketch: { ...ed.config.sketch, touch: opts[(i + d + 3) % 3] } });
-      },
-    },
-    {
-      label: 'snap in diagrams',
-      tip: 'On: shapes go to a grid, and a line ending on a box meets its edge. Off: everything goes where you put it (a line ending on a box still moves with it). Alt while drawing: the other way.',
-      value: () => (ed.config.sketch.snap ? 'on' : 'off'),
-      change: () => ed.updateConfig({ sketch: { ...ed.config.sketch, snap: !ed.config.sketch.snap } }),
+      value: () => ed.globalConfig.sketch.touch,
+      change: (d) => ed.updateConfig({ sketch: { ...ed.globalConfig.sketch, touch: cycle(['auto', 'draw', 'scroll'] as const, ed.globalConfig.sketch.touch, d) } }),
     },
     {
       label: 'remember commands',
       tip: 'The \\ palette puts the commands you pick most, and lately, first. \\forget clears what it remembers.',
-      value: () => (ed.config.rememberCommands ? 'on' : 'off'),
-      change: () => ed.updateConfig({ rememberCommands: !ed.config.rememberCommands }),
+      value: () => (ed.globalConfig.rememberCommands ? 'on' : 'off'),
+      change: () => ed.updateConfig({ rememberCommands: !ed.globalConfig.rememberCommands }),
     },
-    { label: 'show tips', tip: 'Now and then, a short tip in the status bar about a faster way to do what you just did. Each tip shows at most twice.', value: () => (ed.config.tips ? 'on' : 'off'), change: () => ed.updateConfig({ tips: !ed.config.tips }) },
+    { label: 'show tips', tip: 'Now and then, a short tip in the status bar about a faster way to do what you just did. Each tip shows at most twice.', value: () => (ed.globalConfig.tips ? 'on' : 'off'), change: () => ed.updateConfig({ tips: !ed.globalConfig.tips }) },
     { label: 'substitutions…', tip: 'Text replaced as you type, like -> with →. Turn groups of built-in substitutions on or off, and add your own.', act: () => openSubs(), hint: () => `${onCount()} on, ${mineCount()} custom` },
     { label: 'edit config file…', tip: 'All settings as JSON, including custom themes and extra CSS.', act: () => openEditor(), hint: 'themes, css' },
     ...(isDesktop()
       ? [{ label: 'open config in external editor', tip: 'Open the config file in your default editor. Changes apply when you come back to notex.', act: async () => { const p = await openConfigExternally(); if (p) ed.flash(`opened ${p}`); }, hint: '' } as Row]
       : []),
   ];
+
+  // this note: each setting the note's own (kept in it, undone as an edit), or as for all notes
+  const own = (s: Setting) => getPath(ed.doc.settings, s.key);
+  const noteRows: Row[] = SETTINGS.map((s) => ({
+    label: s.label,
+    tip: `${s.tip} Set here, it's this note's own; del puts it back to what all notes have.`,
+    value: () => s.show(getPath(ed.config, s.key)),
+    own: () => own(s) !== undefined,
+    change: (d) => ed.setNoteSetting(s.key, s.step(getPath(ed.config, s.key), d)),
+    reset: () => own(s) !== undefined && ed.setNoteSetting(s.key, undefined),
+  }));
+  const rows = $derived(ed.settingsTab === 'note' ? noteRows : allRows);
 
   let sel = $state(0);
   let text = $state('');
@@ -141,7 +117,7 @@
   type Kind = 'math' | 'text';
   type Mine = { kind: Kind; trigger: string; to: string };
   const mine = $derived<Mine[]>(
-    (['math', 'text'] as const).flatMap((kind) => Object.entries(ed.config.snippets[kind]).map(([trigger, to]) => ({ kind, trigger, to }))),
+    (['math', 'text'] as const).flatMap((kind) => Object.entries(ed.globalConfig.snippets[kind]).map(([trigger, to]) => ({ kind, trigger, to }))),
   );
   // the list: the groups, your own, then the "add" line
   const subCount = $derived(SUB_GROUPS.length + mine.length + 1);
@@ -161,8 +137,8 @@
   }
 
   function toggleGroup(id: string) {
-    const s = ed.config.typing.substitutions;
-    ed.updateConfig({ typing: { ...ed.config.typing, substitutions: { ...s, [id]: !s[id] } } });
+    const s = ed.globalConfig.typing.substitutions;
+    ed.updateConfig({ typing: { ...ed.globalConfig.typing, substitutions: { ...s, [id]: !s[id] } } });
   }
 
   async function startForm(m: Mine | null) {
@@ -174,7 +150,7 @@
     (m ? toEl : triggerEl)?.focus();
   }
 
-  function withoutOld(sn: typeof ed.config.snippets, m: Mine | null) {
+  function withoutOld(sn: typeof ed.globalConfig.snippets, m: Mine | null) {
     const out = { math: { ...sn.math }, text: { ...sn.text } };
     if (m) delete out[m.kind][m.trigger];
     return out;
@@ -185,7 +161,7 @@
     if (!trigger) return void ((formError = 'enter a trigger'), triggerEl?.focus());
     if (/\s/.test(trigger)) return void ((formError = "triggers can't contain spaces"), triggerEl?.focus());
     if (!form.to) return void ((formError = 'enter a replacement'), toEl?.focus());
-    const sn = withoutOld(ed.config.snippets, editing);
+    const sn = withoutOld(ed.globalConfig.snippets, editing);
     sn[form.kind][trigger] = form.to;
     ed.updateConfig({ snippets: sn });
     ed.flash('substitution saved');
@@ -196,7 +172,7 @@
   }
 
   function remove(m: Mine) {
-    ed.updateConfig({ snippets: withoutOld(ed.config.snippets, m) });
+    ed.updateConfig({ snippets: withoutOld(ed.globalConfig.snippets, m) });
     if (same(editing, m)) editing = null;
     subSel = Math.min(subSel, subCount - 2);
   }
@@ -210,7 +186,7 @@
 
   // ── the config text ──
   async function openEditor() {
-    text = configToText($state.snapshot(ed.config) as typeof ed.config);
+    text = configToText($state.snapshot(ed.globalConfig) as typeof ed.globalConfig);
     error = '';
     ed.settingsEditing = true;
     await tick();
@@ -273,9 +249,16 @@
       case 'ArrowLeft': r.change?.(-1); break;
       case 'ArrowRight': r.change?.(1); break;
       case 'Enter': case ' ': r.act ? r.act() : r.change?.(1); break;
+      case 'Delete': case 'Backspace': r.reset?.(); break;
+      case 'Tab': showTab(ed.settingsTab === 'note' ? 'all' : 'note'); break;
       default: return;
     }
     e.preventDefault();
+  }
+
+  function showTab(t: 'all' | 'note') {
+    ed.settingsTab = t;
+    sel = Math.min(sel, rows.length - 1);
   }
 
   onMount(() => {
@@ -305,7 +288,7 @@
       </div>
       <div class="section">built-in <span>· math</span></div>
       {#each SUB_GROUPS as g, i}
-        {@const on = !!ed.config.typing.substitutions[g.id]}
+        {@const on = !!ed.globalConfig.typing.substitutions[g.id]}
         <div class="row" class:sel={i === subSel} data-tip={g.desc} onmouseenter={() => (subSel = i)} onclick={() => toggleGroup(g.id)}>
           <span class="label">{g.label}</span>
           <span class="example">{g.example}</span>
@@ -342,13 +325,21 @@
         {:else}⏎ add · esc done{/if}
       </div>
     {:else}
-      <div class="title">settings</div>
+      <div class="title tabs">
+        settings
+        <span class="tab-row" role="tablist">
+          <button role="tab" class="tab" class:on={ed.settingsTab === 'all'} aria-selected={ed.settingsTab === 'all'} onclick={() => showTab('all')}>all notes</button>
+          <button role="tab" class="tab" class:on={ed.settingsTab === 'note'} aria-selected={ed.settingsTab === 'note'} onclick={() => showTab('note')}>this note</button>
+        </span>
+      </div>
+      {#if ed.settingsTab === 'note'}<div class="intro">Set here, a setting is this note’s own and goes with it; faded, it follows all notes.</div>{/if}
       {#each rows as r, i}
         {#if r.section}<div class="section">{r.section}</div>{/if}
         <div class="row" class:sel={i === sel} data-tip={r.tip} onmousemove={(e) => mouseMoved(e) && (sel = i)} onclick={() => (r.act ? r.act() : r.change?.(1))}>
           <span class="label">{r.label}</span>
           {#if r.value}
-            <span class="value">
+            <span class="value" class:inherited={r.own && !r.own()}>
+              {#if r.own?.()}<button class="reset" tabindex="-1" data-tip="back to what all notes have" onclick={(e) => { e.stopPropagation(); r.reset?.(); }}>↺</button>{/if}
               <button tabindex="-1" onclick={(e) => { e.stopPropagation(); r.change?.(-1); }}>‹</button>
               {r.value()}
               <button tabindex="-1" onclick={(e) => { e.stopPropagation(); r.change?.(1); }}>›</button>
@@ -358,7 +349,7 @@
           {/if}
         </div>
       {/each}
-      <div class="foot" class:hidden={ed.input === 'mouse'}>↑↓ choose · ←→ change · esc close</div>
+      <div class="foot" class:hidden={ed.input === 'mouse'}>↑↓ choose · ←→ change{#if ed.settingsTab === 'note'} · del as all notes{/if} · tab {ed.settingsTab === 'note' ? 'all notes' : 'this note'} · esc close</div>
     {/if}
   </div>
 </div>
@@ -497,6 +488,25 @@
     padding: 0 4px;
   }
   .value button:hover { color: var(--accent); }
+  /* this note: a setting it doesn't set itself, as all notes have it (faded) */
+  .value.inherited { color: var(--muted); }
+  /* the tabs: all notes, this note */
+  .title.tabs { display: flex; align-items: baseline; gap: 14px; }
+  .tab-row { display: flex; gap: 2px; }
+  .tab {
+    background: none;
+    border: none;
+    border-bottom: 1px solid transparent;
+    color: var(--muted);
+    font: inherit;
+    font-size: 12px;
+    font-weight: 400;
+    cursor: pointer;
+    padding: 0 6px 2px;
+  }
+  .tab.on { color: var(--fg); border-bottom-color: var(--accent); }
+  .tab:hover { color: var(--accent); }
+  .intro { color: var(--muted); font-size: 11.5px; padding: 0 18px 8px; }
   .hint { color: var(--muted); }
   .foot { color: var(--muted); padding: 10px 18px 0; font-size: 11px; }
   textarea {

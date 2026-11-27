@@ -172,7 +172,7 @@ export function install(ed: Editor) {
     load: (scs: Scenario[]) => ed.load(withMarkdown(buildDoc(scs)), { path: null, name: 'lab' }),
     metrics: () => metrics(ed),
     /** The note as LaTeX (as \export copies it). */
-    tex: () => docToLatex(ed.snapshot()),
+    tex: () => docToLatex(ed.snapshot(), ed.numbering),
     /** The tables' rows: [block index, role] (see tables.ts). */
     tables: () => [...findTables(ed.doc.blocks)].map(([b, r]) => [b, r.role, r.table]),
     /** Each formula's LaTeX, in order. */

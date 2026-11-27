@@ -3,7 +3,7 @@
 // page, the outline, the exports and the LaTeX import all count here, so they agree.
 
 import { OBJ, unnumberedOf } from './markdown';
-import { BOX_NAME, NUMBERED_BOX, OWN_COUNT, type Block, type Id, type ListMarker } from './model';
+import { BOX_NAME, NUMBERED_BOX, OWN_COUNT, type Block, type Id, type ListMarker, type NoteSettings } from './model';
 
 const textOf = (blk: Block) => blk.items.map((it) => (it.t === 'c' ? it.ch : OBJ)).join('');
 const LEVEL: Record<string, number> = { h1: 0, h2: 1, h3: 2 };
@@ -131,3 +131,8 @@ function romanValue(t: string): number {
   for (let k = 0; k < t.length; k++) n += v[t[k]] < (v[t[k + 1]] ?? 0) ? -v[t[k]] : v[t[k]];
   return n;
 }
+
+/** How a note is numbered: formulas and boxes within its # headings, and its headings numbered. */
+export type Numbering = { within: boolean; headings: boolean };
+/** A note's numbering as its own settings say (where the editor isn't there to add the global ones). */
+export const numberingOf = (s?: NoteSettings): Numbering => ({ within: s?.numbering === 'heading', headings: !!s?.headings });

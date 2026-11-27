@@ -93,11 +93,9 @@ export function latexToDoc(src: string): Doc & { dropped?: string[] } {
   st.numbered = /\\(?:chapter|section|subsection|subsubsection)(?![a-zA-Z*])\s*[[{]/.test(body);
   const lines = blocks(body, st, 0, false);
   const doc: Doc = markdownToDoc(lines.join('\n'));
-  // numbered within sections (or chapters): the note numbered within its headings
-  const settings: NoteSettings = {};
-  if (within) settings.numbering = 'heading';
-  if (st.numbered) settings.headings = true;
-  if (Object.keys(settings).length) doc.settings = settings;
+  // numbered within sections (or chapters): the note numbered within its headings; its headings
+  // numbered as the file numbers them (a file says both, whatever is set for all notes)
+  doc.settings = { numbering: within ? 'heading' : 'through', headings: !!st.numbered } satisfies NoteSettings;
   resolve(doc, st);
   return st.dropped.size ? { ...doc, dropped: [...st.dropped] } : doc;
 }
