@@ -64,6 +64,15 @@ describe('LaTeX import', () => {
     expect(d.blocks.map((b) => b.marker)).toEqual(['(a)', 'i.', 'i.', '(a)']);
   });
 
+  it('reads problems and exercises, a number in brackets as their own, and a reference to one', () => {
+    const d = doc(String.raw`\begin{problem}[4.12]\label{p} Show it. \end{problem}
+\begin{prob} Next. \end{prob}
+\begin{exercise} Try. \end{exercise}
+By Problem~\ref{p}.`);
+    expect(lines(d)).toEqual(['[problem] (4.12) Show it.', '[problem] Next.', '[exercise] Try.', 'By [ref].']);
+    expect(d.blocks[3].items.filter(isRefItem).map((i) => (i.root[0] as MSym).v)).toEqual(['Problem 4.12']);
+  });
+
   it('reads theorems, proofs and quotes as boxes, a theorem with its name', () => {
     const d = doc('\\begin{theorem}[Lagrange]\nThe order divides.\n\\end{theorem}\n\\begin{proof}\nCount cosets.\n\nDone.\n\\end{proof}\n\\begin{quote}Said.\\end{quote}');
     expect(lines(d)).toEqual(['[theorem] (Lagrange) The order divides.', '[proof] Count cosets.', '[proof] Done.', '[quote] Said.']);

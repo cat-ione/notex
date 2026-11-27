@@ -861,6 +861,10 @@
   .block.boxed[data-box='example'] {
     --box-c: var(--ink-blue);
   }
+  .block.boxed[data-box='problem'],
+  .block.boxed[data-box='exercise'] {
+    --box-c: var(--ink-purple);
+  }
   .block.boxed[data-box='remark'],
   .block.boxed[data-box='proof'],
   .block.boxed[data-box='quote'] {

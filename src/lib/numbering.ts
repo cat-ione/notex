@@ -3,7 +3,7 @@
 // page, the outline, the exports and the LaTeX import all count here, so they agree.
 
 import { OBJ, unnumberedOf } from './markdown';
-import { BOX_NAME, NUMBERED_BOX, type Block, type Id, type ListMarker } from './model';
+import { BOX_NAME, NUMBERED_BOX, OWN_COUNT, type Block, type Id, type ListMarker } from './model';
 
 const textOf = (blk: Block) => blk.items.map((it) => (it.t === 'c' ? it.ch : OBJ)).join('');
 const LEVEL: Record<string, number> = { h1: 0, h2: 1, h3: 2 };
@@ -33,19 +33,31 @@ export function headingNumbers(blocks: Block[]): Map<Id, string> {
   return out;
 }
 
+/** How a problem's or an exercise's own number is given: `(4.12)` at its first line's start. */
+export const GIVEN = /^\s*\((\d+(?:\.\d+)*[a-z]?)\)\s*/;
+/** The number a box's first line gives it (a problem's or an exercise's), if any. */
+export const givenNumber = (blk: Block) => (blk.box && OWN_COUNT.has(blk.box.k) ? GIVEN.exec(textOf(blk))?.[1] : undefined);
+
 /**
  * What each numbered thing is called, by id: a numbered display formula's `(3)`, a numbered
- * box's `Theorem 2` (formulas count on their own, boxes together). `within`: each # heading
- * starts both counts again and comes first, (2.5) and Theorem 2.3 (before the first, plain).
+ * box's `Theorem 2` (formulas count on their own, boxes together, but problems and exercises
+ * each by themselves). `within`: each # heading starts the counts again and comes first, (2.5)
+ * and Theorem 2.3 (before the first, plain). A problem given its number, (4.12), is Problem
+ * 4.12, and a whole number given is counted on from: the next is Problem 5.
  */
 export function numberLabels(blocks: Block[], within = false): Map<Id, string> {
   const out = new Map<Id, string>();
-  let eq = 0, bx = 0, h = 0;
+  let eq = 0, bx = 0, h = 0, own: Record<string, number> = {};
   for (let b = 0; b < blocks.length; b++) {
     const blk = blocks[b], box = blk.box;
-    if (within && startsSection(blk)) (h++), (eq = bx = 0);
+    if (within && startsSection(blk)) (h++), (eq = bx = 0), (own = {});
     const pre = h ? `${h}.` : '';
-    if (box && NUMBERED_BOX.has(box.k) && blocks[b - 1]?.box?.id !== box.id) out.set(box.id, `${BOX_NAME[box.k]} ${pre}${++bx}`);
+    if (box && NUMBERED_BOX.has(box.k) && blocks[b - 1]?.box?.id !== box.id) {
+      const given = givenNumber(blk);
+      if (given && /^\d+$/.test(given)) own[box.k] = +given;
+      const n = given ?? (OWN_COUNT.has(box.k) ? pre + (own[box.k] = (own[box.k] ?? 0) + 1) : pre + ++bx);
+      out.set(box.id, `${BOX_NAME[box.k]} ${n}`);
+    }
     // (a display formula is a line of its own)
     const m = blk.items[0];
     if (m?.t === 'm' && m.display && m.num) out.set(m.id, `(${pre}${++eq})`);

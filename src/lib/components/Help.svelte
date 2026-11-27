@@ -17,6 +17,7 @@
     ['structure', [
       ['[ ] ␣   [x] ␣', 'a box to tick (after - too); ctrl+enter ticks it'],
       ['\\theorem  \\definition  \\proof …', 'the line in a box, numbered (again: out of it); enter goes on in it, enter twice leaves'],
+      ['\\problem  \\exercise', 'a box counted on its own: Problem 1, 2…; (4.12) at its start gives it that number'],
       ['> ␣', 'a quote'],
       ['---', 'a horizontal line (alone on a line; *** and ___ too)'],
       ['\\number', 'number the display formula (1), (2)…'],

@@ -218,6 +218,25 @@ describe('boxes, boxes to tick, numbered formulas, references and links', () => 
 \end{enumerate}`);
     expect(tex).toContain(String.raw`\usepackage{enumitem}`);
   });
+  it('problems and exercises: counters of their own; a given number set for that one, a whole one counted on from', () => {
+    const boxed = (k: 'problem' | 'exercise', id: string, t: string) => Object.assign(block(chars(t)), { box: { k, id } });
+    const tex = docToLatex(doc([boxed('problem', 'a', '(4.12) Show it.'), boxed('problem', 'b', '(7) Then.'), boxed('problem', 'c', 'Next.'), boxed('exercise', 'e', 'Try.')]));
+    expect(tex).toContain(String.raw`\begingroup\renewcommand{\theproblem}{4.12}
+\begin{problem}\label{nx:a}
+Show it.
+
+\end{problem}\addtocounter{problem}{-1}\endgroup`);
+    expect(tex).toContain(String.raw`\setcounter{problem}{6}
+\begin{problem}\label{nx:b}
+Then.`);
+    expect(tex).toContain(String.raw`\begin{problem}\label{nx:c}
+Next.`);
+    expect(tex).toContain(String.raw`%   \theoremstyle{definition}
+%   \newtheorem{problem}{Problem}
+%   \newtheorem{exercise}{Exercise}`);
+    // (no theorem counter when nothing shares it)
+    expect(tex).not.toContain(String.raw`\newtheorem{theorem}`);
+  });
   it('boxes to tick as square and crossed items', () => {
     const a = Object.assign(block(chars('milk'), 'li'), { check: false }), b = Object.assign(block(chars('eggs'), 'li'), { check: true });
     const tex = docToLatex(doc([a, b]));

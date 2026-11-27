@@ -72,6 +72,7 @@ export function docToMarkdown(doc: Doc): { text: string; lost: number } {
 const CALLOUT: Record<string, BoxKind> = {
   theorem: 'theorem', thm: 'theorem', lemma: 'lemma', lem: 'lemma', proposition: 'proposition', prop: 'proposition',
   corollary: 'corollary', cor: 'corollary', definition: 'definition', def: 'definition', example: 'example', proof: 'proof',
+  problem: 'problem', exercise: 'exercise', question: 'problem',
   remark: 'remark', note: 'remark', info: 'remark', tip: 'example', quote: 'quote', cite: 'quote',
 };
 

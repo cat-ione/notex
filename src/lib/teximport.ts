@@ -19,11 +19,11 @@ const REF = /([^]*)([^]*)/g;
 /** Environments that are a box, by name (more come from the file's \newtheorem). */
 const BOX_ENVS: Record<string, BoxKind> = {
   thm: 'theorem', lem: 'lemma', prop: 'proposition', cor: 'corollary', defn: 'definition', def: 'definition', dfn: 'definition',
-  ex: 'example', exa: 'example', rem: 'remark', rmk: 'remark', note: 'remark', quote: 'quote', quotation: 'quote', proof: 'proof',
+  ex: 'example', exa: 'example', prob: 'problem', exer: 'exercise', exc: 'exercise', question: 'problem', rem: 'remark', rmk: 'remark', note: 'remark', quote: 'quote', quotation: 'quote', proof: 'proof',
   ...Object.fromEntries(BOX_KINDS.map((k) => [k, k])),
 };
 /** Words a reference may follow, which a reference to a box says itself (Theorem~\ref{…}: Theorem 2). */
-const REF_WORD = /(?:\b(Theorems?|Thm\.?|Lemmas?|Lem\.?|Propositions?|Prop\.?|Corollary|Cor\.?|Definitions?|Def\.?|Examples?|Ex\.?|Equations?|Eqs?\.?|eq\.?)[\s~]*)$/;
+const REF_WORD = /(?:\b(Theorems?|Thm\.?|Lemmas?|Lem\.?|Propositions?|Prop\.?|Corollary|Cor\.?|Definitions?|Def\.?|Examples?|Ex\.?|Problems?|Prob\.?|Exercises?|Exer\.?|Equations?|Eqs?\.?|eq\.?)[\s~]*)$/;
 
 /** Display math environments: numbered unless starred (as LaTeX does). */
 const DISPLAY = new Set(['equation', 'equation*', 'displaymath', 'math', 'align', 'align*', 'gather', 'gather*', 'multline', 'multline*', 'eqnarray', 'eqnarray*', 'flalign', 'flalign*', 'alignat', 'alignat*']);

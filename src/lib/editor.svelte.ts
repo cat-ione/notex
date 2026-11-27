@@ -52,8 +52,8 @@ import { Finder } from './editor/find.svelte';
 import { Tables } from './editor/tables.svelte';
 import { labelled } from './sketch/shapes';
 import type { Placed } from './sketch/shapes';
-import { allIds, block, BOX_KINDS, BOX_NAME, ch, chars, cloneRow, cmd, isFigure, isListKind, isRefItem, MAX_INDENT, math, plainCopy, NUMBERED_BOX, sym, uid, type BoxKind, type NoteSettings, type MSym, type Attach, type NoteAt, type Char, type Arrow, type Block, type Mark, type MarkKind, type BlockKind, type Doc, type Id, type Item, type MathItem, type MCmd, type MNode, type MRow } from './model';
-import { headingNumbers, numberLabels, parseMarker } from './numbering';
+import { allIds, block, BOX_KINDS, BOX_NAME, ch, chars, cloneRow, cmd, isFigure, isListKind, isRefItem, MAX_INDENT, math, plainCopy, NUMBERED_BOX, OWN_COUNT, sym, uid, type BoxKind, type NoteSettings, type MSym, type Attach, type NoteAt, type Char, type Arrow, type Block, type Mark, type MarkKind, type BlockKind, type Doc, type Id, type Item, type MathItem, type MCmd, type MNode, type MRow } from './model';
+import { GIVEN, headingNumbers, numberLabels, parseMarker } from './numbering';
 
 export type Mode = 'text' | 'math' | 'pick' | 'style' | 'hint' | 'palette' | 'sketch';
 
@@ -2674,20 +2674,30 @@ export class Editor {
         else if (blk.lang !== undefined) delete blk.lang;
       }
       const edited = (bi >= from && bi <= to) || !this.blockSnaps.has(blk) || blk.kind !== was;
-      if (edited && this.deriveBlock(blk) || blk.kind !== was) this.forget(blk);
+      if (edited && this.deriveBlock(blk, this.givenAt(bi)) || blk.kind !== was) this.forget(blk);
     }
   }
 
+  /**
+   * How many characters at the start of block `b` give a problem (or an exercise) its number,
+   * `(4.12) ` on its box's first line: markers, as the box's name says the number.
+   */
+  givenAt(b: number): number {
+    const blk = this.doc.blocks[b];
+    if (!blk?.box || !OWN_COUNT.has(blk.box.k) || this.doc.blocks[b - 1]?.box?.id === blk.box.id) return 0;
+    return GIVEN.exec(plainText(blk.items))?.[0].length ?? 0;
+  }
+
   /** A block's headings and inline styles, from its text (true when that changed anything). */
-  private deriveBlock(blk: Block): boolean {
+  private deriveBlock(blk: Block, given = 0): boolean {
     const items = blk.items;
     const text = plainText(items);
-    let changed = false, prefix = 0, suffix = items.length;
+    let changed = false, prefix = given, suffix = items.length;
     if (blk.kind === 'p' || blk.kind === 'h1' || blk.kind === 'h2' || blk.kind === 'h3') {
       const h = headingOf(text);
       const kind: BlockKind = h ? (['h1', 'h2', 'h3'] as const)[Math.min(h.level, 3) - 1] : 'p';
       if (kind !== blk.kind) (blk.kind = kind), (changed = true);
-      prefix = h?.prefix ?? 0;
+      prefix = h?.prefix ?? given;
       // (a heading's {-}, leaving it unnumbered: a marker too)
       if (h) suffix = Math.max(prefix, items.length - unnumberedOf(text));
       // (a horizontal line: all of it markers, a line drawn in their place)
@@ -2790,9 +2800,15 @@ export class Editor {
           for (let k = 1; k <= s.close; k++) shown.add(s.end - k);
         }
       if (blk.kind === 'h1' || blk.kind === 'h2' || blk.kind === 'h3') {
-        hang = headingOf(plainText(blk.items))?.prefix ?? 0;
+        const text = plainText(blk.items);
+        hang = headingOf(text)?.prefix ?? 0;
         for (let k = 0; k < hang; k++) shown.add(k);
+        // (and its {-})
+        for (let k = blk.items.length - unnumberedOf(text); k < blk.items.length; k++) shown.add(k);
       }
+      // a problem's given number, (4.12)
+      const given = this.givenAt(this.b);
+      for (let k = 0; k < given; k++) shown.add(k);
       if (ruleBlock(blk)) for (let k = 0; k < blk.items.length; k++) shown.add(k);
     }
     if (!shown.size && !code) return null;
@@ -4015,6 +4031,8 @@ export const BOX_DESC: Record<BoxKind, string> = {
   corollary: 'a corollary: a numbered box',
   definition: 'a definition: a numbered box',
   example: 'an example: a numbered box',
+  problem: 'a problem: Problem 1, 2… on their own; (4.12) first gives it that number',
+  exercise: 'an exercise: Exercise 1, 2… on their own; (4.12) first gives it that number',
   remark: 'a remark',
   proof: 'a proof, ending with ∎',
   quote: 'a quote: > at a line’s start',

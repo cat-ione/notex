@@ -67,3 +67,21 @@ describe('numbered list items', () => {
     expect([parseMarker('ok.'), parseMarker('mix.'), parseMarker('(a.'), parseMarker('(1)')]).toEqual([null, null, null, null]);
   });
 });
+
+describe('problems and exercises', () => {
+  const boxed = (k: BoxKind, id: string, t = 'So.'): Block => ({ ...block(chars(t)), box: { k, id } });
+  const names = (blocks: Block[], within = false) => [...numberLabels(blocks, within).values()];
+  it('count on their own, each kind by itself, however many theorems', () => {
+    expect(names([boxed('theorem', 't1'), boxed('problem', 'p1'), boxed('lemma', 'l1'), boxed('problem', 'p2'), boxed('exercise', 'e1')])).toEqual(['Theorem 1', 'Problem 1', 'Lemma 2', 'Problem 2', 'Exercise 1']);
+  });
+  it('take the number given first, (4.12); after a whole number, the next counts on from it', () => {
+    expect(names([boxed('problem', 'a', '(4.12) Show it.'), boxed('problem', 'b', '(7) Then this.'), boxed('problem', 'c'), boxed('exercise', 'd', '(2b) And.')])).toEqual(['Problem 4.12', 'Problem 7', 'Problem 8', 'Exercise 2b']);
+  });
+  it('a theorem’s name in brackets is no number', () => {
+    expect(names([boxed('theorem', 't', '(Fermat) No.'), boxed('theorem', 'u', '(3) No.')])).toEqual(['Theorem 1', 'Theorem 2']);
+  });
+  it('within headings: counted again in each, a given number as given', () => {
+    const blocks = [block(chars('# A'), 'h1'), boxed('problem', 'a'), boxed('problem', 'b', '(9) x'), boxed('problem', 'c'), block(chars('# B'), 'h1'), boxed('problem', 'd')];
+    expect(names(blocks, true)).toEqual(['Problem 1.1', 'Problem 9', 'Problem 1.10', 'Problem 2.1']);
+  });
+});

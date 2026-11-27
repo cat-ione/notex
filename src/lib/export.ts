@@ -5,10 +5,10 @@
 // between places (arrows, circles, notes) wraps its targets in
 // \tikzmarknode{...}{...} and is drawn in a tikz overlay after the paragraph.
 
-import { BOX_NAME, NUMBERED_BOX, isRefItem, type Arrow, type Block, type BoxKind, type Doc, type Id, type Item, type ListMarker, type Mark, type MRow, type MSym } from './model';
+import { BOX_NAME, NUMBERED_BOX, OWN_COUNT, isRefItem, type Arrow, type Block, type Box, type BoxKind, type Doc, type Id, type Item, type ListMarker, type Mark, type MRow, type MSym } from './model';
 import { OBJ, parseInline, ruleBlock, type Link } from './markdown';
 import { cellSpans, findTables } from './tables';
-import { unnumbered } from './numbering';
+import { GIVEN, givenNumber, unnumbered } from './numbering';
 import { toLatex, toLatexWrapped, type Wraps } from './math/latex';
 import { CMDS } from './math/defs';
 import { noteRuns, noteTex } from './labels';
@@ -261,7 +261,7 @@ export function docToLatex(doc: Doc): string {
         const r = it.root[0] as MSym;
         refs = true;
         if (cur) (out += CLOSE(cur)), (cur = '');
-        out += pre + (/^\(/.test(r.v) ? `\\eqref{${labelOf(r.ref!)}}` : `${r.v.replace(/\s*[\d.]+$/, '')}~\\ref{${labelOf(r.ref!)}}`) + post;
+        out += pre + (/^\(/.test(r.v) ? `\\eqref{${labelOf(r.ref!)}}` : `${r.v.replace(/\s*\d[\d.]*[a-z]?$/, '')}~\\ref{${labelOf(r.ref!)}}`) + post;
         return;
       }
       const st = styleOf(it);
@@ -297,6 +297,22 @@ export function docToLatex(doc: Doc): string {
     while (lists.length) closeList();
   };
   const boxes = new Set<BoxKind>();
+  // a box's \begin and label; a problem given its number, (4.12), numbered so (a whole number
+  // counted on from, as in the note, where a given number has no section before it)
+  const givens = new Map<Id, string>();
+  const openBox = (box: Box, given?: string, name?: string) => {
+    const lines: string[] = [];
+    const whole = !!given && /^\d+$/.test(given);
+    if (given) givens.set(box.id, given);
+    if (whole) lines.push(`\\setcounter{${box.k}}{${+given! - 1}}`);
+    if (given && (!whole || within)) lines.push(`\\begingroup\\renewcommand{\\the${box.k}}{${given}}`);
+    lines.push(`\\begin{${box.k}}${name ? `[${name}]` : ''}${NUMBERED_BOX.has(box.k) ? `\\label{${labelOf(box.id)}}` : ''}`);
+    return lines;
+  };
+  const closeBox = (box: Box) => {
+    const given = givens.get(box.id), whole = !!given && /^\d+$/.test(given);
+    return `\\end{${box.k}}${given && !whole ? `\\addtocounter{${box.k}}{-1}` : ''}${given && (!whole || within) ? '\\endgroup' : ''}\n`;
+  };
   const emit = (blk: Block, b: number) => {
     // a table row: a tabular's row, its cells between the walls
     const row = tables.get(b);
@@ -354,9 +370,12 @@ export function docToLatex(doc: Doc): string {
     // a box's first line: a name in brackets at its start is the box's ([Fermat])
     const box = blk.box, first = !!box && doc.blocks[b - 1]?.box?.id !== box.id;
     if (first && box) {
+      // (a problem's given number first, if it isn't markers already: the box says it)
+      const given = givenNumber(blk);
+      if (given) body = body.replace(GIVEN, '');
       const named = box.k !== 'quote' && box.k !== 'proof' ? /^\s*\(([^()]{1,60})\)\s*/.exec(body) : null;
       if (named) body = body.slice(named[0].length);
-      out.push(`\\begin{${box.k}}${named ? `[${named[1]}]` : ''}${NUMBERED_BOX.has(box.k) ? `\\label{${labelOf(box.id)}}` : ''}`);
+      out.push(...openBox(box, given, named?.[1]));
     }
     if (ruleBlock(blk)) out.push('\\noindent\\rule{\\linewidth}{0.4pt}\n');
     else if (blk.kind === 'h1' || blk.kind === 'h2' || blk.kind === 'h3') {
@@ -377,9 +396,9 @@ export function docToLatex(doc: Doc): string {
     // (a box opens on its first line, after any list before it; see emit)
     if (box && doc.blocks[b - 1]?.box?.id !== box.id) closeLists(), boxes.add(box.k);
     if (box && doc.blocks[b - 1]?.box?.id !== box.id && (blk.kind === 'img' || blk.kind === 'diagram' || blk.kind === 'tr' || blk.kind === 'fence' || blk.kind === 'code' || blk.kind === 'li' || blk.kind === 'ol'))
-      out.push(`\\begin{${box.k}}${NUMBERED_BOX.has(box.k) ? `\\label{${labelOf(box.id)}}` : ''}`), (blk = { ...blk, box: undefined });
+      out.push(...openBox(box, givenNumber(blk))), (blk = { ...blk, box: undefined });
     emit(blk, b);
-    if (box && doc.blocks[b + 1]?.box?.id !== box.id) closeLists(), out.push(`\\end{${box.k}}\n`);
+    if (box && doc.blocks[b + 1]?.box?.id !== box.id) closeLists(), out.push(closeBox(box));
   });
   closeLists();
 
@@ -387,13 +406,18 @@ export function docToLatex(doc: Doc): string {
   if ([...boxes].some((k) => k !== 'quote')) need.add('amsthm');
   const head: string[] = [];
   if (need.size) head.push('% preamble:', ...[...need].map((p) => `%   ${PKG[p]}`));
-  // the boxes' environments (theorems… examples numbered together)
+  // the boxes' environments (theorems… examples numbered together, problems and exercises each
+  // by themselves)
   const thm = [...boxes].filter((k) => NUMBERED_BOX.has(k) || k === 'remark');
+  const shared = thm.some((k) => NUMBERED_BOX.has(k) && !OWN_COUNT.has(k));
+  const own = thm.filter((k) => OWN_COUNT.has(k));
   if (thm.length) {
-    const def = (k: BoxKind) => (k === 'remark' ? `\\newtheorem*{remark}{Remark}` : k === 'theorem' ? `\\newtheorem{theorem}{Theorem}${within ? '[section]' : ''}` : `\\newtheorem{${k}}[theorem]{${BOX_NAME[k]}}`);
+    const section = within ? '[section]' : '';
+    const def = (k: BoxKind) =>
+      k === 'remark' ? `\\newtheorem*{remark}{Remark}` : k === 'theorem' || OWN_COUNT.has(k) ? `\\newtheorem{${k}}{${BOX_NAME[k]}}${section}` : `\\newtheorem{${k}}[theorem]{${BOX_NAME[k]}}`;
     const plain = thm.filter((k) => ['lemma', 'proposition', 'corollary'].includes(k));
-    const defs = thm.filter((k) => k === 'definition' || k === 'example');
-    head.push(`%   ${def('theorem')}`, ...plain.map((k) => `%   ${def(k)}`));
+    const defs = thm.filter((k) => k === 'definition' || k === 'example' || OWN_COUNT.has(k));
+    if (shared) head.push(`%   ${def('theorem')}`, ...plain.map((k) => `%   ${def(k)}`));
     if (defs.length) head.push('%   \\theoremstyle{definition}', ...defs.map((k) => `%   ${def(k)}`));
     if (thm.includes('remark')) head.push('%   \\theoremstyle{remark}', `%   ${def('remark')}`);
   }
@@ -402,7 +426,8 @@ export function docToLatex(doc: Doc): string {
   if ((within || subFirst) && !head.length) head.push('% preamble:');
   if (within) {
     if (eqs) head.push('%   \\counterwithin*{equation}{section}', plainFirst('equation'));
-    if (thms) head.push(plainFirst('theorem'));
+    if (shared) head.push(plainFirst('theorem'));
+    head.push(...own.map(plainFirst));
   }
   if (subFirst) head.push(plainFirst('subsection'));
   if (names.size) head.push('% (drawings use tikzmark: compile twice)');

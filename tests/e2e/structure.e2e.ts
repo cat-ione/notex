@@ -102,6 +102,30 @@ test.describe('boxes: theorems, proofs, quotes', () => {
     await expect(page.locator('.boxhead')).toHaveText(['Theorem 1.', 'Definition 2.', 'Proof.', 'Lemma 3.']);
     await expect(page.locator('.qed')).toHaveCount(1);
   });
+  test('problems and exercises count on their own; (4) first gives one its number, shown only on its line, and the next counts on', async ({ page }) => {
+    await command(page, 'theorem');
+    await type(page, 'one\n\n');
+    await command(page, 'problem');
+    await type(page, '(4) Show it.\n\n');
+    await command(page, 'problem');
+    await type(page, 'Next.\n\n');
+    await command(page, 'exercise');
+    await type(page, '(2.7) Try.');
+    await expect(page.locator('.boxhead')).toHaveText(['Theorem 1.', 'Problem 4.', 'Problem 5.', 'Exercise 2.7.']);
+    // the number given is markers: hidden away from the caret, shown on its line
+    const given = page.locator('.block[data-box="problem"]').first().locator('.ch.mk');
+    await expect(given).toHaveCount(4);
+    await expect(page.locator('.block[data-box="problem"]').first().locator('.ch.mk.show')).toHaveCount(0);
+    await page.keyboard.press('Control+Home');
+    await page.keyboard.press('ArrowDown');
+    await expect(page.locator('.block[data-box="problem"]').first().locator('.ch.mk.show')).toHaveCount(4);
+  });
+  test('a heading’s {-} shows while the caret is on it, as its # does', async ({ page }) => {
+    await type(page, '# Aside {-}\ntext');
+    await expect(page.locator('.block.h1 .ch.mk.show')).toHaveCount(0);
+    await page.keyboard.press('ArrowUp');
+    await expect(page.locator('.block.h1 .ch.mk.show')).toHaveCount(2 + 4);
+  });
   test('the same command again takes the line out of its box; another kind changes the whole box', async ({ page }) => {
     await command(page, 'theorem');
     await type(page, 'a\nb');
