@@ -4,7 +4,7 @@
   import { cubicOut } from 'svelte/easing';
   import { mouseMoved } from '$lib/geom';
   import type { Editor } from '$lib/editor.svelte';
-  import { allThemes, configToText, DEFAULT_CONFIG, getPath, openConfigExternally, setPath, type NoteKey } from '$lib/config';
+  import { allThemes, configToText, DEFAULT_CONFIG, getPath, NOTE_LABEL, openConfigExternally, setPath, showSetting, type NoteKey } from '$lib/config';
   import { SUB_GROUPS } from '$lib/math/defs';
   import { isDesktop } from '$lib/files';
 
@@ -18,37 +18,35 @@
   const onCount = () => SUB_GROUPS.filter((g) => ed.globalConfig.typing.substitutions[g.id]).length;
   const mineCount = () => Object.keys(ed.globalConfig.snippets.math).length + Object.keys(ed.globalConfig.snippets.text).length;
 
-  /** A setting a note can set for itself too: how its value shows, and the next one either way. */
-  type Setting = { key: NoteKey; label: string; tip: string; show: (v: any) => string; step: (v: any, d: 1 | -1) => unknown };
-  const toggle = (key: NoteKey, label: string, tip: string, on = 'on', off = 'off'): Setting => ({ key, label, tip, show: (v) => (v ? on : off), step: (v) => !v });
+  /** A setting a note can set for itself too: its next value either way (its name and how it shows: config.ts). */
+  type Setting = { key: NoteKey; tip: string; step: (v: any, d: 1 | -1) => unknown };
+  const toggle = (key: NoteKey, tip: string): Setting => ({ key, tip, step: (v) => !v });
   const SETTINGS: Setting[] = [
     {
       key: 'numbering',
-      label: 'numbering',
       tip: 'Through the note: formulas and theorems count on to the end, (12) and Theorem 7. Within headings: each # heading starts them again, (2.5) and Theorem 2.3 (\\numberwithin switches it for a note).',
-      show: (v) => (v === 'heading' ? 'within headings' : 'through the note'),
       step: (v) => (v === 'heading' ? 'through' : 'heading'),
     },
-    toggle('headings', 'heading numbers', 'On: headings are numbered 1, 1.1, 1.1.1, kept up to date as sections come and go. {-} at the end of a heading leaves that one out (\\numberheadings switches it for a note).'),
-    { key: 'theme', label: 'theme', tip: 'Colour scheme: midnight, phosphor or paper. Define your own under "themes" in the config file.', show: (v) => v, step: (v, d) => cycle(allThemes(ed.globalConfig), v, d) },
-    { key: 'fontSize', label: 'text size', tip: 'Font size of the note, in pixels.', show: (v) => `${v}px`, step: (v, d) => clamp(v + d, 11, 28) },
-    { key: 'pageWidth', label: 'page width', tip: 'Maximum width of the page, in pixels. Wider pages fit more on a line.', show: (v) => `${v}px`, step: (v, d) => clamp(v + d * 40, 480, 1600) },
-    toggle('typing.latexScripts', 'superscripts & subscripts', 'LaTeX-style: ^ and _ take the next character or (…) group, so x^2+1 keeps +1 on the line. End with space: everything typed stays in the script until you press space.', 'LaTeX-style', 'end with space'),
-    toggle('typing.autoMath', 'detect math in text', 'Typing ^ or _ right after a word in text, like x^2 or a_n, turns it into math without typing $ first.'),
-    toggle('typing.pairBrackets', 'close brackets', 'Typing ( [ { or " adds the closing one after the caret. Typing the closing one steps over it, and Backspace between an empty pair removes both. With text selected, the brackets go around it.'),
-    toggle('typing.pairMarkdown', 'close markdown', 'Typing ` adds the closing backtick. Typing *, _, ` or ~ with text selected puts the marker on both sides of it, so selecting a word and typing ** makes it bold.'),
-    toggle('highlightCode', 'code colours', 'Colour code blocks by their language: ```py, ```js, ```cpp, ```julia, ```r, ```matlab and more. A theme sets the colours (--code-kw, --code-str, …).'),
-    toggle('sketch.snap', 'snap in diagrams', 'On: shapes go to a grid, and a line ending on a box meets its edge. Off: everything goes where you put it (a line ending on a box still moves with it). Alt while drawing: the other way.'),
-    { key: 'pdf.theme', label: 'PDF theme', tip: 'The colours a note is saved as a PDF in (\\pdf, ctrl+p). Paper suits a PDF to print; any theme works.', show: (v) => v, step: (v, d) => cycle(allThemes(ed.globalConfig), v, d) },
-    { key: 'pdf.paper', label: 'PDF paper', tip: 'The paper size for PDFs and printing.', show: (v) => v, step: (v) => (v === 'A4' ? 'Letter' : 'A4') },
+    toggle('headings', 'On: headings are numbered 1, 1.1, 1.1.1, kept up to date as sections come and go. {-} at the end of a heading leaves that one out (\\numberheadings switches it for a note).'),
+    { key: 'theme', tip: 'Colour scheme: midnight, phosphor or paper. Define your own under "themes" in the config file.', step: (v, d) => cycle(allThemes(ed.globalConfig), v, d) },
+    { key: 'fontSize', tip: 'Font size of the note, in pixels.', step: (v, d) => clamp(v + d, 11, 28) },
+    { key: 'pageWidth', tip: 'Maximum width of the page, in pixels. Wider pages fit more on a line.', step: (v, d) => clamp(v + d * 40, 480, 1600) },
+    toggle('typing.latexScripts', 'LaTeX-style: ^ and _ take the next character or (…) group, so x^2+1 keeps +1 on the line. End with space: everything typed stays in the script until you press space.'),
+    toggle('typing.autoMath', 'Typing ^ or _ right after a word in text, like x^2 or a_n, turns it into math without typing $ first.'),
+    toggle('typing.pairBrackets', 'Typing ( [ { or " adds the closing one after the caret. Typing the closing one steps over it, and Backspace between an empty pair removes both. With text selected, the brackets go around it.'),
+    toggle('typing.pairMarkdown', 'Typing ` adds the closing backtick. Typing *, _, ` or ~ with text selected puts the marker on both sides of it, so selecting a word and typing ** makes it bold.'),
+    toggle('highlightCode', 'Colour code blocks by their language: ```py, ```js, ```cpp, ```julia, ```r, ```matlab and more. A theme sets the colours (--code-kw, --code-str, …).'),
+    toggle('sketch.snap', 'On: shapes go to a grid, and a line ending on a box meets its edge. Off: everything goes where you put it (a line ending on a box still moves with it). Alt while drawing: the other way.'),
+    { key: 'pdf.theme', tip: 'The colours a note is saved as a PDF in (\\pdf, ctrl+p). Paper suits a PDF to print; any theme works.', step: (v, d) => cycle(allThemes(ed.globalConfig), v, d) },
+    { key: 'pdf.paper', tip: 'The paper size for PDFs and printing.', step: (v) => (v === 'A4' ? 'Letter' : 'A4') },
   ];
 
   // all notes: each setting as set for all of them, then what only all notes have
   const allRows: Row[] = [
     ...SETTINGS.map((s): Row => ({
-      label: s.label,
+      label: NOTE_LABEL[s.key],
       tip: s.tip,
-      value: () => s.show(getPath(ed.globalConfig, s.key)),
+      value: () => showSetting(s.key, getPath(ed.globalConfig, s.key)),
       change: (d) => ed.updateConfig(setPath(ed.globalConfig, s.key, s.step(getPath(ed.globalConfig, s.key), d))),
     })),
     {
@@ -99,9 +97,9 @@
   // this note: each setting the note's own (kept in it, undone as an edit), or as for all notes
   const own = (s: Setting) => getPath(ed.doc.settings, s.key);
   const noteRows: Row[] = SETTINGS.map((s) => ({
-    label: s.label,
+    label: NOTE_LABEL[s.key],
     tip: `${s.tip} Set here, it's this note's own; del puts it back to what all notes have.`,
-    value: () => s.show(getPath(ed.config, s.key)),
+    value: () => showSetting(s.key, getPath(ed.config, s.key)),
     own: () => own(s) !== undefined,
     change: (d) => ed.setNoteSetting(s.key, s.step(getPath(ed.config, s.key), d)),
     reset: () => own(s) !== undefined && ed.setNoteSetting(s.key, undefined),

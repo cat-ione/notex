@@ -227,3 +227,26 @@ export function forNote(c: Config, note: object | undefined): Config {
   }
   return out;
 }
+
+/** What each of a note's settings is called (in the settings panel, and when one is undone). */
+export const NOTE_LABEL: Record<NoteKey, string> = {
+  numbering: 'numbering', headings: 'heading numbers', theme: 'theme', fontSize: 'text size', pageWidth: 'page width',
+  'typing.latexScripts': 'superscripts & subscripts', 'typing.autoMath': 'detect math in text', 'typing.pairBrackets': 'close brackets',
+  'typing.pairMarkdown': 'close markdown', highlightCode: 'code colours', 'sketch.snap': 'snap in diagrams', 'pdf.theme': 'PDF theme', 'pdf.paper': 'PDF paper',
+};
+
+/** A setting's value in words: on, 17px, within headings… (undefined: a note following all notes). */
+export function showSetting(key: NoteKey, v: unknown): string {
+  if (v === undefined) return 'as all notes';
+  if (key === 'numbering') return v === 'heading' ? 'within headings' : 'through the note';
+  if (key === 'typing.latexScripts') return v ? 'LaTeX-style' : 'end with space';
+  if (typeof v === 'boolean') return v ? 'on' : 'off';
+  return typeof v === 'number' ? `${v}px` : String(v);
+}
+
+/** What changed between two sets of a note's own settings, in words: `text size: 17px → as all notes`. */
+export function settingChanges(before: object | undefined, after: object | undefined): string[] {
+  return NOTE_KEYS.filter((k) => getPath(before, k) !== getPath(after, k)).map(
+    (k) => `${NOTE_LABEL[k]}: ${showSetting(k, getPath(before, k))} → ${showSetting(k, getPath(after, k))}`,
+  );
+}

@@ -655,6 +655,18 @@
     </div>
   </div>
 
+  <!-- what an undo or redo just did, when it may not show on the page -->
+  {#if ed.undoNote}
+    <div class="undonote-at" style:bottom="{ed.config.ui.statusBar ? 34 : 12}px">
+      {#key ed.undoNote.n}
+        <div class="undonote" role="status" in:fly={{ y: 6, duration: 160 }} out:fade={{ duration: 150 }}>
+          <span class="did">{ed.undoNote.redo ? '↷ redone' : '↶ undone'}</span>
+          {ed.undoNote.text}
+        </div>
+      {/key}
+    </div>
+  {/if}
+
   {#if ed.config.ui.statusBar}
     <StatusLine {ed} />
   {:else if ed.message}
@@ -1598,6 +1610,31 @@
   .ch[data-tk='type'] { color: var(--code-type, var(--accent)); }
   .ch[data-tk='op'] { color: var(--code-op, var(--fg)); }
   .ch[data-tk='pun'] { color: var(--code-pun, var(--muted)); }
+  /* an undo's or a redo's note: in the middle at the bottom, over the page */
+  .undonote-at {
+    position: fixed;
+    left: 0;
+    right: 0;
+    z-index: 21;
+    display: flex;
+    justify-content: center;
+    pointer-events: none;
+  }
+  .undonote {
+    max-width: min(70ch, 86vw);
+    padding: 5px 12px;
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    background: var(--panel);
+    color: var(--fg);
+    font-family: var(--mono);
+    font-size: 12px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  }
+  .undonote .did {
+    color: var(--accent);
+    margin-right: 0.6em;
+  }
   .toast {
     position: fixed;
     right: 14px;

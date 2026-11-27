@@ -1,0 +1,63 @@
+// Undo and redo say what they did when it may not show: a note's setting, a change folded away
+// or out of view.
+import { test, expect, open, fresh, type, ed } from './helpers';
+import type { Page } from '@playwright/test';
+
+test.beforeEach(async ({ page }) => {
+  await open(page);
+  await fresh(page);
+});
+
+// (the newest: an older one may still be fading out)
+const note = (page: Page) => page.locator('.undonote:not([inert])');
+
+test('undoing a note’s own setting says which, and what it is again; redo too', async ({ page }) => {
+  await page.keyboard.press('Control+,');
+  await page.keyboard.press('Tab');
+  await page.locator('.scrim .row', { has: page.locator('.label', { hasText: /^text size$/ }) }).locator('.value button').last().click();
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Control+z');
+  await expect(note(page)).toContainText('↶ undone');
+  await expect(note(page)).toContainText('this note’s text size: 17px → as all notes');
+  await page.keyboard.press('Control+y');
+  await expect(note(page)).toContainText('↷ redone');
+  await expect(note(page)).toContainText('text size: as all notes → 17px');
+});
+
+test('undoing what you just typed, in sight, says nothing', async ({ page }) => {
+  await type(page, 'hello');
+  await page.keyboard.press('Control+z');
+  await page.waitForTimeout(100);
+  await expect(note(page)).toHaveCount(0);
+});
+
+test('undoing a change out of view says where it was', async ({ page }) => {
+  await type(page, '# A\nx\n# B\n' + 'line\n'.repeat(60));
+  // fold A with the mouse, the caret staying at the end, then back there
+  await page.evaluate(() => (document.querySelector('.scroller')!.scrollTop = 0));
+  await page.locator('.block.h1 .foldbtn').first().dispatchEvent('mousedown', { button: 0 });
+  await expect(page.locator('.block.h1 .foldbtn.folded')).toHaveCount(1);
+  await page.evaluate(() => (document.querySelector('.scroller')!.scrollTop = 1e6));
+  await page.keyboard.press('Control+z');
+  await expect(note(page)).toContainText('a change above, out of view (line 1)');
+});
+
+test('undoing a change in a folded section names the section', async ({ page }) => {
+  await type(page, '# A\nx\n# Notes\nkeep this\n');
+  await page.keyboard.press('Control+Home');
+  // a change in Notes, made while it's folded (as a drawing or a replace can be)
+  await page.evaluate(() => {
+    const e = (window as any).__nx.ed;
+    e.doc.blocks[2].fold = true;
+    e.forgetBlock(e.doc.blocks[2]);
+    e.touch();
+    e.checkpoint();
+    e.doc.blocks[3].items.pop();
+    e.forgetBlock(e.doc.blocks[3]);
+    e.touch();
+  });
+  await expect(page.locator('.block.folded')).toHaveCount(2);
+  await page.keyboard.press('Control+z');
+  await expect(note(page)).toContainText('a change in a folded section: Notes');
+  expect(await ed(page, (e) => e.doc.blocks[3].items.length)).toBe('keep this'.length);
+});

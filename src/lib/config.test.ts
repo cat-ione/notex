@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { allThemes, configToText, DEFAULT_CONFIG, forNote, getPath, parseConfig, setPath, withDefaults } from './config';
+import { allThemes, configToText, DEFAULT_CONFIG, forNote, getPath, parseConfig, setPath, settingChanges, withDefaults } from './config';
 
 describe('config', () => {
   it('fills in missing fields from defaults', () => {
@@ -46,5 +46,13 @@ describe("a note's own settings", () => {
     expect(s).toEqual({ typing: { autoMath: false } });
     expect(getPath(s, 'typing.autoMath')).toBe(false);
     expect(setPath(s, 'typing.autoMath', undefined)).toEqual({});
+  });
+});
+
+describe('settings in words', () => {
+  it('say what changed in a note’s own settings, and what it follows when not set', () => {
+    expect(settingChanges({ fontSize: 17, typing: { autoMath: false } }, { typing: { autoMath: true } })).toEqual(['text size: 17px → as all notes', 'detect math in text: off → on']);
+    expect(settingChanges(undefined, { numbering: 'heading' })).toEqual(['numbering: as all notes → within headings']);
+    expect(settingChanges({ theme: 'paper' }, { theme: 'paper' })).toEqual([]);
   });
 });

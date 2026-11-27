@@ -105,7 +105,8 @@ export type DrawingAction = { name: string; desc: string; keys: string[]; run: (
 export type PaletteItem = { name: string; desc: string; draw?: boolean; rule?: true };
 export type Spacer = { above?: number; below?: number };
 type Hint = { label: string; rect: Rect; act: () => void };
-type Snap = { doc: Doc; b: number; o: number };
+/** An undo step: the document as it was, the caret then, and (`what`) what the step did, if it can't be seen. */
+type Snap = { doc: Doc; b: number; o: number; what?: string };
 
 
 export const STORAGE_KEY = 'notex.doc.v1';
@@ -722,7 +723,8 @@ export class Editor {
   private restore(from: Snap[], to: Snap[], what: string) {
     const s = from.pop();
     if (!s) return this.flash(`nothing to ${what}`);
-    to.push({ doc: this.snapshot(), b: this.b, o: this.o });
+    const before = this.snapshot();
+    to.push({ doc: before, b: this.b, o: this.o, what: s.what });
     // Keep the live blocks that are unchanged (same snapshot) so they don't re-render;
     // only the blocks that differ are replaced (by copies: snapshots stay pristine).
     const live = new Map<Block, Block>();
@@ -746,6 +748,49 @@ export class Editor {
     if (this.mode === 'sketch') this.sketch.sel = this.sketch.sel.filter((id) => this.sketch.shapes().some((x) => x.id === id));
     else this.setMode('text');
     this.touch();
+    this.tellUndo(what === 'redo', before, s.doc, s.what);
+  }
+
+  /** What an undo (or a redo) just did, shown a moment when it may not be seen (see tellUndo). */
+  undoNote = $state<{ text: string; redo: boolean; n: number } | null>(null);
+  private undoNoteTimer: ReturnType<typeof setTimeout> | undefined;
+
+  /**
+   * Say what an undo or redo changed when it may not show on the page: a note's own setting, a
+   * change in a folded section, or one out of view. (A change in plain sight needs no words.)
+   */
+  private tellUndo(redo: boolean, before: Doc, after: Doc, what?: string) {
+    const say = (text: string) => {
+      this.undoNote = { text, redo, n: (this.undoNote?.n ?? 0) + 1 };
+      clearTimeout(this.undoNoteTimer);
+      this.undoNoteTimer = setTimeout(() => (this.undoNote = null), 3500);
+    };
+    if (what) return say(what);
+    const settings = C.settingChanges(before.settings, after.settings);
+    if (settings.length) return say(`this note’s ${settings.join(', ')}`);
+    // the lines it changed (one that didn't is mostly the same snapshot, shared; else the same as it)
+    const was = new Map(before.blocks.map((blk) => [blk.id, blk]));
+    const same = (blk: Block) => {
+      const w = was.get(blk.id);
+      return w === blk || (!!w && JSON.stringify(w) === JSON.stringify(blk));
+    };
+    const changed = after.blocks.flatMap((blk, i) => (same(blk) ? [] : [i]));
+    if (!changed.length) return;
+    if (changed.every((i) => this.folded[i])) {
+      let h = changed[0];
+      while (h > 0 && (this.folded[h] || !this.doc.blocks[h].fold)) h--;
+      const title = plainText(this.doc.blocks[h].items).replace(/^#+\s*/, '').trim();
+      return say(`a change in a folded section${title ? `: ${title}` : ''}`);
+    }
+    // out of view, once the page shows what it's undone to
+    requestAnimationFrame(() => {
+      const page = this.page, scroller = page?.parentElement;
+      if (!page || !scroller) return;
+      const view = scroller.getBoundingClientRect();
+      const rects = changed.map((i) => page.querySelector(`[data-bid="${after.blocks[i].id}"]`)?.getBoundingClientRect()).filter((r) => !!r);
+      if (!rects.length || rects.some((r) => r.bottom > view.top && r.top < view.bottom)) return;
+      say(`a change ${rects[0].bottom <= view.top ? 'above' : 'below'}, out of view (line ${changed[0] + 1})`);
+    });
   }
   undo = () => this.takeBackNow(false) || (this.noteEd.note ? this.noteEd.noteUndo(-1) : this.restore(this.undoStack, this.redoStack, 'undo'));
   redo = () => (this.noteEd.note ? this.noteEd.noteUndo(1) : this.restore(this.redoStack, this.undoStack, 'redo'));
