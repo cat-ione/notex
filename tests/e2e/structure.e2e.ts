@@ -191,6 +191,34 @@ test.describe('numbered formulas and references', () => {
     await page.keyboard.up('Control');
     expect(await ed(page, (e) => [e.b, e.mode])).toEqual([0, 'text']);
   });
+  test('\\numberwithin numbers within each # heading, references too; undo, or the setting, puts it back', async ({ page }) => {
+    await type(page, '# A\n');
+    await display(page, 'a');
+    await command(page, 'number');
+    await type(page, '\n# B\n');
+    await display(page, 'b');
+    await command(page, 'number');
+    await type(page, '\nsee ');
+    await command(page, 'ref');
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Enter');
+    await expect(page.locator('.eqn')).toHaveText(['(1)', '(2)']);
+    await expect(page.locator('.math.ref')).toHaveText('(2)');
+    await command(page, 'numberwithin');
+    await expect(page.locator('.eqn')).toHaveText(['(1.1)', '(2.1)']);
+    await expect(page.locator('.math.ref')).toHaveText('(2.1)');
+    expect(await ed(page, (e) => e.doc.settings)).toEqual({ numbering: 'heading' });
+    await page.keyboard.press('Control+z');
+    await expect(page.locator('.math.ref')).toHaveText('(2)');
+    // the settings' "this note" row says which, and switches it
+    await page.keyboard.press('Control+,');
+    const row = page.locator('.scrim .row', { has: page.locator('.label', { hasText: /^numbering$/ }) });
+    await expect(row.locator('.value')).toContainText('through the note');
+    await row.click();
+    await expect(row.locator('.value')).toContainText('within headings');
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.math.ref')).toHaveText('(2.1)');
+  });
   test('Backspace takes a reference away whole', async ({ page }) => {
     await display(page, 'a');
     await type(page, '\n');
