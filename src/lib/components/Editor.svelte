@@ -661,7 +661,8 @@
       {#key ed.undoNote.n}
         <div class="undonote" role="status" in:fly={{ y: 6, duration: 160 }} out:fade={{ duration: 150 }}>
           <span class="did">{ed.undoNote.redo ? '↷ redone' : '↶ undone'}</span>
-          {ed.undoNote.text}
+          <span class="what">{ed.undoNote.text}</span>
+          <span class="back">{ed.undoNote.redo ? 'ctrl+z undo' : 'ctrl+y redo'}</span>
         </div>
       {/key}
     </div>
@@ -1620,20 +1621,39 @@
     justify-content: center;
     pointer-events: none;
   }
+  /* (set off from the page: tinted with the accent, an accent edge, the key that reverses it) */
   .undonote {
-    max-width: min(70ch, 86vw);
-    padding: 5px 12px;
-    border: 1px solid var(--border);
-    border-radius: 5px;
-    background: var(--panel);
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+    max-width: min(80ch, 90vw);
+    padding: 7px 14px 7px 11px;
+    border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--border));
+    border-left: 3px solid var(--accent);
+    border-radius: 4px;
+    background: color-mix(in srgb, var(--accent) 12%, var(--panel));
     color: var(--fg);
     font-family: var(--mono);
-    font-size: 12px;
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+    font-size: 12.5px;
+    box-shadow: 0 10px 32px rgba(0, 0, 0, 0.45);
   }
   .undonote .did {
     color: var(--accent);
-    margin-right: 0.6em;
+    font-weight: 700;
+    font-size: 11px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+  .undonote .what {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .undonote .back {
+    color: var(--muted);
+    font-size: 11px;
+    white-space: nowrap;
   }
   .toast {
     position: fixed;
