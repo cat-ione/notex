@@ -102,15 +102,21 @@ export async function paperPicture(page: Page) {
     return { x: r.left, y: r.top, width: r.width, height: pg.scrollHeight };
   });
   await page.waitForTimeout(100);
-  const png = await page.screenshot({ clip: box });
+  // in slices: one screenshot of a long note is taller than the browser draws one (some 16000
+  // device pixels), and comes out cut off
+  const SLICE = 2000;
+  const pngs: string[] = [];
+  for (let y = 0; y < box.height; y += SLICE)
+    pngs.push((await page.screenshot({ clip: { ...box, y: box.y + y, height: Math.min(SLICE, box.height - y) } })).toString('base64'));
   await veil.evaluate((s) => (s as Element).remove());
   await page.evaluate(() => (window as any).__nx.ed.paper.endPrint());
-  await page.evaluate(async (b64) => {
-    const bmp = await createImageBitmap(await (await fetch(`data:image/png;base64,${b64}`)).blob());
-    const c = new OffscreenCanvas(bmp.width, bmp.height).getContext('2d')!;
-    c.drawImage(bmp, 0, 0);
-    (window as any).__paper = c.getImageData(0, 0, bmp.width, bmp.height);
-  }, png.toString('base64'));
+  await page.evaluate(async (pngs) => {
+    const bmps = await Promise.all(pngs.map(async (b64) => createImageBitmap(await (await fetch(`data:image/png;base64,${b64}`)).blob())));
+    const c = new OffscreenCanvas(bmps[0].width, bmps.reduce((h, b) => h + b.height, 0)).getContext('2d')!;
+    let y = 0;
+    for (const b of bmps) c.drawImage(b, 0, y), (y += b.height);
+    (window as any).__paper = c.getImageData(0, 0, c.canvas.width, c.canvas.height);
+  }, pngs);
 }
 
 /**
