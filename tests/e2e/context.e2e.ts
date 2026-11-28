@@ -438,3 +438,18 @@ test('near the page’s right edge the palette moves left, keeping its width (no
   const heights = await page.locator('.palette .opt').evaluateAll((els) => els.slice(0, 12).map((e) => e.getBoundingClientRect().height));
   expect(Math.max(...heights)).toBeLessThan(26);
 });
+
+test('the palette opens under a heading, beside its #s or its words, wherever the caret is in it', async ({ page }) => {
+  await type(page, '## Title here');
+  const line = (await page.locator('.block.h2').boundingBox())!;
+  for (const keys of [['Home'], ['Home', 'ArrowRight', 'ArrowRight', 'ArrowRight']]) {
+    for (const k of keys) await page.keyboard.press(k);
+    await type(page, String.fromCharCode(92));
+    const p = (await page.locator('.palette').boundingBox())!;
+    expect(Math.abs(p.y - (line.y + line.height))).toBeLessThan(12);
+    expect(p.x).toBeGreaterThan(line.x - 60);
+    // (esc takes the \ back)
+    await page.keyboard.press('Escape');
+    expect(await text(page)).toBe('## Title here');
+  }
+});
