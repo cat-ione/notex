@@ -360,6 +360,18 @@ test.describe('folding and the outline', () => {
     await page.mouse.click(mark.x + mark.width / 2, mark.y + mark.height / 2);
     await expect(page.locator('.block.h3 .foldbtn.folded')).toHaveCount(1);
   });
+  test('folding a section hides a table in it too, and unfolding shows it as a table again', async ({ page }) => {
+    // (a header and its separator, typed out: a table)
+    await type(page, '# Data\n| a | b |\n| --- | --- |\n1');
+    await expect(page.locator('.block.tr').first()).toBeVisible();
+    await page.keyboard.press('Control+Home');
+    await page.keyboard.press('Control+.');
+    await expect(page.locator('.block.tr')).not.toHaveCount(0);
+    for (const row of await page.locator('.block.tr').all()) await expect(row).toBeHidden();
+    await page.keyboard.press('Control+.');
+    await expect(page.locator('.block.tr').first()).toBeVisible();
+    expect(await page.locator('.block.tr').first().evaluate((e) => getComputedStyle(e).display)).toBe('table-row');
+  });
   test('find unfolds what it finds', async ({ page }) => {
     await sections(page);
     await page.keyboard.press('Control+Home');

@@ -1588,6 +1588,13 @@
     display: table-row;
     content-visibility: visible;
   }
+  /* (folded away as any line is; on paper, where everything shows, still a row) */
+  .block.tr.folded {
+    display: none;
+  }
+  :global(html.nx-print) .block.tr.folded {
+    display: table-row;
+  }
   .block.tr > .td {
     display: table-cell;
     padding: 0 0.7em;
