@@ -949,6 +949,19 @@
     transition: opacity 140ms ease;
     user-select: none;
   }
+  /* the caret on the heading: its #s hang where the mark was, so it goes to their left (as far
+     as they go: their own indent, see .block.hang), the clip margin reaching it there (a length:
+     one in ch isn't taken). In a narrow window, where the #s reach its edge, it stays on screen,
+     over them. */
+  .block.hang > .foldbtn {
+    left: max(calc(max(var(--hang) * -1ch, (100% - 100cqw) / 2 + 4px) - 28px), (100% - 100cqw) / 2);
+    z-index: 1;
+    /* (not the heading's indent, which would move the mark out of its box) */
+    text-indent: 0;
+  }
+  .block.hang:has(> .foldbtn) {
+    overflow-clip-margin: 120px;
+  }
   .foldbtn::after {
     content: '▾';
     font-size: max(0.7em, 13px);

@@ -344,6 +344,22 @@ test.describe('folding and the outline', () => {
     await page.keyboard.press('Control+z');
     await expect(page.locator('.secnum')).toHaveCount(0);
   });
+  test('with the caret on a heading, its fold mark moves left of the #s, clear of them, and a click on it folds', async ({ page }) => {
+    for (const line of ['# One', 'a', '## Two', 'b', '### Three', 'c']) await type(page, line + '\n');
+    for (const kind of ['h1', 'h2', 'h3']) {
+      await page.locator(`.block.${kind} .ch:not(.mk)`).first().click();
+      const head = page.locator(`.block.${kind}`);
+      await expect(head.locator('.ch.mk.show').first()).toBeVisible();
+      const mark = (await head.locator('.foldbtn').boundingBox())!;
+      const hash = (await head.locator('.ch.mk.show').first().boundingBox())!;
+      expect(mark.x + mark.width).toBeLessThanOrEqual(hash.x + 1);
+      // what's under its middle is the mark itself (not a # over it, nor the page through a clip)
+      expect(await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.classList.contains('foldbtn'), { x: mark.x + mark.width / 2, y: mark.y + mark.height / 2 })).toBe(true);
+    }
+    const mark = (await page.locator('.block.h3 .foldbtn').boundingBox())!;
+    await page.mouse.click(mark.x + mark.width / 2, mark.y + mark.height / 2);
+    await expect(page.locator('.block.h3 .foldbtn.folded')).toHaveCount(1);
+  });
   test('find unfolds what it finds', async ({ page }) => {
     await sections(page);
     await page.keyboard.press('Control+Home');
