@@ -2829,7 +2829,10 @@ export class Editor {
 
   /** reveal, worked out again (once an action is done: see touch). */
   private computeReveal(): Reveal | null {
-    if (this.mode !== 'text' || this.b === NOTE_B) return null;
+    // (the palette opened over text keeps it as it was: the caret beside a heading's #s stays
+    // where it is, and the palette opens there, not where hidden markers would put it)
+    const overText = this.mode === 'text' || (this.mode === 'palette' && this.prevMode === 'text');
+    if (!overText || this.b === NOTE_B) return null;
     const blk = this.blk, o = this.o, blocks = this.doc.blocks;
     const shown = new Set<number>();
     let hang = 0, code: Reveal['code'] = null;

@@ -61,3 +61,19 @@ test('undoing a change in a folded section names the section', async ({ page }) 
   await expect(note(page)).toContainText('a change in a folded section: Notes');
   expect(await ed(page, (e) => e.doc.blocks[3].items.length)).toBe('keep this'.length);
 });
+
+test('a new note over one still fading stays in the same place; the old one does not slide aside', async ({ page }) => {
+  await page.keyboard.press('Control+,');
+  await page.keyboard.press('Tab');
+  const size = page.locator('.scrim .row', { has: page.locator('.label', { hasText: /^text size$/ }) }).locator('.value button').last();
+  await size.click();
+  await size.click();
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Control+z');
+  await expect(note(page)).toContainText('18px → 17px');
+  await page.keyboard.press('Control+z');
+  await expect(note(page)).toContainText('17px → as all notes');
+  // both in one place while the old one fades: the same middle
+  const mids = await page.locator('.undonote').evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().x + e.getBoundingClientRect().width / 2)));
+  expect(new Set(mids).size).toBe(1);
+});

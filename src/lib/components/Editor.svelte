@@ -1612,14 +1612,21 @@
   .ch[data-tk='op'] { color: var(--code-op, var(--fg)); }
   .ch[data-tk='pun'] { color: var(--code-pun, var(--muted)); }
   /* an undo's or a redo's note: in the middle at the bottom, over the page */
+  /* (one cell: a note still fading out stays where it was, under the new one, not beside it) */
   .undonote-at {
     position: fixed;
     left: 0;
     right: 0;
     z-index: 21;
-    display: flex;
-    justify-content: center;
+    display: grid;
+    justify-items: center;
     pointer-events: none;
+  }
+  .undonote-at > :global(*) {
+    grid-area: 1 / 1;
+  }
+  .undonote-at > :global(:not([inert])) {
+    z-index: 1;
   }
   /* (set off from the page: tinted with the accent, an accent edge, the key that reverses it) */
   .undonote {
