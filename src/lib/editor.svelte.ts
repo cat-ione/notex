@@ -191,8 +191,8 @@ export class Editor {
   settingsEditing = $state(false);
   /** Which page of the settings panel: the main list, or the substitutions. */
   settingsView = $state<'main' | 'subs'>('main');
-  /** Which settings the panel shows: those for all notes, or this note's own. */
-  settingsTab = $state<'all' | 'note'>('all');
+  /** Which settings the panel shows: the app's, those for all notes, or this note's own. */
+  settingsTab = $state<'app' | 'all' | 'note'>('all');
 
   /** The note's file (path is null for unsaved notes or in the browser). */
   /** The note: its file (desktop), or its place among the notes kept in the browser (`id`). */

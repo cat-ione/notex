@@ -156,6 +156,7 @@ test('the status bar can be hidden; messages then show in the corner', async ({ 
 
 test('both bars from the settings', async ({ page }) => {
   await page.keyboard.press('Control+,');
+  await page.locator('.scrim .tab', { hasText: 'app' }).click();
   const row = (label: string) => page.locator('.scrim .row', { has: page.locator('.label', { hasText: new RegExp(`^${label}$`) }) });
   await row('toolbar').click();
   await expect(page.locator('.toolbar')).toHaveCount(0);

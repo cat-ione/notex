@@ -41,16 +41,17 @@
     { key: 'pdf.paper', tip: 'The paper size for PDFs and printing.', step: (v) => (v === 'A4' ? 'Letter' : 'A4') },
   ];
 
-  // all notes: each setting as set for all of them, then what only all notes have
-  const allRows: Row[] = [
-    ...SETTINGS.map((s): Row => ({
-      label: NOTE_LABEL[s.key],
-      tip: s.tip,
-      value: () => showSetting(s.key, getPath(ed.globalConfig, s.key)),
-      change: (d) => ed.updateConfig(setPath(ed.globalConfig, s.key, s.step(getPath(ed.globalConfig, s.key), d))),
-    })),
+  // all notes: each note setting as set for all of them (a note may set its own)
+  const allRows: Row[] = SETTINGS.map((s): Row => ({
+    label: NOTE_LABEL[s.key],
+    tip: s.tip,
+    value: () => showSetting(s.key, getPath(ed.globalConfig, s.key)),
+    change: (d) => ed.updateConfig(setPath(ed.globalConfig, s.key, s.step(getPath(ed.globalConfig, s.key), d))),
+  }));
+
+  // the app: how it looks and works whatever note is open (no note sets these)
+  const appRows: Row[] = [
     {
-      section: 'the app',
       label: 'toolbar',
       tip: 'The bar along the top with notes, saving, math, drawing, find and PDF. Hidden, everything is still on its keys (F1) and in the \\ commands.',
       value: () => (ed.globalConfig.ui.toolbar ? 'shown' : 'hidden'),
@@ -104,7 +105,12 @@
     change: (d) => ed.setNoteSetting(s.key, s.step(getPath(ed.config, s.key), d)),
     reset: () => own(s) !== undefined && ed.setNoteSetting(s.key, undefined),
   }));
-  const rows = $derived(ed.settingsTab === 'note' ? noteRows : allRows);
+  const TABS = [
+    { id: 'app', name: 'app', rows: appRows },
+    { id: 'all', name: 'all notes', rows: allRows },
+    { id: 'note', name: 'this note', rows: noteRows },
+  ] as const;
+  const rows = $derived(TABS.find((t) => t.id === ed.settingsTab)!.rows);
 
   let sel = $state(0);
   let text = $state('');
@@ -248,13 +254,16 @@
       case 'ArrowRight': r.change?.(1); break;
       case 'Enter': case ' ': r.act ? r.act() : r.change?.(1); break;
       case 'Delete': case 'Backspace': r.reset?.(); break;
-      case 'Tab': showTab(ed.settingsTab === 'note' ? 'all' : 'note'); break;
+      case 'Tab': showTab(nextTab(e.shiftKey ? -1 : 1)); break;
       default: return;
     }
     e.preventDefault();
   }
 
-  function showTab(t: 'all' | 'note') {
+  /** The tab after this one (or before it), round. */
+  const nextTab = (d: 1 | -1) => cycle(TABS.map((t) => t.id), ed.settingsTab, d);
+
+  function showTab(t: (typeof TABS)[number]['id']) {
     ed.settingsTab = t;
     sel = Math.min(sel, rows.length - 1);
   }
@@ -326,8 +335,9 @@
       <div class="title tabs">
         settings
         <span class="tab-row" role="tablist">
-          <button role="tab" class="tab" class:on={ed.settingsTab === 'all'} aria-selected={ed.settingsTab === 'all'} onclick={() => showTab('all')}>all notes</button>
-          <button role="tab" class="tab" class:on={ed.settingsTab === 'note'} aria-selected={ed.settingsTab === 'note'} onclick={() => showTab('note')}>this note</button>
+          {#each TABS as t (t.id)}
+            <button role="tab" class="tab" class:on={ed.settingsTab === t.id} aria-selected={ed.settingsTab === t.id} onclick={() => showTab(t.id)}>{t.name}</button>
+          {/each}
         </span>
       </div>
       {#if ed.settingsTab === 'note'}<div class="intro">Set here, a setting is this note’s own and goes with it; faded, it follows all notes.</div>{/if}
@@ -347,7 +357,7 @@
           {/if}
         </div>
       {/each}
-      <div class="foot" class:hidden={ed.input === 'mouse'}>↑↓ choose · ←→ change{#if ed.settingsTab === 'note'} · del as all notes{/if} · tab {ed.settingsTab === 'note' ? 'all notes' : 'this note'} · esc close</div>
+      <div class="foot" class:hidden={ed.input === 'mouse'}>↑↓ choose · ←→ change{#if ed.settingsTab === 'note'} · del as all notes{/if} · tab {TABS.find((t) => t.id === nextTab(1))!.name} · esc close</div>
     {/if}
   </div>
 </div>

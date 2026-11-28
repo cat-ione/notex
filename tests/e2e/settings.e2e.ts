@@ -52,3 +52,19 @@ test('a note’s own setting is undone as an edit, and opening another note foll
   await fresh(page);
   expect(await fontSize(page)).toBe('16px');
 });
+
+test('three tabs: the app, all notes, this note; tab goes round them, shift+tab back', async ({ page }) => {
+  await page.keyboard.press('Control+,');
+  await expect(page.locator('.scrim .tab.on')).toHaveText('all notes');
+  await page.keyboard.press('Tab');
+  await expect(page.locator('.scrim .tab.on')).toHaveText('this note');
+  await page.keyboard.press('Tab');
+  await expect(page.locator('.scrim .tab.on')).toHaveText('app');
+  // the app's own: the bars, the pen, the config file; no note setting there
+  await expect(row(page, 'toolbar')).toHaveCount(1);
+  await expect(row(page, 'edit config file…')).toHaveCount(1);
+  await expect(row(page, 'text size')).toHaveCount(0);
+  await page.keyboard.press('Shift+Tab');
+  await expect(page.locator('.scrim .tab.on')).toHaveText('this note');
+  await expect(row(page, 'toolbar')).toHaveCount(0);
+});

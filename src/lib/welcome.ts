@@ -190,7 +190,7 @@ export function welcomeDoc(): Doc {
       P('Ctrl+D opens the draw menu. Paste or drop an image to put it in the note.', 'li'),
 
       P('Make it yours', 'h2'),
-      P('Ctrl+, opens settings: themes (midnight, phosphor, paper), text size, page width, and which substitutions happen as you type. Tab shows this note’s own: set there, a setting goes with the note, and Delete puts it back to what all notes have.', 'li'),
+      P('Ctrl+, opens settings: themes (midnight, phosphor, paper), text size, page width, and which substitutions happen as you type. Tab goes round its three tabs: the app (bars, pen, substitutions), all notes, and this note’s own, where a setting goes with the note and Delete puts it back to what all notes have.', 'li'),
       P('All of it is in a config file you can edit, with your own themes, snippets and CSS.', 'li'),
 
       P('Keep it and share it', 'h2'),
