@@ -10,24 +10,24 @@
   const HINTS: Record<string, string> = {
     text: '$ math · \\ commands · F1 help',
     math: '/ fraction · ^ _ scripts · \\ commands · tab next box · $ or esc exit math',
-    pick: '←→↑↓ move · shift+↑↓ parent / child · shift+←→ extend · tab jump labels · enter choose · esc cancel',
+    pick: '←→↑↓ move · shift+↑↓ select more / less · shift+←→ extend · tab jump by letter · enter choose · esc cancel',
     hint: 'type a label to jump · esc cancel',
     palette: 'enter accept · ↑↓ choose · esc cancel',
     label: 'enter save · esc cancel',
-    shape: '$ math · enter or esc done · shift+enter new line · ctrl+→ next box joined to it',
-    plot: 'enter done · shift+enter another · / fraction · ^ power · a line x: -pi..pi sets the range',
+    shape: '$ math · enter or esc done · shift+enter new line · ctrl+→ add a connected box',
+    plot: 'enter done · shift+enter new function · x: -pi..pi sets the range',
     sketch: 'v select · p pen · h highlighter · a arrow · r box · o ellipse · d diamond · t text · e eraser · enter new box · esc done',
   };
   // drawing, with something selected
-  const SKETCH_SEL = 'enter label · ctrl+→ add a box joined to it · ←→↑↓ move · del delete · c colour · w width · - dashes · f fill · ] [ front / back · ctrl+d copy · esc done';
+  const SKETCH_SEL = 'enter label · ctrl+→ add a connected box · ←→↑↓ move · del delete · c colour · w width · - dashes · f fill · ] [ bring forward / send back · ctrl+d copy · esc done';
   // after a click: what the mouse can do (the keys again after a key)
   const MOUSE: Record<string, string> = {
     text: 'right-click for more · alt+drag draws an arrow, alt+shift+drag the most recent shape',
     math: 'click outside the formula to leave it · right-click for more',
     pick: 'click what it starts at, then where it ends · esc cancel',
     palette: 'click one to choose · type to filter',
-    style: 'drag its dots to reshape it · scroll over it to change it · click elsewhere when done',
-    sketch: 'drag to draw · a tap with a box tool makes one · double-click to label · right-click for more · esc done',
+    style: 'drag its dots to reshape it · scroll over it to change its shape · click elsewhere when done',
+    sketch: 'drag to draw · tap with a shape tool to place one · double-click to label · right-click for more · esc done',
   };
   // typing a note: NOTE, a label in a diagram: LABEL (in its math: MATH, as on the page)
   const name = $derived(ed.noteEd.note && ed.mode === 'text' ? (ed.noteEd.note.shape ? 'LABEL' : 'NOTE') : ed.mode === 'sketch' && ed.sketch.on?.kind === 'block' ? 'DIAGRAM' : LABEL[ed.mode]);
@@ -42,6 +42,14 @@
           'shift+f10 more',
         ].join(' · ')
       : '',
+  );
+  const keys = $derived(
+    ed.noteEd.note?.plot ? HINTS.plot
+    : ed.noteEd.note && ed.mode === 'text' ? HINTS[ed.noteEd.note.shape ? 'shape' : 'label']
+    : ed.input === 'mouse' && MOUSE[ed.mode] ? MOUSE[ed.mode]
+    : ed.mode === 'style' ? styleHint
+    : ed.mode === 'sketch' && ed.sketch.sel.length ? SKETCH_SEL
+    : HINTS[ed.mode],
   );
   // Counts don't need to follow every keystroke: refresh them when typing pauses.
   let counts = $state({ words: 0, maths: 0, drawings: 0 });
@@ -63,7 +71,8 @@
   {:else if ed.tipText}
     <span class="tip" in:fade={{ duration: 300 }}><span class="tag">tip</span>{ed.tipText}</span>
   {:else}
-    <span class="keys">{ed.noteEd.note?.plot ? HINTS.plot : ed.noteEd.note && ed.mode === 'text' ? HINTS[ed.noteEd.note.shape ? 'shape' : 'label'] : ed.input === 'mouse' && MOUSE[ed.mode] ? MOUSE[ed.mode] : ed.mode === 'style' ? styleHint : ed.mode === 'sketch' && ed.sketch.sel.length ? SKETCH_SEL : HINTS[ed.mode]}</span>
+    <!-- (cut off in a narrow window: the whole of it on hover) -->
+    <span class="keys" title={keys}>{keys}</span>
   {/if}
   <span class="spacer"></span>
   <!-- (the toolbar shows the note's name) -->

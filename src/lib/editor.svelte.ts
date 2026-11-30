@@ -3272,7 +3272,7 @@ export class Editor {
   /** Number the display formula at the caret (or take its number off). */
   toggleEqNumber() {
     const m = this.mathItem ?? (this.blk.items[0]?.t === 'm' ? (this.blk.items[0] as MathItem) : null);
-    if (!m || !m.display) return this.flash('number a display formula ($$): put the caret on one');
+    if (!m || !m.display) return this.flash('put the caret on a display formula ($$) to number it');
     this.checkpoint();
     if (m.num) delete m.num;
     else m.num = true;
@@ -3318,7 +3318,7 @@ export class Editor {
   /** Go to what a reference points at. */
   followRef(id: Id) {
     const b = this.doc.blocks.findIndex((x) => x.box?.id === id || x.items[0]?.id === id);
-    if (b < 0) return this.flash('what this pointed at is gone');
+    if (b < 0) return this.flash('its target was deleted');
     this.unfoldTo(b);
     this.anchor = null;
     this.setMode('text');
@@ -3406,7 +3406,7 @@ export class Editor {
   async openNoteNamed(name: string) {
     const want = name.trim().toLowerCase();
     if (F.isDesktop()) {
-      if (!this.file.path) return this.flash('save this note first: [[links]] go to notes next to it');
+      if (!this.file.path) return this.flash('save this note first: [[links]] point to notes in the same folder');
       const path = F.siblingPath(this.file.path, name.trim());
       let doc: Doc;
       try {
@@ -3462,7 +3462,7 @@ export class Editor {
   /** Fold or unfold heading `h` (the caret's section's heading by default). */
   toggleFold(h = this.headingOf(this.b)) {
     const blk = this.doc.blocks[h];
-    if (h < 0 || !blk || !this.level(blk)) return this.flash('fold: put the caret under a heading');
+    if (h < 0 || !blk || !this.level(blk)) return this.flash('to fold, put the caret in a section');
     if (!blk.fold && this.sectionEnd(h) === h + 1) return this.flash('nothing under this heading to fold');
     this.checkpoint();
     if (blk.fold) delete blk.fold;

@@ -40,6 +40,15 @@ test('\\graph puts in a graph, what to plot typed as math; the curve shows as it
   await expect(page.locator('svg.canvas .plegend .katex')).toHaveCount(2);
 });
 
+test('the status bar’s keys for typing a graph fit in a laptop-sized window, and show whole on hover', async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 700 });
+  await graph(page);
+  const keys = page.locator('.status .keys');
+  await expect(keys).toContainText('x: -pi..pi sets the range');
+  expect(await keys.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await expect(keys).toHaveAttribute('title', /sets the range/);
+});
+
 test('a fraction typed in a graph is plotted as one', async ({ page }) => {
   await graph(page);
   await page.keyboard.type('1/(1+x^2');

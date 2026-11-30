@@ -24,10 +24,10 @@
   const SETTINGS: Setting[] = [
     {
       key: 'numbering',
-      tip: 'Through the note: formulas and theorems count on to the end, (12) and Theorem 7. Within headings: each # heading starts them again, (2.5) and Theorem 2.3 (\\numberwithin switches it for a note).',
+      tip: 'Through the note: numbers run through the whole note, (12) and Theorem 7. Within headings: each # heading starts them again, (2.5) and Theorem 2.3 (\\numberwithin switches it for a note).',
       step: (v) => (v === 'heading' ? 'through' : 'heading'),
     },
-    toggle('headings', 'On: headings are numbered 1, 1.1, 1.1.1, kept up to date as sections come and go. {-} at the end of a heading leaves that one out (\\numberheadings switches it for a note).'),
+    toggle('headings', 'On: headings are numbered 1, 1.1, 1.1.1, kept up to date as you add or remove sections. {-} at the end of a heading leaves that one out (\\numberheadings switches it for a note).'),
     { key: 'theme', tip: 'Colour scheme: midnight, phosphor or paper. Define your own under "themes" in the config file.', step: (v, d) => cycle(allThemes(ed.globalConfig), v, d) },
     { key: 'fontSize', tip: 'Font size of the note, in pixels.', step: (v, d) => clamp(v + d, 11, 28) },
     { key: 'pageWidth', tip: 'Maximum width of the page, in pixels. Wider pages fit more on a line.', step: (v, d) => clamp(v + d * 40, 480, 1600) },
@@ -37,7 +37,7 @@
     toggle('typing.pairMarkdown', 'Typing ` adds the closing backtick. Typing *, _, ` or ~ with text selected puts the marker on both sides of it, so selecting a word and typing ** makes it bold.'),
     toggle('highlightCode', 'Colour code blocks by their language: ```py, ```js, ```cpp, ```julia, ```r, ```matlab and more. A theme sets the colours (--code-kw, --code-str, …).'),
     toggle('sketch.snap', 'On: shapes go to a grid, and a line ending on a box meets its edge. Off: everything goes where you put it (a line ending on a box still moves with it). Alt while drawing: the other way.'),
-    { key: 'pdf.theme', tip: 'The colours a note is saved as a PDF in (\\pdf, ctrl+p). Paper suits a PDF to print; any theme works.', step: (v, d) => cycle(allThemes(ed.globalConfig), v, d) },
+    { key: 'pdf.theme', tip: 'The colour theme used for PDFs (\\pdf, ctrl+p). Paper suits a PDF to print; any theme works.', step: (v, d) => cycle(allThemes(ed.globalConfig), v, d) },
     { key: 'pdf.paper', tip: 'The paper size for PDFs and printing.', step: (v) => (v === 'A4' ? 'Letter' : 'A4') },
   ];
 
@@ -71,7 +71,7 @@
     },
     {
       label: 'pen on the note',
-      tip: 'Draws: a pen put on the note draws on it at once (typing goes back to the text). Off: a pen draws only while drawing (ctrl+shift+d, the toolbar pen), and is a pointer like any other otherwise.',
+      tip: 'Draws: a pen put on the note draws on it at once (typing goes back to the text). Off: a pen draws only while drawing (ctrl+shift+d, the toolbar pen), otherwise it works like a mouse.',
       value: () => (ed.globalConfig.sketch.penDraws ? 'draws' : 'off'),
       change: () => ed.updateConfig({ sketch: { ...ed.globalConfig.sketch, penDraws: !ed.globalConfig.sketch.penDraws } }),
     },
@@ -83,7 +83,7 @@
     },
     {
       label: 'remember commands',
-      tip: 'The \\ palette puts the commands you pick most, and lately, first. \\forget clears what it remembers.',
+      tip: 'The \\ palette lists your most-used and recent commands first. \\forget clears what it remembers.',
       value: () => (ed.globalConfig.rememberCommands ? 'on' : 'off'),
       change: () => ed.updateConfig({ rememberCommands: !ed.globalConfig.rememberCommands }),
     },
@@ -99,7 +99,7 @@
   const own = (s: Setting) => getPath(ed.doc.settings, s.key);
   const noteRows: Row[] = SETTINGS.map((s) => ({
     label: NOTE_LABEL[s.key],
-    tip: `${s.tip} Set here, it's this note's own; del puts it back to what all notes have.`,
+    tip: `${s.tip} Set here, it's this note's own; del resets it to the all-notes setting.`,
     value: () => showSetting(s.key, getPath(ed.config, s.key)),
     own: () => own(s) !== undefined,
     change: (d) => ed.setNoteSetting(s.key, s.step(getPath(ed.config, s.key), d)),
@@ -357,7 +357,7 @@
           {/if}
         </div>
       {/each}
-      <div class="foot" class:hidden={ed.input === 'mouse'}>↑↓ choose · ←→ change{#if ed.settingsTab === 'note'} · del as all notes{/if} · tab {TABS.find((t) => t.id === nextTab(1))!.name} · esc close</div>
+      <div class="foot" class:hidden={ed.input === 'mouse'}>↑↓ choose · ←→ change{#if ed.settingsTab === 'note'} · del same as all notes{/if} · tab {TABS.find((t) => t.id === nextTab(1))!.name} · esc close</div>
     {/if}
   </div>
 </div>

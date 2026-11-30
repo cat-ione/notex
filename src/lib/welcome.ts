@@ -75,7 +75,7 @@ export function welcomeDoc(): Doc {
   const eq = square.root.findIndex((x) => x.k === 'sym' && x.v === '=');
   marks.push(mark('strike', square.root.slice(eq).map((x) => x.id), { color: 'red', label: '+2ab' }));
 
-  const how = P('Hold Alt and drag from one thing to another to draw an arrow; Alt+Shift+drag draws a shape (a box at first, then the kind you drew last). Click a drawing (a highlight by its edge) to change it, and drag its ends to cover more or less: C colour, D dashes, L a note. Drawings stay on what they point at while you edit.');
+  const how = P('Hold Alt and drag from one thing to another to draw an arrow; Alt+Shift+drag draws a shape (a box at first, then the shape you drew most recently). Click a drawing (a highlight by its edge) to change it, and drag its ends to cover more or less: C colour, D dashes, L a note. Drawings stay on what they point at while you edit.');
   marks.push(mark('highlight', word(how, 'stay on what they point at'), { color: 'blue' }));
 
   // ── a diagram ──
@@ -136,7 +136,7 @@ export function welcomeDoc(): Doc {
       how,
 
       P('Diagrams, and the pen', 'h2'),
-      P('\\diagram makes one: boxes, ellipses and diamonds with $math$ in their labels, arrows that stay attached to the boxes they join, and the pen. Ctrl+arrow on a box adds the next one, joined to it.'),
+      P('\\diagram makes one: boxes, ellipses and diamonds with $math$ in their labels, arrows that stay attached to the boxes they join, and the pen. Ctrl+arrow on a box adds a connected box.'),
       diagram,
       P('Ctrl+Shift+D draws in a diagram, or anywhere on the note: the drawing stays with the line under it. A pen just draws, and its eraser end erases; once a pen has been used, a finger scrolls instead.'),
       P('On a tablet: tap the pen’s side button, or hold a finger still, for a ring of tools round it (on a selection: what to do with it); drag with the side button to lasso. Two fingers tapped undo, three redo, and a pinch zooms. A tap on the text brings up the touch keyboard.'),
@@ -150,7 +150,7 @@ export function welcomeDoc(): Doc {
       P('\\theorem, \\definition, \\proof… put a line in a box, numbered as in a book; \\problem and \\exercise count on their own, and (3) first gives one the number from the book. Enter goes on in a box, Enter on an empty line leaves it, and > makes a quote. \\ref refers to a box or a numbered formula (\\number), and its number follows along; \\numberwithin counts again from each # heading, (2.5) and Theorem 2.3, for a long note, and \\numberheadings numbers the headings (a heading ending in {-} stays as it is).'),
       done,
       todo,
-      P('[ ] makes a box to tick, and Ctrl+Enter ticks it. [[A note]] links to another note, and an https:// address links itself: Ctrl+click opens either. Ctrl+. folds the section under a heading, Ctrl+Shift+O shows the outline, and Ctrl+H finds and replaces.'),
+      P('[ ] makes a checkbox, and Ctrl+Enter ticks it. [[A note]] links to another note, and an https:// address links itself: Ctrl+click opens either. Ctrl+. folds the section under a heading, Ctrl+Shift+O shows the outline, and Ctrl+H finds and replaces.'),
 
       P('Type math the way you say it', 'h2'),
       P('$ starts a formula and $$ a centred one; $, → or Esc goes back to text. While typing:'),

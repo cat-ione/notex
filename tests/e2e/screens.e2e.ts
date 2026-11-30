@@ -139,8 +139,8 @@ test('the palette’s choice doesn’t move to what’s under a mouse that hasn�
   expect(await ed(page, (e) => e.palette.sel)).toBe(1);
 });
 
-test('the status bar’s hint after a click says alt+shift+drag draws a shape', async ({ page }) => {
+test('the status bar’s hint after a click says alt+shift+drag draws the most recent shape', async ({ page }) => {
   await type(page, 'text');
   await page.mouse.click(300, 110);
-  await expect(page.locator('.status')).toContainText('alt+shift+drag a shape');
+  await expect(page.locator('.status')).toContainText('alt+shift+drag the most recent shape');
 });

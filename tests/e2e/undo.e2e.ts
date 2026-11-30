@@ -18,10 +18,10 @@ test('undoing a note’s own setting says which, and what it is again; redo too'
   await page.keyboard.press('Escape');
   await page.keyboard.press('Control+z');
   await expect(note(page)).toContainText('↶ undone');
-  await expect(note(page)).toContainText('this note’s text size: 17px → as all notes');
+  await expect(note(page)).toContainText('this note’s text size: 17px → same as all notes');
   await page.keyboard.press('Control+y');
   await expect(note(page)).toContainText('↷ redone');
-  await expect(note(page)).toContainText('text size: as all notes → 17px');
+  await expect(note(page)).toContainText('text size: same as all notes → 17px');
 });
 
 test('undoing what you just typed, in sight, says nothing', async ({ page }) => {
@@ -72,7 +72,7 @@ test('a new note over one still fading stays in the same place; the old one does
   await page.keyboard.press('Control+z');
   await expect(note(page)).toContainText('18px → 17px');
   await page.keyboard.press('Control+z');
-  await expect(note(page)).toContainText('17px → as all notes');
+  await expect(note(page)).toContainText('17px → same as all notes');
   // both in one place while the old one fades: the same middle
   const mids = await page.locator('.undonote').evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().x + e.getBoundingClientRect().width / 2)));
   expect(new Set(mids).size).toBe(1);

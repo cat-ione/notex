@@ -326,14 +326,14 @@ export class Tables {
     const head = this.ed.doc.blocks[row.table];
     if (what === 'row+') return this.addRow(this.ed.b, this.columns(row.table));
     if (what === 'row-') {
-      if (row.role === 'head') return this.ed.flash('the header row stays (delete the whole table by selecting it)');
+      if (row.role === 'head') return this.ed.flash('the header row can’t be deleted; select the whole table to delete it');
       this.ed.doc.blocks.splice(this.ed.b, 1);
       this.ed.b = Math.min(this.ed.b, last - 1);
       this.ed.o = this.cellSpans(this.ed.b)![0][0];
       return;
     }
     if (what === 'col+' || what === 'col-') {
-      if (what === 'col-' && this.columns(row.table) <= 1) return this.ed.flash('a table keeps one column');
+      if (what === 'col-' && this.columns(row.table) <= 1) return this.ed.flash('a table needs at least one column');
       for (let b = row.table; b <= last; b++) {
         const items = this.ed.doc.blocks[b].items;
         const spans = cellSpans(items);

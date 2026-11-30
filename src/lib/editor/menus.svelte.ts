@@ -59,7 +59,7 @@ export class Menus {
     if (!item || !M.gridAt(item.root, this.ed.mc)) return this.ed.flash('not in a matrix');
     this.ed.checkpoint();
     this.ed.msel = null;
-    if (!M.gridEdit(item.root, this.ed.mc, what)) this.ed.flash(what === 'row-' ? 'a matrix keeps one row' : 'a matrix keeps one column');
+    if (!M.gridEdit(item.root, this.ed.mc, what)) this.ed.flash(what === 'row-' ? 'a matrix needs at least one row' : 'a matrix needs at least one column');
   }
 
   private mathActions(): DrawingAction[] {

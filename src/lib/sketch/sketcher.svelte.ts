@@ -24,15 +24,15 @@ export type Target = { kind: 'free' } | { kind: 'block'; id: Id };
 /** The tools, their keys (as in Excalidraw: a letter, or a number) and what they do. */
 export const TOOLS: { tool: Tool; key: string; num: string; desc: string }[] = [
   { tool: 'select', key: 'v', num: '1', desc: 'select and move' },
-  { tool: 'pen', key: 'p', num: '7', desc: 'pen (hold it still at the end of a line, box, circle or diamond: it straightens)' },
+  { tool: 'pen', key: 'p', num: '7', desc: 'pen (hold still at the end to straighten)' },
   { tool: 'marker', key: 'h', num: '9', desc: 'highlighter' },
   { tool: 'line', key: 'l', num: '6', desc: 'line' },
-  { tool: 'arrow', key: 'a', num: '5', desc: 'arrow (from box to box, it stays attached)' },
+  { tool: 'arrow', key: 'a', num: '5', desc: 'arrow (stays attached to boxes)' },
   { tool: 'rect', key: 'r', num: '2', desc: 'box' },
   { tool: 'ellipse', key: 'o', num: '4', desc: 'ellipse' },
   { tool: 'diamond', key: 'd', num: '3', desc: 'diamond' },
   { tool: 'text', key: 't', num: '8', desc: 'text ($math$ too)' },
-  { tool: 'plot', key: 'g', num: '', desc: 'graph: a box, then what to plot (y = sin x; a line each; x: -pi..pi)' },
+  { tool: 'plot', key: 'g', num: '', desc: 'graph: draw a box, then type functions, one per line' },
   { tool: 'eraser', key: 'e', num: '0', desc: 'eraser' },
 ];
 const BOX_TOOLS: Tool[] = ['rect', 'ellipse', 'diamond', 'text', 'plot'];
