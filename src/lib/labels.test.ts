@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { besideNote, layoutRow, noteItems, noteTex, noteText, pinnedLeader, renderLabel, type RowNote } from './labels';
+import { parsePlot } from './sketch/plot';
+import { besideNote, layoutRow, noteItems, noteTex, noteText, pinnedLeader, renderLabel, shapeItems, shapeText, type RowNote } from './labels';
 import type { Item } from './model';
 import { setSubstitutions } from './math/edit';
 import { SUB_GROUPS } from './math/defs';
@@ -157,5 +158,31 @@ describe('a note typed as a paragraph', () => {
   });
   it('turns typed shorthand into LaTeX', () => {
     expect(noteText(noteItems('$1/pi$').items)).toBe('$\\frac{1}{\\pi }$');
+  });
+});
+
+describe('a label in a diagram typed as a paragraph', () => {
+  const shape = (items: Item[]) => items.map((i) => (i.t === 'm' ? 'M' : i.ch === '\n' ? '/' : '.')).join('');
+  it('keeps its lines', () => {
+    const items = shapeItems('a $x^{2}$\nb');
+    expect(shape(items)).toBe('..M/.');
+    expect(shapeText(items)).toBe('a $x^{2}$\nb');
+  });
+  it('a graph’s: a formula a line, one written as plain text read as the formula it says', () => {
+    const items = shapeItems('y = x^2/4\n$\\sin x$; x: -2..2', true);
+    expect(shape(items)).toBe('M/M/M');
+    expect(shapeText(items)).toBe('$y=\\frac{x^{2}}{4}$\n$\\sin x$\n$x:-2..2$');
+  });
+  it('a graph written as plain text means the same once typed in as math', () => {
+    const old = 'y = sin x + sin(3x)/3 + sin(5x)/5\n2^x/x - |x| sqrt(x)\nx: -2pi..2pi';
+    const now = shapeText(shapeItems(old, true));
+    expect(now).toContain('\\frac{\\sin (3x)}{3}');
+    const [a, b] = [parsePlot(old), parsePlot(now)];
+    expect(b.xr).toEqual(a.xr);
+    for (const x of [0.3, 1.1, 2.5]) for (const k of [0, 1]) expect(b.fns[k].f!(x)).toBeCloseTo(a.fns[k].f!(x), 9);
+  });
+  it('an empty graph’s: one formula to type in', () => {
+    expect(shape(shapeItems('', true))).toBe('M');
+    expect(shapeText(shapeItems('', true))).toBe('');
   });
 });

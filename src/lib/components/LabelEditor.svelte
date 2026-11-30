@@ -1,10 +1,12 @@
 <script lang="ts">
-  // Typing a shape's label (or a text): a text field over it. Enter or Esc is done (shift+enter
-  // a new line); ctrl+arrow is done and adds a box beside it, joined by an arrow, to type in next.
-  import { onMount, tick, untrack } from 'svelte';
-  import type { Editor } from '$lib/editor.svelte';
-  import { renderLabel } from '$lib/labels';
+  // Typing a shape's label (or a text, or what a graph plots), over it: typed as a drawing's note
+  // is (see NoteTyping.editShape), with the page's own letters, formulas and caret, so math in it
+  // is typed and clicked in as on the page. Enter, Esc or Tab is done (shift+enter a new line);
+  // ctrl+arrow is done and adds a box beside it, joined by an arrow, to type in next.
+  import { untrack } from 'svelte';
+  import { NOTE_B, type Editor } from '$lib/editor.svelte';
   import { labelled, lineLabelBox, lookupIn, type BoxShape, type LineShape } from '$lib/sketch/shapes';
+  import MathView from './MathView.svelte';
 
   let { ed }: { ed: Editor } = $props();
 
@@ -16,75 +18,23 @@
   const isPlot = $derived(shape?.k === 'plot');
   // (a line's label: a box round its middle)
   const at = $derived(!shape ? null : ed.sketch.pageBox(shape.k === 'line' ? lineLabelBox(shape, lookupIn(ed.sketch.shapes())) : shape));
+  const note = $derived(ed.noteEd.note?.id === id ? ed.noteEd.note : null);
+  const empty = $derived(!note || note.blk.items.every((it) => (it.t === 'm' ? !it.root.length : it.ch === '\n')));
+  const hint = $derived(isPlot ? 'y = sin x   (shift+enter: another; x: -pi..pi)' : isText ? 'text, $ for math' : 'label, $ for math');
 
-  let value = $state(untrack(() => (ed.sketch.shapes().find((s) => s.id === id) as BoxShape | LineShape | undefined)?.label ?? ''));
-  let area: HTMLTextAreaElement | undefined = $state();
-  let mirror: HTMLDivElement | undefined = $state();
-
-  /** How big the text is, rendered (a text shape is as big as what it says). */
-  async function size() {
-    await tick();
-    if (!mirror) return undefined;
-    const r = mirror.getBoundingClientRect();
-    const m = at && shape && shape.k !== 'line' ? at.w / Math.max(1, shape.w) : 1;
-    return { w: Math.max(24, r.width / (m || 1)), h: Math.max(22, r.height / (m || 1)) };
-  }
-
-  async function save() {
-    if (!shape) return;
-    // (a box grows to hold what it says; a line's label sits on it as it is)
-    ed.sketch.setLabel(id, value, shape.k === 'line' || shape.k === 'plot' ? undefined : await size());
-    ed.touch();
-  }
-
-  let closed = false;
-  async function done(then?: () => void) {
-    // (once: Enter, then the blur as this goes away)
-    if (closed) return;
-    closed = true;
-    await save();
-    ed.sketch.commitLabel(id);
-    then?.();
-    ed.touch();
-  }
-
-  function keydown(e: KeyboardEvent) {
+  function down(e: MouseEvent) {
+    if (e.button > 1) return;
     e.stopPropagation();
-    if (e.key === 'Escape' || (e.key === 'Enter' && !e.shiftKey)) {
-      e.preventDefault();
-      done();
-    } else if (e.ctrlKey && e.key.startsWith('Arrow')) {
-      e.preventDefault();
-      const dir = e.key.slice(5) as 'Left' | 'Right' | 'Up' | 'Down';
-      done(() => ed.sketch.grow(dir));
-    } else if (e.key === 'Tab') {
-      e.preventDefault();
-      done();
-    }
+    e.preventDefault();
+    if (e.button === 0) ed.noteDown(id, e);
   }
-
-  onMount(() => {
-    area?.focus();
-    area?.select();
-  });
 </script>
 
-{#if shape && at && labelled(shape)}
+{#if shape && at && labelled(shape) && note}
+  <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div class="lbl-edit" class:text={isText || isPlot} class:plot={isPlot} style="left: {at.x + (isPlot ? 6 : 0)}px; top: {at.y + (isPlot ? 6 : 0)}px; width: {isText || isPlot ? 'max-content' : `${at.w}px`}; height: {isText || isPlot ? 'auto' : `${at.h}px`}; --c: {shape.color ? `var(--ink-${shape.color})` : 'var(--fg)'}">
-    <textarea
-      bind:this={area}
-      bind:value
-      rows={Math.max(1, value.split('\n').length)}
-      spellcheck="false"
-      placeholder={isPlot ? 'y = sin x   (shift+enter: another; x: -pi..pi)' : isText ? 'text, $math$' : 'label, $math$'}
-      oninput={save}
-      onkeydown={keydown}
-      onblur={() => done()}
-      onpointerdown={(e) => e.stopPropagation()}
-    ></textarea>
+    <div class="field noting" class:empty onmousedown={down} data-hint={empty ? hint : null}>{#each note.blk.items as it, o (it.id)}{#if it.t === 'c'}<span class="ch" class:b={it.b} class:i={it.i} class:lsel={ed.isSelected(NOTE_B, o)} data-nx={it.id}>{it.ch}</span>{:else}<MathView item={it} cursor={ed.mode === 'math' && ed.o === o ? ed.mc : null} sel={ed.mode === 'math' && ed.o === o ? ed.mathSelRange : null} selected={ed.isSelected(NOTE_B, o)} />{/if}{/each}<span class="eol">&#8203;</span></div>
   </div>
-  <!-- (the label as it will look, to measure a text by) -->
-  <div class="mirror" bind:this={mirror} aria-hidden="true">{@html renderLabel(value || ' ')}</div>
 {/if}
 
 <style>
@@ -94,50 +44,70 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    pointer-events: auto;
+    pointer-events: none;
   }
-  textarea {
-    width: 100%;
+  .field {
+    position: relative;
+    max-width: 100%;
     min-width: 6ch;
-    max-height: 100%;
+    min-height: 1.3em;
     padding: 2px 6px;
     box-sizing: border-box;
     border: 1px dashed var(--accent);
     border-radius: 4px;
-    outline: none;
-    resize: none;
-    overflow: hidden;
     background: color-mix(in srgb, var(--bg) 85%, transparent);
     color: var(--c);
     font-family: var(--prose);
     font-size: 15px;
     line-height: 1.3;
     text-align: center;
-    caret-color: var(--caret);
+    /* every space counts, and shift+enter's new lines */
+    white-space: pre-wrap;
+    cursor: text;
+    pointer-events: auto;
   }
-  .text textarea {
+  .text .field {
     text-align: left;
-    width: auto;
     min-width: 12ch;
-    field-sizing: content;
-    max-height: none;
+    white-space: pre;
   }
-  .plot textarea {
+  .plot .field {
     min-width: 30ch;
-    font-family: var(--mono);
-    font-size: 13px;
     background: color-mix(in srgb, var(--bg) 92%, transparent);
   }
-  .mirror {
+  /* (nothing typed yet: what to type, under the caret) */
+  .field.empty::before {
+    content: attr(data-hint);
     position: absolute;
-    left: -9999px;
-    top: 0;
-    max-width: 420px;
-    padding: 0 2px;
-    font-family: var(--prose);
-    font-size: 15px;
-    line-height: 1.3;
-    white-space: pre;
-    visibility: hidden;
+    left: 6px;
+    right: 6px;
+    top: 2px;
+    color: var(--muted);
+    font-family: var(--mono);
+    font-size: 12px;
+    line-height: calc(15px * 1.3);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    pointer-events: none;
+  }
+  .plot .field.empty::before {
+    left: 3ch;
+  }
+  .ch.b {
+    font-weight: 700;
+  }
+  .ch.i {
+    font-style: italic;
+  }
+  .eol {
+    display: inline-block;
+    width: 0;
+  }
+  .lsel,
+  .field :global(.nx-sel),
+  .field :global(.math.selected) {
+    background: var(--text-sel);
+    border-radius: 2px;
   }
 </style>

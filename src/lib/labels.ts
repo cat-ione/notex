@@ -17,6 +17,7 @@ import { ch, math, type Char, type Item, type MRow } from './model';
 import * as M from './math/edit';
 import { toLatex, type MCursor } from './math/latex';
 import { parseLatex } from './math/parse';
+import { plotTex } from './sketch/plot';
 
 /**
  * The LaTeX for a note's `$…$`: typed the way math is typed on the page (`1/pi`, `x^2+1`,
@@ -102,6 +103,43 @@ export function noteText(items: Item[]): string {
     out += stars && m[2] ? m[1] + stars + m[2] + stars + m[3] : s;
   }
   return out.trim();
+}
+
+/**
+ * A drawing's label (a box's, a text's, what a graph plots) as items to type in: as a note,
+ * one line after another. A graph's lines are formulas: one written as plain text (as they
+ * were before they were typed as math) is read in as the formula it says.
+ */
+export function shapeItems(text: string, plot = false): Item[] {
+  const items: Item[] = [];
+  const lines = plot ? text.split(/\n|;/).map((l) => l.trim()).filter((l) => l) : text.split('\n');
+  if (plot && !lines.length) lines.push('');
+  lines.forEach((line, i) => {
+    if (i) items.push(ch('\n'));
+    if (plot && !line.includes('$')) items.push(math(line ? parseLatex(plotLineTex(line)).row : [], false));
+    else items.push(...noteItems(line).items);
+  });
+  return items;
+}
+
+/**
+ * A graph's line written as plain text, as LaTeX that means the same to the graph: what it
+ * plots read as the graph reads it (see plotTex), anything else (a range) as typed math.
+ */
+export function plotLineTex(line: string): string {
+  const m = /^\s*((?:y|[a-zA-Z]\s*\(\s*x\s*\))\s*=)\s*(.*)$/.exec(line);
+  const tex = plotTex(m ? m[2] : line);
+  return tex === null ? noteTex(line) : (m ? noteTex(m[1]) : '') + tex;
+}
+
+/** A drawing's label typed as items, saved as text: a note a line (see noteText). */
+export function shapeText(items: Item[]): string {
+  const lines: Item[][] = [[]];
+  for (const it of items) {
+    if (it.t === 'c' && it.ch === '\n') lines.push([]);
+    else lines[lines.length - 1].push(it);
+  }
+  return lines.map(noteText).join('\n').replace(/^\n+|\n+$/g, '');
 }
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);

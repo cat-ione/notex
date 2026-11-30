@@ -100,10 +100,10 @@ export function welcomeDoc(): Doc {
   const diagram = Object.assign(block(chars('A diagram: drawn with the mouse, the keys or a pen'), 'diagram'), { w: 680, h: 300, shapes });
 
   // ── a graph ──
-  const graph = Object.assign(block(chars('\\graph: what to plot, as you’d write it'), 'diagram'), {
+  const graph = Object.assign(block(chars('\\graph: what to plot, typed as math (double-click it to edit, click in a formula)'), 'diagram'), {
     w: 680,
     h: 230,
-    shapes: [boxShape('plot', { x: 80, y: 12, w: 520, h: 206 }, { label: 'y = sin x\ny = sin x + sin(3x)/3 + sin(5x)/5\nx: -2pi..2pi' })],
+    shapes: [boxShape('plot', { x: 80, y: 12, w: 520, h: 206 }, { label: '$y=\\sin x$\n$y=\\sin x+\\frac{\\sin 3x}{3}+\\frac{\\sin 5x}{5}$\n$x:-2\\pi ..2\\pi $' })],
   });
 
   // ── structure: boxes, a numbered formula and a reference to it, boxes to tick ──

@@ -14,6 +14,8 @@
     hint: 'type a label to jump · esc cancel',
     palette: 'enter accept · ↑↓ choose · esc cancel',
     label: 'enter save · esc cancel',
+    shape: '$ math · enter or esc done · shift+enter new line · ctrl+→ next box joined to it',
+    plot: 'enter done · shift+enter another · / fraction · ^ power · a line x: -pi..pi sets the range',
     sketch: 'v select · p pen · h highlighter · a arrow · r box · o ellipse · d diamond · t text · e eraser · enter new box · esc done',
   };
   // drawing, with something selected
@@ -27,8 +29,8 @@
     style: 'drag its dots to reshape it · scroll over it to change it · click elsewhere when done',
     sketch: 'drag to draw · a tap with a box tool makes one · double-click to label · right-click for more · esc done',
   };
-  // typing a note: NOTE (in its math: MATH, as on the page)
-  const name = $derived(ed.noteEd.note && ed.mode === 'text' ? 'NOTE' : ed.mode === 'sketch' && ed.sketch.on?.kind === 'block' ? 'DIAGRAM' : LABEL[ed.mode]);
+  // typing a note: NOTE, a label in a diagram: LABEL (in its math: MATH, as on the page)
+  const name = $derived(ed.noteEd.note && ed.mode === 'text' ? (ed.noteEd.note.shape ? 'LABEL' : 'NOTE') : ed.mode === 'sketch' && ed.sketch.on?.kind === 'block' ? 'DIAGRAM' : LABEL[ed.mode]);
   // a drawing's keys, from the same table as its menu
   const styleHint = $derived(
     ed.mode === 'style' && ed.styling
@@ -61,7 +63,7 @@
   {:else if ed.tipText}
     <span class="tip" in:fade={{ duration: 300 }}><span class="tag">tip</span>{ed.tipText}</span>
   {:else}
-    <span class="keys">{ed.noteEd.note && ed.mode === 'text' ? HINTS.label : ed.input === 'mouse' && MOUSE[ed.mode] ? MOUSE[ed.mode] : ed.mode === 'style' ? styleHint : ed.mode === 'sketch' && ed.sketch.sel.length ? SKETCH_SEL : HINTS[ed.mode]}</span>
+    <span class="keys">{ed.noteEd.note?.plot ? HINTS.plot : ed.noteEd.note && ed.mode === 'text' ? HINTS[ed.noteEd.note.shape ? 'shape' : 'label'] : ed.input === 'mouse' && MOUSE[ed.mode] ? MOUSE[ed.mode] : ed.mode === 'style' ? styleHint : ed.mode === 'sketch' && ed.sketch.sel.length ? SKETCH_SEL : HINTS[ed.mode]}</span>
   {/if}
   <span class="spacer"></span>
   <!-- (the toolbar shows the note's name) -->

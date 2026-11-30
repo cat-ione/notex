@@ -467,7 +467,7 @@
       <!-- (its own coordinates, scaled down to fit a narrower page; a drawing on it is on the diagram) -->
       <svg class="canvas" class:tool-select={on && ed.sketch.tool === 'select'} viewBox="0 0 {blk.w ?? 720} {blk.h ?? 280}" style:width="min(100%, calc({blk.w ?? 720}px * var(--zoom, 1)))" data-nx={blk.id} role="img" aria-label="diagram">
         {#if on}
-          <SketchShapes shapes={blk.shapes ?? []} sel={ed.sketch.sel} draft={ed.sketch.draft} marquee={ed.sketch.marquee} lasso={ed.sketch.lasso} handles={ed.sketch.handles()} selBox={ed.sketch.selBox} editing={ed.sketch.editing} big={ed.pointer !== 'mouse'} />
+          <SketchShapes shapes={blk.shapes ?? []} sel={ed.sketch.sel} draft={ed.sketch.draft} marquee={ed.sketch.marquee} lasso={ed.sketch.lasso} handles={ed.sketch.handles()} selBox={ed.sketch.selBox} editing={ed.sketch.editing} live={ed.sketch.editing && ed.noteEd.liveLabel(ed.sketch.editing)} big={ed.pointer !== 'mouse'} />
         {:else}
           <SketchShapes shapes={blk.shapes ?? []} />
         {/if}
@@ -599,6 +599,7 @@
         <div
           class="caret {ed.caret.shape}"
           class:resting={caretResting}
+          class:over={ed.noteEd.note?.shape}
           style="transform: translate({ed.caret.r.x}px, {ed.caret.r.y}px); width: {ed.caret.r.w}px; height: {ed.caret.r.h}px;"
         ></div>
       {/if}
@@ -1345,6 +1346,10 @@
   }
   .caret.math {
     background: var(--accent);
+  }
+  /* in a label being typed in a diagram, over the label */
+  .caret.over {
+    z-index: 10;
   }
   .caret.resting {
     animation: blink 1.1s steps(1) infinite;

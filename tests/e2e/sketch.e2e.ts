@@ -91,11 +91,46 @@ test('dragging with the box tool makes a box, and what is typed next is its labe
   await page.keyboard.press('Enter');
   const [s] = await shapes(page);
   // (where it was drawn: no grid unless snapping is on)
-  expect(s).toMatchObject({ k: 'rect', label: 'Start $x^2$' });
+  expect(s).toMatchObject({ k: 'rect', label: 'Start $x^{2}$' });
   for (const [k, v] of Object.entries({ x: 40, y: 40, w: 160, h: 70 })) expect(Math.abs(s[k] - v)).toBeLessThanOrEqual(1);
   await expect(page.locator('svg.canvas .label .katex')).toHaveCount(1);
   // the tool went back to select, with the box selected
   expect(await sk(page, (s) => [s.tool, s.sel.length])).toEqual(['select', 1]);
+});
+
+test('math in a label is typed as on the page: the formula shows as it is typed, and a click in it puts the caret there', async ({ page }) => {
+  const c = await diagram(page);
+  await drag(page, c.at(40, 40), c.at(260, 120));
+  await page.keyboard.type('area $x^2');
+  // (in the formula, drawn as it will be)
+  expect(await mode(page)).toBe('math');
+  await expect(page.locator('.lbl-edit .math')).toHaveCount(1);
+  await expect(page.locator('.status .mode')).toHaveText('MATH');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.status .mode')).toHaveText('LABEL');
+  // a click at the formula's start: into it there
+  const f = (await page.locator('.lbl-edit .math').boundingBox())!;
+  await page.mouse.click(f.x + 1, f.y + f.height / 2);
+  expect(await mode(page)).toBe('math');
+  expect(await ed(page, (e) => e.mc.off)).toBe(0);
+  await page.keyboard.type('2');
+  // a click on the words: the caret there, in the text
+  const w = (await page.locator('.lbl-edit .ch').first().boundingBox())!;
+  await page.mouse.click(w.x + 1, w.y + w.height / 2);
+  expect(await mode(page)).toBe('text');
+  await page.keyboard.type('the ');
+  // shift+enter: a second line
+  await page.keyboard.press('End');
+  await page.keyboard.press('Shift+Enter');
+  await page.keyboard.type('m');
+  await page.keyboard.press('Enter');
+  expect(await mode(page)).toBe('sketch');
+  const [s] = await shapes(page);
+  expect(s.label).toBe('the area $2x^{2}$\nm');
+  await expect(page.locator('svg.canvas .label .katex')).toHaveCount(1);
+  // undo: the label as it was, in one step
+  await page.keyboard.press('Control+z');
+  expect((await shapes(page))[0].label).toBeUndefined();
 });
 
 test('a tap with a box tool makes a box of the usual size there', async ({ page }) => {

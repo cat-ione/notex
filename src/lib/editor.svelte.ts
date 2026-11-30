@@ -1006,7 +1006,7 @@ export class Editor {
   }
 
   /** Delete the selection (if any). Returns whether something was deleted. */
-  private deleteSelection(): boolean {
+  deleteSelection(): boolean {
     const r = this.selection;
     const cells = this.tables.cellSelection;
     this.anchor = null;
@@ -3543,7 +3543,7 @@ export class Editor {
   }
 
   /** Leave math into text, before or after the item. */
-  private exitMath(after: boolean) {
+  exitMath(after: boolean) {
     this.o += after ? 1 : 0;
     this.island = null;
     this.setMode('text');

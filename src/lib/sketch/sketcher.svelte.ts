@@ -9,6 +9,7 @@
 import type { DrawingAction, Editor } from '../editor.svelte';
 import { block, type Block, type Id } from '../model';
 import { INKS } from '../marks';
+import { renderLabel } from '../labels';
 import { recognize } from './recognize';
 import {
   attachTarget, boundsOf, boxOf, boxShape, centre, cloneShapes, detach, erased, inkShape, isBox, labelled, lineShape, lookupIn,
@@ -894,11 +895,29 @@ export class Sketcher {
 
   // ── labels ──
 
-  /** Start typing a box's or a line's label (or a text's text). */
+  /**
+   * Start typing a box's or a line's label (or a text's text, or what a graph plots): typed as
+   * a drawing's note is (see NoteTyping.editShape), its math as on the page.
+   */
   editLabel(id: Id) {
     const s = this.shapes().find((x) => x.id === id);
     if (!s || !labelled(s)) return;
+    this.ed.noteEd.editShape(id);
     this.editing = id;
+  }
+
+  /** How big a label is, rendered, in the shape's units (a box grows to hold it; a text is as big as it). */
+  labelSize(s: Shape, text: string): { w: number; h: number } | undefined {
+    const page = this.page;
+    if (!page || !('w' in s)) return undefined;
+    const el = document.createElement('div');
+    el.style.cssText = 'position: absolute; left: -9999px; top: 0; max-width: 420px; padding: 0 2px; font-family: var(--prose); font-size: 15px; line-height: 1.3; white-space: pre; visibility: hidden';
+    el.innerHTML = renderLabel(text || ' ');
+    page.appendChild(el);
+    const r = el.getBoundingClientRect();
+    el.remove();
+    const m = this.pageBox(s).w / Math.max(1, s.w) || 1;
+    return { w: Math.max(24, r.width / m), h: Math.max(22, r.height / m) };
   }
 
   /** The label being typed: set it (an empty text goes). */
@@ -928,9 +947,11 @@ export class Sketcher {
     this.write(list.map((x) => (x.id === id ? next : x)), new Set([id]));
   }
 
-  /** Done typing a label (the editor component sets it as it goes): that one's, if given. */
+  /** Done typing a label: that one's, if given. */
   commitLabel(id?: Id) {
-    if (!id || this.editing === id) this.editing = null;
+    if (!this.editing || (id && this.editing !== id)) return;
+    if (this.ed.noteEd.note?.id === this.editing) this.ed.noteEd.commitNote();
+    this.editing = null;
   }
 
   // ── keys ──

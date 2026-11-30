@@ -4,7 +4,7 @@
   // handles; the shape being drawn and the selection rectangle; graphs of functions.
   import type { Id } from '$lib/model';
   import { parsePlot, plotGeometry, type PlotGeom } from '$lib/sketch/plot';
-  import { renderLabel } from '$lib/labels';
+  import { plotLineTex, renderLabel } from '$lib/labels';
   import {
     diamondPath, HL_PX, inkPoints, isBox, lineEnds, lineLabelBox, lookupIn, penOutline, smoothPath, strokePx,
     type Box, type Pt, type Shape,
@@ -19,6 +19,7 @@
     handles = [],
     selBox = null,
     editing = null,
+    live = null,
     scale = 1,
     big = false,
   }: {
@@ -30,6 +31,8 @@
     handles?: { h: string; p: Pt }[];
     selBox?: Box | null;
     editing?: Id | null;
+    /** What's typed so far in the label being typed (a graph is drawn from it as it's typed). */
+    live?: string | null;
     /** Screen pixels per unit (handles and outlines keep their size on screen). */
     scale?: number;
     /** Bigger handles, for a pen or a finger. */
@@ -47,14 +50,20 @@
     const p2 = { x: b.x - L * Math.cos(ang + W), y: b.y - L * Math.sin(ang + W) };
     return `M${p1.x.toFixed(1)},${p1.y.toFixed(1)}L${b.x.toFixed(1)},${b.y.toFixed(1)}L${p2.x.toFixed(1)},${p2.y.toFixed(1)}`;
   }
+  /** About how wide a legend's formula is drawn (from its text: a LaTeX command is a letter or two). */
+  function legendWidth(f: string): number {
+    const plain = f.replace(/\$/g, '').replace(/\\[a-zA-Z]+/g, 'mm').replace(/[{}\\]/g, '').replace(/\s+/g, '');
+    return plain.length * 7.5 + 8;
+  }
   /** A graph laid out (kept while its label and box are the same: a curve is hundreds of points). */
-  const plots = new Map<string, PlotGeom>();
-  function plotOf(s: Shape & { x: number; y: number; w: number; h: number; label?: string }): PlotGeom {
+  const plots = new Map<string, PlotGeom & { legend: string[] }>();
+  function plotOf(s: Shape & { x: number; y: number; w: number; h: number; label?: string }): PlotGeom & { legend: string[] } {
     const key = `${s.label ?? ''}|${s.x},${s.y},${s.w},${s.h}`;
     let g = plots.get(key);
     if (!g) {
       if (plots.size > 64) plots.clear();
-      g = plotGeometry(parsePlot(s.label ?? ''), s);
+      const spec = parsePlot(s.label ?? '');
+      g = { ...plotGeometry(spec, s), legend: spec.fns.map((f) => f.line) };
       plots.set(key, g);
     }
     return g;
@@ -104,8 +113,9 @@
         </foreignObject>
       {/if}
     {:else if s.k === 'plot'}
-      {@const g = plotOf(s)}
-      {@const fns = (s.label ?? '').split(/\n|;/).map((l) => l.trim()).filter((l) => l && !/^[xy]\s*(:|∈)/.test(l))}
+      {@const label = editing === s.id && live !== null ? live : s.label}
+      {@const g = plotOf({ ...s, label })}
+      {@const fns = g.legend}
       <g class="plot">
         <rect class="pframe" x={s.x} y={s.y} width={Math.max(1, s.w)} height={Math.max(1, s.h)} rx="3" />
         {#each g.grid as l, i (i)}<line class="pgrid" x1={l.x1} y1={l.y1} x2={l.x2} y2={l.y2} />{/each}
@@ -118,15 +128,19 @@
         {#each g.yticks as t, i (i)}<text class="ptick" x={t.x} y={t.y} text-anchor="end">{t.label}</text>{/each}
         {#if fns.length > 1}
           <!-- (behind the legend: the page, so curves under it don't cross the words) -->
-          {@const lw = Math.max(...fns.map((f) => f.length)) * 6.7 + 26}
-          <rect class="pback" x={s.x + s.w - lw - 4} y={s.y + 5} width={lw} height={fns.length * 14 + 4} rx="3" />
+          <!-- (each as its formula: one typed as plain text, as the formula it says) -->
+          {@const lw = Math.max(...fns.map(legendWidth)) + 26}
+          {@const lh = 18}
+          <rect class="pback" x={s.x + s.w - lw - 4} y={s.y + 5} width={lw} height={fns.length * lh + 4} rx="3" />
           {#each fns as f, i (i)}
-            <line class="pcurve" x1={s.x + s.w - 14} y1={s.y + 14 + i * 14} x2={s.x + s.w - 4} y2={s.y + 14 + i * 14} stroke={curveColor(i, s.color)} stroke-width="2" />
-            <text class="plegend" x={s.x + s.w - 18} y={s.y + 18 + i * 14} text-anchor="end">{f}</text>
+            <line class="pcurve" x1={s.x + s.w - 14} y1={s.y + 16 + i * lh} x2={s.x + s.w - 4} y2={s.y + 16 + i * lh} stroke={curveColor(i, s.color)} stroke-width="2" />
+            <foreignObject x={s.x + s.w - lw - 4} y={s.y + 7 + i * lh} width={lw - 16} height={lh}>
+              <div class="plegend">{@html renderLabel(f.includes('$') ? f : `$${plotLineTex(f)}$`)}</div>
+            </foreignObject>
           {/each}
         {/if}
         {#each g.errors as err, i (i)}<text class="perr" x={s.x + 8} y={s.y + s.h - 10 - i * 13}>{err}</text>{/each}
-        {#if !s.label?.trim() && editing !== s.id}<text class="phint" x={s.x + s.w / 2} y={s.y + s.h / 2} text-anchor="middle">a graph: what to plot? (enter)</text>{/if}
+        {#if !label?.trim() && editing !== s.id}<text class="phint" x={s.x + s.w / 2} y={s.y + s.h / 2} text-anchor="middle">a graph: what to plot? (enter)</text>{/if}
       </g>
     {:else}
       {#if s.k === 'rect'}
@@ -215,8 +229,12 @@
     fill: var(--muted);
   }
   .plegend {
-    fill: var(--fg);
+    color: var(--fg);
+    font-family: var(--prose);
     font-size: 11px;
+    line-height: 18px;
+    white-space: nowrap;
+    text-align: right;
   }
   .perr {
     fill: var(--danger);
