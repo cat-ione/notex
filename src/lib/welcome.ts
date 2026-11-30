@@ -100,15 +100,18 @@ export function welcomeDoc(): Doc {
   const diagram = Object.assign(block(chars('A diagram: drawn with the mouse, the keys or a pen'), 'diagram'), { w: 680, h: 300, shapes });
 
   // ── a graph ──
-  const graph = Object.assign(block(chars('\\graph: what to plot, typed as math (double-click it to edit, click in a formula)'), 'diagram'), {
+  const graph = Object.assign(block(chars('\\graph: functions or equations, typed as math (double-click it to edit, click in a formula)'), 'diagram'), {
     w: 680,
     h: 230,
     shapes: [boxShape('plot', { x: 80, y: 12, w: 520, h: 206 }, { label: '$y=\\sin x$\n$y=\\sin x+\\frac{\\sin 3x}{3}+\\frac{\\sin 5x}{5}$\n$x:-2\\pi ..2\\pi $' })],
   });
-  const graph3d = Object.assign(block(chars('With y in it, a graph is drawn in 3D: select it, then drag inside it to turn it'), 'diagram'), {
+  const graph3d = Object.assign(block(chars('With z in it, a graph is drawn in 3D: select it, then drag inside it to turn it'), 'diagram'), {
     w: 680,
     h: 300,
-    shapes: [boxShape('plot', { x: 140, y: 12, w: 400, h: 276 }, { label: '$z=\\sin x\\cos y$\n$x:-\\pi ..\\pi $', view: [-50, 30] })],
+    shapes: [
+      boxShape('plot', { x: 14, y: 12, w: 360, h: 276 }, { label: '$z=\\sin x\\cos y$\n$x:-\\pi ..\\pi $', view: [-50, 30] }),
+      boxShape('plot', { x: 386, y: 12, w: 280, h: 276 }, { label: '$x^{2}+y^{2}+z^{2}=1$', view: [-50, 24] }),
+    ],
   });
 
   // ── structure: boxes, a numbered formula and a reference to it, boxes to tick ──

@@ -128,7 +128,8 @@
           {#each g.back as l, i (i)}<line class="pbox" x1={l.x1} y1={l.y1} x2={l.x2} y2={l.y2} />{/each}
           <clipPath id="plot-{s.id}"><rect x={g.area.x} y={g.area.y} width={g.area.w} height={g.area.h} /></clipPath>
           <g clip-path="url(#plot-{s.id})">
-            {#each g.patches as q, i (i)}<path class="psurf" d={q.d} fill={patchFill(q.i, s.color, q.lit)} />{/each}
+            <!-- (a traced surface's patches are small triangles: their edges in their own colour, so no seams show) -->
+            {#each g.patches as q, i (i)}{@const fill = patchFill(q.i, s.color, q.lit)}<path class="psurf" class:mesh={q.mesh} d={q.d} {fill} stroke={q.mesh ? undefined : fill} />{/each}
           </g>
           {#each g.ticks as t, i (i)}<text class="ptick" x={t.x} y={t.y} text-anchor={t.anchor}>{t.label}</text>{/each}
           {#each g.names as t, i (i)}<text class="pname" x={t.x} y={t.y} text-anchor="middle">{t.label}</text>{/each}
@@ -233,6 +234,10 @@
   }
   /* (each patch's edge a little darker: the mesh shows) */
   .psurf {
+    stroke-width: 0.6;
+    stroke-linejoin: round;
+  }
+  .psurf.mesh {
     stroke: color-mix(in srgb, #000 22%, transparent);
     stroke-width: 0.5;
     stroke-linejoin: round;

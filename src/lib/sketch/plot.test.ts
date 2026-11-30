@@ -129,9 +129,11 @@ describe('a 3D graph', () => {
     expect(parsePlot('x y\nx: -2..2')).toMatchObject({ xr: [-2, 2], yr: [-2, 2], zr: null });
     expect(parsePlot('x y\nx: -2..2\ny: 0..1\nz: -1..1')).toMatchObject({ xr: [-2, 2], yr: [0, 1], zr: [-1, 1] });
   });
-  it('says what’s wrong with y on both sides, or a curve among surfaces', () => {
-    expect(parsePlot('y = x y').fns[0].err).toMatch(/both sides/);
-    expect(parsePlot('z = x y\ny = x').fns[1].err).toMatch(/3D/);
+  it('a curve among surfaces is a surface too (y = x: the same at every height)', () => {
+    const p = parsePlot('z = x y\ny = x');
+    expect(p.three).toBe(true);
+    expect(p.fns[1]).toMatchObject({ solve: 'y' });
+    expect(p.fns[1].err).toBeUndefined();
   });
   it('is laid out as patches back to front inside its box, with the box’s back and ticks', async () => {
     const { plot3dGeometry } = await import('./plot');
@@ -163,5 +165,86 @@ describe('a 3D graph', () => {
     const tex = diagramTikz([s], 200, (c) => c, (t) => t).join('\n');
     expect(tex.match(/\\filldraw\[/g)!.length).toBeGreaterThan(100);
     expect(tex).toContain('{$z$}');
+  });
+});
+
+describe('equations in a graph', () => {
+  it('one solved for a variable is drawn from it: y = …, x = …, z = …, either way round', () => {
+    expect(parsePlot('x = y^2').three).toBeFalsy();
+    expect(parsePlot('x = y^2').fns[0].solve).toBe('x');
+    expect(parsePlot('x^2 = y').fns[0]).toMatchObject({ solve: 'y', src: 'x^2' });
+    const p = parsePlot('x = zy');
+    expect(p.three).toBe(true);
+    expect(p.fns[0].solve).toBe('x');
+    expect(p.fns[0].f!(0, 2, 3)).toBe(6);
+    expect(parsePlot(String.raw`$x=\frac{y}{z}$`).fns[0]).toMatchObject({ solve: 'x' });
+  });
+  it('any other is traced where it holds: 0 on it', () => {
+    const c = parsePlot('x^2 + y^2 = 1');
+    expect(c.three).toBeUndefined();
+    expect(c.fns[0].solve).toBeNull();
+    expect(c.fns[0].f!(0.6, 0.8)).toBeCloseTo(0);
+    // (y on both sides: an equation, not a mistake)
+    expect(parsePlot('y = x y').fns[0]).toMatchObject({ solve: null });
+    const s = parsePlot('x^2 + y^2 + z^2 = 4');
+    expect(s.three).toBe(true);
+    expect(s.fns[0].f!(0, 0, 2)).toBeCloseTo(0);
+  });
+  it('says what’s wrong: z in an expression, no variable, two =', () => {
+    expect(parsePlot('x z').fns[0].err).toMatch(/equation/);
+    expect(parsePlot('1 = 2').fns[0].err).toMatch(/nothing/);
+    expect(parsePlot('x = y = 1').fns[0].err).toMatch(/one =/);
+  });
+  it('a circle is traced as one closed, round line, framed on it when no range is written', () => {
+    const g = plotGeometry(parsePlot('x^2 + y^2 = 1'), { x: 0, y: 0, w: 312, h: 212 });
+    const d = g.curves[0].d;
+    expect(d.match(/M/g)).toHaveLength(1);
+    const pts = [...d.matchAll(/[ML](-?[\d.]+),(-?[\d.]+)/g)].map((m) => ({ x: +m[1], y: +m[2] }));
+    expect(Math.hypot(pts[0].x - pts.at(-1)!.x, pts[0].y - pts.at(-1)!.y)).toBeLessThan(1);
+    // as wide as it's tall (the same scale both ways), and filling much of the box
+    const w = Math.max(...pts.map((p) => p.x)) - Math.min(...pts.map((p) => p.x));
+    const h = Math.max(...pts.map((p) => p.y)) - Math.min(...pts.map((p) => p.y));
+    expect(w / h).toBeCloseTo(1, 1);
+    expect(h).toBeGreaterThan(120);
+  });
+  it('x = y^2 is drawn sideways, x from y', () => {
+    const g = plotGeometry(parsePlot('x = y^2\nx: -1..4\ny: -2..2'), { x: 0, y: 0, w: 212, h: 112 });
+    const pts = [...g.curves[0].d.matchAll(/[ML](-?[\d.]+),(-?[\d.]+)/g)].map((m) => ({ x: +m[1], y: +m[2] }));
+    // its tip at x = 0, the middle of y; its ends at x = 4, top and bottom
+    const tip = pts.reduce((a, p) => (p.x < a.x ? p : a));
+    // (to within a sample's step)
+    expect(Math.abs(g.at(0, 0).x - tip.x)).toBeLessThan(1.5);
+    expect(Math.abs(tip.y - g.at(0, 0).y)).toBeLessThan(1.5);
+  });
+  it('the lines traced join across cells, and a pole is not taken for a zero', async () => {
+    const { contour } = await import('./plot');
+    expect(contour((x, y) => x * x + y * y - 1, [-2, 2], [-2, 2], 40, 40)).toHaveLength(1);
+    // 1/x changes sign across x = 0 but is never 0 there
+    expect(contour((x) => 1 / x, [-2, 2], [-2, 2], 41, 40)).toHaveLength(0);
+  });
+  it('x = zy in 3D: patches cut cleanly where it leaves the box, none outside it', async () => {
+    const { plot3dGeometry } = await import('./plot');
+    const box = { x: 0, y: 0, w: 300, h: 220 };
+    const g = plot3dGeometry(parsePlot('x = zy\nx: -2..2'), box, [-55, 28], 16);
+    expect(g.patches.length).toBeGreaterThan(100);
+    expect(g.patches.every((q) => q.mesh)).toBe(true);
+    for (const q of g.patches) for (const m of q.d.matchAll(/(-?[\d.]+),(-?[\d.]+)/g)) {
+      expect(+m[1]).toBeGreaterThanOrEqual(0);
+      expect(+m[1]).toBeLessThanOrEqual(300);
+    }
+    // (some cut: more than four corners)
+    expect(g.patches.some((q) => q.d.split('L').length > 4)).toBe(true);
+  });
+  it('a sphere is traced, round (each side of the box as long as its range), framed on it', async () => {
+    const { plot3dGeometry } = await import('./plot');
+    const g = plot3dGeometry(parsePlot('x^2 + y^2 + z^2 = 1'), { x: 0, y: 0, w: 300, h: 300 }, [0, 0]);
+    expect(g.patches.length).toBeGreaterThan(300);
+    expect(g.patches.some((q) => q.mesh)).toBe(false);
+    // looking at it level: a disc as wide as it's tall
+    const pts = g.patches.flatMap((q) => [...q.d.matchAll(/(-?[\d.]+),(-?[\d.]+)/g)].map((m) => [+m[1], +m[2]]));
+    const w = Math.max(...pts.map((p) => p[0])) - Math.min(...pts.map((p) => p[0]));
+    const h = Math.max(...pts.map((p) => p[1])) - Math.min(...pts.map((p) => p[1]));
+    expect(w / h).toBeCloseTo(1, 1);
+    expect(w).toBeGreaterThan(120);
   });
 });

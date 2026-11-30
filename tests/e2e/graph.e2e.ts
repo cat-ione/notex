@@ -206,3 +206,36 @@ test('how a 3D graph is turned is kept with the note', async ({ page }) => {
   expect(await views(page)).toEqual(was);
   expect(await page.locator('svg.canvas .psurf').count()).toBeGreaterThan(400);
 });
+
+test('an equation solved for x is drawn from it, in 2D (x = y^2) and in 3D (x = zy)', async ({ page }) => {
+  await graph(page);
+  await page.keyboard.type('x = y^2');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('svg.canvas .pcurve')).toHaveCount(1);
+  await expect(page.locator('svg.canvas .perr')).toHaveCount(0);
+  await page.locator('svg.canvas .plot').screenshot({ path: 'test-results/graph-sideways.png' });
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Control+a');
+  await page.keyboard.type('x = zy');
+  await page.keyboard.press('Enter');
+  expect(await plots(page)).toEqual(['$x=zy$']);
+  expect(await page.locator('svg.canvas .psurf.mesh').count()).toBeGreaterThan(400);
+  await expect(page.locator('svg.canvas .perr')).toHaveCount(0);
+  await page.locator('svg.canvas .plot').screenshot({ path: 'test-results/graph-xzy.png' });
+});
+
+test('any other equation is traced: a circle in 2D, a sphere in 3D', async ({ page }) => {
+  await graph(page);
+  await page.keyboard.type('x^2 + y^2 = 1');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('svg.canvas .pcurve')).toHaveCount(1);
+  await expect(page.locator('svg.canvas .perr')).toHaveCount(0);
+  await page.locator('svg.canvas .plot').screenshot({ path: 'test-results/graph-circle.png' });
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Control+a');
+  await page.keyboard.type('x^2 + y^2 + z^2 = 1');
+  await page.keyboard.press('Enter');
+  expect(await page.locator('svg.canvas .psurf').count()).toBeGreaterThan(300);
+  await expect(page.locator('svg.canvas .perr')).toHaveCount(0);
+  await page.locator('svg.canvas .plot').screenshot({ path: 'test-results/graph-sphere.png' });
+});

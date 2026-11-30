@@ -293,7 +293,7 @@ export class Palette {
       { name: 'dollar', desc: 'type a $ (not a formula)', run: () => this.ed.typeText('$') },
       { name: 'backslash', desc: 'type a \\ (not the palette)', run: () => this.ed.typeText('\\') },
       { name: 'diagram', desc: 'insert a diagram: boxes, arrows, pen (ctrl+shift+d draws in it)', run: () => this.ed.sketch.insertDiagram() },
-      { name: 'graph', desc: 'insert a graph: one function per line, like y = sin x, or z = x y for 3D (g in a diagram)', run: () => this.ed.sketch.insertGraph() },
+      { name: 'graph', desc: 'insert a graph: a function or equation per line, like y = sin x, x^2 + y^2 = 1 or z = x y (g in a diagram)', run: () => this.ed.sketch.insertGraph() },
       { name: 'sketch', desc: `${this.ed.sketch.on?.kind === 'free' ? 'stop drawing' : 'draw'} on the note (a pen always can)  ctrl+shift+d`, run: () => this.ed.sketch.toggleFree() },
       ...(this.ed.tables.tableRow() ? TABLE_ACTIONS.map(([what, name, desc]) => ({ name, desc, run: () => this.ed.tables.tableCommand(what), tags: 'table' })) : []),
       { name: 'image', desc: 'insert an image (or paste / drop one)', run: () => void this.ed.chooseImages() },
