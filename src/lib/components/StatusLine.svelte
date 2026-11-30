@@ -22,7 +22,7 @@
   const SKETCH_SEL = 'enter label · ctrl+→ add a box joined to it · ←→↑↓ move · del delete · c colour · w width · - dashes · f fill · ] [ front / back · ctrl+d copy · esc done';
   // after a click: what the mouse can do (the keys again after a key)
   const MOUSE: Record<string, string> = {
-    text: 'right-click for more · alt+drag draws an arrow, alt+shift+drag a shape (the kind drawn last)',
+    text: 'right-click for more · alt+drag draws an arrow, alt+shift+drag the most recent shape',
     math: 'click outside the formula to leave it · right-click for more',
     pick: 'click what it starts at, then where it ends · esc cancel',
     palette: 'click one to choose · type to filter',
