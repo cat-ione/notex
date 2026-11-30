@@ -30,6 +30,16 @@ describe('expressions in x', () => {
     ['\\frac{1}{2} x^{2}', 2, 2],
     ['\\sqrt{x} \\cdot 3', 4, 6],
     ['\\sin\\left(x\\right)', Math.PI / 2, 1],
+    // as typed math writes it (braces in braces)
+    ['\\frac{x^{2}}{4}-1', 4, 3],
+    ['\\frac{1}{1+x^{2}}', 1, 0.5],
+    ['e^{-x^{2}}', 0, 1],
+    ['\\sqrt{x^{2}+9}', 4, 5],
+    ['\\sqrt[3]{x}', 8, 2],
+    ['\\sin^{2}x+\\cos^{2}x', 0.7, 1],
+    ['\\operatorname{sgn}x', -3, -1],
+    ['\\left|x\\right|', -2, 2],
+    ['2\\pi x', 1, 2 * Math.PI],
   ])('%s at %s is %s', (src, x, want) => {
     expect(compile(src)(x)).toBeCloseTo(want, 9);
   });
@@ -46,6 +56,17 @@ describe('a graph’s label', () => {
     expect(p.xr[1]).toBeCloseTo(2 * Math.PI);
     expect(p.yr).toEqual([-2, 2]);
     expect(p.piTicks).toBe(true);
+  });
+  it('reads lines typed as math ($LaTeX$), their ranges too', () => {
+    const p = parsePlot('$y=\\frac{x^{2}}{4}$\n$x\\in[-2\\pi,2\\pi]$\n$y:-1\\ldots 3$');
+    expect(p.fns).toHaveLength(1);
+    expect(p.fns[0].f!(2)).toBeCloseTo(1);
+    expect(p.fns[0].line).toBe('$y=\\frac{x^{2}}{4}$');
+    expect(p.xr[1]).toBeCloseTo(2 * Math.PI);
+    expect(p.piTicks).toBe(true);
+    expect(p.yr).toEqual([-1, 3]);
+    expect(parsePlot('$x:-2..2$').xr).toEqual([-2, 2]);
+    expect(parsePlot('$x \\colon (-1, 1)$').xr).toEqual([-1, 1]);
   });
   it('a line that isn’t a function is kept with what’s wrong with it; the default range', () => {
     const p = parsePlot('y = x +\nx^2');

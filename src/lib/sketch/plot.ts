@@ -5,12 +5,13 @@
 //   x: -2pi..2pi        (the x range; y: … the y range, else it fits the curves)
 //
 // — read here into functions of x (no eval: a small parser, as notes come from anywhere) and
-// laid out as paths, axes, ticks and a legend in the box's own coordinates.
+// laid out as paths, axes, ticks and a legend in the box's own coordinates. Each line is typed as
+// math and saved as $LaTeX$; older notes have them as plain text, which reads the same.
 
 import type { Box } from './shapes';
 
-/** A function of x, or why it isn't one. */
-export type Fn = { src: string; f: ((x: number) => number) | null; err?: string };
+/** A function of x (`line`: as its line in the label says it), or why it isn't one. */
+export type Fn = { src: string; line: string; f: ((x: number) => number) | null; err?: string };
 export type PlotSpec = { fns: Fn[]; xr: [number, number]; yr: [number, number] | null; piTicks: boolean };
 
 const FUNCS: Record<string, (...a: number[]) => number> = {
@@ -28,13 +29,43 @@ type Tok = { t: 'num'; v: number } | { t: 'id'; v: string } | { t: 'op'; v: stri
 
 /** LaTeX's ways of writing what this reads, as it reads them: \frac{a}{b}, \sqrt{x}, \cdot, \sin… */
 function unlatex(s: string): string {
-  let prev = '';
-  while (prev !== s) {
-    prev = s;
-    s = s.replace(/\\[dt]?frac\s*\{([^{}]*)\}\s*\{([^{}]*)\}/g, '(($1)/($2))').replace(/\\sqrt\s*\{([^{}]*)\}/g, 'sqrt($1)');
+  // (a fraction or a root may hold braces of its own, as typed math writes them: \frac{x^{2}}{4})
+  let out = '';
+  let i = 0;
+  const arg = (): string => {
+    while (s[i] === ' ') i++;
+    if (s[i] !== '{') {
+      const one = /^\\[a-zA-Z]+|^./s.exec(s.slice(i))?.[0] ?? '';
+      i += one.length;
+      return unlatex(one);
+    }
+    let depth = 0, j = i;
+    for (; j < s.length; j++) {
+      if (s[j] === '{') depth++;
+      else if (s[j] === '}' && !--depth) break;
+    }
+    const inner = s.slice(i + 1, j);
+    i = j + 1;
+    return unlatex(inner);
+  };
+  while (i < s.length) {
+    const head = /^\\(?:[dt]?frac|sqrt|operatorname|mathrm|text)(?![a-zA-Z])/.exec(s.slice(i))?.[0];
+    if (!head) {
+      out += s[i++];
+      continue;
+    }
+    i += head.length;
+    if (head.endsWith('frac')) out += `((${arg()})/(${arg()}))`;
+    else if (head === '\\sqrt') {
+      // \sqrt[3]{x}: the cube root
+      const n = /^\s*\[([^\]]*)\]/.exec(s.slice(i));
+      if (n) i += n[0].length;
+      out += n ? `((${arg()})^(1/(${unlatex(n[1])})))` : `sqrt(${arg()})`;
+    } else out += ` ${arg()} `;
   }
+  s = out;
   return s
-    .replace(/\\left|\\right|\\,|\\;|\\!/g, '')
+    .replace(/\\left|\\right|\\[,;:! ]|\\quad/g, ' ')
     .replace(/\\cdot|\\times/g, '*')
     .replace(/\\([a-zA-Z]+)/g, '$1')
     .replace(/[{[]/g, '(')
@@ -82,9 +113,34 @@ function tokens(src: string): Tok[] {
 }
 
 type Node = (x: number) => number;
+/** An expression read: as a function, and as LaTeX (`br`: in brackets a fraction or a script doesn't need). */
+type Expr = { f: Node; tex: string; br?: boolean };
+
+/** LaTeX's names for the functions it sets upright itself; the rest are \operatorname. */
+const TEX_OPS = new Set('sin cos tan sec csc cot arcsin arccos arctan sinh cosh tanh exp ln log lg min max'.split(' '));
+const TEX_CONSTS: Record<string, string> = { pi: '\\pi ', 'π': '\\pi ', e: 'e', tau: '\\tau ', 'τ': '\\tau ' };
+/** What's in brackets, without them (a fraction's or a script's own braces group it). */
+const bare = (e: Expr) => (e.br ? e.tex.slice('\\left('.length, -'\\right)'.length) : e.tex);
 
 /** An expression in x as a function, or an error saying what's wrong with it. */
 export function compile(src: string): Node {
+  return read(src).f;
+}
+
+/**
+ * An expression as LaTeX that says the same: a line of a graph written as plain text (as older
+ * notes have it), to type in as math. `sin(3x)/3` is \frac{\sin(3x)}{3}, where typing it on the
+ * page would make the 3x the fraction's top. Null if it isn't one.
+ */
+export function plotTex(src: string): string | null {
+  try {
+    return read(src).tex;
+  } catch {
+    return null;
+  }
+}
+
+function read(src: string): Expr {
   const ts = tokens(src);
   let i = 0;
   const peek = () => ts[i];
@@ -98,34 +154,35 @@ export function compile(src: string): Node {
   const startsFactor = (t: Tok | undefined) => !!t && (t.t === 'num' || t.t === 'id' || (t.t === 'op' && (t.v === '(' || t.v === '|')));
 
   // sum := product (± product)*
-  function sum(): Node {
+  function sum(): Expr {
     let a = product(false);
     while (isOp('+') || isOp('-')) {
-      const op = ts[i++].v, l = a, r = product(false);
-      a = op === '+' ? (x) => l(x) + r(x) : (x) => l(x) - r(x);
+      const op = ts[i++].v, l = a.f, r = product(false);
+      a = { f: op === '+' ? (x) => l(x) + r.f(x) : (x) => l(x) - r.f(x), tex: `${a.tex}${op}${r.tex}` };
     }
     return a;
   }
   // product := unary (( * | / | nothing ) unary)*; as a function's argument without brackets, it
   // stops at the next function (sin x cos x is sin(x)·cos(x))
-  function product(arg: boolean): Node {
+  function product(arg: boolean): Expr {
     let a = unary();
     for (;;) {
       if (isOp('*') || isOp('/')) {
         const op = ts[i++].v, l = a, r = unary();
-        a = op === '*' ? (x) => l(x) * r(x) : (x) => l(x) / r(x);
+        a = op === '*' ? { f: (x) => l.f(x) * r.f(x), tex: `${l.tex}\\cdot ${r.tex}` } : { f: (x) => l.f(x) / r.f(x), tex: `\\frac{${bare(l)}}{${bare(r)}}` };
       } else if (startsFactor(peek()) && !(arg && isFunc(peek())) && !(isOp('|') && inAbs > 0)) {
         const l = a, r = unary();
-        a = (x) => l(x) * r(x);
+        // (a number after something is written with a dot: 2·3, not 23)
+        a = { f: (x) => l.f(x) * r.f(x), tex: `${l.tex}${/^[\d.]/.test(r.tex) ? '\\cdot ' : ' '}${r.tex}` };
       } else return a;
     }
   }
   // unary := -unary | power (so -x^2 is -(x^2))
-  function unary(): Node {
+  function unary(): Expr {
     if (isOp('-')) {
       i++;
       const a = unary();
-      return (x) => -a(x);
+      return { f: (x) => -a.f(x), tex: `-${a.tex}` };
     }
     if (isOp('+')) {
       i++;
@@ -134,29 +191,29 @@ export function compile(src: string): Node {
     return power();
   }
   // power := atom (^ unary)?  (to the right: 2^3^2 is 2^9)
-  function power(): Node {
+  function power(): Expr {
     const a = atom();
     if (isOp('^')) {
       i++;
       const b = unary();
-      return (x) => Math.pow(a(x), b(x));
+      return { f: (x) => Math.pow(a.f(x), b.f(x)), tex: `${a.tex}^{${bare(b)}}` };
     }
     return a;
   }
   let inAbs = 0;
-  function atom(): Node {
+  function atom(): Expr {
     const t = ts[i];
     if (!t) throw new Error('it ends too soon');
     if (t.t === 'num') {
       i++;
       const v = t.v;
-      return () => v;
+      return { f: () => v, tex: String(v) };
     }
     if (t.t === 'op' && t.v === '(') {
       i++;
       const a = sum();
       expect(')');
-      return a;
+      return { f: a.f, tex: `\\left(${a.tex}\\right)`, br: true };
     }
     if (t.t === 'op' && t.v === '|') {
       i++;
@@ -164,40 +221,48 @@ export function compile(src: string): Node {
       const a = sum();
       inAbs--;
       expect('|');
-      return (x) => Math.abs(a(x));
+      return { f: (x) => Math.abs(a.f(x)), tex: `\\left|${a.tex}\\right|` };
     }
     if (t.t === 'id') {
       i++;
       if (t.v in FUNCS) {
         const f = FUNCS[t.v];
         // sin^2 x: the function's result squared
-        let pow: Node | null = null;
+        let pow: Expr | null = null;
         if (isOp('^')) {
           i++;
           pow = atom();
         }
-        let args: Node[];
+        let args: Expr[], inBrackets = false;
         if (isOp('(')) {
           i++;
           args = [sum()];
           while (isOp(',')) i++, args.push(sum());
           expect(')');
+          inBrackets = true;
         } else args = [product(true)];
-        const call: Node = args.length === 1 ? (x) => f(args[0](x)) : (x) => f(...args.map((a) => a(x)));
-        return pow ? (x) => Math.pow(call(x), pow!(x)) : call;
+        const call: Node = args.length === 1 ? (x) => f(args[0].f(x)) : (x) => f(...args.map((a) => a.f(x)));
+        const inner = args.map((a) => a.tex).join(',');
+        const name = TEX_OPS.has(t.v) ? `\\${t.v}` : `\\operatorname{${t.v}}`;
+        const tex =
+          t.v === 'sqrt' && args.length === 1 ? `\\sqrt{${bare(args[0])}}`
+          : t.v === 'abs' && args.length === 1 ? `\\left|${bare(args[0])}\\right|`
+          : `${name}${pow ? `^{${bare(pow)}}` : ''}${inBrackets ? `\\left(${inner}\\right)` : ` ${inner}`}`;
+        const powered = pow && (t.v === 'sqrt' || t.v === 'abs') ? `\\left(${tex}\\right)^{${bare(pow)}}` : tex;
+        return { f: pow ? (x) => Math.pow(call(x), pow!.f(x)) : call, tex: powered };
       }
-      if (t.v === 'x') return (x) => x;
+      if (t.v === 'x') return { f: (x) => x, tex: 'x' };
       if (t.v in CONSTS) {
         const v = CONSTS[t.v];
-        return () => v;
+        return { f: () => v, tex: TEX_CONSTS[t.v] ?? t.v };
       }
       throw new Error(`what's “${t.v}”? (plot in x)`);
     }
     throw new Error(`a “${t.v}” out of place`);
   }
-  const f = sum();
+  const e = sum();
   if (i < ts.length) throw new Error(`a “${(ts[i] as { v: unknown }).v}” out of place`);
-  return f;
+  return e;
 }
 
 /** A number as written in a range: 2, -1.5, pi, 2pi, pi/2, -3π/4. */
@@ -212,9 +277,11 @@ export function parsePlot(src: string): PlotSpec {
   const fns: Fn[] = [];
   let xr: [number, number] = [-5, 5], yr: [number, number] | null = null, piTicks = false;
   for (const raw of src.split(/\n|;/)) {
-    const line = raw.trim();
+    // (a line typed as math is saved as $LaTeX$: its range written as LaTeX writes it)
+    const line = raw.trim().replace(/^\$([^$]*)\$$/, '$1').trim()
+      .replace(/\\in(?![a-zA-Z])/g, '∈').replace(/\\colon/g, ':').replace(/\\(?:[lc]?dots|ldotp)(?![a-zA-Z])/g, '..').replace(/\\left|\\right/g, '');
     if (!line) continue;
-    const range = /^([xy])\s*(?::|∈|in\b|=)\s*\[?\s*(.+?)\s*(?:\.\.|…|,|\bto\b)\s*(.+?)\s*\]?$/.exec(line);
+    const range = /^([xy])\s*(?::|∈|in\b|=)\s*[[(]?\s*(.+?)\s*(?:\.\.|…|,|\bto\b)\s*(.+?)\s*[\])]?$/.exec(line);
     if (range && !/x/.test(range[2] + range[3])) {
       try {
         const a = rangeNum(range[2]), b = rangeNum(range[3]);
@@ -229,9 +296,9 @@ export function parsePlot(src: string): PlotSpec {
     // y = …, f(x) = …, or just the expression
     const expr = line.replace(/^\s*(?:y|[a-zA-Z]\s*\(\s*x\s*\))\s*=\s*/, '');
     try {
-      fns.push({ src: expr, f: compile(expr) });
+      fns.push({ src: expr, line: raw.trim(), f: compile(expr) });
     } catch (e) {
-      fns.push({ src: expr, f: null, err: (e as Error).message });
+      fns.push({ src: expr, line: raw.trim(), f: null, err: (e as Error).message });
     }
   }
   return { fns, xr, yr, piTicks };
