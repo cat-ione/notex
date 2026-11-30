@@ -2,7 +2,7 @@
 // as the page's text), y going down as on the page.
 
 import { centre, inkPoints, lineEnds, lookupIn, simplify, type Shape } from './shapes';
-import { parsePlot, plotGeometry } from './plot';
+import { parsePlot, plot3dGeometry, plotGeometry, VIEW } from './plot';
 
 /** A graph's curve colours, as the page has them (the graph's own first). */
 const CURVES = ['blue', 'red', 'green!50!black', 'violet', 'cyan!60!black'];
@@ -59,8 +59,24 @@ export function diagramTikz(shapes: Shape[], w: number, color: (c: string) => st
         break;
       }
       case 'plot': {
+        const spec = parsePlot(s.label ?? '');
+        if (spec.three) {
+          // a 3D graph as on the page: the box's back, each patch shaded, back to front
+          const g = plot3dGeometry(spec, s, s.view ?? VIEW, 18);
+          for (const l of g.grid) out.push(`  \\draw[gray!25, very thin] ${pt(l.x1, l.y1)} -- ${pt(l.x2, l.y2)};`);
+          for (const l of g.back) out.push(`  \\draw[gray!60, thin] ${pt(l.x1, l.y1)} -- ${pt(l.x2, l.y2)};`);
+          for (const q of g.patches) {
+            const col = q.i === 0 && s.color ? color(s.color) : CURVES[q.i % CURVES.length];
+            const ps = q.d.slice(1, -1).split('L').map((c) => c.split(',').map(Number));
+            out.push(`  \\filldraw[draw=black!25, very thin, fill=${col}!${Math.round(35 + q.lit * 60)}!black] ${ps.map(([x, y]) => pt(x, y)).join(' -- ')} -- cycle;`);
+          }
+          const anchor = { start: ', anchor=west', end: ', anchor=east', middle: '' };
+          for (const t of g.ticks) out.push(`  \\node[font=\\tiny, gray${anchor[t.anchor]}] at ${pt(t.x, t.y - 3)} {${tickTex(t.label)}};`);
+          for (const t of g.names) out.push(`  \\node[font=\\scriptsize] at ${pt(t.x, t.y - 3)} {$${t.label}$};`);
+          break;
+        }
         // its grid, axes and tick labels; each curve as the points it's drawn through
-        const g = plotGeometry(parsePlot(s.label ?? ''), s, 120);
+        const g = plotGeometry(spec, s, 120);
         for (const l of g.grid) out.push(`  \\draw[gray!25, very thin] ${pt(l.x1, l.y1)} -- ${pt(l.x2, l.y2)};`);
         for (const l of g.axes) out.push(`  \\draw[gray, thin] ${pt(l.x1, l.y1)} -- ${pt(l.x2, l.y2)};`);
         for (const t of g.xticks) out.push(`  \\node[font=\\tiny, gray] at ${pt(t.x, t.y - 3)} {${tickTex(t.label)}};`);

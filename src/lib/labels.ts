@@ -127,7 +127,7 @@ export function shapeItems(text: string, plot = false): Item[] {
  * plots read as the graph reads it (see plotTex), anything else (a range) as typed math.
  */
 export function plotLineTex(line: string): string {
-  const m = /^\s*((?:y|[a-zA-Z]\s*\(\s*x\s*\))\s*=)\s*(.*)$/.exec(line);
+  const m = /^\s*((?:y|z|[a-zA-Z]\s*\(\s*x\s*(?:,\s*y\s*)?\))\s*=)\s*(.*)$/.exec(line);
   const tex = plotTex(m ? m[2] : line);
   return tex === null ? noteTex(line) : (m ? noteTex(m[1]) : '') + tex;
 }

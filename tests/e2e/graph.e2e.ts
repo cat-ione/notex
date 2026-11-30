@@ -143,3 +143,66 @@ test('a click in a graph’s formula puts the caret there; a drag selects in it,
   expect(label.startsWith('$2x+')).toBe(true);
   expect(label.length).toBeLessThan('$2x+123$'.length);
 });
+
+const views = (page: Page) => ed(page, (e) => e.doc.blocks.flatMap((b: any) => (b.shapes ?? []).filter((s: any) => s.k === 'plot').map((s: any) => s.view ?? null)));
+
+test('a graph in x and y is drawn in 3D: a shaded surface in a box, x, y and z round it', async ({ page }) => {
+  await graph(page);
+  await page.keyboard.type('z = x^2 - y^2');
+  await page.keyboard.press('Enter');
+  expect(await plots(page)).toEqual(['$z=x^{2}-y^{2}$']);
+  expect(await page.locator('svg.canvas .psurf').count()).toBeGreaterThan(400);
+  await expect(page.locator('svg.canvas .pname')).toHaveText(['x', 'y', 'z']);
+  await expect(page.locator('svg.canvas .perr')).toHaveCount(0);
+  await page.locator('svg.canvas .plot').screenshot({ path: 'test-results/graph3d.png' });
+});
+
+test('a drag inside a selected 3D graph turns it, its edge still moves it; alt+arrows turn it too, and undo turns it back', async ({ page }) => {
+  await graph(page);
+  await page.keyboard.type('sin x cos y');
+  await page.keyboard.press('Enter');
+  const g = (await page.locator('svg.canvas .pframe').boundingBox())!;
+  const cx = g.x + g.width / 2, cy = g.y + g.height / 2;
+  // a click selects it; a drag inside, then, turns it (it stays where it is)
+  await page.mouse.click(cx, cy);
+  await expect(page.locator('.status .keys')).toContainText('drag inside to turn it');
+  // (not so soon that it's a double-click: that edits what it plots)
+  await page.waitForTimeout(500);
+  await page.mouse.move(cx, cy);
+  await page.mouse.down();
+  await page.mouse.move(cx + 60, cy + 20, { steps: 6 });
+  await page.mouse.up();
+  const [v] = await views(page);
+  expect(v).not.toBeNull();
+  expect(v[0]).toBe(-85);
+  expect(v[1]).toBe(38);
+  expect((await page.locator('svg.canvas .pframe').boundingBox())!.x).toBeCloseTo(g.x, 0);
+  // by its edge: it moves
+  await page.waitForTimeout(500);
+  await page.mouse.move(g.x + 5, cy);
+  await page.mouse.down();
+  await page.mouse.move(g.x + 45, cy, { steps: 4 });
+  await page.mouse.up();
+  expect((await page.locator('svg.canvas .pframe').boundingBox())!.x).toBeCloseTo(g.x + 40, 0);
+  expect((await views(page))[0]).toEqual(v);
+  await page.keyboard.press('Alt+ArrowLeft');
+  expect((await views(page))[0]).toEqual([v[0] + 15, v[1]]);
+  await page.keyboard.press('Control+z');
+  expect((await views(page))[0]).toEqual(v);
+});
+
+test('how a 3D graph is turned is kept with the note', async ({ page }) => {
+  await graph(page);
+  await page.keyboard.type('x y');
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Alt+ArrowRight');
+  await page.keyboard.press('Alt+ArrowUp');
+  const was = await views(page);
+  expect(was[0]).toEqual([-70, 18]);
+  await page.keyboard.press('Escape');
+  await saved(page);
+  await page.reload();
+  await page.waitForFunction(() => (window as any).__nx);
+  expect(await views(page)).toEqual(was);
+  expect(await page.locator('svg.canvas .psurf').count()).toBeGreaterThan(400);
+});

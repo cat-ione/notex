@@ -40,9 +40,9 @@ export type Head = 'none' | 'end' | 'both';
 /** A line, with an optional label at its middle. */
 export type LineShape = Base & { k: 'line'; a: End; b: End; head: Head; label?: string };
 /** A box, ellipse or diamond (with a label inside), or a text (a label with no outline). */
-/** `plot`: a graph of the functions its label says (see plot.ts). */
+/** `plot`: a graph of the functions its label says (see plot.ts); `view`: how a 3D one is turned. */
 export type BoxKind = 'rect' | 'ellipse' | 'diamond' | 'text' | 'plot';
-export type BoxShape = Base & Box & { k: BoxKind; label?: string; fill?: boolean };
+export type BoxShape = Base & Box & { k: BoxKind; label?: string; fill?: boolean; view?: [number, number] };
 export type Shape = InkShape | LineShape | BoxShape;
 export type ShapeKind = Shape['k'];
 
@@ -55,7 +55,7 @@ export const isBox = (s: Shape): s is BoxShape => s.k === 'rect' || s.k === 'ell
 
 export const inkShape = (pts: number[], pen: boolean, style: Partial<Base> = {}): InkShape => ({ id: uid(), k: 'ink', pts, ...(pen ? { pen: true as const } : {}), ...style });
 export const lineShape = (a: End, b: End, head: Head, style: Partial<Base> = {}): LineShape => ({ id: uid(), k: 'line', a, b, head, ...style });
-export const boxShape = (k: BoxKind, box: Box, style: Partial<Base> & { label?: string; fill?: boolean } = {}): BoxShape => ({ id: uid(), k, ...normBox(box), ...style });
+export const boxShape = (k: BoxKind, box: Box, style: Partial<Base> & { label?: string; fill?: boolean; view?: [number, number] } = {}): BoxShape => ({ id: uid(), k, ...normBox(box), ...style });
 
 /** A box with a positive width and height (dragged up or left, it's turned round). */
 export function normBox(b: Box): Box {

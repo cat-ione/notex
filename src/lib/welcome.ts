@@ -105,6 +105,11 @@ export function welcomeDoc(): Doc {
     h: 230,
     shapes: [boxShape('plot', { x: 80, y: 12, w: 520, h: 206 }, { label: '$y=\\sin x$\n$y=\\sin x+\\frac{\\sin 3x}{3}+\\frac{\\sin 5x}{5}$\n$x:-2\\pi ..2\\pi $' })],
   });
+  const graph3d = Object.assign(block(chars('With y in it, a graph is drawn in 3D: select it, then drag inside it to turn it'), 'diagram'), {
+    w: 680,
+    h: 300,
+    shapes: [boxShape('plot', { x: 140, y: 12, w: 400, h: 276 }, { label: '$z=\\sin x\\cos y$\n$x:-\\pi ..\\pi $', view: [-50, 30] })],
+  });
 
   // ── structure: boxes, a numbered formula and a reference to it, boxes to tick ──
   const inBox = (k: BoxKind, ...bs: Block[]) => {
@@ -141,6 +146,7 @@ export function welcomeDoc(): Doc {
       P('Ctrl+Shift+D draws in a diagram, or anywhere on the note: the drawing stays with the line under it. A pen just draws, and its eraser end erases; once a pen has been used, a finger scrolls instead.'),
       P('On a tablet: tap the pen’s side button, or hold a finger still, for a ring of tools round it (on a selection: what to do with it); drag with the side button to lasso. Two fingers tapped undo, three redo, and a pinch zooms. A tap on the text brings up the touch keyboard.'),
       graph,
+      graph3d,
 
       P('Theorems, proofs and lists to tick', 'h2'),
       ...inBox('definition', T(['The Fourier coefficients of ', M('f'), ' are ', M('\\hat f(n)=\\frac{1}{2\\pi}\\int_{-\\pi}^{\\pi} f(x)e^{-inx}\\,dx'), '.'])),

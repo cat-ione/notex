@@ -117,3 +117,51 @@ describe('a graph in LaTeX', () => {
     expect(tex).toContain('draw[red');
   });
 });
+
+describe('a 3D graph', () => {
+  it('is one when a line uses y: z = …, f(x, y) = …, or just the expression', () => {
+    for (const src of ['z = x^2 + y^2', 'f(x, y) = x y', 'sin x cos y', String.raw`$z=\sqrt{x^{2}+y^{2}}$`]) expect(parsePlot(src).three).toBe(true);
+    for (const src of ['y = x^2', 'x^2', 'f(x) = sin x']) expect(parsePlot(src).three).toBeFalsy();
+    const p = parsePlot('z = x^2 + y^2');
+    expect(p.fns[0].f!(1, 2)).toBe(5);
+  });
+  it('its ranges: x and y where they go (y as x unless set), z the height shown', () => {
+    expect(parsePlot('x y\nx: -2..2')).toMatchObject({ xr: [-2, 2], yr: [-2, 2], zr: null });
+    expect(parsePlot('x y\nx: -2..2\ny: 0..1\nz: -1..1')).toMatchObject({ xr: [-2, 2], yr: [0, 1], zr: [-1, 1] });
+  });
+  it('says what’s wrong with y on both sides, or a curve among surfaces', () => {
+    expect(parsePlot('y = x y').fns[0].err).toMatch(/both sides/);
+    expect(parsePlot('z = x y\ny = x').fns[1].err).toMatch(/3D/);
+  });
+  it('is laid out as patches back to front inside its box, with the box’s back and ticks', async () => {
+    const { plot3dGeometry } = await import('./plot');
+    const box = { x: 10, y: 20, w: 300, h: 200 };
+    const g = plot3dGeometry(parsePlot('z = x^2 + y^2\nx: -1..1'), box, [-55, 28], 10);
+    expect(g.patches).toHaveLength(100);
+    const xs = g.patches.flatMap((q) => [...q.d.matchAll(/(-?[\d.]+),(-?[\d.]+)/g)].map((m) => [+m[1], +m[2]]));
+    for (const [x, y] of xs) {
+      expect(x).toBeGreaterThanOrEqual(box.x);
+      expect(x).toBeLessThanOrEqual(box.x + box.w);
+      expect(y).toBeGreaterThanOrEqual(box.y);
+      expect(y).toBeLessThanOrEqual(box.y + box.h);
+    }
+    expect(g.back).toHaveLength(12);
+    expect(g.names.map((n) => n.label)).toEqual(['x', 'y', 'z']);
+    for (const q of g.patches) expect(q.lit).toBeGreaterThanOrEqual(0), expect(q.lit).toBeLessThanOrEqual(1);
+  });
+  it('turned, it is drawn from the other side (the patches in another order)', async () => {
+    const { plot3dGeometry } = await import('./plot');
+    const spec = parsePlot('z = x');
+    const a = plot3dGeometry(spec, { x: 0, y: 0, w: 300, h: 200 }, [-55, 28], 4);
+    const b = plot3dGeometry(spec, { x: 0, y: 0, w: 300, h: 200 }, [125, 28], 4);
+    expect(b.patches.map((q) => q.d)).not.toEqual(a.patches.map((q) => q.d));
+  });
+  it('is drawn in LaTeX as shaded patches', async () => {
+    const { diagramTikz } = await import('./tikz');
+    const { boxShape } = await import('./shapes');
+    const s = boxShape('plot', { x: 0, y: 0, w: 300, h: 200 }, { label: 'z = x^2 - y^2' });
+    const tex = diagramTikz([s], 200, (c) => c, (t) => t).join('\n');
+    expect(tex.match(/\\filldraw\[/g)!.length).toBeGreaterThan(100);
+    expect(tex).toContain('{$z$}');
+  });
+});

@@ -3,7 +3,7 @@
   // lines with their heads, boxes, ellipses, diamonds and their labels; the selection and its
   // handles; the shape being drawn and the selection rectangle; graphs of functions.
   import type { Id } from '$lib/model';
-  import { parsePlot, plotGeometry, type PlotGeom } from '$lib/sketch/plot';
+  import { parsePlot, plot3dGeometry, plotGeometry, VIEW, type Plot3dGeom, type PlotGeom } from '$lib/sketch/plot';
   import { plotLineTex, renderLabel } from '$lib/labels';
   import {
     diamondPath, HL_PX, inkPoints, isBox, lineEnds, lineLabelBox, lookupIn, penOutline, smoothPath, strokePx,
@@ -56,18 +56,22 @@
     return plain.length * 7.5 + 8;
   }
   /** A graph laid out (kept while its label and box are the same: a curve is hundreds of points). */
-  const plots = new Map<string, PlotGeom & { legend: string[] }>();
-  function plotOf(s: Shape & { x: number; y: number; w: number; h: number; label?: string }): PlotGeom & { legend: string[] } {
-    const key = `${s.label ?? ''}|${s.x},${s.y},${s.w},${s.h}`;
+  type Laid = ({ three?: false } & PlotGeom | { three: true } & Plot3dGeom) & { legend: string[] };
+  const plots = new Map<string, Laid>();
+  function plotOf(s: Shape & { x: number; y: number; w: number; h: number; label?: string; view?: [number, number] }): Laid {
+    const key = `${s.label ?? ''}|${s.x},${s.y},${s.w},${s.h}|${s.view ?? ''}`;
     let g = plots.get(key);
     if (!g) {
       if (plots.size > 64) plots.clear();
       const spec = parsePlot(s.label ?? '');
-      g = { ...plotGeometry(spec, s), legend: spec.fns.map((f) => f.line) };
+      const legend = spec.fns.map((f) => f.line);
+      g = spec.three ? { three: true, ...plot3dGeometry(spec, s, s.view ?? VIEW), legend } : { ...plotGeometry(spec, s), legend };
       plots.set(key, g);
     }
     return g;
   }
+  /** A surface's patch: its colour, darker where it faces away from the light. */
+  const patchFill = (i: number, c: string | undefined, lit: number) => `color-mix(in srgb, ${curveColor(i, c)} ${Math.round(25 + lit * 75)}%, #000)`;
   /** Each function's colour: the graph's own first (else the accent), then the inks. */
   const curveColor = (i: number, c: string | undefined) => [c ? ink(c) : 'var(--accent)', 'var(--ink-red)', 'var(--ink-green)', 'var(--ink-purple)', 'var(--ink-blue)'][i % 5];
 
@@ -116,8 +120,19 @@
       {@const label = editing === s.id && live !== null ? live : s.label}
       {@const g = plotOf({ ...s, label })}
       {@const fns = g.legend}
-      <g class="plot">
+      <g class="plot" class:three={g.three}>
         <rect class="pframe" x={s.x} y={s.y} width={Math.max(1, s.w)} height={Math.max(1, s.h)} rx="3" />
+        {#if g.three}
+          <!-- a 3D graph: the box's back faces, then the surfaces back to front, the ticks round it -->
+          {#each g.grid as l, i (i)}<line class="pgrid" x1={l.x1} y1={l.y1} x2={l.x2} y2={l.y2} />{/each}
+          {#each g.back as l, i (i)}<line class="pbox" x1={l.x1} y1={l.y1} x2={l.x2} y2={l.y2} />{/each}
+          <clipPath id="plot-{s.id}"><rect x={g.area.x} y={g.area.y} width={g.area.w} height={g.area.h} /></clipPath>
+          <g clip-path="url(#plot-{s.id})">
+            {#each g.patches as q, i (i)}<path class="psurf" d={q.d} fill={patchFill(q.i, s.color, q.lit)} />{/each}
+          </g>
+          {#each g.ticks as t, i (i)}<text class="ptick" x={t.x} y={t.y} text-anchor={t.anchor}>{t.label}</text>{/each}
+          {#each g.names as t, i (i)}<text class="pname" x={t.x} y={t.y} text-anchor="middle">{t.label}</text>{/each}
+        {:else}
         {#each g.grid as l, i (i)}<line class="pgrid" x1={l.x1} y1={l.y1} x2={l.x2} y2={l.y2} />{/each}
         {#each g.axes as l, i (i)}<line class="paxis" x1={l.x1} y1={l.y1} x2={l.x2} y2={l.y2} />{/each}
         <clipPath id="plot-{s.id}"><rect x={g.area.x} y={g.area.y} width={g.area.w} height={g.area.h} /></clipPath>
@@ -126,6 +141,7 @@
         </g>
         {#each g.xticks as t, i (i)}<text class="ptick" x={t.x} y={t.y} text-anchor="middle">{t.label}</text>{/each}
         {#each g.yticks as t, i (i)}<text class="ptick" x={t.x} y={t.y} text-anchor="end">{t.label}</text>{/each}
+        {/if}
         {#if fns.length > 1}
           <!-- (behind the legend: the page, so curves under it don't cross the words) -->
           <!-- (each as its formula: one typed as plain text, as the formula it says) -->
@@ -207,6 +223,25 @@
   .pgrid {
     stroke: color-mix(in srgb, var(--fg) 7%, transparent);
     stroke-width: 1;
+  }
+  .pbox {
+    stroke: color-mix(in srgb, var(--fg) 30%, transparent);
+    stroke-width: 1;
+  }
+  .three .pgrid {
+    stroke: color-mix(in srgb, var(--fg) 12%, transparent);
+  }
+  /* (each patch's edge a little darker: the mesh shows) */
+  .psurf {
+    stroke: color-mix(in srgb, #000 22%, transparent);
+    stroke-width: 0.5;
+    stroke-linejoin: round;
+  }
+  .pname {
+    font-family: var(--mono);
+    font-size: 11px;
+    font-style: italic;
+    fill: var(--fg);
   }
   .paxis {
     stroke: color-mix(in srgb, var(--fg) 45%, transparent);

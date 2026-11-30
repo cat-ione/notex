@@ -64,6 +64,7 @@
       ['ctrl+shift+d', 'draw in the diagram at the caret, or on the note; press again to stop'],
       ['v p h l a r o d t g e', 'select, pen, highlighter, line, arrow, box, ellipse, diamond, text, graph, eraser'],
       ['\\graph', 'a graph: type what to plot as math, y = sin x (shift+enter adds another function; x: -pi..pi, y: -1..1); double-click it to change it'],
+      ['z = x^2 + y^2', 'a graph with y in it is drawn in 3D (z: -1..1 sets the height); select it, then drag inside it or press alt+arrows to turn it'],
       ['hold the pen still', 'at the end of a rough line, box, circle or diamond to straighten it'],
       ['drag  /  tap', 'drag to draw, tap for a default-size box (alt or the snap setting: snap to a grid)'], ['enter', 'label the selected box or arrow, or a new box'],
       ['ctrl+← → ↑ ↓', 'a box beside this one, joined by an arrow (while typing a label too)'],

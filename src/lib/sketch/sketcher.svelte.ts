@@ -11,6 +11,7 @@ import { block, type Block, type Id } from '../model';
 import { INKS } from '../marks';
 import { renderLabel } from '../labels';
 import { recognize } from './recognize';
+import { isPlot3d, VIEW } from './plot';
 import {
   attachTarget, boundsOf, boxOf, boxShape, centre, cloneShapes, detach, erased, inkShape, isBox, labelled, lineShape, lookupIn,
   endOn, lineEnds, moved, scaled, shapeAt, shapesIn, shapesInLasso, simplify, WIDTHS, bounds,
@@ -62,7 +63,9 @@ type Gesture =
   | { k: 'pan'; id: number; y: number; x: number; t: number; v: number; sx: number; sy: number }
   /** Two fingers: the page zooms (how far apart they were, and their middle, at the start). */
   | { k: 'pinch'; id: number; other: number; d0: number; c0: Pt; k1: number }
-  | { k: 'resize'; id: number; y: number; h: number };
+  | { k: 'resize'; id: number; y: number; h: number }
+  /** A 3D graph being turned (how it was turned at the start). */
+  | { k: 'turn'; id: number; from: Pt; sid: Id; view: [number, number]; done: boolean };
 
 export class Sketcher {
   /** What's being drawn on (null: not sketching). */
@@ -534,6 +537,14 @@ export class Sketcher {
       case 'handle':
         this.dragHandle(g, this.snap(p, e), e);
         break;
+      case 'turn': {
+        // (across: round its upright axis; up and down: looking from higher or lower)
+        if (!g.done && Math.hypot(p.x - g.from.x, p.y - g.from.y) < 2) return;
+        if (!g.done) this.ed.checkpoint('style'), (g.done = true);
+        const z = this.ed.zoom;
+        this.turnTo(g.sid, [g.view[0] - ((p.x - g.from.x) * z) / 2, g.view[1] + ((p.y - g.from.y) * z) / 2]);
+        break;
+      }
       case 'marquee': {
         const r = boxOf(g.from, p);
         this.marquee = r;
@@ -802,6 +813,14 @@ export class Sketcher {
     const hit = shapeAt(this.shapes(), p, tol);
     if (hit && this.double && labelled(hit)) return void this.editLabel(hit.id);
     if (!hit && this.double) return void this.addBox('text', { x: p.x, y: p.y - 12, w: 40, h: 24 });
+    // a drag inside a 3D graph already selected turns it (near its edge: it moves, as anything does)
+    if (hit && !e.shiftKey && this.sel.length === 1 && this.sel[0] === hit.id && hit.k === 'plot' && isPlot3d(hit.label)) {
+      const edge = 14 / this.ed.zoom;
+      if (p.x > hit.x + edge && p.x < hit.x + hit.w - edge && p.y > hit.y + edge && p.y < hit.y + hit.h - edge) {
+        this.g = { k: 'turn', id, from: p, sid: hit.id, view: hit.view ?? VIEW, done: false };
+        return;
+      }
+    }
     if (hit) {
       if (e.shiftKey) this.sel = this.sel.includes(hit.id) ? this.sel.filter((x) => x !== hit.id) : [...this.sel, hit.id];
       else if (!this.sel.includes(hit.id)) this.sel = [hit.id];
@@ -835,6 +854,12 @@ export class Sketcher {
     to = { ...to, w: Math.max(4, to.w), h: Math.max(4, to.h) };
     const by = new Map(g.orig.map((s) => [s.id, scaled(s, b, to)]));
     this.write(list.map((s) => by.get(s.id) ?? s), new Set(by.keys()));
+  }
+
+  /** Turn a 3D graph (looking from no further than straight above or below). */
+  private turnTo(id: Id, view: [number, number]) {
+    const v: [number, number] = [Math.round((((view[0] % 360) + 540) % 360) - 180), Math.round(Math.max(-90, Math.min(90, view[1])))];
+    this.write(this.shapes().map((s) => (s.id === id ? { ...s, view: v } : s)), new Set([id]));
   }
 
   // ── a diagram's height, scrolling by finger ──
@@ -986,6 +1011,13 @@ export class Sketcher {
       }
       case 'C-Left': case 'C-Right': case 'C-Up': case 'C-Down':
         return this.grow(k.slice(2) as 'Left' | 'Right' | 'Up' | 'Down'), true;
+      case 'A-Left': case 'A-Right': case 'A-Up': case 'A-Down': {
+        const g = sel.length === 1 && sel[0].k === 'plot' && isPlot3d(sel[0].label) ? sel[0] : null;
+        if (!g) return true;
+        const [az, el] = g.view ?? VIEW, d = k.slice(2);
+        this.ed.checkpoint();
+        return this.turnTo(g.id, [az + (d === 'Left' ? 15 : d === 'Right' ? -15 : 0), el + (d === 'Up' ? -10 : d === 'Down' ? 10 : 0)]), true;
+      }
       case 'Tab': case 'S-Tab': {
         const list = this.shapes();
         if (!list.length) return true;
