@@ -668,11 +668,11 @@ test('the graph window’s zoom slider zooms in and out round the middle, smooth
   await graph(page);
   await page.keyboard.type('y = x');
   const zoom = page.getByLabel('zoom', { exact: true });
-  await expect(page.locator('.graph-ed .zval')).toHaveText('1.0×');
+  await expect(page.locator('.graph-ed .zval')).toHaveValue('1.0×');
   await zoom.fill('1');
   await expect(page.getByLabel('x from')).toHaveValue('-2.5');
   await expect(page.getByLabel('x to')).toHaveValue('2.5');
-  await expect(page.locator('.graph-ed .zval')).toHaveText('2.0×');
+  await expect(page.locator('.graph-ed .zval')).toHaveValue('2.0×');
   // (between the steps too)
   await zoom.fill('-0.5');
   const [a, b] = [+(await page.getByLabel('x from').inputValue()), +(await page.getByLabel('x to').inputValue())];
@@ -696,4 +696,37 @@ test('a 3D graph changing is drawn at once on a canvas, and finely (made in a wo
   }
   await page.mouse.up({ button: 'right' });
   await expect(page.locator('.graph-ed .pane .plot.three image')).toHaveCount(1, { timeout: 10000 });
+});
+
+test('a slider’s value can be typed: a letter’s (its range widening to take it), and the zoom', async ({ page }) => {
+  await graph(page);
+  await page.keyboard.type('y = k x');
+  const k = page.getByLabel('k value');
+  await expect(k).toHaveValue('1');
+  await k.click();
+  await page.keyboard.type('2pi');
+  await page.keyboard.press('Enter');
+  expect((await shapes(page))[0].params.k).toBeCloseTo(2 * Math.PI, 3);
+  await expect(k).toHaveValue('6.28');
+  // past its end: the range takes it
+  await k.fill('12');
+  await k.press('Enter');
+  expect((await shapes(page))[0].params.k).toBe(12);
+  await expect(page.getByLabel('k to')).toHaveValue('12');
+  // not a number, or esc: as it was
+  await k.fill('abc');
+  await k.press('Enter');
+  await expect(k).toHaveValue('12');
+  await k.fill('3');
+  await k.press('Escape');
+  await expect(k).toHaveValue('12');
+  // the zoom: 4× shows a quarter as much, round the middle
+  const z = page.getByLabel('zoom value');
+  await z.fill('4×');
+  await z.press('Enter');
+  await expect(page.getByLabel('x from')).toHaveValue('-1.25');
+  await expect(page.getByLabel('x to')).toHaveValue('1.25');
+  await expect(z).toHaveValue('4.0×');
+  // (the window's still open: esc in a field isn't the window's)
+  await expect(page.locator('.graph-ed .win')).toBeVisible();
 });

@@ -10,7 +10,7 @@
   import { NOTE_B, type Editor } from '$lib/editor.svelte';
   import { rowsOf, shownEnd } from '$lib/editor/graph.svelte';
   import { INKS } from '$lib/marks';
-  import { curveColor, niceRange, pan3d, parsePlot, plot3dGeometry, plotGeometry, zoom3d, type Frame3d, SLIDER_ROW, sliderName, sliderValue, VIEW, type Slider } from '$lib/sketch/plot';
+  import { compile, curveColor, niceRange, pan3d, parsePlot, plot3dGeometry, plotGeometry, zoom3d, type Frame3d, SLIDER_ROW, sliderName, sliderValue, VIEW, type Slider } from '$lib/sketch/plot';
   import { turned } from '$lib/sketch/sketcher.svelte';
   import type { Shape } from '$lib/sketch/shapes';
   import MathView from './MathView.svelte';
@@ -215,6 +215,40 @@
     ed.sketch.slide(shape.id, sl.name, +(e.currentTarget as HTMLInputElement).value, !sliding);
     sliding = true;
   }
+  /** A number typed in a field beside a slider (2, -1.5, 2pi, π/2), or null if it isn't one. */
+  function typed(text: string): number | null {
+    const t = text.trim().replace(/−/g, '-').replace(/×$/, '').replace(/π/g, 'pi').trim();
+    if (!t) return null;
+    try {
+      const v = compile(t)(0);
+      return Number.isFinite(v) ? v : null;
+    } catch {
+      return null;
+    }
+  }
+  /** Enter keeps what's typed in a slider's field; Esc puts back what it was. */
+  function valueKey(e: KeyboardEvent) {
+    const el = e.currentTarget as HTMLInputElement;
+    if (e.key === 'Enter') el.blur();
+    else if (e.key === 'Escape') (el.value = el.defaultValue), el.blur();
+  }
+  /**
+   * A letter's value typed beside its slider: the slider goes there, its range widening to take
+   * it if it's past an end (as other graphing programs have it). Not a number: as it was.
+   */
+  function setValue(sl: Slider, el: HTMLInputElement) {
+    const v = typed(el.value);
+    if (v === null || !shape) return void (el.value = sliderValue(sl.value));
+    if (v < sl.lo || v > sl.hi) run(() => g.setRange(sl.name, String(Math.min(sl.lo, v)), String(Math.max(sl.hi, v))));
+    ed.sketch.slide(shape.id, sl.name, v, true);
+    el.value = sliderValue(v);
+  }
+  /** A zoom typed (4, 4×, 0.25): to that, round the middle. */
+  function setZoom(el: HTMLInputElement) {
+    const v = typed(el.value);
+    if (v === null || v <= 0) return void (el.value = zoomText(level));
+    zoomBy(2 ** (level - Math.log2(v)));
+  }
   /** A range's two fields changed: the range they say (one empty: as it is now; both: the graph's own). */
   function setRange(name: string, e: Event) {
     const fields = [...((e.currentTarget as HTMLElement).closest('.range')?.querySelectorAll('input') ?? [])];
@@ -303,7 +337,7 @@
                 <div class="slider">
                   <span class="sname">{sliderName(sl.name)}</span>
                   <input type="range" aria-label={sliderName(sl.name)} min={sl.lo} max={sl.hi} step={(sl.hi - sl.lo) / 200} value={sl.value} oninput={(e) => slide(sl, e)} onchange={() => (sliding = false)} />
-                  <span class="sval">{sliderValue(sl.value)}</span>
+                  <input class="val" aria-label="{sliderName(sl.name)} value" value={sliderValue(sl.value)} onfocus={(e) => e.currentTarget.select()} onkeydown={valueKey} onchange={(e) => setValue(sl, e.currentTarget)} />
                   <div class="range bounds" oninput={() => (edited = sl.name)} onfocusout={(e) => left(sl.name, e)}>
                     <input aria-label="{sliderName(sl.name)} from" value={r ? shownEnd(r.lo) : ''} placeholder={fmt([sl.lo, sl.hi])[0]} onkeydown={fieldKey} />
                     <span>to</span>
@@ -319,7 +353,7 @@
             <div class="zoom">
               <span class="rname">zoom</span>
               <input type="range" aria-label="zoom" min="-8" max="8" step="0.02" value={level} oninput={(e) => zoomTo(+e.currentTarget.value)} />
-              <span class="zval">{zoomText(level)}</span>
+              <input class="val zval" aria-label="zoom value" value={zoomText(level)} onfocus={(e) => e.currentTarget.select()} onkeydown={valueKey} onchange={(e) => setZoom(e.currentTarget)} />
             </div>
             {#each rangeRows as q (q.name)}
               {@const r = g.range(q.name)}
@@ -575,7 +609,7 @@
   }
   .slider {
     display: grid;
-    grid-template-columns: 28px 1fr 3em;
+    grid-template-columns: 28px 1fr 4.5em;
     align-items: center;
     gap: 8px;
     margin-bottom: 10px;
@@ -585,8 +619,26 @@
     font-style: italic;
     font-size: 15px;
   }
-  .sval {
+  /* a slider's value: as plain as the text beside it, a field once pointed at, to type a value in */
+  .val {
+    width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+    padding: 2px 5px;
+    font: inherit;
+    color: var(--fg);
     text-align: right;
+    background: none;
+    border: 1px solid transparent;
+    border-radius: 4px;
+  }
+  .val:hover {
+    border-color: var(--border);
+  }
+  .val:focus {
+    outline: none;
+    background: var(--bg);
+    border-color: var(--accent);
   }
   .slider input[type='range'] {
     accent-color: var(--accent);
@@ -631,7 +683,7 @@
   }
   .zoom {
     display: grid;
-    grid-template-columns: 28px 1fr 3.5em;
+    grid-template-columns: 28px 1fr 4.5em;
     align-items: center;
     gap: 8px;
     margin-bottom: 8px;
@@ -645,9 +697,6 @@
   .zoom input {
     min-width: 0;
     accent-color: var(--accent);
-  }
-  .zval {
-    text-align: right;
   }
   .pane {
     position: relative;
