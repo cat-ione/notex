@@ -284,6 +284,15 @@ export function backspace(root: MRow, cur: MCursor): boolean {
   const r = rowAt(root, cur.path);
   if (cur.off > 0) {
     const prev = r[cur.off - 1];
+    // right after brackets with something in them: only the closing one goes (the opening one
+    // stays on its own, to be closed somewhere else)
+    const pair = prev.k === 'cmd' ? bracketOf(prev) : undefined;
+    if (pair && prev.k === 'cmd' && prev.slots[0].length) {
+      const inner = prev.slots[0];
+      r.splice(cur.off - 1, 1, sym(symbolFor(pair.open)), ...inner);
+      cur.off += inner.length;
+      return true;
+    }
     if (hasSlots(prev) && prev.slots.some((s) => s.length)) {
       const s = prev.slots.length - 1;
       enter(cur, cur.off - 1, s, true, root);
@@ -303,6 +312,14 @@ export function backspace(root: MRow, cur: MCursor): boolean {
   const p = parentOf(root, cur);
   if (!p) return false;
   if (def(p.node)?.grid && p.node.cols) return gridBackspace(root, cur);
+  // just inside brackets with something in them: only the opening one goes
+  const pair = bracketOf(p.node);
+  if (pair && p.node.slots[0].length) {
+    cur.path.pop();
+    p.row.splice(p.step.i, 1, ...p.node.slots[0], sym(symbolFor(pair.close)));
+    cur.off = p.step.i;
+    return true;
+  }
   // At the start of a slot: delete the node if empty, otherwise unwrap it.
   const before = p.node.slots.slice(0, p.step.s).reduce((a, s) => a + s.length, 0);
   const contents = p.node.slots.flat();
@@ -570,8 +587,26 @@ export function typeChar(root: MRow, cur: MCursor, c: string) {
     return;
   }
   if (c === '"') return insertNode(root, cur, cmd('text', [[]]), 0);
-  if (OPENERS[c]) return insertNode(root, cur, cmd(OPENERS[c], [[]]), 0);
+  if (OPENERS[c]) {
+    // a closing bracket on its own after the caret: this one pairs with it, round what's between
+    const r = rowAt(root, cur.path), j = loneBracket(r, cur.off, c, CMDS[OPENERS[c]].close!, 1);
+    if (j < 0) return insertNode(root, cur, cmd(OPENERS[c], [[]]), 0);
+    const inner = r.splice(cur.off, j - cur.off + 1).slice(0, -1);
+    r.splice(cur.off, 0, cmd(OPENERS[c], [inner]));
+    return enter(cur, cur.off, 0, false, root);
+  }
   if (c === '\'') return insertNode(root, cur, sym("'"));
+  // an opening bracket on its own before the caret: this one closes it, round what's between
+  const opener = Object.keys(OPENERS).find((o) => CMDS[OPENERS[o]].close === c);
+  if (opener) {
+    const r = rowAt(root, cur.path), j = loneBracket(r, cur.off, opener, c, -1);
+    if (j >= 0) {
+      const inner = r.splice(j, cur.off - j).slice(1);
+      r.splice(j, 0, cmd(OPENERS[opener], [inner]));
+      cur.off = j + 1;
+      return;
+    }
+  }
 
   // Closing a delimiter we are inside of jumps out of it.
   for (let d = cur.path.length - 1; d >= 0; d--) {
@@ -589,6 +624,29 @@ export function typeChar(root: MRow, cur: MCursor, c: string) {
   if (/^[a-zA-Z]$/.test(c)) unlimit(root, cur, c);
   insertNode(root, cur, sym(symbolFor(c)));
   autoReplace(root, cur);
+}
+
+/** Brackets typed as a pair ((…), […], {…}): their two characters. */
+function bracketOf(n: MNode): { open: string; close: string } | undefined {
+  if (n.k !== 'cmd') return undefined;
+  const open = Object.keys(OPENERS).find((o) => OPENERS[o] === n.name);
+  return open ? { open, close: CMDS[n.name].close! } : undefined;
+}
+
+/**
+ * A bracket on its own in `row` that one typed at `from` pairs with: looking right for a
+ * closing one (`dir` 1) or left for an opening one (-1), past pairs of lone ones between.
+ * Its index, or -1.
+ */
+function loneBracket(row: MRow, from: number, open: string, close: string, dir: 1 | -1): number {
+  const is = (n: MNode | undefined, c: string) => n?.k === 'sym' && n.v === symbolFor(c);
+  const [mine, other] = dir === 1 ? [close, open] : [open, close];
+  let depth = 0;
+  for (let j = dir === 1 ? from : from - 1; j >= 0 && j < row.length; j += dir) {
+    if (is(row[j], other)) depth++;
+    else if (is(row[j], mine) && !depth--) return j;
+  }
+  return -1;
 }
 
 /** The node `id` is somewhere in `row`. */

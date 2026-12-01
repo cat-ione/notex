@@ -517,3 +517,28 @@ describe('typing a character as itself, after a symbol it took into a longer nam
     expect(toLatex(t.root).replace(/\s+/g, '')).toBe('int');
   });
 });
+
+describe('brackets typed one at a time', () => {
+  it('( typed before a ) on its own pairs with it, round what is between', () => {
+    const { tex, cur } = typed('x+1)←←←←(');
+    expect(tex).toBe('(x+1)');
+    // (the caret just inside it, as after typing an opening bracket)
+    expect(cur).toMatchObject({ path: [{ i: 0, s: 0 }], off: 0 });
+    // the nearest one on its own, past a pair between
+    expect(typed('a)b)←←←←(').tex).toBe('(a)b)');
+  });
+  it('backspace after brackets takes away only the closing one; a ) typed later closes the one left', () => {
+    expect(typed('a(b)‹').tex).toBe('a(b');
+    expect(typed('a(b)‹c)').tex).toBe('a(bc)');
+    // (x)+1 → (x+1): the closing bracket moved past the +1
+    expect(typed('(x)+1←←‹→→)').tex).toBe('(x+1)');
+  });
+  it('backspace just inside brackets takes away only the opening one; a ( typed later opens the one left', () => {
+    expect(typed('(x←‹').tex).toBe('x)');
+    expect(typed('a+(x←‹←←(').tex).toBe('(a+x)');
+  });
+  it('empty brackets still go at once', () => {
+    expect(typed('(‹').tex).toBe('');
+    expect(typed('a()‹').tex).toBe('a');
+  });
+});

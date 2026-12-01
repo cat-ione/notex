@@ -34,7 +34,7 @@
     ]],
     ['math', [
       ['/', 'fraction'], ['^  _', 'superscript / subscript: x^2, x^10, e^-x'], ['^(…)  _(…)', 'longer scripts: e^(-x^2/2), \\int_0^(2\\pi)'],
-      ['( [ {', 'brackets'], ['"', 'text inside math'], ['\\alpha  ;a', 'greek letters'],
+      ['( [ {', 'brackets (a ( before a ) on its own pairs with it; backspace takes away one bracket at a time)'], ['"', 'text inside math'], ['\\alpha  ;a', 'greek letters'],
       ['\\name', 'LaTeX command: \\sqrt, \\in, \\sin, \\int_0^1'],
       ['\\int  \\sum  \\lim', 'with empty limits: space moves from the lower limit to the upper, then out (\\intop, \\sumop: no limits)'], ['-> => <= != +-', '→ ⇒ ≤ ≠ ±'],
       ['space / tab', 'leave the slot / next slot'],

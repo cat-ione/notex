@@ -170,7 +170,7 @@ export function welcomeDoc(): Doc {
       T(['`\\dsum`, `\\dint`, `\\dlim`… make an operator big in a sentence, limits under and over: ', M('\\displaystyle\\sum_{k=0}^{n}\\binom{n}{k}=2^n')], 'li'),
       T(['Matrices: `\\pmatrix` (or `\\pmatrix3x3`, `\\pmatrix4x4`), then & for a new column and Enter for a new row: ', M('\\begin{pmatrix}a & b\\\\ c & d\\end{pmatrix}')], 'li'),
       P('Click into any cell; \\addrow, \\deleterow, \\addcolumn, \\deletecolumn or a right-click change its rows and columns, and Backspace in an empty row or column takes it away.', 'li', 1),
-      P('Space or Tab moves on to the next box; brackets close themselves.', 'li'),
+      P('Space or Tab moves on to the next box. Brackets close themselves, a ( typed before a ) on its own pairs with it, and backspace takes away one bracket at a time.', 'li'),
       P('In a sentence, typing x^2 or a_n turns into math by itself, with no $ needed.', 'li'),
 
       P('Write notes, not markup', 'h2'),

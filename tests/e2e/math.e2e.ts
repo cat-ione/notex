@@ -113,3 +113,20 @@ test('\\dsum, \\dint, \\dlim: big operators at display size in a sentence, limit
   const tex: string = await page.evaluate(() => (window as any).__nx.tex());
   expect(tex).toContain(String.raw`{\displaystyle \sum _{n=1}^{N}}`);
 });
+
+test('a ( typed before a ) on its own pairs with it, and backspace takes away one bracket at a time', async ({ page }) => {
+  await type(page, '$x+1)');
+  for (let k = 0; k < 4; k++) await page.keyboard.press('ArrowLeft');
+  await type(page, '($');
+  expect(await formulas(page)).toEqual(['(x+1)']);
+  // (x)+1 → (x+1): the closing bracket taken away, and typed again further on
+  await page.keyboard.press('Enter');
+  await type(page, '$(x)+1');
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('Backspace');
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowRight');
+  await type(page, ')$');
+  expect((await formulas(page))[1]).toBe('(x+1)');
+});
