@@ -33,7 +33,7 @@
 {#if shape && at && labelled(shape) && note}
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div class="lbl-edit" class:text={isText || isPlot} class:plot={isPlot} style="left: {at.x + (isPlot ? 6 : 0)}px; top: {at.y + (isPlot ? 6 : 0)}px; width: {isText || isPlot ? 'max-content' : `${at.w}px`}; height: {isText || isPlot ? 'auto' : `${at.h}px`}; --c: {shape.color ? `var(--ink-${shape.color})` : 'var(--fg)'}">
-    <div class="field noting" class:empty onmousedown={down} data-hint={empty ? hint : null}>{#each note.blk.items as it, o (it.id)}{#if it.t === 'c'}<span class="ch" class:b={it.b} class:i={it.i} class:lsel={ed.isSelected(NOTE_B, o)} data-nx={it.id}>{it.ch}</span>{:else}<MathView item={it} cursor={ed.mode === 'math' && ed.o === o ? ed.mc : null} sel={ed.mode === 'math' && ed.o === o ? ed.mathSelRange : null} selected={ed.isSelected(NOTE_B, o)} />{/if}{/each}<span class="eol">&#8203;</span></div>
+    <div class="field noting" class:empty onmousedown={down} data-hint={empty ? hint : null}>{#each note.blk.items as it, o (it.id)}{#if it.t === 'c'}<span class="ch" class:b={it.b} class:i={it.i} class:lsel={ed.isSelected(NOTE_B, o)} data-nx={it.id}>{it.ch}</span>{:else}<MathView item={it} cursor={ed.drawings.inFormula && ed.o === o ? ed.mc : null} sel={ed.drawings.inFormula && ed.o === o ? ed.mathSelRange : null} selected={ed.isSelected(NOTE_B, o)} />{/if}{/each}<span class="eol">&#8203;</span></div>
   </div>
 {/if}
 

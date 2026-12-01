@@ -239,3 +239,37 @@ test('any other equation is traced: a circle in 2D, a sphere in 3D', async ({ pa
   await expect(page.locator('svg.canvas .perr')).toHaveCount(0);
   await page.locator('svg.canvas .plot').screenshot({ path: 'test-results/graph-sphere.png' });
 });
+
+test('\ in a graph’s formula opens the commands over the graph, as on the page, and one picked goes in', async ({ page }) => {
+  await graph(page);
+  await page.keyboard.type('y = ' + B + 'sq');
+  const pal = page.locator('.palette');
+  await expect(pal).toBeVisible();
+  await expect(pal.locator('.prompt')).toContainText(B + 'sq');
+  // (still there a moment later, and nothing of the graph drawn over it)
+  await page.waitForTimeout(400);
+  await expect(pal).toBeVisible();
+  const box = (await pal.boundingBox())!;
+  expect(await page.evaluate(([x, y]) => !!document.elementFromPoint(x, y)?.closest('.palette'), [box.x + 30, box.y + 12])).toBe(true);
+  await expect(page.locator('.status .keys')).toContainText('enter accept');
+  await page.locator('svg.canvas .plot').screenshot({ path: 'test-results/graph-palette.png' });
+  await page.screenshot({ path: 'test-results/graph-palette-page.png' });
+  await page.keyboard.press('Enter');
+  await expect(pal).toHaveCount(0);
+  await page.keyboard.type('x');
+  await page.keyboard.press('Enter');
+  expect(await plots(page)).toEqual([`$y=${B}sqrt{x}$`]);
+});
+
+test('esc in the commands over a graph’s formula closes them, not the formula being typed', async ({ page }) => {
+  await graph(page);
+  await page.keyboard.type('y = ' + B + 'sq');
+  await expect(page.locator('.palette')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.palette')).toHaveCount(0);
+  await expect(page.locator('.lbl-edit')).toBeVisible();
+  expect(await mode(page)).toBe('math');
+  await page.keyboard.type('x');
+  await page.keyboard.press('Enter');
+  expect((await plots(page))[0]).toMatch(/^\$y=.*x\$$/);
+});

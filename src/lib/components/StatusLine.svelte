@@ -47,7 +47,9 @@
       : '',
   );
   const keys = $derived(
-    ed.noteEd.note?.plot ? HINTS.plot
+    // (the command palette's keys, over a label being typed too)
+    ed.mode === 'palette' ? (ed.input === 'mouse' ? MOUSE.palette : HINTS.palette)
+    : ed.noteEd.note?.plot ? HINTS.plot
     : ed.noteEd.note && ed.mode === 'text' ? HINTS[ed.noteEd.note.shape ? 'shape' : 'label']
     : ed.mode === 'sketch' && ed.sketch.sel.length === 1 && ed.sketch.selected[0]?.k === 'plot' && isPlot3d(ed.sketch.selected[0].label) ? TURN
     : ed.input === 'mouse' && MOUSE[ed.mode] ? MOUSE[ed.mode]
