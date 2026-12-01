@@ -614,3 +614,16 @@ describe('a 3D graph drawn finely', () => {
     expect(solidOf(parsePlot('x = y z'), 32).patches[0].axes).toEqual([1, 2]);
   });
 });
+
+describe('a 3D surface with a jump', () => {
+  it('has no wall joining the two sides of a jump (floor, a piecewise function), but a steep rise is drawn', () => {
+    const tall = (label: string) => solidOf(parsePlot(label), 32).patches.filter((q) => {
+      const zs = q.p.map((p) => p[2]);
+      return Math.max(...zs) - Math.min(...zs) > 0.5;
+    }).length;
+    // (it is drawn: its flat steps)
+    expect(solidOf(parsePlot(String.raw`z = \lfloor x \rfloor` + '\nx: -3..3\ny: -3..3'), 32).patches.length).toBeGreaterThan(500);
+    expect(tall(String.raw`z = \lfloor x \rfloor` + '\nx: -3..3\ny: -3..3')).toBe(0);
+    expect(tall('z = 10 x\nx: -3..3\ny: -3..3\nz: -30..30')).toBeGreaterThan(0);
+  });
+});

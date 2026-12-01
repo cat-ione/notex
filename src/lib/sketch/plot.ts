@@ -1166,6 +1166,11 @@ function buildSolid(spec: PlotSpec, n: number): Solid {
       const wlo = Math.min(w[0], w[1], w[2], w[3]), whi = Math.max(w[0], w[1], w[2], w[3]);
       // (across an asymptote: no wall joining its two sides)
       if (whi - wlo > span * 2) continue;
+      // (nor across a jump, as a piecewise function's or floor's: it has no points between, so
+      // no wall there; a steep rise, though, is drawn)
+      const jumps = (pa: number, pb: number, qa: number, qb: number, u: number, v: number) =>
+        Math.abs(v - u) > span * 0.02 && breaks((t) => val(pa + (qa - pa) * t, pb + (qb - pb) * t), u, v);
+      if (whi - wlo > span * 0.02 && (jumps(a0, b0, a1, b0, w[0], w[1]) || jumps(a1, b0, a1, b1, w[1], w[2]) || jumps(a1, b1, a0, b1, w[2], w[3]) || jumps(a0, b1, a0, b0, w[3], w[0]))) continue;
       const p = [at(a0, b0, w[0]), at(a1, b0, w[1]), at(a1, b1, w[2]), at(a0, b1, w[3])];
       // (most cells are inside the box: only those reaching out of it are cut)
       const cut = wlo >= lo[v] && whi <= hi[v] ? p : clipToBox(p, lo, hi);
