@@ -6,7 +6,7 @@
   import { compile, curveColor, parsePlot, solidReady, type PlotSpec, type View, sliderName, sliderValue, plot3dGeometry, plotGeometry, VIEW, type Plot3dGeom, type PlotGeom, type Slider } from '$lib/sketch/plot';
   import type { Defs } from '$lib/math/read';
   import { onMount } from 'svelte';
-  import { cssRgb, GL_N, OPACITY, QUICK_N, gl3d, makeFine, onLook, paint3d, render3d, type Look3d } from '$lib/sketch/render3d';
+  import { cssRgb, GL_N, OPACITY, QUICK_N, gl3d, makeFine, onLook, paint3d, ratio, render3d, type Look3d } from '$lib/sketch/render3d';
   import { plotLineTex, renderLabel } from '$lib/labels';
   import {
     diamondPath, HL_PX, inkPoints, isBox, lineEnds, lineLabelBox, lookupIn, penOutline, smoothPath, strokePx,
@@ -117,8 +117,9 @@
         clearTimeout(due.get(s.id));
         due.set(s.id, setTimeout(async () => {
           due.delete(s.id);
-          await makeFine(spec, s.label ?? '', s.params, defs, s.hidden);
-          const picture = render3d(spec, box, view, look, GL_N);
+          // (drawn in the worker where it can be; else here)
+          const rgb = spec.fns.map((_, i) => look.rgb(i));
+          const picture = (await makeFine(spec, s.label ?? '', s.params, defs, s.hidden, { box, view, pr: ratio(box), rgb, opacity: look.opacity })) ?? render3d(spec, box, view, look, GL_N);
           if (!picture) return;
           // (decoded first, so the picture shows at once in the canvas's place)
           const im = new Image();
