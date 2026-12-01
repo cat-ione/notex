@@ -9,6 +9,14 @@ import { niceRange, parsePlot, rangeLine, type PlotSpec } from '../sketch/plot';
 import type { BoxShape } from '../sketch/shapes';
 import type { Editor } from '../editor.svelte';
 
+/** What's set in a graph's window besides what's typed: for its undo (see NoteTyping's noteSnap). */
+export type GraphState = {
+  ranges: string[];
+  colors: Record<Id, string>;
+  hidden: Record<Id, true>;
+  shape: { params?: Record<string, number>; opacity?: number; view?: [number, number] };
+};
+
 /** Where each row of the formulas typed starts and ends (between their new lines). */
 export function rowsOf(items: Item[]): [number, number][] {
   const rows: [number, number][] = [];
@@ -51,10 +59,18 @@ export class GraphEditing {
     return s?.k === 'plot' ? s : null;
   }
 
-  /** Open graph `id` in the window, to type what it plots. */
+  /** The graph as it was when the window opened (to tell, as it closes, whether anything changed). */
+  private was = '';
+
+  /**
+   * Open graph `id` in the window, to type what it plots. The window's visit is one undo step on
+   * the page (made now; taken back if nothing changes); within it, Ctrl+Z steps through all of it.
+   */
   open(id: Id) {
     const s = this.ed.sketch.shapes().find((x) => x.id === id);
     if (s?.k !== 'plot') return;
+    this.ed.checkpoint('graph');
+    this.was = JSON.stringify($state.snapshot(s));
     const lines = (s.label ?? '').split(/\n|;/);
     this.ranges = lines.filter((l) => rangeLine(l));
     this.id = id;
@@ -74,8 +90,27 @@ export class GraphEditing {
 
   /** Keep what's typed and close the window. */
   close() {
-    if (this.id && this.ed.noteEd.note?.id === this.id) this.ed.noteEd.commitNote();
+    const id = this.id;
+    if (id && this.ed.noteEd.note?.id === id) this.ed.noteEd.commitNote();
     this.id = null;
+    // (nothing changed: no undo step for the visit)
+    const s = id ? this.ed.sketch.shapes().find((x) => x.id === id) : null;
+    if (s && JSON.stringify($state.snapshot(s)) === this.was) this.ed.dropCheckpoint();
+    this.was = '';
+  }
+
+  /** What's set in the window besides what's typed, as it is now (for an undo step). */
+  state(): GraphState {
+    const s = this.shape;
+    return $state.snapshot({ ranges: this.ranges, colors: this.colors, hidden: this.hidden, shape: { params: s?.params, opacity: s?.opacity, view: s?.view } }) as GraphState;
+  }
+
+  /** Set the window back as it was (an undo or redo in it). */
+  restore(st: GraphState) {
+    this.ranges = st.ranges;
+    this.colors = st.colors;
+    this.hidden = st.hidden;
+    if (this.id) this.ed.sketch.setGraph(this.id, st.shape);
   }
 
   /** The label as typed so far: the rows, then the ranges. */
@@ -114,6 +149,7 @@ export class GraphEditing {
     const items = this.ed.noteEd.note?.blk.items;
     const [s, e] = (items && rowsOf(items)[r]) ?? [0, 0];
     if (!items || s >= e) return;
+    this.ed.checkpoint('style');
     const { [items[s].id]: _, ...rest } = this.colors;
     this.colors = c === undefined ? rest : { ...rest, [items[s].id]: c };
   }
@@ -129,6 +165,7 @@ export class GraphEditing {
     const items = this.ed.noteEd.note?.blk.items;
     const [s, e] = (items && rowsOf(items)[r]) ?? [0, 0];
     if (!items || s >= e) return;
+    this.ed.checkpoint('style');
     const { [items[s].id]: was, ...rest } = this.hidden;
     this.hidden = was ? rest : { ...rest, [items[s].id]: true };
   }
@@ -165,6 +202,7 @@ export class GraphEditing {
 
   /** Give a letter a range, as typed in its fields (both empty: none, so the graph's own). */
   setRange(name: string, lo: string, hi: string) {
+    this.ed.checkpoint('range');
     const rest = this.ranges.filter((l) => rangeLine(l)?.name !== name);
     const tex = name === 'θ' ? '\\theta' : name;
     this.ranges = !lo.trim() && !hi.trim() ? rest : [...rest, `$${tex}:${texEnd(lo)}..${texEnd(hi)}$`];
@@ -173,12 +211,14 @@ export class GraphEditing {
   /** Show these x and y ranges, and z's if given (the graph panned or zoomed in the window). */
   showRanges(xr: [number, number], yr: [number, number], zr?: [number, number]) {
     if (!(xr[1] > xr[0]) || !(yr[1] > yr[0]) || (zr && !(zr[1] > zr[0]))) return;
+    this.ed.checkpoint('view');
     const rest = this.ranges.filter((l) => { const n = rangeLine(l)?.name; return n !== 'x' && n !== 'y' && (!zr || n !== 'z'); });
     this.ranges = [...rest, `$x:${niceRange(xr)}$`, `$y:${niceRange(yr)}$`, ...(zr ? [`$z:${niceRange(zr)}$`] : [])];
   }
 
   /** Back to the ranges the graph would pick for itself. */
   resetView() {
+    this.ed.checkpoint('range');
     this.ranges = this.ranges.filter((l) => { const n = rangeLine(l)?.name; return n !== 'x' && n !== 'y' && n !== 'z'; });
   }
 

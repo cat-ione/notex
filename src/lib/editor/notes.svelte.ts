@@ -107,7 +107,7 @@ export class NoteTyping {
     const sk = this.ed.sketch;
     const s = sk.shapes().find((x) => x.id === n.id);
     // (a box grows to hold what it says; a line's label sits on it as it is)
-    if (s && labelled(s)) sk.setLabel(n.id, text, s.k === 'line' || s.k === 'plot' ? undefined : sk.labelSize(s, text), extra);
+    if (s && labelled(s)) sk.setLabel(n.id, text, s.k === 'line' || s.k === 'plot' ? undefined : sk.labelSize(s, text), extra, inGraph);
     if (sk.editing === n.id) sk.editing = null;
     if (n.blk.items.some((i) => i.t === 'm' && i.root.length)) this.ed.learned('note-math');
   }
@@ -252,7 +252,8 @@ export class NoteTyping {
   noteCheckpoint(kind: string) {
     const n = this.note!;
     const now = Date.now();
-    if (kind === 'type' && n.lastKind === 'type' && now - n.lastTime < 1000) {
+    // (typing, and a graph's view moved in its window, a wheel turned notch after notch: one step a burst)
+    if ((kind === 'type' || kind === 'view') && n.lastKind === kind && now - n.lastTime < 1000) {
       n.lastTime = now;
       return;
     }
@@ -264,7 +265,8 @@ export class NoteTyping {
   }
 
   private noteSnap(): NoteSnap {
-    return { items: $state.snapshot(this.note!.blk.items) as Item[], o: this.ed.o, mode: this.ed.mode === 'math' ? 'math' : 'text', mc: $state.snapshot(this.ed.mc) as MCursor, anchor: this.ed.anchor && { ...this.ed.anchor } };
+    const graph = this.ed.graphEd.id === this.note!.id ? this.ed.graphEd.state() : undefined;
+    return { items: $state.snapshot(this.note!.blk.items) as Item[], o: this.ed.o, mode: this.ed.mode === 'math' ? 'math' : 'text', mc: $state.snapshot(this.ed.mc) as MCursor, anchor: this.ed.anchor && { ...this.ed.anchor }, ...(graph ? { graph } : {}) };
   }
 
   /** Step back (-1) or forward (1) through the note's history. */
@@ -280,6 +282,7 @@ export class NoteTyping {
     this.ed.anchor = s.anchor;
     this.ed.msel = null;
     n.lastKind = '';
+    if (s.graph) this.ed.graphEd.restore(s.graph);
     this.ed.setMode(s.mode);
   }
 

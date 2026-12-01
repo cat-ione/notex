@@ -1056,6 +1056,18 @@ export class Sketcher {
     this.turnTo(id, view);
   }
 
+  /** A graph's sliders' values, how see-through and how turned it is, set back as they were (an undo in its window). */
+  setGraph(id: Id, set: { params?: Record<string, number>; opacity?: number; view?: [number, number] }) {
+    const blk = this.ed.doc.blocks.find((b) => b.shapes?.some((s) => s.id === id));
+    const t: Target = blk ? { kind: 'block', id: blk.id } : { kind: 'free' };
+    this.write(this.shapes(t).map((s) => {
+      if (s.id !== id || s.k !== 'plot') return s;
+      const next = { ...s, ...set };
+      for (const k of ['params', 'opacity', 'view'] as const) if (next[k] === undefined) delete next[k];
+      return next;
+    }), new Set([id]), t);
+  }
+
   /** How see-through a 3D graph's surfaces are (`first`: the start of a drag, one undo step for all of it). */
   setOpacity(id: Id, opacity: number, first: boolean) {
     const blk = this.ed.doc.blocks.find((b) => b.shapes?.some((s) => s.id === id));
@@ -1178,7 +1190,7 @@ export class Sketcher {
   }
 
   /** The label being typed: set it (an empty text goes; `extra`: more of the shape, set with it, as a graph's colours). */
-  setLabel(id: Id, text: string, size?: { w: number; h: number }, extra?: Partial<BoxShape>) {
+  setLabel(id: Id, text: string, size?: { w: number; h: number }, extra?: Partial<BoxShape>, quiet = false) {
     const list = this.shapes();
     const s = list.find((x) => x.id === id);
     if (!s || !labelled(s)) return;
@@ -1190,8 +1202,8 @@ export class Sketcher {
     const fits = s.k === 'line' || s.k === 'text' || !size || (size.w + 14 <= s.w && size.h + 8 <= s.h);
     const same = !extra || Object.entries(extra).every(([k, v]) => JSON.stringify((s as Record<string, unknown>)[k]) === JSON.stringify(v));
     if ((s.label ?? '') === text && same && (!size || (s.k === 'text' ? s.w === Math.ceil(size.w) && s.h === Math.ceil(size.h) : fits))) return;
-    // (typing a label is one undo step, as typing text is)
-    this.ed.checkpoint('type');
+    // (typing a label is one undo step, as typing text is; `quiet`: one was made already)
+    if (!quiet) this.ed.checkpoint('type');
     const next = { ...s, label: text || undefined, ...extra } as BoxShape | LineShape;
     if (!text) delete next.label;
     for (const k of Object.keys(extra ?? {}) as (keyof typeof next)[]) if (next[k] === undefined) delete next[k];

@@ -48,7 +48,7 @@ import { Paper } from './editor/paper.svelte';
 import { NoteFiles } from './editor/files.svelte';
 import { PageLayout } from './editor/layout.svelte';
 import { NoteTyping } from './editor/notes.svelte';
-import { GraphEditing } from './editor/graph.svelte';
+import { GraphEditing, type GraphState } from './editor/graph.svelte';
 import { Menus } from './editor/menus.svelte';
 import { Drawings } from './editor/drawings.svelte';
 import { Finder } from './editor/find.svelte';
@@ -95,7 +95,8 @@ export type RadialItem = { label: string; icon: string; run?: () => void; sub?: 
 /** Which palette: text's commands, math's, drawing's, a drawing's actions, or what to refer to. */
 export type PaletteCtx = 'math' | 'text' | 'draw' | 'style' | 'ref' | 'note';
 /** A step of a note's undo history. */
-export type NoteSnap = { items: Item[]; o: number; mode: 'text' | 'math'; mc: MCursor; anchor: Pos | null };
+/** (`graph`: a graph in its window, what's set there besides what's typed, see GraphEditing.state) */
+export type NoteSnap = { items: Item[]; o: number; mode: 'text' | 'math'; mc: MCursor; anchor: Pos | null; graph?: GraphState };
 /** The block index that stands for the note being typed (see Editor.blockAt). */
 export const NOTE_B = -1;
 /** A find match: characters [s, e) of block b, (math) the formula at s, or (note) a drawing's note. */
@@ -721,6 +722,16 @@ export class Editor {
 
   checkpoint(kind = 'edit') {
     if (this.noteEd.note) return this.noteEd.noteCheckpoint(kind);
+    this.pushUndo(kind);
+  }
+
+  /** The undo step last made, taken back: nothing it was for happened (see GraphEditing.close). */
+  dropCheckpoint() {
+    this.undoStack.pop();
+    this.lastKind = '';
+  }
+
+  private pushUndo(kind: string) {
     // an edit follows: lookups made before it may not hold afterwards
     if (this.frame) this.frame.blockOfs = undefined;
     this.dirty = true;

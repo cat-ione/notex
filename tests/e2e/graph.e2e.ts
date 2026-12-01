@@ -807,3 +807,47 @@ test('a row’s curve can be hidden from its colours: not drawn, its formula sti
   await page.keyboard.press('Escape');
   expect((await shapes(page))[0].hidden).toBeUndefined();
 });
+
+test('in the graph window, ctrl+z steps back through everything done there; closed, the visit is one undo step', async ({ page }) => {
+  await graph(page);
+  await page.keyboard.type('y = k x');
+  await page.locator('.graph-ed .done').click();
+  const typed = await plots(page);
+  // a visit that changes nothing: no undo step
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Escape');
+  // another, changing a lot
+  await page.keyboard.press('Enter');
+  const p = (await page.locator('.graph-ed .pane').boundingBox())!;
+  await page.mouse.move(p.x + p.width / 2, p.y + p.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(p.x + p.width / 2 - 80, p.y + p.height / 2, { steps: 5 });
+  await page.mouse.up();
+  await page.waitForTimeout(1100);
+  await page.locator('.graph-ed .swatch').first().click();
+  await page.locator('.graph-ed .colors').getByLabel('red').click();
+  const k = page.getByLabel('k value');
+  await k.fill('3');
+  await k.press('Enter');
+  expect((await shapes(page))[0].params).toEqual({ k: 3 });
+  // (the keys back to the rows)
+  await page.locator('.graph-ed .row .field').first().click();
+  // back: the slider, the colour, the pan, one at a time
+  await page.keyboard.press('Control+z');
+  expect((await shapes(page))[0].params?.k ?? 1).toBe(1);
+  await expect(page.locator('.graph-ed .swatch').first()).toHaveCSS('background-color', /.*/);
+  expect(await ed(page, (e) => e.graphEd.colors)).not.toEqual({});
+  await page.keyboard.press('Control+z');
+  expect(await ed(page, (e) => e.graphEd.colors)).toEqual({});
+  expect(await page.getByLabel('x from').inputValue()).not.toBe('');
+  await page.keyboard.press('Control+z');
+  await expect(page.getByLabel('x from')).toHaveValue('');
+  // forward again, then close: the whole visit is one step back
+  await page.keyboard.press('Control+y');
+  await page.keyboard.press('Control+y');
+  await page.keyboard.press('Escape');
+  expect((await shapes(page))[0].colors).toEqual(['red']);
+  await page.keyboard.press('Control+z');
+  expect(await plots(page)).toEqual(typed);
+  expect((await shapes(page))[0].colors).toBeUndefined();
+});
