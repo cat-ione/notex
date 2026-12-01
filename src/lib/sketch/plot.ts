@@ -809,7 +809,7 @@ function arrows(f: (x: number, y: number) => number[], [x0, x1]: Range, [y0, y1]
 }
 
 /** A coordinate as a mark shows it: to three decimals at most, with a proper minus. */
-const coord = (v: number) => {
+export const coord = (v: number) => {
   const r = Math.round(v * 1000) / 1000;
   return (Object.is(r, -0) ? 0 : r).toString().replace('-', '−');
 };

@@ -10,6 +10,7 @@
   import { NOTE_B, type Editor } from '$lib/editor.svelte';
   import { rowsOf, shownEnd } from '$lib/editor/graph.svelte';
   import { INKS } from '$lib/marks';
+  import { markAt, traceAt } from '$lib/sketch/trace';
   import { compile, curveColor, niceRange, withHidden, pan3d, parsePlot, plot3dGeometry, plotGeometry, zoom3d, type Frame3d, SLIDER_ROW, sliderName, sliderValue, VIEW, type Slider } from '$lib/sketch/plot';
   import { turned } from '$lib/sketch/sketcher.svelte';
   import { OPACITY } from '$lib/sketch/render3d';
@@ -136,6 +137,8 @@
     if (!spec || !shape || e.button > 2) return;
     // (no browser autoscroll for the middle button)
     e.preventDefault();
+    pressed = { x: e.clientX, y: e.clientY, button: e.button };
+    hover = null;
     (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
     const view = shape.view ?? VIEW;
     if (spec.three && e.button !== 2) drag = { x: e.clientX, y: e.clientY, view };
@@ -147,7 +150,7 @@
   }
   function paneMove(e: PointerEvent) {
     const d = drag;
-    if (!d) return;
+    if (!d) return void traceMove(e);
     const dx = e.clientX - d.x, dy = e.clientY - d.y;
     if (d.view) {
       // (as a graph is turned in the note: across round its upright axis, up and down tipping it)
@@ -163,12 +166,56 @@
       soon(() => g.showRanges([xr[0] - ux, xr[1] - ux], [yr[0] + uy, yr[1] + uy]));
     }
   }
-  function paneUp() {
+  function paneUp(e: PointerEvent) {
+    // (a click, not a drag: on a marked point, its coordinates kept showing, or no longer)
+    const p = pressed;
+    pressed = null;
+    if (p && p.button === 0 && e.type === 'pointerup' && Math.hypot(e.clientX - p.x, e.clientY - p.y) < 4) pin(e);
     if (drag?.view && turnView && shape) ed.sketch.turnGraph(shape.id, turnView);
     cancelAnimationFrame(frame);
     turnView = null;
     drag = null;
   }
+  // ── tracing ──
+
+  /** The 2D graph as drawn in the window (its curves, marked points, ranges), to trace. */
+  const drawnGeom = $derived(drawnSpec && !drawnSpec.three ? plotGeometry(drawnSpec, box) : null);
+  /** (its curves' lines, read once a drawing) */
+  const traceLines = $derived(drawnGeom ? new Map<string, number[][][]>() : null);
+  /** Where the pointer is on a curve, or a marked point it's over (null: neither, or dragging). */
+  let hover = $state<{ x: number; y: number; i: number; label: string; mark: boolean } | null>(null);
+  /** The marked points whose coordinates stay showing (clicked), by function and coordinates. */
+  let pins = $state<string[]>([]);
+  const markKey = (m: { i: number; label: string }) => `${m.i}:${m.label}`;
+  /** A press on the graph, not yet a drag. */
+  let pressed: { x: number; y: number; button: number } | null = null;
+  const inPane = (e: PointerEvent | MouseEvent) => {
+    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    return [e.clientX - r.left, e.clientY - r.top];
+  };
+  /** The pointer over the graph: the curve point (or marked point) nearest it. */
+  function traceMove(e: PointerEvent) {
+    if (!drawnGeom || !drawnSpec || e.pointerType === 'touch') return;
+    const p = inPane(e);
+    const m = markAt(drawnGeom, p);
+    if (m) return void (hover = { x: m.x, y: m.y, i: m.i, label: m.label, mark: true });
+    const t = traceAt(drawnSpec, drawnGeom, p, 14, traceLines ?? undefined);
+    hover = t && { x: t.x, y: t.y, i: t.i, label: t.label, mark: false };
+  }
+  /** A click on a marked point: its coordinates kept showing, or no longer. */
+  function pin(e: PointerEvent) {
+    if (!drawnGeom) return;
+    const m = markAt(drawnGeom, inPane(e));
+    if (!m) return;
+    const k = markKey(m);
+    pins = pins.includes(k) ? pins.filter((q) => q !== k) : [...pins, k];
+  }
+  /** Where a point's coordinates go: beside it, inside the graph. */
+  const tagAt = (x: number, y: number, label: string) => {
+    const w = label.length * 7 + 10;
+    return { x: x + 10 + w > W ? x - 10 - w : x + 10, y: y - 26 < 0 ? y + 8 : y - 26, w };
+  };
+
   /** The wheel zooms in or out round the pointer (a 3D graph: round its middle); the wheel's turns in a frame, together. */
   let wheelK = 1;
   function paneWheel(e: WheelEvent) {
@@ -410,9 +457,29 @@
           </section>
         </aside>
         <!-- svelte-ignore a11y_no_static_element_interactions -->
-        <div class="pane" class:three={spec?.three} bind:clientWidth={W} bind:clientHeight={H} onpointerdown={paneDown} onpointermove={paneMove} onpointerup={paneUp} onpointercancel={paneUp} onwheel={paneWheel} oncontextmenu={(e) => e.preventDefault()}>
+        <div class="pane" class:three={spec?.three} bind:clientWidth={W} bind:clientHeight={H} onpointerdown={paneDown} onpointermove={paneMove} onpointerup={paneUp} onpointercancel={paneUp} onpointerleave={() => (hover = null)} onwheel={paneWheel} oncontextmenu={(e) => e.preventDefault()}>
           <svg width={W} height={H} viewBox="0 0 {W} {H}" role="img" aria-label="the graph">
-            <SketchShapes shapes={[big]} sel={[BIG]} defs={ed.plotDefs} turning={turnView ? { id: BIG, view: turnView } : null} bare />
+            <SketchShapes shapes={[big]} sel={spec?.three ? [BIG] : []} defs={ed.plotDefs} turning={turnView ? { id: BIG, view: turnView } : null} bare />
+            {#if drawnGeom && shape}
+              <!-- the marked points (crossings, turns), the point traced, and the coordinates shown -->
+              <g class="trace">
+                {#each drawnGeom.marks as m (markKey(m))}
+                  <circle class="mark" cx={m.x} cy={m.y} r="3.5" stroke={curveColor(m.i, shape.color, colors)} />
+                {/each}
+                {#each drawnGeom.marks.filter((m) => pins.includes(markKey(m)) && !(hover?.mark && hover.label === m.label && hover.i === m.i)) as m (markKey(m))}
+                  {@const t = tagAt(m.x, m.y, m.label)}
+                  <circle class="mark on" cx={m.x} cy={m.y} r="4" fill={curveColor(m.i, shape.color, colors)} />
+                  <rect class="tag" x={t.x} y={t.y} width={t.w} height="18" rx="4" />
+                  <text class="tagtext" x={t.x + 5} y={t.y + 13}>{m.label}</text>
+                {/each}
+                {#if hover}
+                  {@const t = tagAt(hover.x, hover.y, hover.label)}
+                  <circle class="mark on" cx={hover.x} cy={hover.y} r={hover.mark ? 4 : 4.5} fill={curveColor(hover.i, shape.color, colors)} />
+                  <rect class="tag" x={t.x} y={t.y} width={t.w} height="18" rx="4" />
+                  <text class="tagtext" x={t.x + 5} y={t.y + 13}>{hover.label}</text>
+                {/if}
+              </g>
+            {/if}
           </svg>
         </div>
       </div>
@@ -796,6 +863,27 @@
     position: absolute;
     inset: 0;
     display: block;
+  }
+  /* tracing: the marked points, the point under the pointer and its coordinates */
+  .trace {
+    pointer-events: none;
+  }
+  .mark {
+    fill: var(--bg);
+    stroke-width: 1.5;
+  }
+  .mark.on {
+    stroke: var(--bg);
+    stroke-width: 1.5;
+  }
+  .tag {
+    fill: var(--panel);
+    stroke: var(--border);
+  }
+  .tagtext {
+    fill: var(--fg);
+    font-family: var(--mono);
+    font-size: 11.5px;
   }
   .caret {
     position: fixed;

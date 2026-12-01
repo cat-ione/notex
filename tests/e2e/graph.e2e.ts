@@ -675,8 +675,10 @@ test('the graph window’s zoom slider zooms in and out round the middle, smooth
   await expect(page.locator('.graph-ed .zval')).toHaveValue('2.0×');
   // (between the steps too)
   await zoom.fill('-0.5');
+  // (it zooms at the next frame: what the fields say, once it has)
+  const span = async () => +(await page.getByLabel('x to').inputValue()) - +(await page.getByLabel('x from').inputValue());
+  await expect.poll(() => span().then((w) => Math.abs(w - 10 * Math.SQRT2))).toBeLessThan(0.2);
   const [a, b] = [+(await page.getByLabel('x from').inputValue()), +(await page.getByLabel('x to').inputValue())];
-  expect(Math.abs(b - a - 10 * Math.SQRT2)).toBeLessThan(0.2);
   expect(a + b).toBeCloseTo(0, 1);
 });
 
@@ -850,4 +852,28 @@ test('in the graph window, ctrl+z steps back through everything done there; clos
   await page.keyboard.press('Control+z');
   expect(await plots(page)).toEqual(typed);
   expect((await shapes(page))[0].colors).toBeUndefined();
+});
+
+test('in the graph window, the pointer traces the nearest curve with its coordinates, and a click on a marked point keeps its coordinates showing', async ({ page }) => {
+  await graph(page);
+  await page.keyboard.type('y = x^2 - 1');
+  const tags = page.locator('.graph-ed .trace .tagtext');
+  // (the turn at (0, -1) is marked: a dot)
+  await expect(page.locator('.graph-ed .trace .mark')).toHaveCount(3);
+  const pane = (await page.locator('.graph-ed .pane').boundingBox())!;
+  // the marked turn's place, from its dot
+  const dot = (await page.locator('.graph-ed .trace .mark').evaluateAll((els) => els.map((el) => [+el.getAttribute('cx')!, +el.getAttribute('cy')!]))) as number[][];
+  const turn = dot.reduce((a, b) => (b[1] > a[1] ? b : a));
+  await page.mouse.move(pane.x + turn[0] + 2, pane.y + turn[1] + 1);
+  await expect(tags).toHaveText(['(0, −1)']);
+  // a click: it stays when the pointer goes along the curve, which is traced
+  await page.mouse.click(pane.x + turn[0] + 2, pane.y + turn[1] + 1);
+  await page.mouse.move(pane.x + turn[0] + 60, pane.y + turn[1] - 10);
+  await expect(tags).toHaveCount(2);
+  const traced = (await tags.allTextContents()).find((t) => t !== '(0, −1)')!;
+  const [x, y] = traced.slice(1, -1).split(', ').map((v) => +v.replace('−', '-'));
+  expect(y).toBeCloseTo(x * x - 1, 2);
+  // away from every curve: only the kept one
+  await page.mouse.move(pane.x + 5, pane.y + 5);
+  await expect(tags).toHaveText(['(0, −1)']);
 });
