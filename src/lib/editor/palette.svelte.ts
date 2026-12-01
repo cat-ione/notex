@@ -453,12 +453,12 @@ export class Palette {
         ? []
         : [
             { name: 'notes', desc: 'your notes  ctrl+o', run: () => this.ed.files.openNote() },
-            { name: 'backup', desc: 'save every note kept in this browser to a zip file', run: () => void this.ed.files.backupNotes() },
-            { name: 'restore', desc: 'restore notes from a backup (or .ntx and .md files)', run: () => void this.ed.files.restoreNotes() },
+            { name: 'importnotes', desc: 'import notes from files: a zip of them, or .ntx and .md files', run: () => void this.ed.files.importNotes() },
           ]),
       { name: 'save', desc: 'save  ctrl+s', run: () => this.ed.files.saveNote() },
       { name: 'saveas', desc: 'save as…  ctrl+shift+s', run: () => this.ed.files.saveNoteAs() },
       { name: 'welcome', desc: 'open the welcome note', run: () => this.ed.openWelcome() },
+      { name: 'history', desc: 'this note’s history: its versions, kept as you edit it, to look back at or restore', run: () => void this.ed.history.show() },
       { name: 'forget', desc: 'forget which commands you use most', run: () => (U.forget(), this.ed.flash('command order reset')) },
       { name: 'help', desc: 'keyboard shortcuts  F1', run: () => (this.ed.showHelp = !this.ed.showHelp) },
     ];

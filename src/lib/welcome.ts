@@ -259,9 +259,10 @@ export function welcomeDoc(): Doc {
         : [
             P('Every note is kept in this browser as you type; Ctrl+O lists them, Ctrl+N starts a new one.', 'li'),
             P('Ctrl+S also saves the note to a .ntx file, and keeps saving to it.', 'li'),
-            P('\\backup saves every note to one zip file, and \\restore brings them back, here or in another browser.', 'li'),
+            P('\\importnotes brings notes in from files: a zip of them, or .ntx and .md files.', 'li'),
             P('Once opened, notex works offline, and the browser can install it as an app.', 'li'),
           ]),
+      P('\\history shows the note’s versions, kept every few minutes as you edit it; choose one to see it, and restore it if you like.', 'li'),
       P('\\pdf or Ctrl+P saves it as a PDF file, drawings and all.', 'li'),
       P('\\export copies it as LaTeX, drawings included; \\markdown saves it as markdown, and .md and .tex files open as notes.', 'li'),
       P('Press F1 for every shortcut, and type \\welcome to bring this note back.'),

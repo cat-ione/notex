@@ -49,6 +49,7 @@ import { NoteFiles } from './editor/files.svelte';
 import { PageLayout } from './editor/layout.svelte';
 import { NoteTyping } from './editor/notes.svelte';
 import { GraphEditing, type GraphState } from './editor/graph.svelte';
+import { NoteHistory } from './editor/history.svelte';
 import { Menus } from './editor/menus.svelte';
 import { Drawings } from './editor/drawings.svelte';
 import { Finder } from './editor/find.svelte';
@@ -163,6 +164,7 @@ export class Editor {
   menus = new Menus(this);
   noteEd = new NoteTyping(this);
   graphEd = new GraphEditing(this);
+  history = new NoteHistory(this);
   pageLayout = new PageLayout(this);
   files = new NoteFiles(this);
   paper = new Paper(this);
@@ -696,7 +698,25 @@ export class Editor {
     if (Math.abs(k - 1) > 0.02) this.setZoom(this.zoomLevel * k, { clientX: at.x, clientY: at.y });
   }
 
+  /** The note replaced by another version of it (one restored from its history): one undo step. */
+  replaceDoc(doc: Doc) {
+    this.checkpoint('restore');
+    const { dropped: _, ...rest } = doc as Doc & { dropped?: string[] };
+    this.doc = rest;
+    this.derive(0, Infinity);
+    this.b = 0;
+    this.o = 0;
+    this.anchor = null;
+    this.pick = null;
+    this.styling = null;
+    this.sketch.exit();
+    this.setMode('text');
+    this.touch();
+  }
+
   load(doc: Doc, file: NoteFile, handle: FileSystemFileHandle | null = null) {
+    // (the note being left: a version of it kept, as it is)
+    void this.history.keep(false);
     // (a file read in, LaTeX: what it left out said once it's open)
     const { dropped, ...rest } = doc as Doc & { dropped?: string[] };
     if (dropped?.length) setTimeout(() => this.flash(`opened without its ${dropped.join(' and ')} (notes can't hold them)`));
@@ -2188,6 +2208,7 @@ export class Editor {
       'C-p': () => void this.paper.exportPdf(),
     };
     if (this.showNotes) return; // the list of notes listens for its own keys
+    if (this.history.open) return; // and the note's history its own
     if (fileKeys[k] && !this.noteEd.note) {
       e.preventDefault();
       fileKeys[k]();

@@ -60,9 +60,10 @@ There are no desktop releases yet. To run the desktop app, build it from source 
 
 ## Files
 
-In the browser, every note is kept automatically; Ctrl+O lists them. Ctrl+S also saves the
-note to a file. A browser can clear what a site keeps, so back your notes up now and then:
-`\backup` saves them all to one zip file, and `\restore` brings them back.
+In the browser, every note is kept automatically; Ctrl+O lists them. Each note also keeps a
+history: `\history` shows the versions saved every few minutes as you edit it, and restores one.
+A browser can clear what a site keeps, so for notes you can't lose, Ctrl+S saves the note to a
+file as well, and keeps saving to it. `\importnotes` brings notes in from files.
 
 Notes are saved as `.ntx` files (compact JSON). Markdown (`.md`) and LaTeX (`.tex`) files open
 as notes too: a LaTeX file's sections, lists, theorems, numbered equations and references

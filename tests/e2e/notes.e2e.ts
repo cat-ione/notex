@@ -2,6 +2,7 @@
 // tied to files on disk where the browser can (the file pickers are stood in for by the
 // browser's private file storage, which hands out real file handles).
 import { test, expect, open, fresh, type, text, ed, saved } from './helpers';
+import { zip } from '../../src/lib/zip';
 import type { Page } from '@playwright/test';
 
 type Kept = { id: string; name: string; title: string; file?: string };
@@ -77,7 +78,7 @@ test('ctrl+o lists the notes; untitled ones by their first line', async ({ page 
   await saved(page);
   await page.keyboard.press('Control+o');
   await expect(page.locator('.panel')).toBeVisible();
-  await expect(panelRows(page)).toHaveText(['second note', 'first note', '+ new note', 'open a file…', 'the welcome note', 'back up all notes…', 'restore from a backup…']);
+  await expect(panelRows(page)).toHaveText(['second note', 'first note', '+ new note', 'open a file…', 'the welcome note', 'this note’s history…', 'import notes…']);
   // the latest other note is picked: enter goes back to it
   await expect(page.locator('.panel .row.sel .name')).toHaveText('first note');
 });
@@ -115,7 +116,7 @@ test('typing in the list filters it', async ({ page }) => {
   }
   await page.keyboard.press('Control+o');
   await page.keyboard.type('algebra');
-  await expect(panelRows(page)).toHaveText(['algebraic topology', 'linear algebra', '+ new note', 'open a file…', 'the welcome note', 'back up all notes…', 'restore from a backup…']);
+  await expect(panelRows(page)).toHaveText(['algebraic topology', 'linear algebra', '+ new note', 'open a file…', 'the welcome note', 'this note’s history…', 'import notes…']);
   await page.keyboard.press('Enter');
   expect(await text(page)).toBe('algebraic topology');
 });
@@ -155,7 +156,7 @@ test('deleting takes del twice; deleting the open note opens the next', async ({
   await expect(page.locator('.panel .warn')).toBeVisible();
   expect(await kept(page)).toHaveLength(2);
   await page.keyboard.press('Delete');
-  await expect(panelRows(page)).toHaveText(['keep me', '+ new note', 'open a file…', 'the welcome note', 'back up all notes…', 'restore from a backup…']);
+  await expect(panelRows(page)).toHaveText(['keep me', '+ new note', 'open a file…', 'the welcome note', 'this note’s history…', 'import notes…']);
   expect((await kept(page)).map((n) => n.title)).toEqual(['keep me']);
   expect(await text(page)).toBe('keep me');
 });
@@ -295,7 +296,7 @@ test('with the mouse: ✕ turns into a delete button, no key text; moving away c
   await row.hover();
   await row.locator('.icon.danger').click();
   await row.locator('.confirm').click();
-  await expect(panelRows(page)).toHaveText(['stays', '+ new note', 'open a file…', 'the welcome note', 'back up all notes…', 'restore from a backup…']);
+  await expect(panelRows(page)).toHaveText(['stays', '+ new note', 'open a file…', 'the welcome note', 'this note’s history…', 'import notes…']);
   expect((await kept(page)).map((n) => n.title)).toEqual(['stays']);
 });
 
@@ -324,32 +325,6 @@ test('the welcome note can be brought back from the list', async ({ page }) => {
   expect((await kept(page)).map((n) => n.title)).toContain('mine');
 });
 
-/** A file in the browser's private storage, as bytes. */
-function fileBytes(page: Page, name: string) {
-  return page.evaluate(async (name) => {
-    const h = await (await navigator.storage.getDirectory()).getFileHandle(name);
-    return Array.from(new Uint8Array(await (await h.getFile()).arrayBuffer()));
-  }, name);
-}
-
-/** Everything the browser keeps of the app gone, as in another browser. */
-async function forgetAll(page: Page) {
-  await page.evaluate(
-    () =>
-      new Promise<void>((ok) => {
-        localStorage.clear();
-        const r = indexedDB.open('notex', 1);
-        r.onsuccess = () => {
-          const t = r.result.transaction('notes', 'readwrite');
-          t.objectStore('notes').clear();
-          t.oncomplete = () => (r.result.close(), ok());
-        };
-      }),
-  );
-  await page.reload();
-  await page.waitForFunction(() => (window as any).__nx);
-}
-
 /** Pick `files` in the file dialog that clicking `row` (in the list of notes) opens. */
 async function pickFor(page: Page, row: string, files: { name: string; bytes: number[] }[]) {
   // (the dialog stood in for: the files handed to the input it would fill)
@@ -369,47 +344,29 @@ async function pickFor(page: Page, row: string, files: { name: string; bytes: nu
 
 const bytesOf = (s: string) => Array.from(new TextEncoder().encode(s));
 
-test('backing up saves every note to a zip; restoring it elsewhere brings them back, and again adds nothing', async ({ page }) => {
+test('importing a zip of notes (as older versions’ backups are) brings them in, and again adds nothing', async ({ page }) => {
   await fakePickers(page);
   await open(page);
-  await fresh(page);
-  await type(page, 'first note');
-  await saved(page);
-  await fresh(page);
-  await type(page, 'second note');
-  await saved(page);
+  // (a backup as older versions made: a zip of note files, named as the list named them)
+  const note = (t: string) => JSON.stringify({ format: 'notex', version: 2, blocks: [{ kind: 'p', content: [t] }], arrows: [] });
+  const zipped = Array.from(zip([{ name: 'first note.ntx', data: new TextEncoder().encode(note('first note')) }, { name: 'second note.ntx', data: new TextEncoder().encode(note('second note')) }]));
   await page.keyboard.press('Control+o');
-  const name = `notex notes ${new Date().toISOString().slice(0, 10)}.zip`;
-  await page.locator('.panel .row', { hasText: 'back up all notes…' }).click();
-  await expect.poll(() => ed(page, (e) => e.message)).toBe(`backed up 2 notes to ${name}`);
-  const zipped = await fileBytes(page, name);
-  // (a zip of note files, named as the list names them)
-  expect(zipped.slice(0, 4)).toEqual([0x50, 0x4b, 3, 4]);
-  expect(String.fromCharCode(...zipped)).toContain('second note.ntx');
-
-  await forgetAll(page);
-  expect(await kept(page)).toEqual([]);
-  await page.keyboard.press('Control+o');
-  await pickFor(page, 'restore from a backup…', [{ name, bytes: zipped }]);
-  await expect.poll(() => ed(page, (e) => e.message)).toBe('2 notes restored');
-  // (listed at once, in their order)
-  await expect(panelRows(page).nth(0)).toHaveText('second note');
-  await expect(panelRows(page).nth(1)).toHaveText('first note');
-  expect((await kept(page)).map((n) => n.name)).toEqual(['untitled', 'untitled']);
-
-  await pickFor(page, 'restore from a backup…', [{ name, bytes: zipped }]);
-  await expect.poll(() => ed(page, (e) => e.message)).toBe('0 notes restored, 2 already here');
+  await pickFor(page, 'import notes…', [{ name: 'notes.zip', bytes: zipped }]);
+  await expect.poll(() => ed(page, (e) => e.message)).toBe('2 notes imported');
+  expect((await kept(page)).map((n) => n.title).sort()).toEqual(['first note', 'second note']);
+  await pickFor(page, 'import notes…', [{ name: 'notes.zip', bytes: zipped }]);
+  await expect.poll(() => ed(page, (e) => e.message)).toBe('0 notes imported, 2 already here');
   expect(await kept(page)).toHaveLength(2);
-  // a restored note opens as it was
+  // an imported note opens as it was
   await page.locator('.panel .row', { hasText: 'first note' }).click();
   await expect.poll(() => text(page)).toBe('first note');
 });
 
-test('restoring takes markdown files too, each a note named after its file', async ({ page }) => {
+test('importing takes markdown files too, each a note named after its file', async ({ page }) => {
   await open(page);
   await page.keyboard.press('Control+o');
-  await pickFor(page, 'restore from a backup…', [{ name: 'groups.md', bytes: bytesOf('# Groups\n\nA group is a set.\n') }]);
-  await expect.poll(() => ed(page, (e) => e.message)).toBe('1 note restored');
+  await pickFor(page, 'import notes…', [{ name: 'groups.md', bytes: bytesOf('# Groups\n\nA group is a set.\n') }]);
+  await expect.poll(() => ed(page, (e) => e.message)).toBe('1 note imported');
   expect((await kept(page)).map((n) => [n.name, n.title])).toEqual([['groups', 'Groups']]);
 });
 
@@ -442,7 +399,7 @@ test('tags: the list filters by #tag, offers the tags there are, and a tag click
   await page.keyboard.type('#');
   await expect(page.locator('.alltags .tag')).toHaveText(['#calculus 2', '#algebra 1', '#week-2 1']);
   await page.keyboard.type('calc');
-  await expect(panelRows(page)).toHaveText(['Series #calculus #week-2', 'Limits #calculus', '+ new note', 'open a file…', 'the welcome note', 'back up all notes…', 'restore from a backup…']);
+  await expect(panelRows(page)).toHaveText(['Series #calculus #week-2', 'Limits #calculus', '+ new note', 'open a file…', 'the welcome note', 'this note’s history…', 'import notes…']);
   // a word too: the notes with the tag and the word
   await page.keyboard.type(' lim');
   await expect(panelRows(page).first()).toHaveText('Limits #calculus');
@@ -458,4 +415,26 @@ test('tags: the list filters by #tag, offers the tags there are, and a tag click
   await page.keyboard.up('Control');
   await expect(page.locator('.panel input')).toHaveValue('#week-2');
   await expect(panelRows(page).first()).toHaveText('Series #calculus #week-2');
+});
+
+test('a note’s history: versions kept as it’s edited; one chosen shows what it said, and restoring it is one undo step', async ({ page }) => {
+  await open(page);
+  await fresh(page);
+  await type(page, 'first draft');
+  await saved(page);
+  // (a version as it's saved; the next only minutes later, or as the history's looked at)
+  await type(page, ' and more');
+  await saved(page);
+  await type(page, String.fromCharCode(92) + 'history');
+  await page.keyboard.press('Enter');
+  const items = page.locator('.scrim .list li');
+  await expect(items).toHaveCount(2);
+  await expect(page.locator('.scrim .preview .text')).toContainText('first draft and more');
+  await page.keyboard.press('ArrowDown');
+  await expect(page.locator('.scrim .preview .text')).toHaveText('first draft');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.scrim')).toHaveCount(0);
+  await expect.poll(() => text(page)).toBe('first draft');
+  await page.keyboard.press('Control+z');
+  await expect.poll(() => text(page)).toBe('first draft and more');
 });

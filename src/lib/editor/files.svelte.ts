@@ -1,10 +1,10 @@
 // The note's file: saving as you type (to its file, or among the notes kept in the browser),
-// opening, saving as, and backing the browser's notes up. Part of the Editor (see
+// opening, saving as, and importing notes into the browser's. Part of the Editor (see
 // editor.svelte.ts); the file itself is ed.file.
 
 import * as F from '../files';
 import * as L from '../library';
-import { unzip, zip } from '../zip';
+import { unzip } from '../zip';
 import { block, uid } from '../model';
 import type { Editor } from '../editor.svelte';
 import { STORAGE_KEY } from '../editor.svelte';
@@ -24,6 +24,8 @@ export class NoteFiles {
     if (this.ed.file.path && this.ed.dirty) await this.writeTo(this.ed.file.path, true);
     // (only edits: opening a note doesn't make it the latest)
     else if (!F.isDesktop() && this.ed.dirty) await this.keepInBrowser();
+    // a version for its history, every few minutes as it's edited
+    await this.ed.history.keep();
   }
 
   /** Browser: save the note among the notes kept here, and to its file if it has one. */
@@ -44,28 +46,8 @@ export class NoteFiles {
   }
   private askedToKeep = false;
 
-  /** Browser: every note kept here saved to one zip file (of .ntx files), where the user says. */
-  async backupNotes() {
-    await this.persist();
-    const day = new Date().toISOString().slice(0, 10);
-    try {
-      const files = await L.backupFiles();
-      if (!files.length) return this.ed.flash('no notes to back up yet');
-      const save = await F.browserSaveTarget(`notex notes ${day}`, 'zip', 'notes backup', 'application/zip');
-      if (!save) return;
-      const enc = new TextEncoder();
-      const name = await save(new Blob([zip(files.map((f) => ({ name: f.name, data: enc.encode(f.text) }))) as BlobPart], { type: 'application/zip' }));
-      try {
-        localStorage.setItem('notex.backup', String(Date.now()));
-      } catch {}
-      this.ed.flash(`backed up ${files.length} note${files.length === 1 ? '' : 's'} to ${name}`);
-    } catch (e) {
-      this.ed.flash(`couldn't back up: ${e}`);
-    }
-  }
-
-  /** Browser: notes from a backup (a zip), or note and markdown files, kept here as new notes. */
-  async restoreNotes() {
+  /** Browser: notes from files (a zip of them, as older versions' backups are, or .ntx and .md files), kept here as new notes. */
+  async importNotes() {
     const picked = await F.pickBrowserFiles('.zip,application/zip,.ntx,.md,.markdown');
     if (!picked.length) return;
     await this.persist();
@@ -80,13 +62,13 @@ export class NoteFiles {
       }
       if (!files.length) return this.ed.flash('no notes in that file');
       const r = await L.restoreFiles(files, F.readDoc);
-      const said = [`${r.added} note${r.added === 1 ? '' : 's'} restored`];
+      const said = [`${r.added} note${r.added === 1 ? '' : 's'} imported`];
       if (r.same) said.push(`${r.same} already here`);
       if (r.bad.length) said.push(`couldn't read ${r.bad.join(', ')}`);
       this.ed.flash(said.join(', '));
       this.notesChanged++;
     } catch (e) {
-      this.ed.flash(`couldn't restore: ${e}`);
+      this.ed.flash(`couldn't import: ${e}`);
     }
   }
   /** Bumped when notes are added to those kept here by other means than typing (the list shows them). */
@@ -215,7 +197,10 @@ export class NoteFiles {
     const path = await F.chooseSavePath(this.ed.file.name);
     if (!path) return false;
     if (!(await this.writeTo(path))) return false;
+    const was = this.ed.history.key();
     this.ed.file = { path, name: F.baseName(path) };
+    // (its history goes with it, to the file)
+    void this.ed.history.moved(was);
     return true;
   }
 

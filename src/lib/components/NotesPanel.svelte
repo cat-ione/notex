@@ -24,17 +24,9 @@
   let input: HTMLInputElement | undefined = $state();
   let nameInput: HTMLInputElement | undefined = $state();
 
-  type Row = { kind: 'note'; note: NoteMeta } | { kind: 'new' } | { kind: 'file' } | { kind: 'welcome' } | { kind: 'backup' } | { kind: 'restore' };
+  type Row = { kind: 'note'; note: NoteMeta } | { kind: 'new' } | { kind: 'file' } | { kind: 'welcome' } | { kind: 'history' } | { kind: 'import' };
   /** Whether the browser keeps the notes for good (else it may clear them when the disk runs low). */
   let safe = $state<boolean | null>(null);
-  /** When they were last backed up. */
-  const backedUp = (() => {
-    try {
-      return Number(localStorage.getItem('notex.backup')) || 0;
-    } catch {
-      return 0;
-    }
-  })();
   /** The notes whose text has what's typed, with the line it's in. */
   let hits = $state(new Map<string, string>());
   // what's typed: #tags (the notes with each, a tag's start enough), and words (by name, or by what the notes say)
@@ -70,7 +62,7 @@
     const q = text, at = line.toLowerCase().indexOf(q);
     return at < 0 ? [[line, false]] : [[line.slice(0, at), false], [line.slice(at, at + q.length), true], [line.slice(at + q.length), false]];
   }
-  const rows = $derived<Row[]>([...shown.map((note) => ({ kind: 'note' as const, note })), { kind: 'new' }, { kind: 'file' }, { kind: 'welcome' }, { kind: 'backup' }, { kind: 'restore' }]);
+  const rows = $derived<Row[]>([...shown.map((note) => ({ kind: 'note' as const, note })), { kind: 'new' }, { kind: 'file' }, { kind: 'welcome' }, { kind: 'history' }, { kind: 'import' }]);
 
   async function refresh() {
     notes = await listNotes();
@@ -90,8 +82,8 @@
     }
     else if (r.kind === 'new') (close(), await ed.files.newNote());
     else if (r.kind === 'welcome') await ed.openWelcome();
-    else if (r.kind === 'backup') await ed.files.backupNotes();
-    else if (r.kind === 'restore') await ed.files.restoreNotes();
+    else if (r.kind === 'history') (close(), await ed.history.show());
+    else if (r.kind === 'import') await ed.files.importNotes();
     else await ed.files.openFromDisk();
   }
 
@@ -235,10 +227,10 @@
             <span class="name">open a file…</span><span class="when">{canUseFiles() ? 'a note (saved back to it), markdown or LaTeX' : '.ntx, .md or .tex'}</span>
           {:else if r.kind === 'welcome'}
             <span class="name">the welcome note</span><span class="when">everything notex does</span>
-          {:else if r.kind === 'backup'}
-            <span class="name">back up all notes…</span><span class="when">{backedUp ? `backed up ${ago(backedUp)}` : 'to a zip file'}</span>
+          {:else if r.kind === 'history'}
+            <span class="name">this note’s history…</span><span class="when">its versions, kept as you edit it</span>
           {:else}
-            <span class="name">restore from a backup…</span><span class="when">a zip, or .ntx and .md files</span>
+            <span class="name">import notes…</span><span class="when">a zip, or .ntx and .md files</span>
           {/if}
         </div>
       {/each}

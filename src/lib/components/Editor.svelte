@@ -26,6 +26,7 @@
   import SketchBar from './SketchBar.svelte';
   import LabelEditor from './LabelEditor.svelte';
   import GraphEditor from './GraphEditor.svelte';
+  import HistoryPanel from './HistoryPanel.svelte';
   import RadialMenu from './RadialMenu.svelte';
   import { isDesktop, setWindowTitle } from '$lib/files';
   import { base } from '$app/paths';
@@ -200,6 +201,10 @@
       // Pick up config edits made in an external editor.
       on('focus', () => isDesktop() && ed.loadConfig()),
     ];
+    // put away (another tab, the window closed): saved, and a version kept for its history
+    const away = () => document.visibilityState === 'hidden' && void ed.files.persist().then(() => ed.history.keep(false));
+    document.addEventListener('visibilitychange', away);
+    offs.push(() => document.removeEventListener('visibilitychange', away));
     ed.loadConfig();
     ed.files.initLibrary();
     // offline (see src/service-worker.ts): the built site in a browser, not the desktop app
@@ -702,6 +707,10 @@
 
   {#if ed.showSettings}
     <Settings {ed} />
+  {/if}
+
+  {#if ed.history.open}
+    <HistoryPanel {ed} />
   {/if}
 
   {#if ed.paper.pdfMaking}

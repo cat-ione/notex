@@ -194,19 +194,6 @@ export async function keptForGood(): Promise<boolean | null> {
 /** A name as a file's: no characters a file name can't have, and not too long. */
 export const fileName = (s: string) => s.replace(/[\/:*?"<>|\x00-\x1f]+/g, '-').replace(/^[\s.]+|[\s.]+$/g, '').slice(0, 80) || 'untitled';
 
-/** Every note as a file, for a backup: named as the list shows it, no two the same. */
-export async function backupFiles(): Promise<{ name: string; text: string }[]> {
-  const rows = ((await done((await store('readonly')).getAll())) as Row[]).sort((a, b) => b.updated - a.updated);
-  const taken = new Set<string>();
-  return rows.map((r) => {
-    const base = fileName(shownName(r));
-    let name = `${base}.ntx`;
-    for (let k = 2; taken.has(name.toLowerCase()); k++) name = `${base} (${k}).ntx`;
-    taken.add(name.toLowerCase());
-    return { name, text: r.doc };
-  });
-}
-
 /**
  * Notes from a backup (or any note files), each kept as a new note. One already here (the
  * same name and the very same file) is left out, so restoring a backup twice adds nothing.
