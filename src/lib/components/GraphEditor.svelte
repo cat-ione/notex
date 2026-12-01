@@ -182,7 +182,7 @@
               <div class="row" class:cur={cur === r}>
                 <span class="num">{r + 1}</span>
                 <span class="swatch" class:none={!fn || fn.err} style:background={fn && !fn.err ? curveColor(i, shape.color) : undefined}></span>
-                <div class="field" class:empty={emptyRow(s, e)} data-hint={r === 0 ? 'y = sin x' : 'another formula, or a = 2'}>{#each items.slice(s, e) as it, k (it.id)}{#if it.t === 'c'}<span class="ch" class:lsel={ed.isSelected(NOTE_B, s + k)} data-nx={it.id}>{it.ch}</span>{:else}<MathView item={it} cursor={ed.drawings.inFormula && ed.o === s + k ? ed.mc : null} sel={ed.drawings.inFormula && ed.o === s + k ? ed.mathSelRange : null} selected={ed.isSelected(NOTE_B, s + k)} />{/if}{/each}{#if e < items.length}<span class="ch nl" data-nx={items[e].id}>&#8203;</span>{:else}<span class="eol">&#8203;</span>{/if}</div>
+                <div class="field" class:empty={emptyRow(s, e)} data-hint={r === 0 ? 'y = sin x' : 'another formula, or a = 2'}><span class="line">{#each items.slice(s, e) as it, k (it.id)}{#if it.t === 'c'}<span class="ch" class:lsel={ed.isSelected(NOTE_B, s + k)} data-nx={it.id}>{it.ch}</span>{:else}<MathView item={it} cursor={ed.drawings.inFormula && ed.o === s + k ? ed.mc : null} sel={ed.drawings.inFormula && ed.o === s + k ? ed.mathSelRange : null} selected={ed.isSelected(NOTE_B, s + k)} />{/if}{/each}{#if e < items.length}<span class="ch nl" data-nx={items[e].id}>&#8203;</span>{:else}<span class="eol">&#8203;</span>{/if}</span></div>
                 <button class="del" aria-label="remove row {r + 1}" data-tip="remove" onmousedown={(ev) => ev.stopPropagation()} onclick={() => run(() => g.deleteRow(r))}>×</button>
                 {#if fn?.err}<div class="err">{fn.err}</div>{/if}
               </div>
@@ -319,12 +319,7 @@
     grid-template-columns: 22px 10px 1fr 26px;
     align-items: center;
     gap: 8px;
-    padding: 9px 8px 9px 6px;
-    border-bottom: 1px solid var(--border);
-  }
-  .row.cur {
-    background: color-mix(in srgb, var(--accent) 7%, transparent);
-    box-shadow: inset 2px 0 var(--accent);
+    padding: 6px 8px 6px 6px;
   }
   .num {
     color: var(--muted);
@@ -340,9 +335,17 @@
     border: 1px dashed var(--muted);
     box-sizing: border-box;
   }
+  /* each row's formula in a field of its own, outlined in the accent while it's typed in */
   .field {
     position: relative;
-    min-height: 1.4em;
+    display: flex;
+    align-items: center;
+    min-height: 36px;
+    padding: 3px 10px;
+    box-sizing: border-box;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--bg);
     color: var(--fg);
     font-family: var(--prose);
     font-size: 17px;
@@ -351,12 +354,28 @@
     overflow-x: auto;
     overflow-y: hidden;
     cursor: text;
+    transition: border-color 120ms ease;
+  }
+  .row:hover .field {
+    border-color: color-mix(in srgb, var(--accent) 40%, var(--border));
+  }
+  .row.cur .field {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 18%, transparent);
+  }
+  .line {
+    min-width: 0;
+  }
+  /* (an empty row: its hint just after the caret, not the empty formula's square) */
+  .field.empty :global(.nx-empty) {
+    opacity: 0;
   }
   .field.empty::before {
     content: attr(data-hint);
     position: absolute;
-    left: 1.2em;
-    top: 0.15em;
+    left: 16px;
+    top: 50%;
+    transform: translateY(-50%);
     color: var(--muted);
     font-family: var(--mono);
     font-size: 12px;
@@ -409,7 +428,7 @@
   }
   .slider {
     display: grid;
-    grid-template-columns: 2.5em 1fr 4em;
+    grid-template-columns: 28px 1fr 3em;
     align-items: center;
     gap: 8px;
     margin-bottom: 10px;
@@ -438,7 +457,8 @@
     color: var(--muted);
   }
   .rname {
-    width: 1.5em;
+    width: 28px;
+    flex-shrink: 0;
     color: var(--fg);
     font-family: var(--prose);
     font-style: italic;
