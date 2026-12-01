@@ -39,6 +39,8 @@ import { byLine, fromDOM, inkRects, lineGroups, measure, relTo, releaseRange, sh
 import * as M from './math/edit';
 import { BIG_OPS, CMDS, GREEK_LEADER, MATH_PALETTE, MATRICES, OPENERS, SUB_GROUPS } from './math/defs';
 import { parseLatex } from './math/parse';
+import { define, definitions, evaluate, isValueTex, noDefs, valueTex } from './math/evaluate';
+import type { Defs } from './math/read';
 import { slotPath, toLatex, type MCursor, type MSelRange, type Step } from './math/latex';
 import { Sketcher, type Tool } from './sketch/sketcher.svelte';
 import { Palette } from './editor/palette.svelte';
@@ -3348,6 +3350,47 @@ export class Editor {
     this.o = 0;
   }
 
+  /** The note's definitions (a = 2, f(x) = x^2…) from its formulas before `upTo` (all of them: none given). */
+  definitionsBefore(upTo: MathItem | null): Defs {
+    const before: string[] = [];
+    outer: for (const blk of this.doc.blocks)
+      for (const it of blk.items) {
+        if (it === upTo) break outer;
+        if (it.t === 'm' && it.root.some((n) => n.k === 'sym' && n.v === '=')) before.push(toLatex(it.root));
+      }
+    return definitions(before);
+  }
+
+  /**
+   * Ctrl+enter in a formula: what it says worked out, with what the note defines before it
+   * (a = 2, f(x) = x^2): `= value` put after it, or after an = it ends with. Again on one
+   * worked out (2 + 3 = 5): brought up to date.
+   */
+  workOut() {
+    const item = this.mathItem;
+    if (!item) return;
+    const root = item.root;
+    const eqs = root.flatMap((n, k) => (n.k === 'sym' && n.v === '=' ? [k] : []));
+    const after = (k: number) => (k < 0 ? 0 : eqs[k] + 1);
+    // what to work out: after the last =, or (ending with =, or with a value worked out before) the part before it
+    let from = after(eqs.length - 1), to = root.length;
+    const onEq = eqs.length > 0 && (from === root.length || isValueTex(toLatex(root.slice(from))));
+    if (onEq) (to = eqs.at(-1)!), (from = after(eqs.length - 2));
+    const tex = toLatex(root.slice(from, to));
+    const r = evaluate(tex, this.definitionsBefore(item));
+    // (a = 2 itself: what it defines is for the formulas after it)
+    if ('error' in r && onEq && eqs.length === 1 && define(toLatex(root), noDefs())) return this.flash('this formula gives a value a name: formulas after it can use it');
+    if ('error' in r) return this.flash(r.error);
+    this.checkpoint();
+    this.msel = null;
+    // (decimals in, decimals out: 0.1 + 0.2 is 0.3, not 3/10)
+    const value = valueTex(r.value, /\d\.\d/.test(tex));
+    if (onEq) root.splice(to + 1);
+    const cur: MCursor = { path: [], off: root.length };
+    M.insertParsed(root, cur, parseLatex(onEq ? value : `=${value}`));
+    this.mc = { path: [], off: root.length };
+  }
+
   /** Type `s` at the caret, the caret `back` characters before its end ([[|]]). */
   typeText(s: string, back = 0) {
     if (this.mode !== 'text' || this.literal) return;
@@ -3699,6 +3742,7 @@ export class Editor {
       case 'Down': case 'A-j': M.moveVert(root, cur, 'down'); return true;
       case 'Home': cur.path = []; cur.off = 0; return true;
       case 'End': cur.path = []; cur.off = root.length; return true;
+      case 'C-Enter': this.workOut(); return true;
       case 'Tab': if (!M.nextSlot(root, cur)) this.exitMath(true); return true;
       case 'S-Tab': if (!M.prevSlot(root, cur)) this.exitMath(false); return true;
       case 'C-z': this.undo(); return true;

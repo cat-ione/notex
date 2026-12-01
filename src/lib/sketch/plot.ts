@@ -4,8 +4,9 @@
 //   x^2/4 - 1
 //   x: -2pi..2pi        (the x range; y: … the y range, else it fits the curves)
 //
-// — read into functions of x (by math/read.ts: a small parser, no eval) and laid out as paths, axes, ticks and a legend in the box's own coordinates. Each line is typed as
-// math and saved as $LaTeX$; older notes have them as plain text, which reads the same.
+// — read into functions of x (by math/read.ts: a small parser, no eval) and laid out as paths,
+// axes, ticks and a legend in the box's own coordinates. Each line is typed as math and saved
+// as $LaTeX$; older notes have them as plain text, which reads the same.
 //
 // A line can be any equation. One solved for a variable (y = …, x = y^2, z = x^2 + y^2, x = zy)
 // is drawn from it, point by point; any other (x^2 + y^2 = 1) is traced where it holds. A line

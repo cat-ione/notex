@@ -20,6 +20,9 @@ import { block, BOX_KINDS, ch, chars, cmd, isFigure, math, sym, type BlockKind, 
 import type { Editor, PaletteEntry, PaletteCtx, PaletteItem } from '../editor.svelte';
 import { MATH_COMMON, MATH_WRAP, TABLE_ACTIONS, gridActions, SIZED, plainText, keyLabel, describeInserter, TAGS, BOX_DESC, MARK_DESC } from '../editor.svelte';
 
+/** Working a formula out, in the math palette. */
+const WORK_OUT = { desc: 'work it out: = its value  ctrl+enter', words: 'calculate compute evaluate value equals answer result' };
+
 export class Palette {
   constructor(private ed: Editor) {}
 
@@ -77,7 +80,9 @@ export class Palette {
       const gridItems = find(grid.map(([, n]) => n), (n) => grid.find(([, m]) => m === n)![2]).map((n) => ({ name: n, desc: grid.find(([, m]) => m === n)![2] }));
       // (a matrix of any size, as typed: pmatrix2x3)
       const sized = q && !names.includes(q) && sizedMatrix(q) ? [{ name: q, desc: `\\${q.replace(/\d+x\d+$/, '')}  ${q.replace(/^\D+/, '').replace('x', '×')}` }] : [];
-      return [...sized, ...gridItems, ...math.filter((m) => !grid.some(([, n]) => n === m.name)), ...extra];
+      // working it out: found when typed (by its name, or calculate, compute…)
+      const work = q && rank(['eval'], q, () => 0, () => WORK_OUT.words).length ? [{ name: 'eval', desc: WORK_OUT.desc }] : [];
+      return [...sized, ...gridItems, ...work, ...math.filter((m) => !grid.some(([, n]) => n === m.name)), ...extra];
     }
     const cmds = this.textCommands();
     // what fits where the caret is comes first (as typed, an exact name still wins)
@@ -307,6 +312,7 @@ export class Palette {
       const at = M.gridAt(item.root, this.ed.mc), acts = at ? gridActions(at.node.name) : [];
       const ga = acts.find(([, n]) => n === q) ?? acts.find(([, n]) => n === name);
       if (ga) return picks(ga[1]), this.ed.menus.matrixCommand(ga[0]);
+      if (name === 'eval' || (q === 'eval' && !MATH_PALETTE.eval)) return picks('eval'), this.ed.workOut();
       this.ed.checkpoint();
       // Exact names win over the highlighted suggestion; user snippets win over built-ins.
       const user = this.ed.config.snippets.math;

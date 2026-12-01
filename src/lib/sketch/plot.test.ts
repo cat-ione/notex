@@ -291,11 +291,29 @@ describe('a graph reads what typed math writes', () => {
     [R`\frac{d}{dx}\left(\sin x\right)`, 0, 1],
     [R`\frac{d^{2}}{dx^{2}}x^{3}`, 2, 12],
     [R`\frac{\partial}{\partial x}x^{2}`, 3, 6],
+    [R`\lim_{h\to 0}\frac{\sin(x+h)-\sin x}{h}`, 1, Math.cos(1)],
+    [R`\lim_{n\to\infty}\left(1+\frac{x}{n}\right)^{n}`, 1, Math.E],
+    [R`\begin{cases}x^{2} & x<0\\ x & 0\le x<1\\ 1 & \text{otherwise}\end{cases}`, -2, 4],
+    [R`\begin{cases}x^{2} & x<0\\ x & 0\le x<1\\ 1 & \text{otherwise}\end{cases}`, 0.5, 0.5],
+    [R`\begin{cases}x^{2} & x<0\\ x & 0\le x<1\\ 1 & \text{otherwise}\end{cases}`, 7, 1],
+    [R`\begin{vmatrix}x & 1\\ 2 & 3\end{vmatrix}`, 2, 4],
   ])('%s at %s is %s', (src, x, want) => {
     expect(compile(src)(x)).toBeCloseTo(want, 4);
   });
+  it('a limit from one side, and one that is not there (the sides differ)', () => {
+    expect(compile(R`\lim_{x\to 0^{+}}\frac{|x|}{x}`)(0)).toBe(1);
+    expect(compile(R`\lim_{x\to 0^-}\frac{|x|}{x}`)(0)).toBe(-1);
+    expect(compile(R`\lim_{t\to 0}\frac{|t|}{t}`)(0)).toBeNaN();
+    expect(compile(R`\lim_{t\to 0}\frac{1}{t^{2}}`)(0)).toBe(Infinity);
+  });
+  it('y = cases is drawn from it, piece by piece: no line joins the pieces where it jumps', () => {
+    const spec = parsePlot(R`y=\begin{cases}x^{2} & x<0\\ x+1 & x\ge 0\end{cases}` + '\nx: -2..2\ny: -1..5');
+    expect(spec.fns[0]).toMatchObject({ solve: 'y' });
+    const g = plotGeometry(spec, { x: 0, y: 0, w: 200, h: 100 });
+    expect(g.curves[0].d.match(/M/g)).toHaveLength(2);
+  });
   it.each([
-    [R`\lim_{x\to 0}x`, /aren’t drawn/],
+    [R`\sum n`, /both its limits/],
     [R`\sum n`, /both its limits/],
     [R`\sum_{1}^{5}n`, /its letter/],
     [R`\int x`, /both its limits/],

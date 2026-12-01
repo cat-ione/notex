@@ -143,3 +143,36 @@ test('delete takes away one bracket at a time too: before brackets the opening o
   await type(page, 'c)$');
   expect((await formulas(page))[1]).toBe('a(bc)');
 });
+
+test('ctrl+enter works a formula out, with what the note defines before it; again, brings it up to date', async ({ page }) => {
+  await formula(page, 'a=2');
+  await type(page, ' and ');
+  await formula(page, 'f(x)=x^2+a');
+  await type(page, ', so ');
+  await type(page, '$f(3)');
+  await page.keyboard.press('Control+Enter');
+  expect((await formulas(page))[2]).toBe('f(3)=11');
+  // ends with =: the value after it
+  await type(page, '$, and ');
+  await type(page, '$2^(10)=');
+  await page.keyboard.press('Control+Enter');
+  expect((await formulas(page))[3]).toBe('2^{10}=1024');
+  // a changes: worked out again, the old value goes
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Control+Home');
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Backspace');
+  await type(page, '5');
+  expect((await formulas(page))[0]).toBe('a=5');
+  await page.locator('.math').nth(2).click();
+  await page.keyboard.press('Control+Enter');
+  expect((await formulas(page))[2]).toBe('f(3)=14');
+  // what's wrong is said
+  await page.keyboard.press('End');
+  await type(page, '+q');
+  await page.keyboard.press('Control+Enter');
+  await expect.poll(() => ed(page, (e) => e.message)).toContain('q has no value yet');
+});
