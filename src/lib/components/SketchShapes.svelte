@@ -3,8 +3,9 @@
   // lines with their heads, boxes, ellipses, diamonds and their labels; the selection and its
   // handles; the shape being drawn and the selection rectangle; graphs of functions.
   import type { Id } from '$lib/model';
-  import { curveColor, parsePlot, sliderName, sliderValue, plot3dGeometry, plotGeometry, VIEW, type Plot3dGeom, type PlotGeom, type Slider } from '$lib/sketch/plot';
+  import { curveColor, parsePlot, type PlotSpec, type View, sliderName, sliderValue, plot3dGeometry, plotGeometry, VIEW, type Plot3dGeom, type PlotGeom, type Slider } from '$lib/sketch/plot';
   import type { Defs } from '$lib/math/read';
+  import { GL_N, QUICK_N, gl3d, paint3d, render3d } from '$lib/sketch/render3d';
   import { plotLineTex, renderLabel } from '$lib/labels';
   import {
     diamondPath, HL_PX, inkPoints, isBox, lineEnds, lineLabelBox, lookupIn, penOutline, smoothPath, strokePx,
@@ -72,26 +73,65 @@
     return plain.length * 7.5 + 8;
   }
   /** A graph laid out (kept while its label and box are the same: a curve is hundreds of points). */
-  type Laid = ({ three?: false } & PlotGeom | { three: true } & Plot3dGeom) & { legend: string[]; sliders: Slider[] };
+  /**
+   * (a 3D graph drawn by the graphics card, see render3d: `layers`, each function's picture, and
+   * `gl`, what to draw it again from as it's turned)
+   */
+  type Laid = ({ three?: false } & PlotGeom | { three: true; layers?: { i: number; href: string }[] | null; gl?: { spec: PlotSpec; view: View; box: Box } } & Plot3dGeom) & { legend: string[]; sliders: Slider[] };
   const plots = new Map<string, Laid>();
+  /**
+   * 3D graphs drawn finely (by key): a graph is drawn coarsely at once as it changes (a slider
+   * moved, typed in, panned), and finely once it's been still a moment (`due`, by shape).
+   */
+  const fine = new Map<string, Laid>();
+  const due = new Map<Id, ReturnType<typeof setTimeout>>();
+  /** (one more fine drawing is ready: the graphs are drawn again) */
+  let ready = $state(0);
   /** The definitions the graphs kept were drawn with (others: drawn afresh). */
   let drawnWith: Defs | null = null;
   function plotOf(s: Shape & { x: number; y: number; w: number; h: number; label?: string; view?: [number, number]; params?: Record<string, number> }, turned = false): Laid {
     const read = () => parsePlot(s.label ?? '', { defs, values: s.params });
+    const box = { x: s.x, y: s.y, w: s.w, h: s.h }, view = s.view ?? VIEW;
+    const key = `${s.label ?? ''}|${s.x},${s.y},${s.w},${s.h}|${s.view ?? ''}|${s.params ? JSON.stringify(s.params) : ''}`;
+    /** A 3D graph: by the graphics card if it can be (`turned`: no pictures, it's drawn on a canvas each frame). */
+    const three = (spec: PlotSpec, turned: boolean): Laid => {
+      const legend = spec.fns.map((f) => f.line), sliders = spec.sliders ?? [];
+      const drawn = (n: number, layers: { i: number; href: string }[] | null): Laid =>
+        ({ three: true, ...plot3dGeometry(spec, box, view, n, false, true), layers, gl: { spec, view, box }, legend, sliders });
+      if (gl3d()) {
+        if (turned) return drawn(GL_N, null);
+        const quick = render3d(spec, box, view, QUICK_N);
+        if (quick) {
+          clearTimeout(due.get(s.id));
+          due.set(s.id, setTimeout(() => {
+            due.delete(s.id);
+            const layers = render3d(spec, box, view, GL_N);
+            if (!layers) return;
+            if (fine.size > 16) fine.clear();
+            fine.set(key, drawn(GL_N, layers));
+            ready++;
+          }, 250));
+          return drawn(QUICK_N, quick);
+        }
+      }
+      return { three: true, ...plot3dGeometry(spec, s, view, 32, turned), legend, sliders };
+    };
     if (turned) {
       // (a new way each frame: not kept, and its patches as points for the canvas)
       const spec = read();
       const legend = spec.fns.map((f) => f.line), sliders = spec.sliders ?? [];
-      return spec.three ? { three: true, ...plot3dGeometry(spec, s, s.view ?? VIEW, 32, true), legend, sliders } : { ...plotGeometry(spec, s), legend, sliders };
+      return spec.three ? three(spec, true) : { ...plotGeometry(spec, s), legend, sliders };
     }
-    if (defs !== drawnWith) plots.clear(), (drawnWith = defs);
-    const key = `${s.label ?? ''}|${s.x},${s.y},${s.w},${s.h}|${s.view ?? ''}|${s.params ? JSON.stringify(s.params) : ''}`;
+    if (defs !== drawnWith) plots.clear(), fine.clear(), (drawnWith = defs);
+    void ready;
+    const done = fine.get(key);
+    if (done) return done;
     let g = plots.get(key);
     if (!g) {
       if (plots.size > 64) plots.clear();
       const spec = read();
       const legend = spec.fns.map((f) => f.line), sliders = spec.sliders ?? [];
-      g = spec.three ? { three: true, ...plot3dGeometry(spec, s, s.view ?? VIEW), legend, sliders } : { ...plotGeometry(spec, s), legend, sliders };
+      g = spec.three ? three(spec, false) : { ...plotGeometry(spec, s), legend, sliders };
       plots.set(key, g);
     }
     return g;
@@ -136,8 +176,20 @@
   const patchFill = (i: number, c: string | undefined, lit: number, colors?: (string | null)[]) => `color-mix(in srgb, ${curveColor(i, c, colors)} ${Math.round(25 + lit * 75)}%, #000)`;
 
   /** A 3D graph's patches drawn on a canvas, while it's being turned (as the svg draws them, back to front). */
-  function paint(canvas: HTMLCanvasElement, p: { g: Plot3dGeom; color?: string; colors?: (string | null)[] }) {
-    const draw = ({ g, color, colors }: { g: Plot3dGeom; color?: string; colors?: (string | null)[] }) => {
+  function paint(canvas: HTMLCanvasElement, p: { g: Laid & { three: true }; color?: string; colors?: (string | null)[] }) {
+    const draw = ({ g, color, colors }: { g: Laid & { three: true }; color?: string; colors?: (string | null)[] }) => {
+      // (by the graphics card: each function in its colour, as the theme has it)
+      if (g.gl) {
+        const rgb = new Map<number, number[]>();
+        const of = (i: number) => {
+          if (!rgb.has(i)) {
+            canvas.style.color = curveColor(i, color, colors);
+            rgb.set(i, (getComputedStyle(canvas).color.match(/[\d.]+/g) ?? ['0', '0', '0']).map(Number));
+          }
+          return rgb.get(i)!;
+        };
+        if (paint3d(canvas, g.gl.spec, g.gl.box, g.gl.view, of)) return;
+      }
       const r = canvas.getBoundingClientRect();
       const k = ((r.width || g.area.w) / g.area.w) * (window.devicePixelRatio || 1);
       const w = Math.max(1, Math.round(g.area.w * k)), h = Math.max(1, Math.round(g.area.h * k));
@@ -252,6 +304,20 @@
           <clipPath id="plot-{s.id}"><rect x={g.area.x} y={g.area.y} width={g.area.w} height={g.area.h} /></clipPath>
           {#if turnView}
             <foreignObject class="pturn" x={g.area.x} y={g.area.y} width={g.area.w} height={g.area.h}><canvas use:paint={{ g, color: s.color, colors: s.colors }}></canvas></foreignObject>
+          {:else if g.layers}
+            <!-- (drawn by the graphics card: each function's picture, its shade in grey, colours it as
+                 the shade of black under it and its colour over it, so a theme's inks apply) -->
+            <defs>
+              {#each g.layers as l (l.i)}
+                <image id="p3i-{s.id}-{l.i}" href={l.href} x={g.area.x} y={g.area.y} width={g.area.w} height={g.area.h} preserveAspectRatio="none" />
+                <mask id="p3a-{s.id}-{l.i}" maskUnits="userSpaceOnUse" x={g.area.x} y={g.area.y} width={g.area.w} height={g.area.h} style="mask-type: alpha"><use href="#p3i-{s.id}-{l.i}" /></mask>
+                <mask id="p3l-{s.id}-{l.i}" maskUnits="userSpaceOnUse" x={g.area.x} y={g.area.y} width={g.area.w} height={g.area.h}><use href="#p3i-{s.id}-{l.i}" /></mask>
+              {/each}
+            </defs>
+            {#each g.layers as l (l.i)}
+              <rect class="p3d" x={g.area.x} y={g.area.y} width={g.area.w} height={g.area.h} fill="#000" mask="url(#p3a-{s.id}-{l.i})" />
+              <rect class="p3d" x={g.area.x} y={g.area.y} width={g.area.w} height={g.area.h} fill={curveColor(l.i, s.color, s.colors)} mask="url(#p3l-{s.id}-{l.i})" />
+            {/each}
           {:else}
           <g clip-path="url(#plot-{s.id})">
             <!-- (a traced surface's patches are small triangles: their edges in their own colour, so no seams show) -->

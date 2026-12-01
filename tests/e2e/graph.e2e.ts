@@ -147,6 +147,16 @@ test('a click in a graph’s formula puts the caret there; a drag selects in it,
   expect(label.length).toBeLessThan('$2x+123$'.length);
 });
 
+/**
+ * The pictures a 3D graph in the note is drawn as (by the graphics card, one a function): how much
+ * each holds (its PNG's length: a blank one is a few hundred characters).
+ */
+const pictures = (page: Page) => page.locator('svg.canvas .plot.three defs image').evaluateAll((els) => els.map((e) => e.getAttribute('href')?.length ?? 0));
+const drawn3d = async (page: Page, fns = 1) => {
+  await expect.poll(() => pictures(page).then((p) => p.length)).toBe(fns);
+  for (const n of await pictures(page)) expect(n).toBeGreaterThan(4000);
+};
+
 const views = (page: Page) => ed(page, (e) => e.doc.blocks.flatMap((b: any) => (b.shapes ?? []).filter((s: any) => s.k === 'plot').map((s: any) => s.view ?? null)));
 
 test('a graph in x and y is drawn in 3D: a shaded surface in a box, x, y and z round it', async ({ page }) => {
@@ -154,7 +164,7 @@ test('a graph in x and y is drawn in 3D: a shaded surface in a box, x, y and z r
   await page.keyboard.type('z = x^2 - y^2');
   await page.keyboard.press('Escape');
   expect(await plots(page)).toEqual(['$z=x^{2}-y^{2}$']);
-  expect(await page.locator('svg.canvas .psurf').count()).toBeGreaterThan(400);
+  await drawn3d(page);
   await expect(page.locator('svg.canvas .pname')).toHaveText(['x', 'y', 'z']);
   await expect(page.locator('svg.canvas .perr')).toHaveCount(0);
   await page.locator('svg.canvas .plot').screenshot({ path: 'test-results/graph3d.png' });
@@ -207,7 +217,7 @@ test('how a 3D graph is turned is kept with the note', async ({ page }) => {
   await page.reload();
   await page.waitForFunction(() => (window as any).__nx);
   expect(await views(page)).toEqual(was);
-  expect(await page.locator('svg.canvas .psurf').count()).toBeGreaterThan(400);
+  await drawn3d(page);
 });
 
 test('an equation solved for x is drawn from it, in 2D (x = y^2) and in 3D (x = zy)', async ({ page }) => {
@@ -222,7 +232,7 @@ test('an equation solved for x is drawn from it, in 2D (x = y^2) and in 3D (x = 
   await page.keyboard.type('x = zy');
   await page.keyboard.press('Escape');
   expect(await plots(page)).toEqual(['$x=zy$']);
-  expect(await page.locator('svg.canvas .psurf.mesh').count()).toBeGreaterThan(400);
+  await drawn3d(page);
   await expect(page.locator('svg.canvas .perr')).toHaveCount(0);
   await page.locator('svg.canvas .plot').screenshot({ path: 'test-results/graph-xzy.png' });
 });
@@ -238,7 +248,7 @@ test('any other equation is traced: a circle in 2D, a sphere in 3D', async ({ pa
   await page.keyboard.press('Control+a');
   await page.keyboard.type('x^2 + y^2 + z^2 = 1');
   await page.keyboard.press('Escape');
-  expect(await page.locator('svg.canvas .psurf').count()).toBeGreaterThan(300);
+  await drawn3d(page);
   await expect(page.locator('svg.canvas .perr')).toHaveCount(0);
   await page.locator('svg.canvas .plot').screenshot({ path: 'test-results/graph-sphere.png' });
 });
@@ -333,7 +343,7 @@ test('a curve in 3D: (cos t, sin t, t) a helix, drawn as a line in the box', asy
   await page.keyboard.press('Escape');
   await expect(page.locator('svg.canvas .perr')).toHaveCount(0);
   await expect(page.locator('svg.canvas .plot.three')).toHaveCount(1);
-  expect(await page.locator('svg.canvas .pline').count()).toBeGreaterThan(300);
+  await drawn3d(page);
   await page.locator('svg.canvas .plot').screenshot({ path: 'test-results/graph-helix.png' });
 });
 

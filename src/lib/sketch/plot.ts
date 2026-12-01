@@ -870,9 +870,10 @@ type Range = [number, number];
  * A patch of a surface in the graph's own coordinates (`mesh`: one of a grid, its edges shown;
  * `wall`: where a region meets a side of the box, which side: its axis × 2, + 1 at its top end).
  */
-type Patch3 = { p: number[][]; i: number; mesh: boolean; wall?: number; line?: boolean; dot?: boolean };
+/** (`axes`: a surface given by one variable, the two it's given over: its grid lines go along them) */
+export type Patch3 = { p: number[][]; i: number; mesh: boolean; wall?: number; line?: boolean; dot?: boolean; axes?: [number, number] };
 /** A 3D graph's surfaces, and the box they're in: kept while what it plots is the same (turning it only draws them again). */
-type Solid = {
+export type Solid = {
   patches: Patch3[];
   ranges: [Range, Range, Range];
   scale: number[];
@@ -1005,11 +1006,12 @@ function isosurface(F: (x: number, y: number, z: number) => number, rs: [Range, 
 }
 
 /** What a 3D graph plots, as patches in its box (see Solid). */
-function solidOf(spec: PlotSpec, n: number): Solid {
+/** A 3D graph's surfaces in their box, with `n` patches along each side of a surface (kept while it plots the same). */
+export function solidOf(spec: PlotSpec, n: number): Solid {
   const key = `${n}|${spec.fns.map((f) => f.line).join('\n')}|${spec.xr}|${spec.yr}|${spec.zr}|${spec.key ?? ''}`;
   let s = solids.get(key);
   if (!s) {
-    if (solids.size > 32) solids.clear();
+    if (solids.size > 12) solids.clear();
     s = buildSolid(spec, n);
     solids.set(key, s);
   }
@@ -1057,8 +1059,9 @@ function buildSolid(spec: PlotSpec, n: number): Solid {
   }
   let ranges: [Range, Range, Range] = [xr, yr, zr ?? yr];
   const traced = surfaces.filter((f) => f.solve === null);
-  // (a traced surface: a little coarser than one given by a variable, as it makes many more patches)
-  const m = Math.round(n * 0.7);
+  // (a traced surface: a little coarser than one given by a variable, as it makes many more patches;
+  // its samples grow as the cube of it, so never too fine)
+  const m = Math.min(Math.round(n * 0.7), n > 64 ? 36 : 22);
   // equations and curves alone, no range written: the box framed on what they draw (a small
   // sphere not lost in it; a curve whole, as it isn't cut off at the box)
   if (traced.length + curves.length + points.length === fs.length && fs.length && !fs.some((f) => f.region) && !spec.ranged) {
@@ -1087,21 +1090,67 @@ function buildSolid(spec: PlotSpec, n: number): Solid {
     const [a, b] = [0, 1, 2].filter((q) => q !== v);
     const ws = fn.solve === 'z' ? zgrids[heights.indexOf(fn)] : grid(fn, a, b, ranges[a], ranges[b]);
     const span = hi[v] - lo[v];
-    for (let j = 0; j < n; j++) for (let k = 0; k < n; k++) {
-      const ks = [j * (n + 1) + k, j * (n + 1) + k + 1, (j + 1) * (n + 1) + k + 1, (j + 1) * (n + 1) + k];
-      const w = ks.map((q) => ws[q]);
-      if (w.some(Number.isNaN)) continue;
+    const val = (pa: number, pb: number) => {
+      const q = [0, 0, 0];
+      q[a] = pa;
+      q[b] = pb;
+      const w = fn.f(q[0], q[1], q[2]);
+      return Number.isFinite(w) ? w : NaN;
+    };
+    // the grid's cells: (a0, a1, b0, b1, its heights at its corners in turn round it)
+    type Cell = [number, number, number, number, number[]];
+    const ra = ranges[a], rb = ranges[b];
+    const A = (k: number) => ra[0] + ((ra[1] - ra[0]) * k) / n, B = (j: number) => rb[0] + ((rb[1] - rb[0]) * j) / n;
+    let cells: Cell[] = [];
+    for (let j = 0; j < n; j++) for (let k = 0; k < n; k++)
+      cells.push([A(k), A(k + 1), B(j), B(j + 1), [ws[j * (n + 1) + k], ws[j * (n + 1) + k + 1], ws[(j + 1) * (n + 1) + k + 1], ws[(j + 1) * (n + 1) + k]]]);
+    // A fine grid (drawn by the graphics card) splits cells in four where they bend, or leave the
+    // box, or jump (steep, or an asymptote), twice at most: those worst first, as many as there's
+    // room for, all over the surface at once (so no part of it is left coarser than the rest).
+    for (let depth = 0; depth < (n >= 64 ? 2 : 0); depth++) {
+      const worst: { c: Cell; mid: number; err: number }[] = [];
+      for (const c of cells) {
+        const w = c[4];
+        if (w[0] !== w[0] || w[1] !== w[1] || w[2] !== w[2] || w[3] !== w[3]) continue;
+        const wlo = Math.min(w[0], w[1], w[2], w[3]), whi = Math.max(w[0], w[1], w[2], w[3]);
+        const mid = val((c[0] + c[1]) / 2, (c[2] + c[3]) / 2);
+        const err = (wlo < lo[v] && whi > lo[v]) || (wlo < hi[v] && whi > hi[v]) || whi - wlo > span * 2 ? Infinity : Math.abs(mid - (w[0] + w[1] + w[2] + w[3]) / 4) / span;
+        if (err > 0.01) worst.push({ c, mid, err });
+      }
+      const room = Math.floor((60000 - cells.length) / 3);
+      if (room <= 0 || !worst.length) break;
+      worst.sort((p, q) => q.err - p.err);
+      const split = new Set(worst.slice(0, room).map((q) => q.c));
+      const mids = new Map(worst.map((q) => [q.c, q.mid]));
+      const next: Cell[] = [];
+      for (const c of cells) {
+        if (!split.has(c)) {
+          next.push(c);
+          continue;
+        }
+        const [a0, a1, b0, b1, w] = c, mid = mids.get(c)!;
+        const am = (a0 + a1) / 2, bm = (b0 + b1) / 2;
+        const s0 = val(am, b0), s1 = val(a1, bm), s2 = val(am, b1), s3 = val(a0, bm);
+        next.push([a0, am, b0, bm, [w[0], s0, mid, s3]], [am, a1, b0, bm, [s0, w[1], s1, mid]], [am, a1, bm, b1, [mid, s1, w[2], s2]], [a0, am, bm, b1, [s3, mid, s2, w[3]]]);
+      }
+      cells = next;
+    }
+    const at = (pa: number, pb: number, pw: number) => {
+      const pt = [0, 0, 0];
+      pt[a] = pa;
+      pt[b] = pb;
+      pt[v] = pw;
+      return pt;
+    };
+    for (const [a0, a1, b0, b1, w] of cells) {
+      if (w[0] !== w[0] || w[1] !== w[1] || w[2] !== w[2] || w[3] !== w[3]) continue;
+      const wlo = Math.min(w[0], w[1], w[2], w[3]), whi = Math.max(w[0], w[1], w[2], w[3]);
       // (across an asymptote: no wall joining its two sides)
-      if (Math.max(...w) - Math.min(...w) > span * 2) continue;
-      const p = ks.map((q, c) => {
-        const pt = [0, 0, 0];
-        pt[a] = ranges[a][0] + ((ranges[a][1] - ranges[a][0]) * (q % (n + 1))) / n;
-        pt[b] = ranges[b][0] + ((ranges[b][1] - ranges[b][0]) * Math.floor(q / (n + 1))) / n;
-        pt[v] = w[c];
-        return pt;
-      });
-      const cut = clipToBox(p, lo, hi);
-      if (cut.length >= 3) patches.push({ p: cut, i, mesh: true });
+      if (whi - wlo > span * 2) continue;
+      const p = [at(a0, b0, w[0]), at(a1, b0, w[1]), at(a1, b1, w[2]), at(a0, b1, w[3])];
+      // (most cells are inside the box: only those reaching out of it are cut)
+      const cut = wlo >= lo[v] && whi <= hi[v] ? p : clipToBox(p, lo, hi);
+      if (cut.length >= 3) patches.push({ p: cut, i, mesh: true, axes: [a, b] });
     }
   });
   // a point: a dot, if it's in the box
@@ -1179,6 +1228,8 @@ export type Plot3dGeom = {
   area: Box;
   /** How data goes onto the page: the box's ranges, each side's length in the -1..1 box, and pixels per unit of it. */
   frame: Frame3d;
+  /** Where the -1..1 box's middle goes on the page, and the light (for drawing it otherwise, see render3d). */
+  camera: { cx: number; cy: number; light: number[] };
 };
 export type Frame3d = { ranges: [number, number][]; scale: number[]; k: number };
 
@@ -1204,9 +1255,10 @@ export function zoom3d(spec: PlotSpec, k: number): { xr: [number, number]; yr: [
 
 /**
  * A 3D graph laid out in box `b`, turned as `view` says (`n`: patches along each side of a
- * surface; `raw`: each patch's corners as numbers, not a path, for a canvas while it's turned).
+ * surface; `raw`: each patch's corners as numbers, not a path, for a canvas while it's turned;
+ * `bare`: no patches, only the box round them, its ticks, and how to draw them otherwise).
  */
-export function plot3dGeometry(spec: PlotSpec, b: Box, view: View = VIEW, n = 32, raw = false): Plot3dGeom {
+export function plot3dGeometry(spec: PlotSpec, b: Box, view: View = VIEW, n = 32, raw = false, bare = false): Plot3dGeom {
   const rows = spec.sliders?.length ?? 0;
   const area: Box = { x: b.x + 6, y: b.y + 6, w: Math.max(10, b.w - 12), h: Math.max(10, b.h - 12 - rows * SLIDER_ROW) };
   const solid = solidOf(spec, n);
@@ -1244,7 +1296,7 @@ export function plot3dGeometry(spec: PlotSpec, b: Box, view: View = VIEW, n = 32
   // faces the light, either side
   const { units, from, normals } = solid;
   const [lx, ly, lz] = light.map((c) => c / ll);
-  const patches = solid.patches.map((q, k) => {
+  const patches = (bare ? [] : solid.patches).map((q, k) => {
     const pts: number[] = [];
     let near = 0;
     for (let c = from[k]; c < from[k + 1]; c++) {
@@ -1266,7 +1318,7 @@ export function plot3dGeometry(spec: PlotSpec, b: Box, view: View = VIEW, n = 32
     c[w >> 1] = (w & 1 ? 1 : -1) * [sx, sy, sz][w >> 1];
     return screen(c[0], c[1], c[2]).near > screen(0, 0, 0).near;
   };
-  const shown = patches.filter((q, k) => {
+  const shown = bare ? [] : patches.filter((q, k) => {
     const w = solid.patches[k].wall;
     if (w === undefined) return true;
     if (!facing(w)) return false;
@@ -1337,6 +1389,7 @@ export function plot3dGeometry(spec: PlotSpec, b: Box, view: View = VIEW, n = 32
     names,
     sliderRows: { y: area.y + area.h + 4, h: SLIDER_ROW },
     frame: { ranges: solid.ranges, scale: solid.scale, k: k3 },
+    camera: { cx, cy, light: [lx, ly, lz] },
     errors: spec.fns.filter((f) => f.err).map((f) => `${f.src}: ${f.err}`),
     area,
   };

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { compile, curveColor, niceRange, pan3d, parsePlot, plotGeometry, rangeLine, ticks, zoom3d } from './plot';
+import { compile, curveColor, niceRange, pan3d, parsePlot, plotGeometry, rangeLine, solidOf, ticks, zoom3d } from './plot';
 
 describe('expressions in x', () => {
   it.each([
@@ -599,5 +599,18 @@ describe('panning and zooming a 3D graph', () => {
     expect(r.xr).toEqual([1, 3]);
     expect(r.zr).toBeUndefined();
     expect(zoom3d(parsePlot('z = x y\nz: -2..2'), 2).zr).toEqual([-4, 4]);
+  });
+});
+
+describe('a 3D graph drawn finely', () => {
+  it('splits its cells where it bends and where it leaves the box, so a steep surface reaches further', () => {
+    const saddle = parsePlot('z = x^2 - y^2\nx: -40..40\ny: -40..40\nz: -5..5');
+    const far = (n: number) => Math.max(...solidOf(saddle, n).patches.flatMap((q) => q.p.map((p) => Math.abs(p[0]))));
+    expect(far(120)).toBeGreaterThan(far(32) + 5);
+    // (where it's smooth, as it was: the grid's own cells)
+    expect(solidOf(parsePlot('z = x + y'), 120).patches).toHaveLength(120 * 120);
+  });
+  it('keeps a surface’s grid lines along the two axes it’s given over', () => {
+    expect(solidOf(parsePlot('x = y z'), 32).patches[0].axes).toEqual([1, 2]);
   });
 });
