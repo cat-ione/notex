@@ -130,3 +130,16 @@ test('a ( typed before a ) on its own pairs with it, and backspace takes away on
   await type(page, ')$');
   expect((await formulas(page))[1]).toBe('(x+1)');
 });
+
+test('delete takes away one bracket at a time too: before brackets the opening one, at the end inside them the closing one', async ({ page }) => {
+  await type(page, '$a(b)c');
+  for (let k = 0; k < 4; k++) await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('Delete');
+  await type(page, '$');
+  expect(await formulas(page)).toEqual(['ab)c']);
+  await page.keyboard.press('Enter');
+  await type(page, '$a(b');
+  await page.keyboard.press('Delete');
+  await type(page, 'c)$');
+  expect((await formulas(page))[1]).toBe('a(bc)');
+});

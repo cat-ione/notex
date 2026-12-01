@@ -10,12 +10,13 @@ const allSubs = Object.fromEntries(SUB_GROUPS.map((g) => [g.id, true]));
 // most tests type names (alpha, sum, sqrt…): every substitution group on
 M.setSubstitutions(allSubs);
 
-/** Type a string into an empty formula. `‹` = backspace, `←`/`→` = left/right, `␣` = space, `⇥` = tab. */
+/** Type a string into an empty formula. `‹` = backspace, `⌦` = delete, `←`/`→` = left/right, `␣` = space, `⇥` = tab. */
 function typed(keys: string) {
   const root: MRow = [];
   const cur: MCursor = { path: [], off: 0 };
   for (const k of keys) {
     if (k === '‹') M.backspace(root, cur);
+    else if (k === '⌦') M.deleteForward(root, cur);
     else if (k === '→') M.moveRight(root, cur);
     else if (k === '←') M.moveLeft(root, cur);
     else if (k === '␣') M.space(root, cur);
@@ -540,5 +541,20 @@ describe('brackets typed one at a time', () => {
   it('empty brackets still go at once', () => {
     expect(typed('(‹').tex).toBe('');
     expect(typed('a()‹').tex).toBe('a');
+    expect(typed('a()←⌦').tex).toBe('a');
+    expect(typed('a(⌦').tex).toBe('a');
+  });
+  it('delete does the same the other way round: before brackets, only the opening one goes; at the end inside them, only the closing one', () => {
+    // a(b)c, the caret before the (: ab)c, the caret still before the b
+    // (← goes into the brackets and through them: four to reach the ( from the end)
+    const before = typed('a(b)c←←←←⌦');
+    expect(before.tex).toBe('ab)c');
+    expect(before.cur).toMatchObject({ path: [], off: 1 });
+    // inside, at the end: a(bc, the caret where the ) was
+    const inside = typed('a(b⌦');
+    expect(inside.tex).toBe('a(b');
+    expect(inside.cur).toMatchObject({ path: [], off: 3 });
+    // and a bracket typed again pairs with the one left: (x)+1 → x+1 → (x+1)
+    expect(typed('(x)+1←←←⌦→→→→)').tex).toBe('(x+1)');
   });
 });

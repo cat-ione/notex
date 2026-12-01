@@ -333,6 +333,13 @@ export function deleteForward(root: MRow, cur: MCursor): boolean {
   const r = rowAt(root, cur.path);
   if (cur.off < r.length) {
     const n = r[cur.off];
+    // right before brackets with something in them: only the opening one goes (as backspace,
+    // the other way round)
+    const pair = bracketOf(n);
+    if (pair && n.k === 'cmd' && n.slots[0].length) {
+      r.splice(cur.off, 1, ...n.slots[0], sym(symbolFor(pair.close)));
+      return true;
+    }
     if (hasSlots(n) && n.slots.some((s) => s.length)) {
       enter(cur, cur.off, 0, false, root);
       return true;
@@ -350,6 +357,16 @@ export function deleteForward(root: MRow, cur: MCursor): boolean {
       return true;
     }
     r.splice(cur.off, 1);
+    return true;
+  }
+  // at the end of what's in brackets: only the closing one goes (empty brackets: both)
+  const p = parentOf(root, cur);
+  const pair = p && bracketOf(p.node);
+  if (p && pair) {
+    const inner = p.node.slots[0];
+    cur.path.pop();
+    p.row.splice(p.step.i, 1, ...(inner.length ? [sym(symbolFor(pair.open)), ...inner] : []));
+    cur.off = p.step.i + (inner.length ? inner.length + 1 : 0);
     return true;
   }
   return false;
