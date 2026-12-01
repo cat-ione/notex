@@ -470,9 +470,9 @@
       <!-- (its own coordinates, scaled down to fit a narrower page; a drawing on it is on the diagram) -->
       <svg class="canvas" class:tool-select={on && ed.sketch.tool === 'select'} viewBox="0 0 {blk.w ?? 720} {blk.h ?? 280}" style:width="min(100%, calc({blk.w ?? 720}px * var(--zoom, 1)))" data-nx={blk.id} role="img" aria-label="diagram">
         {#if on}
-          <SketchShapes shapes={blk.shapes ?? []} sel={ed.sketch.sel} draft={ed.sketch.draft} marquee={ed.sketch.marquee} lasso={ed.sketch.lasso} handles={ed.sketch.handles()} selBox={ed.sketch.selBox} editing={ed.sketch.editing} live={ed.sketch.editing && ed.noteEd.liveLabel(ed.sketch.editing)} turning={ed.sketch.turning} big={ed.pointer !== 'mouse'} />
+          <SketchShapes shapes={blk.shapes ?? []} defs={ed.plotDefs} onslide={(id, n, v, first) => ed.sketch.slide(id, n, v, first)} sel={ed.sketch.sel} draft={ed.sketch.draft} marquee={ed.sketch.marquee} lasso={ed.sketch.lasso} handles={ed.sketch.handles()} selBox={ed.sketch.selBox} editing={ed.sketch.editing} live={ed.sketch.editing && ed.noteEd.liveLabel(ed.sketch.editing)} turning={ed.sketch.turning} big={ed.pointer !== 'mouse'} />
         {:else}
-          <SketchShapes shapes={blk.shapes ?? []} />
+          <SketchShapes shapes={blk.shapes ?? []} defs={ed.plotDefs} onslide={(id, n, v, first) => ed.sketch.slide(id, n, v, first)} />
         {/if}
       </svg>
       {#if !blk.shapes?.length && !on}<span class="dhint">{ed.input === 'mouse' ? 'an empty diagram: click it to draw' : 'an empty diagram: ctrl+shift+d to draw'}</span>{/if}

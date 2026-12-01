@@ -15,7 +15,7 @@
 // right-click menu, a drawing's note, layout, the file, paper, the palette), each holding
 // the editor as the Sketcher does.
 
-import { flushSync, tick } from 'svelte';
+import { flushSync, tick, untrack } from 'svelte';
 import { innerHeight, innerWidth } from 'svelte/reactivity/window';
 import { arrowGeo, attachAt, curveThrough, defaultBend, nextSide, sideName, type ArrowGeo, type Outline } from './arrows';
 import { INKS, MARK_KINDS, markGeo, type MarkGeo } from './marks';
@@ -1819,6 +1819,8 @@ export class Editor {
       this.setZoom(this.zoom * Math.exp(-Math.max(-60, Math.min(60, e.deltaY)) * 0.006), e);
       return;
     }
+    // over a selected graph, while drawing: it zooms
+    if (this.mode === 'sketch' && this.sketch.wheelGraph(e)) return;
     if (this.mode !== 'style' || !this.styling) return;
     const id = this.styling, lk = this.wheelLock;
     const held = !!lk && lk.id === id && Math.hypot(e.clientX - lk.x, e.clientY - lk.y) < 4;
@@ -3348,6 +3350,30 @@ export class Editor {
     this.setMode('text');
     this.b = b;
     this.o = 0;
+  }
+
+  /**
+   * What the note defines (a = 2, f(x) = …), for its graphs: worked out again after an edit,
+   * only in a note with a graph, and the very same while the formulas that define things are
+   * (so a graph isn't drawn again for every key typed elsewhere).
+   */
+  plotDefs = $derived.by((): Defs | null => {
+    void this.version;
+    return untrack(() => this.graphDefs());
+  });
+  private defsMemo: { edits: number; key: string; defs: Defs | null } | null = null;
+  private graphDefs(): Defs | null {
+    const memo = this.defsMemo;
+    if (memo?.edits === this.edits) return memo.defs;
+    const graphs = this.doc.blocks.some((b) => b.shapes?.some((s) => s.k === 'plot')) || !!this.doc.ink?.some((s) => s.k === 'plot');
+    const fs: string[] = [];
+    if (graphs)
+      for (const blk of this.doc.blocks)
+        for (const it of blk.items) if (it.t === 'm' && it.root.some((n) => n.k === 'sym' && n.v === '=')) fs.push(toLatex(it.root));
+    const key = graphs ? fs.join('\n') : '';
+    const defs = !graphs ? null : memo?.key === key && memo.defs ? memo.defs : definitions(fs);
+    this.defsMemo = { edits: this.edits, key, defs };
+    return defs;
   }
 
   /** The note's definitions (a = 2, f(x) = x^2…) from its formulas before `upTo` (all of them: none given). */

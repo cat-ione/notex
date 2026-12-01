@@ -13,6 +13,7 @@ import { toLatex, toLatexWrapped, type Wraps } from './math/latex';
 import { CMDS } from './math/defs';
 import { noteRuns, noteTex } from './labels';
 import { diagramTikz } from './sketch/tikz';
+import { definitions } from './math/evaluate';
 
 const ESC: Record<string, string> = {
   '\\': '\\textbackslash{}', '{': '\\{', '}': '\\}', '#': '\\#', $: '\\$', '%': '\\%', '&': '\\&',
@@ -138,6 +139,9 @@ const ENUM_LABEL: Record<ListMarker, string> = {
 /** The note as LaTeX; `num`: how it's numbered (the editor's settings, else its own). */
 export function docToLatex(doc: Doc, num: Numbering = numberingOf(doc.settings)): string {
   const ix = indexDoc(doc);
+  // (what the note defines, for its graphs: only worked out if it has one)
+  let defs: ReturnType<typeof definitions> | undefined;
+  const defsOf = () => (defs ??= definitions(doc.blocks.flatMap((b) => b.items.flatMap((it) => (it.t === 'm' && it.root.some((n) => n.k === 'sym' && n.v === '=') ? [toLatex(it.root)] : [])))));
   // numbered within headings (when anything is numbered): headings count as sections
   const eqs = doc.blocks.some((b) => b.items[0]?.t === 'm' && b.items[0].display && b.items[0].num);
   const thms = doc.blocks.some((b) => b.box && NUMBERED_BOX.has(b.box.k));
@@ -342,7 +346,7 @@ export function docToLatex(doc: Doc, num: Numbering = numberingOf(doc.settings))
       need.add('tikz');
       if (blk.shapes?.some((x) => x.color)) need.add('xcolor');
       const caption = inline(blk.items, b);
-      out.push('\\begin{figure}[h]', '  \\centering', ...diagramTikz(blk.shapes ?? [], blk.w ?? 720, (c) => INK_TEX[c] ?? c, escText).map((l) => '  ' + l));
+      out.push('\\begin{figure}[h]', '  \\centering', ...diagramTikz(blk.shapes ?? [], blk.w ?? 720, (c) => INK_TEX[c] ?? c, escText, blk.shapes?.some((sh) => sh.k === 'plot') ? defsOf() : undefined).map((l) => '  ' + l));
       if (caption) out.push(`  \\caption*{${caption}}`);
       out.push('\\end{figure}\n');
       return;

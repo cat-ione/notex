@@ -3,6 +3,7 @@
 
 import { centre, inkPoints, lineEnds, lookupIn, simplify, type Shape } from './shapes';
 import { parsePlot, plot3dGeometry, plotGeometry, VIEW } from './plot';
+import type { Defs } from '../math/read';
 
 /** A graph's curve colours, as the page has them (the graph's own first). */
 const CURVES = ['blue', 'red', 'green!50!black', 'violet', 'cyan!60!black'];
@@ -17,7 +18,7 @@ const WIDTH = ['thin', 'semithick', 'very thick'];
  * The tikzpicture for a diagram `w` wide. `color` turns an ink into a TikZ colour (null: the
  * text colour); `text` escapes a label (its $math$ kept).
  */
-export function diagramTikz(shapes: Shape[], w: number, color: (c: string) => string, text: (s: string) => string): string[] {
+export function diagramTikz(shapes: Shape[], w: number, color: (c: string) => string, text: (s: string) => string, defs?: Defs): string[] {
   const find = lookupIn(shapes);
   const k = (1 / Math.max(1, w)).toFixed(6);
   const out = [`\\begin{tikzpicture}[x=${k}\\linewidth, y=-${k}\\linewidth]`];
@@ -59,7 +60,7 @@ export function diagramTikz(shapes: Shape[], w: number, color: (c: string) => st
         break;
       }
       case 'plot': {
-        const spec = parsePlot(s.label ?? '');
+        const spec = parsePlot(s.label ?? '', { defs, values: s.params });
         if (spec.three) {
           // a 3D graph as on the page: the box's back, each patch shaded, back to front
           const g = plot3dGeometry(spec, s, s.view ?? VIEW, 18);
@@ -67,6 +68,11 @@ export function diagramTikz(shapes: Shape[], w: number, color: (c: string) => st
           for (const l of g.back) out.push(`  \\draw[gray!60, thin] ${pt(l.x1, l.y1)} -- ${pt(l.x2, l.y2)};`);
           for (const q of g.patches) {
             const col = q.i === 0 && s.color ? color(s.color) : CURVES[q.i % CURVES.length];
+            if (q.dot) {
+              const [x, y] = q.d.slice(1).split(',').map(Number);
+              out.push(`  \\fill[${col}] ${pt(x, y)} circle[radius=1.5pt];`);
+              continue;
+            }
             if (q.line) {
               const [a, b] = q.d.slice(1).split('L').map((c) => c.split(',').map(Number));
               out.push(`  \\draw[${col}, semithick, line cap=round] ${pt(a[0], a[1])} -- ${pt(b[0], b[1])};`);
@@ -102,6 +108,11 @@ export function diagramTikz(shapes: Shape[], w: number, color: (c: string) => st
             const inBox = ps.map(([x, y]) => [x, Math.max(g.area.y, Math.min(g.area.y + g.area.h, y))]);
             if (inBox.length > 1) out.push(`  \\draw[${col}${s.width ? `, ${WIDTH[(s.width ?? 2) - 1]}` : ''}${s.dash || c.dash ? ', dashed' : ''}] plot coordinates {${inBox.map(([x, y]) => pt(x, y)).join(' ')}};`);
           }
+        }
+        // the points, as dots (those in the box)
+        for (const d of g.dots) {
+          if (d.x < g.area.x || d.x > g.area.x + g.area.w || d.y < g.area.y || d.y > g.area.y + g.area.h) continue;
+          out.push(`  \\fill[${d.i === 0 && s.color ? color(s.color) : CURVES[d.i % CURVES.length]}] ${pt(d.x, d.y)} circle[radius=1.5pt];`);
         }
         break;
       }

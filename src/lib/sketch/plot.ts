@@ -19,7 +19,8 @@
 // r and θ go in any other equation or inequality too (r < 2, θ = π/4; z = r in 3D).
 
 import type { Box } from './shapes';
-import { read, readTokens, relations, tokens, tupleOf, type Axis, type Ev, type Read, type Scope, type Var } from '../math/read';
+import { read, readTokens, relations, tokens, tupleOf, type Axis, type Defs, type Ev, type Read, type ReadOpts, type Scope, type Tok, type Var } from '../math/read';
+import { define } from '../math/evaluate';
 
 export type { Axis };
 
@@ -28,7 +29,23 @@ export type { Axis };
  * variable it gives (y = …, x = …, z = …), `f` that variable's value from the others; null: an
  * equation that holds where `f` is 0.
  */
-export type Fn = { src: string; line: string; solve?: Axis | null; f: ((x: number, y?: number, z?: number) => number) | null; err?: string; region?: Region; curve?: Param };
+export type Fn = {
+  src: string;
+  line: string;
+  solve?: Axis | null;
+  f: ((x: number, y?: number, z?: number) => number) | null;
+  err?: string;
+  region?: Region;
+  curve?: Param;
+  /** A point, (1, 2) or (a, a^2): where it is (x, y, z). */
+  point?: () => number[];
+  /** A vector field, (y, -x): its vector at each point. */
+  field?: (x: number, y: number) => number[];
+};
+/** A graph's slider: a letter it doesn't know (y = a sin x), its value, and how far the slider goes. */
+export type Slider = { name: string; value: number; lo: number; hi: number };
+/** What a graph is read with: the note's definitions (a = 2, f(x) = …), and its sliders' values (kept on the shape). */
+export type PlotCtx = { defs?: Defs | null; values?: Record<string, number> };
 /**
  * An inequality's region: where its `f` is below 0 (`strict`: < or >, its edge drawn dashed, as
  * not in it). `edge`: its edge given by one variable, when it is (y < x^2: y = x^2), to draw as
@@ -53,6 +70,10 @@ export type PlotSpec = {
   thr?: [number, number];
   /** Whether any range was written (else one traced can be zoomed in on). */
   ranged?: boolean;
+  /** Its sliders: the letters it doesn't know, in the order they come. */
+  sliders?: Slider[];
+  /** What it was read with besides its label (the note's definitions, its sliders' values), to tell readings apart. */
+  key?: string;
 };
 
 
@@ -102,10 +123,14 @@ function rangeNum(s: string): number {
 }
 
 /** A graph's label read: what each line plots (or what's wrong with it), its ranges if set; with z, a 3D one. */
-export function parsePlot(src: string): PlotSpec {
+export function parsePlot(src: string, ctx: PlotCtx = {}): PlotSpec {
   const lines: { raw: string; text: string }[] = [];
   let xr: [number, number] = [-5, 5], yr: [number, number] | null = null, zr: [number, number] | null = null, piTicks = false, ranged = false;
   let tr: [number, number] = [0, 2 * Math.PI], thr: [number, number] = [0, 2 * Math.PI];
+  /** A slider's range, as written (a: 0..2). */
+  const slid = new Map<string, [number, number]>();
+  // what the graph knows: the note's definitions, and its own lines that give a letter a value (a = 2)
+  const defs: Defs = { vals: new Map(ctx.defs?.vals), fns: new Map(ctx.defs?.fns) };
   for (const raw of src.split(/\n|;/)) {
     // (a line typed as math is saved as $LaTeX$: its range written as LaTeX writes it)
     const line = raw.trim().replace(/^\$([^$]*)\$$/, '$1').trim()
@@ -113,52 +138,69 @@ export function parsePlot(src: string): PlotSpec {
       .replace(/\\(?:var)?theta(?![a-zA-Z])/g, 'θ');
     if (!line) continue;
     const plain = line.replace(/\\left(?![a-zA-Z])|\\right(?![a-zA-Z])/g, '');
-    const range = /^([xyzt]|θ|theta)\s*(?::|∈|in\b|=)\s*[[(]?\s*(.+?)\s*(?:\.\.|…|,|\bto\b)\s*(.+?)\s*[\])]?$/.exec(plain);
-    if (range && !/(?<![a-zA-Z])[xyzt](?![a-zA-Z])/.test(range[2] + range[3])) {
+    const range = /^([a-zA-Z]|\\[a-zA-Z]+|θ|theta)(?:_\{?([a-zA-Z0-9]+)\}?)?\s*(?::|∈|in\b|=)\s*[[(]?\s*(.+?)\s*(?:\.\.|…|,|\bto\b)\s*(.+?)\s*[\])]?$/.exec(plain);
+    if (range && !/(?<![a-zA-Z\\])[a-zA-Z](?![a-zA-Z])/.test(range[3].replace(/pi|tau|e/g, '') + range[4].replace(/pi|tau|e/g, ''))) {
       try {
-        const a = rangeNum(range[2]), b = rangeNum(range[3]);
+        const a = rangeNum(range[3]), b = rangeNum(range[4]);
+        const name = range[1] + (range[2] ? `_${range[2]}` : '');
         if (a !== b) {
           const r: [number, number] = [Math.min(a, b), Math.max(a, b)];
-          // (t's and θ's: how much of a curve is drawn, not what the graph shows)
-          if (range[1] === 't') tr = r;
-          else if (range[1] === 'θ' || range[1] === 'theta') thr = r;
-          else {
-            if (range[1] === 'x') (xr = r), (piTicks = /pi|π/.test(line));
-            else if (range[1] === 'y') yr = r;
+          // (t's and θ's: how much of a curve is drawn, not what the graph shows; another letter's: its slider's)
+          if (name === 't') tr = r;
+          else if (name === 'θ' || name === 'theta') thr = r;
+          else if ('xyz'.includes(name)) {
+            if (name === 'x') (xr = r), (piTicks = /pi|π/.test(line));
+            else if (name === 'y') yr = r;
             else zr = r;
             ranged = true;
-          }
+          } else slid.set(name, r);
         }
       } catch {}
       continue;
     }
+    // a letter given a value (a = 2, b = 2a): known to the other lines, not drawn
+    if (!/^\s*(?:x|y|z|t|r|θ)\s*=/.test(line) && !/^\s*[a-zA-Z]\s*\(\s*x\s*(,\s*y\s*)?\)\s*=/.test(line) && define(line.replace(/θ/g, '\\theta '), defs)) continue;
+    // (f(x) = …: drawn, and known to the other lines too)
+    if (/^\s*[a-zA-Z]\s*\(\s*x\s*(,\s*y\s*)?\)\s*=/.test(line)) define(line, defs);
     lines.push({ raw: raw.trim(), text: line });
   }
+  const opts: ReadOpts = { defs, free: true };
+  /** The sliders' values, as each line reads them (found under its own scope: see three3). */
+  const pv: Scope = {};
+  // (the letters each line takes as parameters: its sliders, in the order they come)
+  const names: string[] = [];
+  const rd = (ts: Tok[], a: number, b: number) => {
+    const r = readTokens(ts, a, b, opts);
+    r.params.forEach((q) => names.includes(q) || names.push(q));
+    return r;
+  };
   // each line: an expression, a variable given by one (y = …, f(x) = …, x = y^2, x^2 = y), an
   // equation, an inequality (a region), or a curve by a parameter: (…, …) of t, or r = … of θ
-  type Line = { src: string; solve: Axis | null; f: Fn3; vars: Set<Var>; bare?: boolean; region?: Region; curve?: Param };
+  type Line = { src: string; solve: Axis | null; f: Fn3; vars: Set<Var>; bare?: boolean; region?: Region; curve?: Param; point?: () => number[]; field?: (x: number, y: number) => number[] };
   const readLine = (text: string): Line => {
     // (f(x) = …, f(x, y) = …: what it gives is y, or z)
     const named = /^\s*[a-zA-Z]\s*\(\s*x\s*(,\s*y\s*)?\)\s*=\s*/.exec(text);
     if (named) {
-      const r = read(text.slice(named[0].length));
-      return { src: text.slice(named[0].length), solve: named[1] || r.vars.has('y') ? 'z' : 'y', f: three3(r.f), vars: r.vars, bare: true };
+      const ts = tokens(text.slice(named[0].length));
+      const r = rd(ts, 0, ts.length);
+      return { src: text.slice(named[0].length), solve: named[1] || r.vars.has('y') ? 'z' : 'y', f: three3(r.f, r.vars, pv), vars: r.vars, bare: true };
     }
     const ts = tokens(text);
     const tuple = tupleOf(ts);
-    if (tuple) return curveOf(tuple.map(([a, b]) => readTokens(ts, a, b)), text);
+    if (tuple) return curveOf(tuple.map(([a, b]) => rd(ts, a, b)), text);
     const { sides, rels } = relations(ts);
-    const reads = sides.map(([a, b]) => readTokens(ts, a, b));
+    const reads = sides.map(([a, b]) => rd(ts, a, b));
+    if (reads.some((r) => r.m)) throw new Error('a matrix isn’t drawn');
     const src = (k: number) => splitEq(text)[k] ?? text;
     if (reads.some((r) => r.vars.has('t'))) throw new Error('t goes in a curve, as (\\cos t, \\sin t)');
     if (!rels.length) {
       const r = reads[0];
       if (r.vars.has('z')) throw new Error('with z in it, write it as an equation (… = 0)');
       if (r.vars.has('r') || r.vars.has('theta')) throw new Error('with r or θ in it, write it as an equation (r = …)');
-      return { src: text, solve: r.vars.has('y') ? 'z' : 'y', f: three3(r.f), vars: r.vars, bare: true };
+      return { src: text, solve: r.vars.has('y') ? 'z' : 'y', f: three3(r.f, r.vars, pv), vars: r.vars, bare: true };
     }
     const vars = new Set(reads.flatMap((r) => [...r.vars]));
-    if (!vars.size) throw new Error('nothing in it to plot');
+    if (!vars.size) throw new Error(reads.some((r) => r.params.size) ? 'nothing in it to plot (to give a letter a value: a = 2)' : 'nothing in it to plot');
     /** A variable alone on one side (x, y or z), not on the other (nor x or y, by r or θ, unless it's z). */
     const lone = (k: number, other: number): Axis | null => {
       const [a, b] = sides[k], t = ts[a], o = reads[other].vars;
@@ -169,17 +211,18 @@ export function parsePlot(src: string): PlotSpec {
     const polarCurve = (k: number, other: number): Param | null => {
       const [a, b] = sides[k], t = ts[a], g = reads[other];
       if (b - a !== 1 || t.t !== 'id' || t.v !== 'r' || [...g.vars].some((v) => v !== 'theta')) return null;
-      return { at: (th) => { const r = g.f({ theta: th }); return [r * Math.cos(th), r * Math.sin(th)]; }, polar: true };
+      const s: Scope = Object.create(pv);
+      return { at: (th) => { s.theta = th; const r = g.f(s); return [r * Math.cos(th), r * Math.sin(th)]; }, polar: true };
     };
     if (rels.includes('≠')) throw new Error('≠ isn’t drawn: = or an inequality');
     if (rels.length === 1 && rels[0] === '=') {
       // a variable alone on one side, not on the other: given by it
       for (const [k, other] of [[0, 1], [1, 0]]) {
         const v = lone(k, other);
-        if (v) return { src: src(other), solve: v, f: three3(reads[other].f, vars), vars };
+        if (v) return { src: src(other), solve: v, f: three3(reads[other].f, vars, pv), vars };
       }
       const [l, r] = reads;
-      const f = three3((s) => l.f(s) - r.f(s), vars);
+      const f = three3((s) => l.f(s) - r.f(s), vars, pv);
       // r = … of θ: drawn as θ goes (in 3D, traced: as x = y^2 is, a surface standing on that curve)
       for (const [k, other] of [[0, 1], [1, 0]]) {
         const curve = polarCurve(k, other);
@@ -198,26 +241,32 @@ export function parsePlot(src: string): PlotSpec {
     if (rels.length === 1)
       for (const [k, other] of [[0, 1], [1, 0]]) {
         const v = lone(k, other);
-        if (v) edge = { solve: v, f: three3(reads[other].f, vars) };
+        if (v) edge = { solve: v, f: three3(reads[other].f, vars, pv) };
         curve ??= polarCurve(k, other) ?? undefined;
       }
     const region: Region = { strict: rels.every((r) => r === '<' || r === '>'), ...(edge ? { edge } : {}), ...(curve ? { curve } : {}) };
-    return { src: text, solve: null, f: three3(g, vars), vars, region };
+    return { src: text, solve: null, f: three3(g, vars, pv), vars, region };
   };
-  /** (…, …) or (…, …, …) of t (or θ): a curve; in 2D, its z is 0. */
+  /**
+   * In brackets: (…, …) or (…, …, …) of t (or θ), a curve (in 2D, its z is 0); with nothing to
+   * vary, a point, (1, 2) or (a, a^2); (…, …) of x and y, a vector field, (y, -x).
+   */
   const curveOf = (parts: Read[], text: string): Line => {
     const vars = new Set(parts.flatMap((p) => [...p.vars]));
+    if (parts.some((p) => p.m)) throw new Error('a matrix isn’t drawn');
     if (parts.length > 3) throw new Error('a curve is (x, y) or (x, y, z), each of t');
+    const s: Scope = Object.create(pv);
+    const of3 = (): number[] => (parts.length === 3 ? parts.map((p) => p.f(s)) : [parts[0].f(s), parts[1].f(s), 0]);
+    const dims = new Set<Var>(parts.length === 3 ? ['z'] : []);
+    if (!vars.size) return { src: text, solve: null, f: () => NaN, vars: dims, point: of3 };
+    if (parts.length === 2 && [...vars].every((v) => v === 'x' || v === 'y'))
+      return { src: text, solve: null, f: () => NaN, vars: new Set(), field: (x, y) => ((s.x = x), (s.y = y), [parts[0].f(s), parts[1].f(s)]) };
     if ([...vars].some((v) => v !== 't' && v !== 'theta')) throw new Error('a curve’s points are each of t, as (\\cos t, \\sin t)');
     if (vars.has('t') && vars.has('theta')) throw new Error('a curve goes by t or by θ, not both');
-    if (!vars.size) throw new Error('a point isn’t drawn: a curve has t in it, as (\\cos t, \\sin t)');
     const polar = vars.has('theta');
-    const at = (v: number) => {
-      const s = { t: v, theta: v };
-      return parts.length === 3 ? parts.map((p) => p.f(s)) : [parts[0].f(s), parts[1].f(s), 0];
-    };
+    const at = (v: number) => ((s.t = v), (s.theta = v), of3());
     // (three parts: a curve in 3D, so the graph is)
-    return { src: text, solve: null, f: () => NaN, vars: new Set(parts.length === 3 ? ['z'] : []), curve: { at, polar } };
+    return { src: text, solve: null, f: () => NaN, vars: dims, curve: { at, polar } };
   };
   const reads = lines.map(({ text }) => {
     try {
@@ -226,30 +275,49 @@ export function parsePlot(src: string): PlotSpec {
       return e as Error;
     }
   });
+  const sliders: Slider[] = names.map((name) => {
+    const [lo, hi] = slid.get(name) ?? [-5, 5];
+    const v = ctx.values?.[name];
+    const value = typeof v === 'number' && Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : Math.max(lo, Math.min(hi, 1));
+    pv[name] = value;
+    return { name, value, lo, hi };
+  });
   // 3D: something with z in it, or an expression in x and y
   const three = reads.some((r) => !(r instanceof Error) && (r.vars.has('z') || (r.bare && r.solve === 'z')));
   const fns: Fn[] = reads.map((r, k) => {
     const { raw, text } = lines[k];
     if (r instanceof Error) return { src: text, line: raw, f: null, err: r.message };
+    if (r.field && three) return { src: text, line: raw, f: null, err: 'a vector field is drawn in 2D' };
     const f = r.f;
     // (in 3D, an expression in x alone is a surface too: z = it; and r = … of θ is traced, a
     // surface, as x = y^2 is, so its curve is kept only for one in brackets)
     const curve = r.curve && (!three || !r.vars.has('r')) ? r.curve : undefined;
     const region = r.region && three ? { ...r.region, curve: undefined } : r.region;
-    return { src: r.src, line: raw, solve: three && r.bare ? 'z' : r.solve, f: (x, y = 0, z = 0) => f(x, y, z), ...(region ? { region } : {}), ...(curve ? { curve } : {}) };
+    return {
+      src: r.src, line: raw, solve: three && r.bare ? 'z' : r.solve, f: (x, y = 0, z = 0) => f(x, y, z),
+      ...(region ? { region } : {}), ...(curve ? { curve } : {}), ...(r.point ? { point: r.point } : {}), ...(r.field ? { field: r.field } : {}),
+    };
   });
-  return three ? { fns, xr, yr: yr ?? xr, piTicks, three, zr, tr, thr, ranged } : { fns, xr, yr, piTicks, tr, thr, ranged };
+  const key = `${ctx.defs ? defsId(ctx.defs) : 0}|${sliders.map((q) => q.value).join(',')}`;
+  const more = { tr, thr, ranged, key, ...(sliders.length ? { sliders } : {}) };
+  return three ? { fns, xr, yr: yr ?? xr, piTicks, three, zr, ...more } : { fns, xr, yr, piTicks, ...more };
 }
 
-/** A function of x, y and z from an expression read (with r or θ in it, theirs worked out from x and y; θ from 0 to 2π). */
+/**
+ * A function of x, y and z from an expression read (with r or θ in it, theirs worked out from x
+ * and y; θ from 0 to 2π). Its scope is made once, and its sliders' values (`pv`) found under it.
+ */
 type Fn3 = (x: number, y: number, z: number) => number;
-const three3 = (f: Ev, vars?: Set<Var>): Fn3 =>
-  vars && (vars.has('r') || vars.has('theta'))
+const three3 = (f: Ev, vars?: Set<Var>, pv: Scope = {}): Fn3 => {
+  const s: Scope = Object.create(pv);
+  return vars && (vars.has('r') || vars.has('theta'))
     ? (x, y, z) => {
         const th = Math.atan2(y, x);
-        return f({ x, y, z, r: Math.hypot(x, y), theta: th < 0 ? th + 2 * Math.PI : th });
+        s.x = x, s.y = y, s.z = z, s.r = Math.hypot(x, y), s.theta = th < 0 ? th + 2 * Math.PI : th;
+        return f(s);
       }
-    : (x, y, z) => f({ x, y, z });
+    : (x, y, z) => ((s.x = x), (s.y = y), (s.z = z), f(s));
+};
 
 /** Ticks at a round step (1, 2 or 5 times a power of ten; with π, multiples of π/2 or π…) across a range. */
 export function ticks(a: number, b: number, want: number, pi = false): { v: number; label: string }[] {
@@ -288,6 +356,17 @@ export type PlotGeom = {
   curves: { d: string; i: number; dash?: boolean }[];
   /** Each inequality's region, shaded (a path in box coordinates). */
   fills: { d: string; i: number }[];
+  /** The points, (1, 2): where each goes (in the box or not). */
+  dots: { x: number; y: number; i: number }[];
+  /**
+   * Where the curves y = … cross the axes and each other, and turn (their highest and lowest
+   * points between): shown on a graph that's selected, each with its coordinates.
+   */
+  marks: { x: number; y: number; i: number; label: string }[];
+  /** Room left under the plotting area for its sliders (one row each). */
+  sliderRows: { y: number; h: number };
+  /** The ranges shown (as written, or as it fits what it draws). */
+  ranges: { x: [number, number]; y: [number, number] };
   /** The axes (where 0 is, else the edge), and the box's frame. */
   axes: { x1: number; y1: number; x2: number; y2: number }[];
   grid: { x1: number; y1: number; x2: number; y2: number }[];
@@ -526,7 +605,9 @@ function framed(lines: [number, number][][], whole: number[][], xr: [number, num
 
 /** A graph laid out in box `b`: its curves sampled (broken where they jump off or aren't defined), its equations traced. */
 export function plotGeometry(spec: PlotSpec, b: Box, samples = Math.max(120, Math.round(b.w * 1.5))): PlotGeom {
-  const pad = { l: 6, r: 6, t: 6, b: 6 };
+  // (a row under the plotting area for each slider)
+  const rows = spec.sliders?.length ?? 0;
+  const pad = { l: 6, r: 6, t: 6, b: 6 + rows * SLIDER_ROW };
   const area: Box = { x: b.x + pad.l, y: b.y + pad.t, w: Math.max(10, b.w - pad.l - pad.r), h: Math.max(10, b.h - pad.t - pad.b) };
   let [x0, x1] = spec.xr;
   const fs = spec.fns.filter((f) => f.f);
@@ -535,8 +616,17 @@ export function plotGeometry(spec: PlotSpec, b: Box, samples = Math.max(120, Mat
   type Curve = { i: number; f: (a: number) => number; dash: boolean };
   const ofX: Curve[] = [], ofY: Curve[] = [], traced: { i: number; f: (x: number, y: number) => number; dash: boolean }[] = [];
   const params: { i: number; c: Param; dash: boolean; pts: number[][]; tr: Range }[] = [];
+  const points: { i: number; p: number[] }[] = [], fields: { i: number; f: (x: number, y: number) => number[] }[] = [];
   for (const fn of fs) {
     const i = spec.fns.indexOf(fn), r = fn.region, dash = !!r?.strict;
+    if (fn.point) {
+      points.push({ i, p: fn.point() });
+      continue;
+    }
+    if (fn.field) {
+      fields.push({ i, f: fn.field });
+      continue;
+    }
     // a curve by a parameter: its points as it goes (a polar inequality's edge too)
     const c = r ? r.curve : fn.curve;
     if (c) {
@@ -576,9 +666,9 @@ export function plotGeometry(spec: PlotSpec, b: Box, samples = Math.max(120, Mat
   if (!yr) yr = [(-(x1 - x0) * aspect) / 2, ((x1 - x0) * aspect) / 2];
   // equations alone, no range written: framed on what they draw (a small circle not lost in the box)
   const trace = (t: (typeof traced)[number], xr: [number, number], yr: [number, number], nx: number, ny: number) => contour(t.f, xr, yr, nx, ny);
-  if (traced.length + params.length === fs.length && fs.length && !regions.length && !spec.ranged) {
+  if (traced.length + params.length + points.length === fs.length && fs.length && !regions.length && !spec.ranged) {
     const lines = traced.flatMap((t) => trace(t, [x0, x1], yr!, 60, Math.max(20, Math.round(60 * aspect))));
-    const fit = framed(lines, params.flatMap((p) => p.pts), [x0, x1], yr, aspect);
+    const fit = framed(lines, [...params.flatMap((p) => p.pts), ...points.map((p) => p.p)], [x0, x1], yr, aspect);
     if (fit) ([x0, x1] = fit.xr), (yr = fit.yr);
   }
   const [y0, y1] = yr;
@@ -595,7 +685,10 @@ export function plotGeometry(spec: PlotSpec, b: Box, samples = Math.max(120, Mat
     })),
     ...traced.map((t) => ({ d: trace(t, [x0, x1], [y0, y1], gridFor(area.w), gridFor(area.h)).map((l) => path(l)).join(''), i: t.i, dash: t.dash })),
     ...params.map((p) => ({ d: paramPath(p.c, p.tr, p.pts, [x0, x1], [y0, y1], at), i: p.i, dash: p.dash })),
+    ...fields.map((v) => ({ d: arrows(v.f, [x0, x1], [y0, y1], area, at), i: v.i, dash: false })),
   ].sort((p, q) => p.i - q.i);
+  const dots = points.filter((p) => p.p.every(Number.isFinite)).map((p) => ({ ...at(p.p[0], p.p[1]), i: p.i }));
+  const marks = markPoints(ofX.map((c, k) => ({ ...c, ys: vals[k] })).filter((c) => !c.dash), [x0, x1], [y0, y1], samples, at);
   // (one path for each region: its cells drawn together, so no seams show between them)
   const fills = regions.map((fn) => ({
     d: regionCells((x, y) => fn.f!(x, y), [x0, x1], [y0, y1], gridFor(area.w), gridFor(area.h)).map((poly) => path(poly, true)).join(''),
@@ -616,7 +709,129 @@ export function plotGeometry(spec: PlotSpec, b: Box, samples = Math.max(120, Mat
   // tick labels by the axes (not at 0, where the axes cross)
   const xticks = tx.filter((t) => Math.abs(t.v) > 1e-9 || ay === area.x).map((t) => ({ x: at(t.v, 0).x, y: Math.min(area.y + area.h - 2, ax + 12), label: t.label }));
   const yticks = ty.filter((t) => Math.abs(t.v) > 1e-9 || ax === area.y + area.h).map((t) => ({ x: Math.max(area.x + 2, ay - 4), y: at(0, t.v).y + 4, label: t.label }));
-  return { curves, fills, axes, grid, xticks, yticks, errors: spec.fns.filter((f) => f.err).map((f) => `${f.src}: ${f.err}`), area, at };
+  const sliderRows = { y: area.y + area.h + 4, h: SLIDER_ROW };
+  return { curves, fills, dots, marks, sliderRows, ranges: { x: [x0, x1], y: [y0, y1] }, axes, grid, xticks, yticks, errors: spec.fns.filter((f) => f.err).map((f) => `${f.src}: ${f.err}`), area, at };
+}
+
+/** Each set of definitions a graph has been read with, by a number of its own (a graph read with others is drawn afresh). */
+const defsIds = new WeakMap<Defs, number>();
+let lastDefs = 0;
+const defsId = (d: Defs) => defsIds.get(d) ?? (defsIds.set(d, ++lastDefs), lastDefs);
+
+/** Whether a line of a graph's label sets x's or y's range (x: -2..2, $x\colon -\pi\ldots\pi$). */
+const rangeOf = (line: string) =>
+  /^([xy])\s*(?::|∈|in\b|=)\s*[[(]?.+?(?:\.\.|…|,|\bto\b).+$/.exec(
+    line.trim().replace(/^\$([^$]*)\$$/, '$1').trim().replace(/\\in(?![a-zA-Z])/g, '∈').replace(/\\colon/g, ':').replace(/\\(?:[lc]?dots|ldotp)(?![a-zA-Z])/g, '..').replace(/\\left|\\right/g, ''),
+  )?.[1];
+
+/**
+ * A graph's label with its x and y ranges set (a graph panned or zoomed): the lines that set
+ * them replaced, at its end; each end rounded to what the range's size needs.
+ */
+export function withRanges(label: string, xr: [number, number], yr: [number, number]): string {
+  // (three figures of the range's size: -2.13 in a range 4 wide)
+  const end = (v: number, span: number) => String(+v.toFixed(Math.max(0, 2 - Math.floor(Math.log10(span)))) || 0);
+  const nice = ([a, b]: [number, number]) => `${end(a, b - a)}..${end(b, b - a)}`;
+  const kept = label.split('\n').filter((l) => !rangeOf(l));
+  return [...kept, `$x:${nice(xr)}$`, `$y:${nice(yr)}$`].join('\n');
+}
+
+/** How tall a slider's row is, under a graph. */
+export const SLIDER_ROW = 22;
+
+/**
+ * A vector field as arrows on a grid across the area: each from its point the way its vector
+ * goes, the longest about as long as the grid is wide (so none run into the next).
+ */
+function arrows(f: (x: number, y: number) => number[], [x0, x1]: Range, [y0, y1]: Range, area: Box, at: (x: number, y: number) => { x: number; y: number }): string {
+  const nx = Math.max(4, Math.round(area.w / 26)), ny = Math.max(3, Math.round(area.h / 26));
+  const cell = Math.min(area.w / nx, area.h / ny);
+  const vs: { p: { x: number; y: number }; dx: number; dy: number }[] = [];
+  for (let j = 0; j < ny; j++)
+    for (let i = 0; i < nx; i++) {
+      const x = x0 + ((x1 - x0) * (i + 0.5)) / nx, y = y0 + ((y1 - y0) * (j + 0.5)) / ny;
+      const [u, v] = f(x, y);
+      if (!Number.isFinite(u) || !Number.isFinite(v)) continue;
+      // (on the page: y goes down, and each axis has its own scale)
+      vs.push({ p: at(x, y), dx: (u * area.w) / (x1 - x0), dy: (-v * area.h) / (y1 - y0) });
+    }
+  const most = Math.max(...vs.map((q) => Math.hypot(q.dx, q.dy)), 1e-12);
+  const k = (cell * 0.8) / most;
+  let d = '';
+  for (const { p, dx, dy } of vs) {
+    const L = Math.hypot(dx, dy) * k;
+    if (L < 0.5) continue;
+    const ux = (dx * k) / L, uy = (dy * k) / L;
+    // (centred on its point; its head a little open)
+    const a = { x: p.x - (ux * L) / 2, y: p.y - (uy * L) / 2 }, z = { x: p.x + (ux * L) / 2, y: p.y + (uy * L) / 2 };
+    const h = Math.min(4, L * 0.4);
+    const f1 = (n: number) => n.toFixed(1);
+    d += `M${f1(a.x)},${f1(a.y)}L${f1(z.x)},${f1(z.y)}`;
+    d += `M${f1(z.x - ux * h - uy * h * 0.6)},${f1(z.y - uy * h + ux * h * 0.6)}L${f1(z.x)},${f1(z.y)}L${f1(z.x - ux * h + uy * h * 0.6)},${f1(z.y - uy * h - ux * h * 0.6)}`;
+  }
+  return d;
+}
+
+/** A coordinate as a mark shows it: to three decimals at most, with a proper minus. */
+const coord = (v: number) => {
+  const r = Math.round(v * 1000) / 1000;
+  return (Object.is(r, -0) ? 0 : r).toString().replace('-', '−');
+};
+
+/**
+ * The points worth marking on curves y = …: where each crosses the x axis and the y axis, where
+ * it turns (highest or lowest nearby), and where two cross; inside the box, at most 24.
+ */
+function markPoints(cs: { i: number; f: (x: number) => number; ys: number[] }[], [x0, x1]: Range, [y0, y1]: Range, n: number, at: (x: number, y: number) => { x: number; y: number }) {
+  const out: { x: number; y: number; i: number; label: string }[] = [];
+  const X = (k: number) => x0 + ((x1 - x0) * k) / n, span = y1 - y0;
+  const add = (x: number, y: number, i: number) => {
+    if (!Number.isFinite(x) || !Number.isFinite(y) || y < y0 || y > y1 || x < x0 || x > x1) return;
+    // (one mark for a point found twice: a zero that's also a turn)
+    const p = at(x, y);
+    if (out.some((m) => Math.hypot(m.x - p.x, m.y - p.y) < 6)) return;
+    out.push({ ...p, i, label: `(${coord(x)}, ${coord(y)})` });
+  };
+  /** Where g is 0 between samples k − 1 and k, if it is (not across a pole). */
+  const zero = (g: (x: number) => number, k: number, a: number, b: number) => {
+    const t = crossing((u) => g(X(k - 1) + (X(k) - X(k - 1)) * u), a, b);
+    return t === null ? null : X(k - 1) + (X(k) - X(k - 1)) * t;
+  };
+  cs.forEach((c) => {
+    const ys = c.ys;
+    if (x0 <= 0 && x1 >= 0) add(0, c.f(0), c.i);
+    for (let k = 1; k <= n; k++) {
+      const a = ys[k - 1], b = ys[k];
+      if (Number.isNaN(a) || Number.isNaN(b)) continue;
+      if (b === 0) add(X(k), 0, c.i);
+      else if (a < 0 !== b < 0 && a !== 0) {
+        const x = zero(c.f, k, a, b);
+        if (x !== null) add(x, 0, c.i);
+      }
+      // a turn: rising, then falling (or the other way), and not across a jump
+      if (k < n && !Number.isNaN(ys[k + 1])) {
+        const d1 = b - a, d2 = ys[k + 1] - b;
+        if (d1 * d2 < 0 && Math.abs(d1) < span * 0.05 && Math.abs(d2) < span * 0.05) {
+          // (the top of the parabola through the three)
+          const den = a - 2 * b + ys[k + 1], h = X(1) - X(0);
+          const x = X(k) + (den ? ((a - ys[k + 1]) / (2 * den)) * h : 0);
+          add(x, c.f(x), c.i);
+        }
+      }
+    }
+  });
+  // where two cross
+  for (let p = 0; p < cs.length; p++)
+    for (let q = p + 1; q < cs.length; q++) {
+      const g = (x: number) => cs[p].f(x) - cs[q].f(x);
+      for (let k = 1; k <= n; k++) {
+        const a = cs[p].ys[k - 1] - cs[q].ys[k - 1], b = cs[p].ys[k] - cs[q].ys[k];
+        if (Number.isNaN(a) || Number.isNaN(b) || a < 0 === b < 0) continue;
+        const x = zero(g, k, a, b);
+        if (x !== null) add(x, cs[p].f(x), cs[p].i);
+      }
+    }
+  return out.slice(0, 24);
 }
 
 // ── 3D ──
@@ -630,7 +845,7 @@ type Range = [number, number];
  * A patch of a surface in the graph's own coordinates (`mesh`: one of a grid, its edges shown;
  * `wall`: where a region meets a side of the box, which side: its axis × 2, + 1 at its top end).
  */
-type Patch3 = { p: number[][]; i: number; mesh: boolean; wall?: number; line?: boolean };
+type Patch3 = { p: number[][]; i: number; mesh: boolean; wall?: number; line?: boolean; dot?: boolean };
 /** A 3D graph's surfaces, and the box they're in: kept while what it plots is the same (turning it only draws them again). */
 type Solid = {
   patches: Patch3[];
@@ -766,7 +981,7 @@ function isosurface(F: (x: number, y: number, z: number) => number, rs: [Range, 
 
 /** What a 3D graph plots, as patches in its box (see Solid). */
 function solidOf(spec: PlotSpec, n: number): Solid {
-  const key = `${n}|${spec.fns.map((f) => f.line).join('\n')}|${spec.xr}|${spec.yr}|${spec.zr}`;
+  const key = `${n}|${spec.fns.map((f) => f.line).join('\n')}|${spec.xr}|${spec.yr}|${spec.zr}|${spec.key ?? ''}`;
   let s = solids.get(key);
   if (!s) {
     if (solids.size > 32) solids.clear();
@@ -786,7 +1001,8 @@ function buildSolid(spec: PlotSpec, n: number): Solid {
   });
   // each surface: given by one variable, or traced where it's 0 (an inequality's edge, so)
   type Surface = { i: number; solve: Axis | null; f: (x: number, y: number, z: number) => number };
-  const surfaces: Surface[] = fs.filter((f) => !f.curve).map((fn) => {
+  const points = fs.filter((f) => f.point).map((fn) => ({ i: spec.fns.indexOf(fn), p: fn.point!() })).filter((q) => q.p.every(Number.isFinite));
+  const surfaces: Surface[] = fs.filter((f) => !f.curve && !f.point && !f.field).map((fn) => {
     const i = spec.fns.indexOf(fn), edge = fn.region?.edge;
     return edge ? { i, solve: edge.solve, f: edge.f } : { i, solve: fn.solve ?? null, f: (x, y, z) => fn.f!(x, y, z) };
   });
@@ -820,13 +1036,13 @@ function buildSolid(spec: PlotSpec, n: number): Solid {
   const m = Math.round(n * 0.7);
   // equations and curves alone, no range written: the box framed on what they draw (a small
   // sphere not lost in it; a curve whole, as it isn't cut off at the box)
-  if (traced.length + curves.length === fs.length && fs.length && !fs.some((f) => f.region) && !spec.ranged) {
+  if (traced.length + curves.length + points.length === fs.length && fs.length && !fs.some((f) => f.region) && !spec.ranged) {
     const ps = traced.flatMap((fn) => isosurface(fn.f, ranges, 14, 0)).flatMap((q) => q.p);
     const lo = [0, 1, 2].map((a) => Math.min(...ps.map((q) => q[a]))), hi = [0, 1, 2].map((a) => Math.max(...ps.map((q) => q[a])));
     // (a surface reaching the box's sides goes on past them: the box stays)
     const reaches = ps.length && Math.max(...[0, 1, 2].map((a) => hi[a] - lo[a])) >= (xr[1] - xr[0]) * 0.8;
     for (let a = 0; a < 3; a++) {
-      const [p, q] = extent(curves.flatMap((c) => c.pts.map((pt) => pt[a])));
+      const [p, q] = extent([...curves.flatMap((c) => c.pts.map((pt) => pt[a])), ...points.map((pt) => pt.p[a])]);
       if (!Number.isNaN(p)) (lo[a] = Math.min(lo[a], p)), (hi[a] = Math.max(hi[a], q));
     }
     const span = Math.max(...[0, 1, 2].map((a) => hi[a] - lo[a]));
@@ -863,6 +1079,8 @@ function buildSolid(spec: PlotSpec, n: number): Solid {
       if (cut.length >= 3) patches.push({ p: cut, i, mesh: true });
     }
   });
+  // a point: a dot, if it's in the box
+  for (const { i, p: q } of points) if (q.every((v, a) => v >= lo[a] && v <= hi[a])) patches.push({ p: [q], i, mesh: false, dot: true });
   // a curve: each step a segment, cut where it leaves the box (and none across a jump)
   for (const { i, c, tr, pts } of curves) {
     const m = pts.length - 1, t = (k: number) => tr[0] + ((tr[1] - tr[0]) * k) / m;
@@ -923,7 +1141,9 @@ export type Plot3dGeom = {
    * The surfaces' patches, back to front: a path, its function, how lit it is (0–1), and whether
    * its edges show (`pts`: its corners as x, y pairs, for drawing on a canvas instead).
    */
-  patches: { d: string; i: number; lit: number; mesh: boolean; pts?: number[]; line?: boolean }[];
+  patches: { d: string; i: number; lit: number; mesh: boolean; pts?: number[]; line?: boolean; dot?: boolean }[];
+  /** Room left under the box for its sliders (one row each). */
+  sliderRows: { y: number; h: number };
   /** The box's edges behind the surfaces, and their grid lines. */
   back: { x1: number; y1: number; x2: number; y2: number }[];
   grid: { x1: number; y1: number; x2: number; y2: number }[];
@@ -939,7 +1159,8 @@ export type Plot3dGeom = {
  * surface; `raw`: each patch's corners as numbers, not a path, for a canvas while it's turned).
  */
 export function plot3dGeometry(spec: PlotSpec, b: Box, view: View = VIEW, n = 32, raw = false): Plot3dGeom {
-  const area: Box = { x: b.x + 6, y: b.y + 6, w: Math.max(10, b.w - 12), h: Math.max(10, b.h - 12) };
+  const rows = spec.sliders?.length ?? 0;
+  const area: Box = { x: b.x + 6, y: b.y + 6, w: Math.max(10, b.w - 12), h: Math.max(10, b.h - 12 - rows * SLIDER_ROW) };
   const solid = solidOf(spec, n);
   const [[x0, x1], [y0, y1], [z0, z1]] = solid.ranges;
   const [sx, sy, sz] = solid.scale;
@@ -988,7 +1209,7 @@ export function plot3dGeometry(spec: PlotSpec, b: Box, view: View = VIEW, n = 32
     let d = '';
     if (!raw) for (let c = 0; c < pts.length; c += 2) d += `${c ? 'L' : 'M'}${pts[c].toFixed(1)},${pts[c + 1].toFixed(1)}`;
     // (a curve's segment: a line, not closed)
-    return { d: raw ? '' : q.line ? d : d + 'Z', pts: raw ? pts : undefined, i: q.i, lit, mesh: q.mesh, near: near / (from[k + 1] - from[k]), ...(q.line ? { line: true } : {}) };
+    return { d: raw ? '' : q.line || q.dot ? d : d + 'Z', pts: raw ? pts : undefined, i: q.i, lit, mesh: q.mesh, near: near / (from[k + 1] - from[k]), ...(q.line ? { line: true } : {}), ...(q.dot ? { dot: true } : {}) };
   });
   // a region's sides on the box: those facing away are behind it (not drawn), those facing the
   // viewer are in front of all else in the box (drawn last)
@@ -1066,6 +1287,7 @@ export function plot3dGeometry(spec: PlotSpec, b: Box, view: View = VIEW, n = 32
     grid,
     ticks: placed,
     names,
+    sliderRows: { y: area.y + area.h + 4, h: SLIDER_ROW },
     errors: spec.fns.filter((f) => f.err).map((f) => `${f.src}: ${f.err}`),
     area,
   };

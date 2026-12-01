@@ -42,7 +42,7 @@ export type LineShape = Base & { k: 'line'; a: End; b: End; head: Head; label?: 
 /** A box, ellipse or diamond (with a label inside), or a text (a label with no outline). */
 /** `plot`: a graph of the functions its label says (see plot.ts); `view`: how a 3D one is turned. */
 export type BoxKind = 'rect' | 'ellipse' | 'diamond' | 'text' | 'plot';
-export type BoxShape = Base & Box & { k: BoxKind; label?: string; fill?: boolean; view?: [number, number] };
+export type BoxShape = Base & Box & { k: BoxKind; label?: string; fill?: boolean; view?: [number, number]; params?: Record<string, number> };
 export type Shape = InkShape | LineShape | BoxShape;
 export type ShapeKind = Shape['k'];
 

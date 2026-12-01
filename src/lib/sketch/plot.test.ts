@@ -475,12 +475,75 @@ describe('curves by a parameter, and polar ones', () => {
     const err = (s: string) => parsePlot(s).fns[0].err;
     expect(err('y = t')).toMatch(/t goes in a curve/);
     expect(err('(x, t)')).toMatch(/each of t/);
-    expect(err('(1, 2)')).toMatch(/point/);
+    expect(err('(x, t)')).toMatch(/each of t/);
     expect(err('r^2')).toMatch(/r = /);
     expect(err('(t, t, t, t)')).toMatch(/\(x, y\) or \(x, y, z\)/);
   });
   it('a bracket round only part of a line is not a curve: (x+1)(x-1)', () => {
     expect(parsePlot('(x+1)(x-1)').fns[0].err).toBeUndefined();
     expect(parsePlot('(x+1)(x-1)').fns[0].f!(3)).toBe(8);
+  });
+});
+
+describe('graphs with letters: sliders, the note’s values, points and vector fields', () => {
+  const R = String.raw;
+  const box = { x: 0, y: 0, w: 300, h: 200 };
+  it('a letter the graph doesn’t know is a slider: 1 to start, its value kept on the shape, its range written', () => {
+    const spec = parsePlot('y = a sin(bx)');
+    expect(spec.fns[0].err).toBeUndefined();
+    expect(spec.sliders).toEqual([{ name: 'a', value: 1, lo: -5, hi: 5 }, { name: 'b', value: 1, lo: -5, hi: 5 }]);
+    expect(spec.fns[0].f!(Math.PI / 2)).toBeCloseTo(1);
+    const set = parsePlot('y = a sin(bx)\na: 0..10', { values: { a: 3, b: 2 } });
+    expect(set.sliders![0]).toEqual({ name: 'a', value: 3, lo: 0, hi: 10 });
+    expect(set.fns[0].f!(Math.PI / 4)).toBeCloseTo(3);
+    // (a value past its range: held at its end)
+    expect(parsePlot('y = ax\na: 0..2', { values: { a: 9 } }).sliders![0].value).toBe(2);
+    // names with a subscript, and Greek letters
+    expect(parsePlot(R`$y=k_{1}x+\alpha $`).sliders!.map((s) => s.name)).toEqual(['k_1', R`\alpha`]);
+  });
+  it('a line giving a letter a value is known to the others, not drawn; so are the note’s own', async () => {
+    const { definitions } = await import('../math/evaluate');
+    const spec = parsePlot('a = 2\ny = ax');
+    expect(spec.fns).toHaveLength(1);
+    expect(spec.sliders).toBeUndefined();
+    expect(spec.fns[0].f!(3)).toBe(6);
+    const withNote = parsePlot('y = f(x) + c', { defs: definitions(['c=1', 'f(x)=x^{2}']) });
+    expect(withNote.fns[0].f!(3)).toBe(10);
+    // a function the graph draws can be used by its other lines too
+    expect(parsePlot('f(x) = x^2\ny = f(x - 1)').fns[1].f!(3)).toBe(4);
+    // (x = 3 is still a line, not a value)
+    expect(parsePlot('x = 3').fns[0]).toMatchObject({ solve: 'x' });
+  });
+  it('a point: (1, 2), or (a, a^2) with a slider, drawn as a dot where it is', async () => {
+    const spec = parsePlot('(1, 2)\n(a, a^2)\nx: -3..3\ny: -3..3', { values: { a: -1 } });
+    expect(spec.fns[0].point!()).toEqual([1, 2, 0]);
+    expect(spec.fns[1].point!()).toEqual([-1, 1, 0]);
+    const g = plotGeometry(spec, box);
+    expect(g.dots).toHaveLength(2);
+    expect(g.dots[0]).toMatchObject(g.at(1, 2));
+    // in 3D too
+    const { plot3dGeometry } = await import('./plot');
+    const g3 = plot3dGeometry(parsePlot('z = x y\n(1, 1, 1)'), box, [-55, 28], 12);
+    expect(g3.patches.some((q) => q.dot)).toBe(true);
+  });
+  it('a vector field: (y, -x), arrows on a grid, each pointing its vector’s way', () => {
+    const spec = parsePlot('(y, -x)\nx: -2..2\ny: -2..2');
+    expect(spec.fns[0].field!(1, 0)).toEqual([0, -1]);
+    const g = plotGeometry(spec, box);
+    expect(g.curves[0].d.match(/M/g)!.length).toBeGreaterThan(40);
+    expect(parsePlot('(y, -x)\nz = x').fns[0].err).toMatch(/2D/);
+  });
+});
+
+describe('the points worth marking on a graph', () => {
+  it('where a curve crosses the axes, where it turns, and where two cross: each with its coordinates', () => {
+    const g = plotGeometry(parsePlot('y = x^2 - 1\ny = x + 1\nx: -3..3\ny: -3..5'), { x: 0, y: 0, w: 300, h: 200 });
+    const labels = g.marks.map((m) => m.label).sort();
+    // x² − 1: zeros at ±1, its lowest point (0, −1) (also where it meets the y axis); x + 1: (−1, 0) and (0, 1); they cross at (−1, 0) and (2, 3)
+    expect(labels).toEqual(['(0, 1)', '(0, −1)', '(1, 0)', '(2, 3)', '(−1, 0)'].sort());
+  });
+  it('none across an asymptote: tan x has no turn or zero where it jumps', () => {
+    const g = plotGeometry(parsePlot('y = tan x\nx: -2..2\ny: -5..5'), { x: 0, y: 0, w: 300, h: 200 });
+    expect(g.marks.map((m) => m.label)).toEqual(['(0, 0)']);
   });
 });

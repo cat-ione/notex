@@ -3,7 +3,8 @@
   // lines with their heads, boxes, ellipses, diamonds and their labels; the selection and its
   // handles; the shape being drawn and the selection rectangle; graphs of functions.
   import type { Id } from '$lib/model';
-  import { parsePlot, plot3dGeometry, plotGeometry, VIEW, type Plot3dGeom, type PlotGeom } from '$lib/sketch/plot';
+  import { parsePlot, plot3dGeometry, plotGeometry, VIEW, type Plot3dGeom, type PlotGeom, type Slider } from '$lib/sketch/plot';
+  import type { Defs } from '$lib/math/read';
   import { plotLineTex, renderLabel } from '$lib/labels';
   import {
     diamondPath, HL_PX, inkPoints, isBox, lineEnds, lineLabelBox, lookupIn, penOutline, smoothPath, strokePx,
@@ -23,6 +24,8 @@
     turning = null,
     scale = 1,
     big = false,
+    defs = null,
+    onslide,
   }: {
     shapes: Shape[];
     sel?: Id[];
@@ -40,6 +43,10 @@
     scale?: number;
     /** Bigger handles, for a pen or a finger. */
     big?: boolean;
+    /** What the note defines (a = 2, f(x) = …), for its graphs. */
+    defs?: Defs | null;
+    /** A graph's slider moved (`first`: as a drag starts). */
+    onslide?: (id: Id, name: string, value: number, first: boolean) => void;
   } = $props();
 
   const find = $derived(lookupIn(draft ? [...shapes, draft] : shapes));
@@ -59,26 +66,36 @@
     return plain.length * 7.5 + 8;
   }
   /** A graph laid out (kept while its label and box are the same: a curve is hundreds of points). */
-  type Laid = ({ three?: false } & PlotGeom | { three: true } & Plot3dGeom) & { legend: string[] };
+  type Laid = ({ three?: false } & PlotGeom | { three: true } & Plot3dGeom) & { legend: string[]; sliders: Slider[] };
   const plots = new Map<string, Laid>();
-  function plotOf(s: Shape & { x: number; y: number; w: number; h: number; label?: string; view?: [number, number] }, turned = false): Laid {
+  /** The definitions the graphs kept were drawn with (others: drawn afresh). */
+  let drawnWith: Defs | null = null;
+  function plotOf(s: Shape & { x: number; y: number; w: number; h: number; label?: string; view?: [number, number]; params?: Record<string, number> }, turned = false): Laid {
+    const read = () => parsePlot(s.label ?? '', { defs, values: s.params });
     if (turned) {
       // (a new way each frame: not kept, and its patches as points for the canvas)
-      const spec = parsePlot(s.label ?? '');
-      const legend = spec.fns.map((f) => f.line);
-      return spec.three ? { three: true, ...plot3dGeometry(spec, s, s.view ?? VIEW, 32, true), legend } : { ...plotGeometry(spec, s), legend };
+      const spec = read();
+      const legend = spec.fns.map((f) => f.line), sliders = spec.sliders ?? [];
+      return spec.three ? { three: true, ...plot3dGeometry(spec, s, s.view ?? VIEW, 32, true), legend, sliders } : { ...plotGeometry(spec, s), legend, sliders };
     }
-    const key = `${s.label ?? ''}|${s.x},${s.y},${s.w},${s.h}|${s.view ?? ''}`;
+    if (defs !== drawnWith) plots.clear(), (drawnWith = defs);
+    const key = `${s.label ?? ''}|${s.x},${s.y},${s.w},${s.h}|${s.view ?? ''}|${s.params ? JSON.stringify(s.params) : ''}`;
     let g = plots.get(key);
     if (!g) {
       if (plots.size > 64) plots.clear();
-      const spec = parsePlot(s.label ?? '');
-      const legend = spec.fns.map((f) => f.line);
-      g = spec.three ? { three: true, ...plot3dGeometry(spec, s, s.view ?? VIEW), legend } : { ...plotGeometry(spec, s), legend };
+      const spec = read();
+      const legend = spec.fns.map((f) => f.line), sliders = spec.sliders ?? [];
+      g = spec.three ? { three: true, ...plot3dGeometry(spec, s, s.view ?? VIEW), legend, sliders } : { ...plotGeometry(spec, s), legend, sliders };
       plots.set(key, g);
     }
     return g;
   }
+  /** A slider's value as shown beside it: to two decimals at most. */
+  const sliderValue = (v: number) => (Math.round(v * 100) / 100).toString().replace('-', '−');
+  /** Each slider's drag: its first move starts one undo step for all of it. */
+  let sliding: string | null = null;
+  /** Keys and pointers on a slider are the slider's (not the editor's, nor the drawing's). */
+  const own = (e: Event) => e.stopPropagation();
   /** A surface's patch: its colour, darker where it faces away from the light. */
   const patchFill = (i: number, c: string | undefined, lit: number) => `color-mix(in srgb, ${curveColor(i, c)} ${Math.round(25 + lit * 75)}%, #000)`;
   /** Each function's colour: the graph's own first (else the accent), then the inks. */
@@ -108,6 +125,14 @@
         return rgb.get(i)!;
       };
       for (const q of g.patches) {
+        if (q.dot) {
+          const [r0, g0, b0] = base(q.i), pts = q.pts!;
+          c.beginPath();
+          c.arc(pts[0], pts[1], 3.5, 0, 2 * Math.PI);
+          c.fillStyle = `rgb(${r0},${g0},${b0})`;
+          c.fill();
+          continue;
+        }
         if (q.line) {
           // (a curve's segment: in its own colour, as the svg draws it)
           const [r0, g0, b0] = base(q.i), pts = q.pts!;
@@ -197,7 +222,7 @@
           <g clip-path="url(#plot-{s.id})">
             <!-- (a traced surface's patches are small triangles: their edges in their own colour, so no seams show) -->
             <!-- (thousands of them: written out at once, much faster than each as its own element) -->
-            {@html g.patches.map((q) => { if (q.line) return `<path class="pline" d="${q.d}" stroke="${curveColor(q.i, s.color)}"/>`; const fill = patchFill(q.i, s.color, q.lit); return `<path class="psurf${q.mesh ? ' mesh' : ''}" d="${q.d}" fill="${fill}"${q.mesh ? '' : ` stroke="${fill}"`}/>`; }).join('')}
+            {@html g.patches.map((q) => { if (q.dot) { const [x, y] = q.d.slice(1).split(',').map(Number); return `<circle class="pdot" cx="${x}" cy="${y}" r="3.5" fill="${curveColor(q.i, s.color)}"/>`; } if (q.line) return `<path class="pline" d="${q.d}" stroke="${curveColor(q.i, s.color)}"/>`; const fill = patchFill(q.i, s.color, q.lit); return `<path class="psurf${q.mesh ? ' mesh' : ''}" d="${q.d}" fill="${fill}"${q.mesh ? '' : ` stroke="${fill}"`}/>`; }).join('')}
           </g>
           {/if}
           {#each g.ticks as t, i (i)}<text class="ptick" x={t.x} y={t.y} text-anchor={t.anchor}>{t.label}</text>{/each}
@@ -210,10 +235,42 @@
           <!-- (an inequality's region shaded under the curves; its edge dashed when it's not in it: < or >) -->
           {#each g.fills as f (f.i)}<path class="pfill" d={f.d} fill={curveColor(f.i, s.color)} />{/each}
           {#each g.curves as c (c.i)}<path class="pcurve" class:dash={s.dash || c.dash} d={c.d} stroke={curveColor(c.i, s.color)} stroke-width={w} />{/each}
+          {#each g.dots as d, k (k)}<circle class="pdot" cx={d.x} cy={d.y} r="3.5" fill={curveColor(d.i, s.color)} />{/each}
+          <!-- (selected: where its curves cross the axes and each other, and turn, each with its coordinates) -->
+          {#if selected.has(s.id)}
+            {#each g.marks as m, k (k)}
+              <circle class="pmark" cx={m.x} cy={m.y} r="3" stroke={curveColor(m.i, s.color)} />
+              <text class="pmarklabel" x={m.x + 5} y={m.y - 5}>{m.label}</text>
+            {/each}
+          {/if}
         </g>
         {#each g.xticks as t, i (i)}<text class="ptick" x={t.x} y={t.y} text-anchor="middle">{t.label}</text>{/each}
         {#each g.yticks as t, i (i)}<text class="ptick" x={t.x} y={t.y} text-anchor="end">{t.label}</text>{/each}
         {/if}
+        <!-- its sliders, under it: one for each letter it doesn't know -->
+        {#each g.sliders as sl, k (sl.name)}
+          <foreignObject x={s.x + 6} y={g.sliderRows.y + k * g.sliderRows.h} width={Math.max(1, s.w - 12)} height={g.sliderRows.h}>
+            <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+            <label class="pslider" onpointerdown={own} onmousedown={own} ontouchstart={own} onkeydown={own}>
+              <span class="pslname">{@html renderLabel(`$${sl.name}$`)}</span>
+              <input
+                type="range"
+                min={sl.lo}
+                max={sl.hi}
+                step={(sl.hi - sl.lo) / 200}
+                value={sl.value}
+                aria-label="{sl.name.replace(/^\\/, '')}, from {sl.lo} to {sl.hi}"
+                oninput={(e) => {
+                  const key = `${s.id}|${sl.name}`;
+                  onslide?.(s.id, sl.name, +(e.currentTarget as HTMLInputElement).value, sliding !== key);
+                  sliding = key;
+                }}
+                onchange={() => (sliding = null)}
+              />
+              <span class="pslval">{sliderValue(sl.value)}</span>
+            </label>
+          </foreignObject>
+        {/each}
         {#if fns.length > 1}
           <!-- (behind the legend: the page, so curves under it don't cross the words) -->
           <!-- (each as its formula: one typed as plain text, as the formula it says) -->
@@ -347,6 +404,43 @@
   .pfill {
     fill-opacity: 0.18;
     stroke: none;
+  }
+  /* a point, and (on a selected graph) the points worth marking, with their coordinates */
+  .pmark {
+    fill: var(--bg);
+    stroke-width: 1.5;
+  }
+  .pmarklabel {
+    font-family: var(--mono);
+    font-size: 10px;
+    fill: var(--fg);
+    paint-order: stroke;
+    stroke: var(--bg);
+    stroke-width: 3px;
+  }
+  /* a slider under a graph: its letter, the slider, its value */
+  .pslider {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    height: 100%;
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--muted);
+  }
+  .pslider input {
+    flex: 1;
+    min-width: 0;
+    accent-color: var(--accent);
+    cursor: pointer;
+  }
+  .pslname {
+    color: var(--fg);
+    min-width: 1.2em;
+  }
+  .pslval {
+    min-width: 3.5em;
+    text-align: right;
   }
   .pcurve.dash {
     stroke-dasharray: 6 5;

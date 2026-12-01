@@ -23,6 +23,7 @@
   const SKETCH_SEL = 'enter label · ctrl+→ add a connected box · ←→↑↓ move · del delete · c colour · w width · - dashes · f fill · ] [ bring forward / send back · ctrl+d copy · esc done';
   // drawing, with a 3D graph selected
   const TURN = 'drag inside to turn it · drag its edge to move it · alt+←→↑↓ turn · enter edit · del delete · esc done';
+  const PAN = 'drag inside to move what it shows · wheel to zoom · drag its edge to move it · enter edit · esc done';
   // after a click: what the mouse can do (the keys again after a key)
   const MOUSE: Record<string, string> = {
     text: 'right-click for more · alt+drag draws an arrow, alt+shift+drag the most recent shape',
@@ -52,7 +53,7 @@
     : ed.mode === 'palette' ? (ed.input === 'mouse' ? MOUSE.palette : HINTS.palette)
     : ed.noteEd.note?.plot ? HINTS.plot
     : ed.noteEd.note && ed.mode === 'text' ? HINTS[ed.noteEd.note.shape ? 'shape' : 'label']
-    : ed.mode === 'sketch' && ed.sketch.sel.length === 1 && ed.sketch.selected[0]?.k === 'plot' && isPlot3d(ed.sketch.selected[0].label) ? TURN
+    : ed.mode === 'sketch' && ed.sketch.sel.length === 1 && ed.sketch.selected[0]?.k === 'plot' && ed.sketch.selected[0].label?.trim() ? (isPlot3d(ed.sketch.selected[0].label) ? TURN : PAN)
     : ed.input === 'mouse' && MOUSE[ed.mode] ? MOUSE[ed.mode]
     : ed.mode === 'style' ? styleHint
     : ed.mode === 'sketch' && ed.sketch.sel.length ? SKETCH_SEL

@@ -141,7 +141,11 @@ export function tokens(src: string): Tok[] {
   return out;
 }
 
-/** The variables' values as an expression is worked out (x, y, z, and a sum's or an integral's own). */
+/**
+ * The variables' values as an expression is worked out (x, y, z, and a sum's or an integral's
+ * own). A sum's, an integral's… is made from the one it's in (Object.create), so what isn't
+ * its own is found in that one: nothing is copied for each value worked out.
+ */
 export type Scope = Record<string, number>;
 export type Ev = (s: Scope) => number;
 /** A matrix: its rows. */
@@ -639,7 +643,7 @@ export function readTokens(ts: Tok[], a: number, b: number, opts: ReadOpts = {})
     const f: Ev = (s) => {
       const a = Math.ceil(lo.f(s) - 1e-9), b = hi ? Math.floor(hi.f(s) + 1e-9) : Infinity;
       if (!Number.isFinite(a) || Number.isNaN(b) || b - a > 1e5 && hi) return NaN;
-      const inner = { ...s };
+      const inner: Scope = Object.create(s);
       let acc = prod ? 1 : 0;
       for (let k = a, n = 0; k <= b; k++, n++) {
         inner[v] = k;
@@ -677,7 +681,7 @@ export function readTokens(ts: Tok[], a: number, b: number, opts: ReadOpts = {})
     const f: Ev = (s) => {
       const from = a.f(s), to = b.f(s), n = 64, h = (to - from) / n;
       if (!Number.isFinite(h)) return NaN;
-      const inner = { ...s };
+      const inner: Scope = Object.create(s);
       let acc = 0;
       for (let j = 0; j <= n; j++) {
         inner[v] = from + h * j;
@@ -722,7 +726,12 @@ export function readTokens(ts: Tok[], a: number, b: number, opts: ReadOpts = {})
     if (at0 !== null) bound.pop();
     if (rest < top[1]) i = resume;
     const p0 = at0;
-    const at = p0 === null ? (s: Scope, d: number) => g.f({ ...s, [v]: s[v] + d }) : (s: Scope, d: number) => g.f({ ...s, [v]: p0 + d });
+    // (a scope of its own, the rest of it as it was: the letter moved a little)
+    const at = (s: Scope, d: number) => {
+      const inner: Scope = Object.create(s);
+      inner[v] = (p0 ?? s[v]) + d;
+      return g.f(inner);
+    };
     const f: Ev = (s) => {
       const h = (n === 1 ? 1e-5 : 1e-3) * Math.max(1, Math.abs(p0 ?? s[v]));
       if (n === 1) return (at(s, h) - at(s, -h)) / (2 * h);
@@ -855,7 +864,7 @@ export function readTokens(ts: Tok[], a: number, b: number, opts: ReadOpts = {})
     bound.pop();
     const big = (x: number) => Math.abs(x) > 1e8;
     const f: Ev = (s) => {
-      const inner = { ...s };
+      const inner: Scope = Object.create(s);
       const g = (x: number) => ((inner[v] = x), body.f(inner));
       if (inf) {
         const N = 1e5 * inf, a = g(N), b = g(2 * N);

@@ -333,3 +333,89 @@ test('a curve in 3D: (cos t, sin t, t) a helix, drawn as a line in the box', asy
   expect(await page.locator('svg.canvas .pline').count()).toBeGreaterThan(300);
   await page.locator('svg.canvas .plot').screenshot({ path: 'test-results/graph-helix.png' });
 });
+
+const shapes = (page: Page) => ed(page, (e) => e.doc.blocks.flatMap((b: any) => b.shapes ?? []).filter((s: any) => s.k === 'plot'));
+
+test('a letter a graph doesn’t know gets a slider: moving it redraws the curve, its value kept on the graph, one undo step', async ({ page }) => {
+  await graph(page);
+  await page.keyboard.type('y = sin(a x');
+  await page.keyboard.press('Enter');
+  const slider = page.locator('svg.canvas .pslider input');
+  await expect(slider).toHaveCount(1);
+  await expect(page.locator('svg.canvas .pslval')).toHaveText('1');
+  const before = await page.locator('svg.canvas .pcurve').first().getAttribute('d');
+  // a drag: several values, then let go
+  await slider.evaluate((el: HTMLInputElement) => {
+    for (const v of ['1.5', '2.2', '3']) (el.value = v), el.dispatchEvent(new Event('input', { bubbles: true }));
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  expect((await shapes(page))[0].params).toEqual({ a: 3 });
+  await expect(page.locator('svg.canvas .pslval')).toHaveText('3');
+  expect(await page.locator('svg.canvas .pcurve').first().getAttribute('d')).not.toBe(before);
+  await page.keyboard.press('Control+z');
+  expect((await shapes(page))[0].params).toBeUndefined();
+});
+
+test('a graph uses what the note defines: a = 2 written before it is no slider', async ({ page }) => {
+  await type(page, '$a=2$');
+  await page.keyboard.press('Enter');
+  await graph(page);
+  await page.keyboard.type('y = a x');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('svg.canvas .pcurve')).toHaveCount(1);
+  await expect(page.locator('svg.canvas .pslider')).toHaveCount(0);
+  await expect(page.locator('svg.canvas .perr')).toHaveCount(0);
+});
+
+test('a point is a dot, and a vector field is arrows', async ({ page }) => {
+  await graph(page);
+  await page.keyboard.type('(1,2');
+  await page.keyboard.press('Shift+Enter');
+  await page.keyboard.type('(y,-x');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('svg.canvas .pdot')).toHaveCount(1);
+  await expect(page.locator('svg.canvas .perr')).toHaveCount(0);
+  const d = await page.locator('svg.canvas .pcurve').first().getAttribute('d');
+  expect(d!.match(/M/g)!.length).toBeGreaterThan(40);
+});
+
+test('a selected graph marks where its curve crosses the axes and turns, each with its coordinates', async ({ page }) => {
+  await graph(page);
+  await page.keyboard.type('y = x^2 - 1');
+  await page.keyboard.press('Enter');
+  // (still selected once it's typed; not once it isn't)
+  await expect(page.locator('svg.canvas .pmarklabel')).toHaveCount(3);
+  const labels = (await page.locator('svg.canvas .pmarklabel').allTextContents()).sort();
+  expect(labels).toEqual(['(0, −1)', '(1, 0)', '(−1, 0)'].sort());
+  await page.keyboard.press('Escape');
+  await expect(page.locator('svg.canvas .pmark')).toHaveCount(0);
+});
+
+test('a drag inside a selected 2D graph moves what it shows; the wheel over it zooms; each one undo step', async ({ page }) => {
+  await graph(page);
+  await page.keyboard.type('y = x');
+  await page.keyboard.press('Enter');
+  const g = (await page.locator('svg.canvas .pframe').boundingBox())!;
+  const cx = g.x + g.width / 2, cy = g.y + g.height / 2;
+  await page.mouse.click(cx, cy);
+  await expect(page.locator('.status .keys')).toContainText('wheel to zoom');
+  await page.waitForTimeout(500);
+  await page.mouse.move(cx, cy);
+  await page.mouse.down();
+  await page.mouse.move(cx - 60, cy, { steps: 6 });
+  await page.mouse.up();
+  const label = (await plots(page))[0];
+  const xr = /\$x:(-?[\d.]+)\.\.(-?[\d.]+)\$/.exec(label)!;
+  // (moved left: what it shows went right)
+  expect(+xr[1]).toBeGreaterThan(-5);
+  expect(+xr[2] - +xr[1]).toBeCloseTo(10, 1);
+  // the graph itself stayed where it was
+  expect((await page.locator('svg.canvas .pframe').boundingBox())!.x).toBeCloseTo(g.x, 0);
+  await page.mouse.wheel(0, -200);
+  const zoomed = /\$x:(-?[\d.]+)\.\.(-?[\d.]+)\$/.exec((await plots(page))[0])!;
+  expect(+zoomed[2] - +zoomed[1]).toBeLessThan(10);
+  await page.keyboard.press('Control+z');
+  expect((await plots(page))[0]).toBe(label);
+  await page.keyboard.press('Control+z');
+  expect((await plots(page))[0]).toBe('$y=x$');
+});

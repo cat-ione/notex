@@ -11,7 +11,7 @@ import { block, type Block, type Id } from '../model';
 import { INKS } from '../marks';
 import { renderLabel } from '../labels';
 import { recognize } from './recognize';
-import { isPlot3d, VIEW } from './plot';
+import { isPlot3d, parsePlot, plotGeometry, VIEW, withRanges } from './plot';
 import {
   attachTarget, boundsOf, boxOf, boxShape, centre, cloneShapes, detach, erased, inkShape, isBox, labelled, lineShape, lookupIn,
   endOn, lineEnds, moved, scaled, shapeAt, shapesIn, shapesInLasso, simplify, WIDTHS, bounds,
@@ -65,7 +65,9 @@ type Gesture =
   | { k: 'pinch'; id: number; other: number; d0: number; c0: Pt; k1: number }
   | { k: 'resize'; id: number; y: number; h: number }
   /** A 3D graph being turned (how it was turned at the start). */
-  | { k: 'turn'; id: number; from: Pt; sid: Id; view: [number, number]; done: boolean; last?: [number, number] };
+  | { k: 'turn'; id: number; from: Pt; sid: Id; view: [number, number]; done: boolean; last?: [number, number] }
+  /** A 2D graph being panned: the ranges it showed, and its plotting area's size. */
+  | { k: 'shift'; id: number; from: Pt; sid: Id; xr: [number, number]; yr: [number, number]; w: number; h: number; done: boolean };
 
 /** A way to turn a 3D graph in whole degrees, round from -180 to 180, looking from no further than straight above or below. */
 const turned = (view: [number, number]): [number, number] => [Math.round((((view[0] % 360) + 540) % 360) - 180), Math.round(Math.max(-90, Math.min(90, view[1])))];
@@ -556,6 +558,14 @@ export class Sketcher {
         this.turnFrame = requestAnimationFrame(() => (this.turning = { id: g.sid, view }));
         break;
       }
+      case 'shift': {
+        if (!g.done && Math.hypot(p.x - g.from.x, p.y - g.from.y) < 2) return;
+        if (!g.done) this.ed.checkpoint('style');
+        g.done = true;
+        const dx = ((p.x - g.from.x) / g.w) * (g.xr[1] - g.xr[0]), dy = ((p.y - g.from.y) / g.h) * (g.yr[1] - g.yr[0]);
+        this.showRanges(g.sid, [g.xr[0] - dx, g.xr[1] - dx], [g.yr[0] + dy, g.yr[1] + dy]);
+        break;
+      }
       case 'marquee': {
         const r = boxOf(g.from, p);
         this.marquee = r;
@@ -840,6 +850,14 @@ export class Sketcher {
         return;
       }
     }
+    // (a 2D graph's: it pans, what it shows following the pointer)
+    if (hit && !e.shiftKey && this.sel.length === 1 && this.sel[0] === hit.id && hit.k === 'plot' && hit.label?.trim()) {
+      const v = this.graphView(hit), edge = 14 / this.ed.zoom;
+      if (v && p.x > v.area.x + edge / 2 && p.x < v.area.x + v.area.w - edge / 2 && p.y > v.area.y + edge / 2 && p.y < v.area.y + v.area.h - edge / 2) {
+        this.g = { k: 'shift', id, from: p, sid: hit.id, xr: v.ranges.x, yr: v.ranges.y, w: v.area.w, h: v.area.h, done: false };
+        return;
+      }
+    }
     if (hit) {
       if (e.shiftKey) this.sel = this.sel.includes(hit.id) ? this.sel.filter((x) => x !== hit.id) : [...this.sel, hit.id];
       else if (!this.sel.includes(hit.id)) this.sel = [hit.id];
@@ -876,6 +894,61 @@ export class Sketcher {
   }
 
   /** Turn a 3D graph. */
+  /** The graph last zoomed by the wheel, and when. */
+  private zoomed: { id: Id; t: number } | null = null;
+
+  /** A 2D graph as it's laid out (its ranges and plotting area), or null for a 3D one. */
+  private graphView(s: Shape) {
+    if (s.k !== 'plot') return null;
+    const spec = parsePlot(s.label ?? '', { defs: this.ed.plotDefs, values: s.params });
+    return spec.three ? null : plotGeometry(spec, s, 60);
+  }
+
+  /** A graph showing these ranges (written into its label: x: …, y: …). */
+  private showRanges(id: Id, xr: [number, number], yr: [number, number]) {
+    if (!(xr[1] > xr[0]) || !(yr[1] > yr[0])) return;
+    this.write(this.shapes().map((s) => (s.id === id && s.k === 'plot' ? { ...s, label: withRanges(s.label ?? '', xr, yr) } : s)), new Set([id]));
+  }
+
+  /**
+   * The wheel over a selected 2D graph, while drawing: it zooms in or out round the pointer
+   * (written into its ranges). Whether it did.
+   */
+  wheelGraph(e: WheelEvent): boolean {
+    if (!this.on || this.sel.length !== 1) return false;
+    const s = this.selected[0];
+    if (s?.k !== 'plot' || !s.label?.trim()) return false;
+    const v = this.graphView(s), p = this.toSurface(e);
+    if (!v || p.x < v.area.x || p.x > v.area.x + v.area.w || p.y < v.area.y || p.y > v.area.y + v.area.h) return false;
+    e.preventDefault();
+    const k = Math.exp(Math.max(-60, Math.min(60, e.deltaY)) * 0.004);
+    // (the point under the pointer stays where it is)
+    const cx = v.ranges.x[0] + ((p.x - v.area.x) / v.area.w) * (v.ranges.x[1] - v.ranges.x[0]);
+    const cy = v.ranges.y[1] - ((p.y - v.area.y) / v.area.h) * (v.ranges.y[1] - v.ranges.y[0]);
+    const z = ([a, b]: [number, number], c: number): [number, number] => [c + (a - c) * k, c + (b - c) * k];
+    // (a turn of the wheel, notch after notch: one undo step)
+    const now = Date.now();
+    if (this.zoomed?.id !== s.id || now - this.zoomed.t > 800) this.ed.checkpoint('style');
+    this.zoomed = { id: s.id, t: now };
+    this.showRanges(s.id, z(v.ranges.x, cx), z(v.ranges.y, cy));
+    this.ed.touch();
+    return true;
+  }
+
+  /**
+   * A graph's slider moved (`first`: the start of a drag, one undo step for all of it): its
+   * value kept on the graph, wherever it is (a diagram, or on the note), drawing or not.
+   */
+  slide(id: Id, name: string, value: number, first: boolean) {
+    const blk = this.ed.doc.blocks.find((b) => b.shapes?.some((s) => s.id === id));
+    const t: Target = blk ? { kind: 'block', id: blk.id } : { kind: 'free' };
+    const shape = this.shapes(t).find((s) => s.id === id);
+    if (!shape || shape.k !== 'plot') return;
+    if (first) this.ed.checkpoint('style');
+    this.write(this.shapes(t).map((s) => (s.id === id && s.k === 'plot' ? { ...s, params: { ...s.params, [name]: value } } : s)), new Set([id]), t);
+    this.ed.touch();
+  }
+
   private turnTo(id: Id, view: [number, number]) {
     const v = turned(view);
     this.write(this.shapes().map((s) => (s.id === id ? { ...s, view: v } : s)), new Set([id]));
