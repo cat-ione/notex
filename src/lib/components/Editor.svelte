@@ -537,8 +537,11 @@
       {#each ed.findRects as f, i (i)}
         <div class="findhit" class:cur={f.cur} style="transform: translate({f.r.x - 1}px, {f.r.y}px); width: {f.r.w + 2}px; height: {f.r.h}px;"></div>
       {/each}
+      <!-- (only a table row reads its table, only a numbered heading its number and only a
+           numbered item its label: what's worked out from every block is read by few, as a line
+           put in changes every block after it and wakes all that read it) -->
       {#each ed.doc.blocks as blk, b (blk.id)}
-        {@const row = tableRows.get(b)}
+        {@const row = blk.kind === 'tr' ? tableRows.get(b) : undefined}
         <div
           class="block {blk.kind}"
           class:tr={!!row}
@@ -561,13 +564,13 @@
           data-nx={isFigure(blk.kind) ? undefined : blk.id}
           data-bid={blk.id}
           data-depth={blk.indent || undefined}
-          data-n={listNums[b]}
+          data-n={blk.kind === 'ol' ? listNums[b] : undefined}
           data-lang={blk.kind === 'fence' ? blk.lang : undefined}
           style:--indent={blk.indent || undefined}
           style:--hang={reveal?.b === b && reveal.hang ? reveal.hang : undefined}
         >
           <!-- (no whitespace between these: in the pre-wrap text it would show) -->
-          {#if row}{@const cells = cellSpans(blk.items)}{#each cells as [s, e], c (c)}<span class="td" class:csel={selectedCell(b, c)} data-c={c} style:text-align={row.aligns[c] ?? undefined}>{@render cellWall(blk.items[s - 1])}{#each blk.items.slice(s, e) as it, k (it.id)}{@render item(blk, b, it, s + k)}{/each}{#if c === cells.length - 1}{@render cellWall(blk.items[e])}<span class="eol" data-eol={blk.id}>&#8203;</span>{/if}</span>{/each}{:else}{@render blockHead(blk, b)}{@const sec = secnums.get(blk.id)}{#each blk.items as it, o (it.id)}{@render item(blk, b, it, o)}{#if sec?.at === o}<span class="secnum">{sec.n}</span>{/if}{/each}<span class="eol" data-eol={blk.id}>&#8203;</span>{#if blk.box?.k === 'proof' && ed.boxEnds(b)}<span class="qed">∎</span>{/if}{#if blk.fold && ed.foldedCount(b)}<span class="foldinfo">⋯ {ed.foldedCount(b)} {ed.foldedCount(b) === 1 ? 'line' : 'lines'}</span>{/if}{/if}
+          {#if row}{@const cells = cellSpans(blk.items)}{#each cells as [s, e], c (c)}<span class="td" class:csel={selectedCell(b, c)} data-c={c} style:text-align={row.aligns[c] ?? undefined}>{@render cellWall(blk.items[s - 1])}{#each blk.items.slice(s, e) as it, k (it.id)}{@render item(blk, b, it, s + k)}{/each}{#if c === cells.length - 1}{@render cellWall(blk.items[e])}<span class="eol" data-eol={blk.id}>&#8203;</span>{/if}</span>{/each}{:else}{@render blockHead(blk, b)}{@const sec = blk.kind === 'h1' || blk.kind === 'h2' || blk.kind === 'h3' ? secnums.get(blk.id) : undefined}{#if sec}{#each blk.items as it, o (it.id)}{@render item(blk, b, it, o)}{#if sec.at === o}<span class="secnum">{sec.n}</span>{/if}{/each}{:else}{#each blk.items as it, o (it.id)}{@render item(blk, b, it, o)}{/each}{/if}<span class="eol" data-eol={blk.id}>&#8203;</span>{#if blk.box?.k === 'proof' && ed.boxEnds(b)}<span class="qed">∎</span>{/if}{#if blk.fold && ed.foldedCount(b)}<span class="foldinfo">⋯ {ed.foldedCount(b)} {ed.foldedCount(b) === 1 ? 'line' : 'lines'}</span>{/if}{/if}
         </div>
       {/each}
 
