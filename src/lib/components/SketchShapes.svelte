@@ -92,10 +92,46 @@
   }
   /** A slider's value as shown beside it: to two decimals at most. */
   const sliderValue = (v: number) => (Math.round(v * 100) / 100).toString().replace('-', '−');
-  /** Each slider's drag: its first move starts one undo step for all of it. */
-  let sliding: string | null = null;
   /** Keys and pointers on a slider are the slider's (not the editor's, nor the drawing's). */
   const own = (e: Event) => e.stopPropagation();
+  const GREEK_CH: Record<string, string> = { alpha: 'α', beta: 'β', gamma: 'γ', delta: 'δ', epsilon: 'ε', varepsilon: 'ε', theta: 'θ', lambda: 'λ', mu: 'μ', sigma: 'σ', phi: 'φ', varphi: 'φ', omega: 'ω', rho: 'ρ', kappa: 'κ', nu: 'ν', xi: 'ξ', eta: 'η', zeta: 'ζ', psi: 'ψ', chi: 'χ', tau: 'τ' };
+  /** A slider's letter as shown: \alpha as α, k_1 as k₁. */
+  const sliderName = (n: string) =>
+    n.replace(/^\\([a-zA-Z]+)/, (_, g: string) => GREEK_CH[g] ?? g).replace(/_(\w+)$/, (_, d: string) => [...d].map((c) => '₀₁₂₃₄₅₆₇₈₉'['0123456789'.indexOf(c)] ?? c).join(''));
+  /** A slider's value at a step: its range in 200 steps. */
+  const stepped = (sl: Slider, v: number) => {
+    const st = (sl.hi - sl.lo) / 200;
+    return Math.max(sl.lo, Math.min(sl.hi, +(Math.round((v - sl.lo) / st) * st + sl.lo).toFixed(6)));
+  };
+  /** A press on a slider: its value where the pointer is, and as it's dragged (one undo step for the drag). */
+  function slideDown(e: PointerEvent, id: Id, sl: Slider, x0: number, x1: number) {
+    e.stopPropagation();
+    e.preventDefault();
+    const el = e.currentTarget as SVGGElement;
+    el.setPointerCapture?.(e.pointerId);
+    el.focus();
+    const at = (ev: PointerEvent, first: boolean) => {
+      const m = el.getScreenCTM();
+      if (!m) return;
+      const x = (ev.clientX - m.e) / m.a;
+      onslide?.(id, sl.name, stepped(sl, sl.lo + ((x - x0) / (x1 - x0)) * (sl.hi - sl.lo)), first);
+    };
+    at(e, true);
+    const move = (ev: PointerEvent) => at(ev, false);
+    const up = () => (el.removeEventListener('pointermove', move), el.removeEventListener('pointerup', up), el.removeEventListener('pointercancel', up));
+    el.addEventListener('pointermove', move);
+    el.addEventListener('pointerup', up);
+    el.addEventListener('pointercancel', up);
+  }
+  /** Keys on a slider: ← → a step, page up / down ten, home / end its ends. */
+  function slideKey(e: KeyboardEvent, id: Id, sl: Slider) {
+    const st = (sl.hi - sl.lo) / 100;
+    const to: Record<string, number> = { ArrowLeft: sl.value - st, ArrowDown: sl.value - st, ArrowRight: sl.value + st, ArrowUp: sl.value + st, PageDown: sl.value - st * 10, PageUp: sl.value + st * 10, Home: sl.lo, End: sl.hi };
+    if (!(e.key in to)) return;
+    e.stopPropagation();
+    e.preventDefault();
+    onslide?.(id, sl.name, stepped(sl, to[e.key]), true);
+  }
   /** A surface's patch: its colour, darker where it faces away from the light. */
   const patchFill = (i: number, c: string | undefined, lit: number) => `color-mix(in srgb, ${curveColor(i, c)} ${Math.round(25 + lit * 75)}%, #000)`;
   /** Each function's colour: the graph's own first (else the accent), then the inks. */
@@ -248,28 +284,29 @@
         {#each g.yticks as t, i (i)}<text class="ptick" x={t.x} y={t.y} text-anchor="end">{t.label}</text>{/each}
         {/if}
         <!-- its sliders, under it: one for each letter it doesn't know -->
+        <!-- (drawn in the svg, not a page's own slider: so it's copied into a PDF as it is) -->
         {#each g.sliders as sl, k (sl.name)}
-          <foreignObject x={s.x + 6} y={g.sliderRows.y + k * g.sliderRows.h} width={Math.max(1, s.w - 12)} height={g.sliderRows.h}>
-            <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-            <label class="pslider" onpointerdown={own} onmousedown={own} ontouchstart={own} onkeydown={own}>
-              <span class="pslname">{@html renderLabel(`$${sl.name}$`)}</span>
-              <input
-                type="range"
-                min={sl.lo}
-                max={sl.hi}
-                step={(sl.hi - sl.lo) / 200}
-                value={sl.value}
-                aria-label="{sl.name.replace(/^\\/, '')}, from {sl.lo} to {sl.hi}"
-                oninput={(e) => {
-                  const key = `${s.id}|${sl.name}`;
-                  onslide?.(s.id, sl.name, +(e.currentTarget as HTMLInputElement).value, sliding !== key);
-                  sliding = key;
-                }}
-                onchange={() => (sliding = null)}
-              />
-              <span class="pslval">{sliderValue(sl.value)}</span>
-            </label>
-          </foreignObject>
+          {@const y = g.sliderRows.y + k * g.sliderRows.h + g.sliderRows.h / 2}
+          {@const x0 = s.x + 40}
+          {@const x1 = Math.max(x0 + 10, s.x + s.w - 56)}
+          <g
+            class="pslider"
+            role="slider"
+            tabindex="0"
+            aria-label={sliderName(sl.name)}
+            aria-valuemin={sl.lo}
+            aria-valuemax={sl.hi}
+            aria-valuenow={sl.value}
+            onpointerdown={(e) => slideDown(e, s.id, sl, x0, x1)}
+            onmousedown={own}
+            onkeydown={(e) => slideKey(e, s.id, sl)}
+          >
+            <text class="pslname" x={s.x + 10} y={y + 4}>{sliderName(sl.name)}</text>
+            <rect x={x0 - 8} y={y - 9} width={x1 - x0 + 16} height="18" fill="transparent" />
+            <line class="psltrack" x1={x0} y1={y} x2={x1} y2={y} />
+            <circle class="pslknob" cx={x0 + ((sl.value - sl.lo) / (sl.hi - sl.lo)) * (x1 - x0)} cy={y} r="5.5" />
+            <text class="pslval" x={s.x + s.w - 10} y={y + 4} text-anchor="end">{sliderValue(sl.value)}</text>
+          </g>
         {/each}
         {#if fns.length > 1}
           <!-- (behind the legend: the page, so curves under it don't cross the words) -->
@@ -419,28 +456,35 @@
     stroke-width: 3px;
   }
   /* a slider under a graph: its letter, the slider, its value */
+  /* (the one part of a shape the pointer reaches itself: the rest is found by where it is) */
   .pslider {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    height: 100%;
+    pointer-events: auto;
+    cursor: pointer;
+    outline: none;
+  }
+  .pslname,
+  .pslval {
     font-family: var(--mono);
     font-size: 11px;
-    color: var(--muted);
-  }
-  .pslider input {
-    flex: 1;
-    min-width: 0;
-    accent-color: var(--accent);
-    cursor: pointer;
   }
   .pslname {
-    color: var(--fg);
-    min-width: 1.2em;
+    fill: var(--fg);
   }
   .pslval {
-    min-width: 3.5em;
-    text-align: right;
+    fill: var(--muted);
+  }
+  .psltrack {
+    stroke: var(--border);
+    stroke-width: 3;
+    stroke-linecap: round;
+  }
+  .pslknob {
+    fill: var(--accent);
+  }
+  /* (reached by the keys: a ring round its knob) */
+  .pslider:focus-visible .pslknob {
+    stroke: var(--fg);
+    stroke-width: 1.5;
   }
   .pcurve.dash {
     stroke-dasharray: 6 5;

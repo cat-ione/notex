@@ -55,7 +55,7 @@ export const isBox = (s: Shape): s is BoxShape => s.k === 'rect' || s.k === 'ell
 
 export const inkShape = (pts: number[], pen: boolean, style: Partial<Base> = {}): InkShape => ({ id: uid(), k: 'ink', pts, ...(pen ? { pen: true as const } : {}), ...style });
 export const lineShape = (a: End, b: End, head: Head, style: Partial<Base> = {}): LineShape => ({ id: uid(), k: 'line', a, b, head, ...style });
-export const boxShape = (k: BoxKind, box: Box, style: Partial<Base> & { label?: string; fill?: boolean; view?: [number, number] } = {}): BoxShape => ({ id: uid(), k, ...normBox(box), ...style });
+export const boxShape = (k: BoxKind, box: Box, style: Partial<Base> & { label?: string; fill?: boolean; view?: [number, number]; params?: Record<string, number> } = {}): BoxShape => ({ id: uid(), k, ...normBox(box), ...style });
 
 /** A box with a positive width and height (dragged up or left, it's turned round). */
 export function normBox(b: Box): Box {

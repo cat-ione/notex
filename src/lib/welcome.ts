@@ -132,6 +132,15 @@ export function welcomeDoc(): Doc {
     ],
   });
 
+  const graphLetters = Object.assign(block(chars('A letter a graph doesn’t know gets a slider; (1, a) is a point and (y, -x) a vector field'), 'diagram'), {
+    w: 680,
+    h: 252,
+    shapes: [
+      boxShape('plot', { x: 14, y: 12, w: 360, h: 228 }, { label: '$y=a\\sin \\left(bx\\right)$\n$\\left(1,a\\right)$\n$a:0..3$', params: { a: 1.5, b: 2 } }),
+      boxShape('plot', { x: 386, y: 12, w: 280, h: 228 }, { label: '$\\left(y,-x\\right)$\n$x:-2..2$\n$y:-2..2$' }),
+    ],
+  });
+
   // ── structure: boxes, a numbered formula and a reference to it, boxes to tick ──
   const inBox = (k: BoxKind, ...bs: Block[]) => {
     const id = uid();
@@ -170,6 +179,8 @@ export function welcomeDoc(): Doc {
       graph3d,
       graphMore,
       graphCurves,
+      graphLetters,
+      P('Select a graph to mark where its curves cross the axes and turn; drag inside it to move what it shows, and the wheel zooms. A graph uses what the note defines, as a = 2 in a formula.'),
 
       P('Theorems, proofs and lists to tick', 'h2'),
       ...inBox('definition', T(['The Fourier coefficients of ', M('f'), ' are ', M('\\hat f(n)=\\frac{1}{2\\pi}\\int_{-\\pi}^{\\pi} f(x)e^{-inx}\\,dx'), '.'])),
@@ -179,7 +190,7 @@ export function welcomeDoc(): Doc {
       P('\\theorem, \\definition, \\proof… put a line in a box, numbered as in a book; \\problem and \\exercise count on their own, and (3) first gives one the number from the book. Enter goes on in a box, Enter on an empty line leaves it, and > makes a quote. \\ref refers to a box or a numbered formula (\\number), and its number follows along; \\numberwithin counts again from each # heading, (2.5) and Theorem 2.3, for a long note, and \\numberheadings numbers the headings (a heading ending in {-} stays as it is).'),
       done,
       todo,
-      P('[ ] makes a checkbox, and Ctrl+Enter ticks it. [[A note]] links to another note, and an https:// address links itself: Ctrl+click opens either. Ctrl+. folds the section under a heading, Ctrl+Shift+O shows the outline, and Ctrl+H finds and replaces.'),
+      P('[ ] makes a checkbox, and Ctrl+Enter ticks it. [[A note]] links to another note (typing [[ lists your notes, and \\backlinks the notes that link here), and an https:// address links itself: Ctrl+click opens either. A word like #fourier is a tag: Ctrl+click lists the notes with it. Ctrl+. folds the section under a heading, Ctrl+Shift+O shows the outline, and Ctrl+H finds and replaces.'),
 
       P('Type math the way you say it', 'h2'),
       P('$ starts a formula and $$ a centred one; $, → or Esc goes back to text. While typing:'),
@@ -188,8 +199,10 @@ export function welcomeDoc(): Doc {
       T(['Any LaTeX command by name: `\\alpha` ', M('\\alpha'), ', `\\sqrt` ', M('\\sqrt{x}'), ', `\\in` ', M('\\in'), ', `\\to` ', M('\\to'), ', and `->` ', M('\\to'), ' or `<=` ', M('\\le'), ' as you type them'], 'li'),
       P('Backspace right after any of these puts back just what you typed: a/ stays a slash, and $ a dollar sign.', 'li'),
       T(['`\\dsum`, `\\dint`, `\\dlim`… make an operator big in a sentence, limits under and over: ', M('\\displaystyle\\sum_{k=0}^{n}\\binom{n}{k}=2^n')], 'li'),
-      T(['Matrices: `\\pmatrix` (or `\\pmatrix3x3`, `\\pmatrix4x4`), then & for a new column and Enter for a new row: ', M('\\begin{pmatrix}a & b\\\\ c & d\\end{pmatrix}')], 'li'),
-      P('Click into any cell; \\addrow, \\deleterow, \\addcolumn, \\deletecolumn or a right-click change its rows and columns, and Backspace in an empty row or column takes it away.', 'li', 1),
+      T(['Matrices: `\\pmatrix` (or any size, as `\\pmatrix2x3`), then & for a new column and Enter for a new row: ', M('\\begin{pmatrix}a & b\\\\ c & d\\end{pmatrix}')], 'li'),
+      P('Click into any cell; \\addrow, \\deleterow, \\addcolumn, \\deletecolumn or a right-click change its rows and columns, and Backspace in an empty row or column takes it away. \\transpose swaps rows and columns, and \\brackets, \\bars… change its brackets.', 'li', 1),
+      T(['Ctrl+Enter works a formula out, with what the note defines before it: after ', M('a=3'), ' and ', M('f(x)=x^2+a'), ', it gives ', M('f(2)=7'), '. Matrices too: inverses, determinants, products.'], 'li'),
+      P('The \\ commands find what you mean too: \\union finds ∪, and \\integral finds ∫.', 'li'),
       P('Space or Tab moves on to the next box. Brackets close themselves, a ( typed before a ) on its own pairs with it, and backspace or delete takes away one bracket at a time.', 'li'),
       P('In a sentence, typing x^2 or a_n turns into math by itself, with no $ needed.', 'li'),
 

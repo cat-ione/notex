@@ -340,18 +340,26 @@ test('a letter a graph doesn’t know gets a slider: moving it redraws the curve
   await graph(page);
   await page.keyboard.type('y = sin(a x');
   await page.keyboard.press('Enter');
-  const slider = page.locator('svg.canvas .pslider input');
+  const slider = page.locator('svg.canvas .pslider');
   await expect(slider).toHaveCount(1);
+  await expect(slider).toHaveAttribute('role', 'slider');
   await expect(page.locator('svg.canvas .pslval')).toHaveText('1');
   const before = await page.locator('svg.canvas .pcurve').first().getAttribute('d');
-  // a drag: several values, then let go
-  await slider.evaluate((el: HTMLInputElement) => {
-    for (const v of ['1.5', '2.2', '3']) (el.value = v), el.dispatchEvent(new Event('input', { bubbles: true }));
-    el.dispatchEvent(new Event('change', { bubbles: true }));
-  });
-  expect((await shapes(page))[0].params).toEqual({ a: 3 });
-  await expect(page.locator('svg.canvas .pslval')).toHaveText('3');
+  // a drag along it, from the knob to three quarters of the way (-5..5: 2.5), then let go
+  const knob = (await page.locator('svg.canvas .pslknob').boundingBox())!, track = (await page.locator('svg.canvas .psltrack').boundingBox())!;
+  await page.mouse.move(knob.x + knob.width / 2, knob.y + knob.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(track.x + track.width * 0.6, knob.y + knob.height / 2, { steps: 4 });
+  await page.mouse.move(track.x + track.width * 0.75, knob.y + knob.height / 2, { steps: 4 });
+  await page.mouse.up();
+  expect((await shapes(page))[0].params.a).toBeCloseTo(2.5, 1);
   expect(await page.locator('svg.canvas .pcurve').first().getAttribute('d')).not.toBe(before);
+  // (keys too: end goes to its end)
+  await page.keyboard.press('End');
+  expect((await shapes(page))[0].params).toEqual({ a: 5 });
+  await expect(page.locator('svg.canvas .pslval')).toHaveText('5');
+  await page.keyboard.press('Control+z');
+  expect((await shapes(page))[0].params.a).toBeCloseTo(2.5, 1);
   await page.keyboard.press('Control+z');
   expect((await shapes(page))[0].params).toBeUndefined();
 });

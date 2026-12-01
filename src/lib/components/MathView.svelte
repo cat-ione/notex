@@ -2,6 +2,7 @@
   import katex from 'katex';
   import type { MathItem } from '$lib/model';
   import { toLatex, type MCursor, type MSelRange } from '$lib/math/latex';
+  import { speak } from '$lib/math/speech';
 
   // Only the commands the editor itself writes: ids on nodes and its own classes. A note file
   // from someone else can't bring links, styles or other HTML into the page.
@@ -33,6 +34,8 @@
       return `<span class="nx-err">${String(e)}</span>`;
     }
   });
+  // (for a screen reader: the formula in words, as KaTeX's boxes say nothing)
+  const said = $derived(ref !== null ? ref : speak(toLatex(item.root)) + (eqn ? `, equation ${eqn}` : ''));
 </script>
 
 <span
@@ -42,6 +45,8 @@
   class:selected
   class:ref={ref !== null}
   data-nx={item.id}
+  role="img"
+  aria-label={said}
   style={pad ? `padding-top: ${pad.above ?? 0}px; padding-bottom: ${pad.below ?? 0}px` : undefined}
 >{#if ref !== null}<span class="nx-ref">{ref}</span>{:else}{@html html}{/if}{#if eqn}<span class="eqn">{eqn}</span>{/if}</span>
 

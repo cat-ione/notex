@@ -190,10 +190,13 @@
       {@const start = words.at(-1)!.slice(1)}
       <div class="alltags">{#each allTags.filter(([t]) => t.startsWith(start) && t !== start).slice(0, 12) as [t, k] (t)}<button class="tag" onclick={() => ((query = [...words.slice(0, -1), `#${t}`].join(' ') + ' '), input?.focus())}>#{t} <span>{k}</span></button>{/each}</div>
     {/if}
-    <div class="list">
+    <div class="list" role="listbox" aria-label="notes">
       {#each rows as r, i (r.kind === 'note' ? r.note.id : r.kind)}
         <div
           class="row"
+          role="option"
+          tabindex="-1"
+          aria-selected={i === sel}
           class:sel={i === sel}
           class:action={r.kind !== 'note'}
           onmousemove={() => (sel = i)}

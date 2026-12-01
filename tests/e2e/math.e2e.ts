@@ -176,3 +176,16 @@ test('ctrl+enter works a formula out, with what the note defines before it; agai
   await page.keyboard.press('Control+Enter');
   await expect.poll(() => ed(page, (e) => e.message)).toContain('q has no value yet');
 });
+
+test('for a screen reader: a formula says itself in words, the palette is a list of options, and messages are spoken', async ({ page }) => {
+  await formula(page, 'x^2+1');
+  await expect(page.locator('.math').first()).toHaveAttribute('aria-label', 'x squared plus 1');
+  await expect(page.locator('.math').first()).toHaveAttribute('role', 'img');
+  await type(page, ' ');
+  await type(page, String.fromCharCode(92));
+  await expect(page.locator('.palette [role="listbox"]')).toHaveCount(1);
+  await expect(page.locator('.palette [role="option"][aria-selected="true"]')).toHaveCount(1);
+  await page.keyboard.press('Escape');
+  await page.evaluate(() => (window as any).__nx.ed.flash('saved'));
+  await expect(page.locator('[aria-live="polite"]')).toHaveText('saved');
+});

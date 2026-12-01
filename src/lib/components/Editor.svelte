@@ -374,7 +374,7 @@
       ed.sketch.resizeDown(e, grip.dataset.dgrip!);
       return;
     }
-    if (t.closest?.('.dbar, .lbl-edit, .palette, .selmore')) return;
+    if (t.closest?.('.dbar, .lbl-edit, .palette, .selmore, .pslider')) return;
     // (a drawing on the text, or its handle, takes a pen or finger itself: see MarkLayer)
     if (!ed.sketch.active && t.closest?.('.marks .hit, .marks .handle')) return;
     const svg = t.closest?.('svg.canvas');
@@ -647,10 +647,10 @@
         >
           <!-- (typing filters it; opened by a click, it says what it is until something is typed) -->
           <div class="prompt"><span class="sigil">{SIGIL[ed.palette.ctx]}</span> {#if ed.input === 'mouse' && !ed.palette.query}<span class="what">{ed.palette.ctx === 'note' && ed.palette.open ? 'open a note' : (WHAT[ed.palette.ctx]?.[0] ?? 'commands')}</span>{:else}{WHAT[ed.palette.ctx]?.[1] ?? '\\'}{ed.palette.query}<span class="blink">▏</span>{/if}</div>
-          <div class="opts" bind:this={paletteList} style:max-height="{room}px">
+          <div class="opts" bind:this={paletteList} style:max-height="{room}px" role="listbox" aria-label={ed.palette.ctx === 'note' ? 'notes' : 'commands'}>
           {#each ed.commands.paletteItems as item, i (item.name)}
             {#if item.rule}<div class="rule"></div>{/if}
-            <div class="opt" class:sel={i === ed.palette.sel} onmousemove={(e) => mouseMoved(e) && ed.palette && ed.palette.sel !== i && (ed.palette.sel = i)} onclick={() => ed.commands.pickPalette(i)}>
+            <div class="opt" class:sel={i === ed.palette.sel} role="option" tabindex="-1" aria-selected={i === ed.palette.sel} aria-label="{item.name}: {item.desc}" onmousemove={(e) => mouseMoved(e) && ed.palette && ed.palette.sel !== i && (ed.palette.sel = i)} onclick={() => ed.commands.pickPalette(i)}>
               <span class="name">{#if item.draw && ed.palette.ctx !== 'draw'}<span class="pen">✎</span>{/if}{#each matched(item.name, ed.palette.query) as [part, hit], k (k)}<span class:hit>{part}</span>{/each}</span><span class="desc" title={item.desc}>{item.desc}</span>
             </div>
           {:else}
@@ -675,6 +675,8 @@
     </div>
   {/if}
 
+  <!-- (what the status bar says, said to a screen reader as it changes) -->
+  <div class="sr-only" aria-live="polite" role="status">{ed.message}</div>
   {#if ed.config.ui.statusBar}
     <StatusLine {ed} />
   {:else if ed.message}
@@ -1697,6 +1699,15 @@
   .undonote .back {
     color: var(--muted);
     font-size: 11px;
+    white-space: nowrap;
+  }
+  /* there for a screen reader only */
+  .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
     white-space: nowrap;
   }
   .toast {
