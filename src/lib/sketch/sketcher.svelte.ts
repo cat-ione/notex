@@ -1132,8 +1132,8 @@ export class Sketcher {
     return { w: Math.max(24, r.width / m), h: Math.max(22, r.height / m) };
   }
 
-  /** The label being typed: set it (an empty text goes). */
-  setLabel(id: Id, text: string, size?: { w: number; h: number }) {
+  /** The label being typed: set it (an empty text goes; `extra`: more of the shape, set with it, as a graph's colours). */
+  setLabel(id: Id, text: string, size?: { w: number; h: number }, extra?: Partial<BoxShape>) {
     const list = this.shapes();
     const s = list.find((x) => x.id === id);
     if (!s || !labelled(s)) return;
@@ -1143,11 +1143,13 @@ export class Sketcher {
       return;
     }
     const fits = s.k === 'line' || s.k === 'text' || !size || (size.w + 14 <= s.w && size.h + 8 <= s.h);
-    if ((s.label ?? '') === text && (!size || (s.k === 'text' ? s.w === Math.ceil(size.w) && s.h === Math.ceil(size.h) : fits))) return;
+    const same = !extra || Object.entries(extra).every(([k, v]) => JSON.stringify((s as Record<string, unknown>)[k]) === JSON.stringify(v));
+    if ((s.label ?? '') === text && same && (!size || (s.k === 'text' ? s.w === Math.ceil(size.w) && s.h === Math.ceil(size.h) : fits))) return;
     // (typing a label is one undo step, as typing text is)
     this.ed.checkpoint('type');
-    const next = { ...s, label: text || undefined } as BoxShape | LineShape;
+    const next = { ...s, label: text || undefined, ...extra } as BoxShape | LineShape;
     if (!text) delete next.label;
+    for (const k of Object.keys(extra ?? {}) as (keyof typeof next)[]) if (next[k] === undefined) delete next[k];
     // a text is as big as what it says; a box grows to hold its label (round its middle)
     if (next.k === 'text' && size) (next.w = Math.ceil(size.w)), (next.h = Math.ceil(size.h));
     else if (next.k !== 'line' && size && !fits) {

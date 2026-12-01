@@ -35,6 +35,12 @@ export class GraphEditing {
    * fields under them, and what panning and zooming change.
    */
   ranges = $state<string[]>([]);
+  /**
+   * Each row's own colour while it's typed (an ink, '' the text colour), by its first item's id:
+   * so it goes with its row as rows are added, removed and undone. Kept on the graph by function
+   * when the window closes (see colorsFor).
+   */
+  colors = $state<Record<Id, string>>({});
 
   /** The graph's shape. */
   get shape(): BoxShape | null {
@@ -51,6 +57,15 @@ export class GraphEditing {
     this.ranges = lines.filter((l) => rangeLine(l));
     this.id = id;
     this.ed.noteEd.editShape(id, lines.filter((l) => !rangeLine(l)).join('\n'));
+    // (its functions' colours, on the rows that give them)
+    const items = this.ed.noteEd.note?.blk.items ?? [];
+    const fns = this.rowFns(items, parsePlot(s.label ?? '', { defs: this.ed.plotDefs, values: s.params }));
+    const colors: Record<Id, string> = {};
+    rowsOf(items).forEach(([a, b], r) => {
+      const c = s.colors?.[fns[r]];
+      if (a < b && fns[r] >= 0 && c != null) colors[items[a].id] = c;
+    });
+    this.colors = colors;
   }
 
   /** Keep what's typed and close the window. */
@@ -69,6 +84,44 @@ export class GraphEditing {
     const n = this.ed.noteEd.note, s = this.shape;
     if (!n || !s) return null;
     return parsePlot(this.label(n.blk.items), { defs: this.ed.plotDefs, values: s.params });
+  }
+
+  // ── colours ──
+
+  /** Each row's function in what the graph reads (-1: none, as a = 2, which only gives a letter a value). */
+  rowFns(items: Item[], spec: PlotSpec | null): number[] {
+    const used = new Set<number>();
+    return rowsOf(items).map(([s, e]) => {
+      const line = shapeText(items.slice(s, e)).trim();
+      const i = spec?.fns.findIndex((f, k) => !used.has(k) && f.line === line) ?? -1;
+      if (i >= 0) used.add(i);
+      return i;
+    });
+  }
+
+  /** Row `r`'s own colour (undefined: the graph's). */
+  rowColor(items: Item[], r: number): string | undefined {
+    const [s, e] = rowsOf(items)[r] ?? [0, 0];
+    return s < e ? this.colors[items[s].id] : undefined;
+  }
+
+  /** Give row `r` a colour of its own (undefined: back to the graph's). */
+  setColor(r: number, c: string | undefined) {
+    const items = this.ed.noteEd.note?.blk.items;
+    const [s, e] = (items && rowsOf(items)[r]) ?? [0, 0];
+    if (!items || s >= e) return;
+    const { [items[s].id]: _, ...rest } = this.colors;
+    this.colors = c === undefined ? rest : { ...rest, [items[s].id]: c };
+  }
+
+  /** The rows' colours as the graph keeps them: each function's, in the order it reads them (undefined: none of its own). */
+  colorsFor(items: Item[], spec = parsePlot(this.label(items), { defs: this.ed.plotDefs, values: this.shape?.params })): (string | null)[] | undefined {
+    const fns = this.rowFns(items, spec), out: (string | null)[] = [];
+    rowsOf(items).forEach((_, r) => {
+      const c = this.rowColor(items, r);
+      if (fns[r] >= 0 && c !== undefined) out[fns[r]] = c;
+    });
+    return out.length ? Array.from(out, (c) => c ?? null) : undefined;
   }
 
   // ── ranges ──

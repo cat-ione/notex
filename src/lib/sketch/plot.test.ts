@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { compile, niceRange, parsePlot, plotGeometry, rangeLine, ticks } from './plot';
+import { compile, curveColor, niceRange, parsePlot, plotGeometry, rangeLine, ticks } from './plot';
 
 describe('expressions in x', () => {
   it.each([
@@ -563,5 +563,16 @@ describe('range lines', () => {
   it('writes a range to three figures of its size', () => {
     expect(niceRange([-2.13456, 1.8765])).toBe('-2.13..1.88');
     expect(niceRange([-500.4, 499.6])).toBe('-500..500');
+  });
+});
+
+describe('curve colours', () => {
+  it('uses a function’s own colour, else the graph’s first, then the inks', () => {
+    expect(curveColor(0, undefined)).toBe('var(--accent)');
+    expect(curveColor(0, 'blue')).toBe('var(--ink-blue)');
+    expect(curveColor(1, 'blue')).toBe('var(--ink-red)');
+    expect(curveColor(1, 'blue', [null, 'green'])).toBe('var(--ink-green)');
+    expect(curveColor(0, 'blue', [null, 'green'])).toBe('var(--ink-blue)');
+    expect(curveColor(0, undefined, [''])).toBe('var(--fg)');
   });
 });

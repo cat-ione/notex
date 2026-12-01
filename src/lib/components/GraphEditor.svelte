@@ -9,7 +9,7 @@
   import { cubicOut } from 'svelte/easing';
   import { NOTE_B, type Editor } from '$lib/editor.svelte';
   import { rowsOf, shownEnd } from '$lib/editor/graph.svelte';
-  import { shapeText } from '$lib/labels';
+  import { INKS } from '$lib/marks';
   import { curveColor, niceRange, parsePlot, plotGeometry, SLIDER_ROW, sliderName, sliderValue, VIEW, type Slider } from '$lib/sketch/plot';
   import { turned } from '$lib/sketch/sketcher.svelte';
   import type { Shape } from '$lib/sketch/shapes';
@@ -30,15 +30,40 @@
   const cur = $derived(note ? g.row() : -1);
 
   /** Each row's function in what the graph reads (-1: none, as a = 2, which only gives a letter a value). */
-  const rowFn = $derived.by(() => {
-    const used = new Set<number>();
-    return rows.map(([s, e]) => {
-      const line = shapeText(items.slice(s, e)).trim();
-      const i = spec?.fns.findIndex((f, k) => !used.has(k) && f.line === line) ?? -1;
-      if (i >= 0) used.add(i);
-      return i;
-    });
-  });
+  const rowFn = $derived(g.rowFns(items, spec));
+  /** The curves' own colours, as typed so far (by function, as the graph keeps them). */
+  const colors = $derived(note ? g.colorsFor(items, spec ?? undefined) : undefined);
+
+  // ── a row's colour ──
+
+  /** The row whose colours are showing (null: none). */
+  let picking = $state<number | null>(null);
+  /** The colours a row can have: the graph's own (automatic), then the inks ('' the text colour). */
+  const CHOICES: { c: string | undefined; name: string; css: string }[] = [
+    { c: undefined, name: 'automatic', css: '' },
+    ...INKS.map((c) => ({ c, name: c || 'text colour', css: c ? `var(--ink-${c})` : 'var(--fg)' })),
+  ];
+  function pick(r: number, c: string | undefined) {
+    run(() => g.setColor(r, c));
+    picking = null;
+  }
+  /** Keys in the colours: ← → between them, Esc closes them (not the window). */
+  function pickKey(e: KeyboardEvent) {
+    e.stopPropagation();
+    const bs = [...(e.currentTarget as HTMLElement).querySelectorAll('button')];
+    const at = bs.indexOf(document.activeElement as HTMLButtonElement);
+    if (e.key === 'Escape') (e.preventDefault(), (picking = null));
+    else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+      e.preventDefault();
+      bs[(at + (e.key === 'ArrowRight' ? 1 : -1) + bs.length) % bs.length]?.focus();
+    }
+  }
+  /** Focus the colours as they open (so the keys reach them). */
+  const focusFirst = (el: HTMLElement) => void (el.querySelector<HTMLButtonElement>('button.on') ?? el.querySelector('button'))?.focus();
+  /** A press anywhere but the colours closes them. */
+  function outside(e: MouseEvent) {
+    if (picking !== null && !(e.target as Element).closest?.('.colors, .swatch')) picking = null;
+  }
   const emptyRow = (s: number, e: number) => items.slice(s, e).every((it) => it.t === 'm' && !it.root.length);
 
   // ── the graph, as big as its pane ──
@@ -48,7 +73,7 @@
   let turnView = $state<[number, number] | null>(null);
   /** Its box (taller than the pane by its sliders' rows: they're beside it here, so out of sight below). */
   const box = $derived({ x: 0, y: 0, w: W, h: H + (spec?.sliders?.length ?? 0) * SLIDER_ROW });
-  const big = $derived(shape ? ({ ...shape, id: BIG, ...box, label, view: turnView ?? shape.view } as Shape) : null);
+  const big = $derived(shape ? ({ ...shape, id: BIG, ...box, label, colors, view: turnView ?? shape.view } as Shape) : null);
   /** The 2D graph as laid out in its pane: its ranges and plotting area. */
   const laid = () => (spec && !spec.three ? plotGeometry(spec, box, 60) : null);
   const shown = $derived(spec && !spec.three ? laid()?.ranges : null);
@@ -166,7 +191,7 @@
 
 {#if shape && note && big}
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-  <div class="graph-ed" onmousedown={(e) => e.target === e.currentTarget && run(() => g.close())} onwheel={(e) => e.stopPropagation()}>
+  <div class="graph-ed" onmousedowncapture={outside} onmousedown={(e) => e.target === e.currentTarget && run(() => g.close())} onwheel={(e) => e.stopPropagation()}>
     <div class="win" role="dialog" aria-modal="true" aria-label="graph" transition:fly={{ y: 8, duration: 180, easing: cubicOut }}>
       <header>
         <span class="title">graph</span>
@@ -179,9 +204,27 @@
             {#each rows as [s, e], r (r)}
               {@const i = rowFn[r]}
               {@const fn = i >= 0 ? spec?.fns[i] : undefined}
+              {@const own = g.rowColor(items, r)}
               <div class="row" class:cur={cur === r}>
                 <span class="num">{r + 1}</span>
-                <span class="swatch" class:none={!fn || fn.err} style:background={fn && !fn.err ? curveColor(i, shape.color) : undefined}></span>
+                <button
+                  class="swatch"
+                  class:none={own === undefined && (!fn || fn.err)}
+                  style:background={own !== undefined ? (own ? `var(--ink-${own})` : 'var(--fg)') : fn && !fn.err ? curveColor(i, shape.color, colors) : undefined}
+                  aria-label="colour of row {r + 1}"
+                  aria-expanded={picking === r}
+                  data-tip="colour"
+                  onmousedown={(ev) => ev.stopPropagation()}
+                  onclick={() => (picking = picking === r ? null : r)}
+                ></button>
+                {#if picking === r}
+                  <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+                  <div class="colors" role="group" aria-label="colours" use:focusFirst onkeydown={pickKey} onmousedown={(ev) => ev.stopPropagation()}>
+                    {#each CHOICES as ch (ch.name)}
+                      <button class="dot" class:auto={ch.c === undefined} class:on={own === ch.c} style:background={ch.css || undefined} aria-label={ch.name} data-tip={ch.name} onclick={() => pick(r, ch.c)}></button>
+                    {/each}
+                  </div>
+                {/if}
                 <div class="field" class:empty={emptyRow(s, e)} data-hint={r === 0 ? 'y = sin x' : 'another formula, or a = 2'}><span class="line">{#each items.slice(s, e) as it, k (it.id)}{#if it.t === 'c'}<span class="ch" class:lsel={ed.isSelected(NOTE_B, s + k)} data-nx={it.id}>{it.ch}</span>{:else}<MathView item={it} cursor={ed.drawings.inFormula && ed.o === s + k ? ed.mc : null} sel={ed.drawings.inFormula && ed.o === s + k ? ed.mathSelRange : null} selected={ed.isSelected(NOTE_B, s + k)} />{/if}{/each}{#if e < items.length}<span class="ch nl" data-nx={items[e].id}>&#8203;</span>{:else}<span class="eol">&#8203;</span>{/if}</span></div>
                 <button class="del" aria-label="remove row {r + 1}" data-tip="remove" onmousedown={(ev) => ev.stopPropagation()} onclick={() => run(() => g.deleteRow(r))}>×</button>
                 {#if fn?.err}<div class="err">{fn.err}</div>{/if}
@@ -327,13 +370,50 @@
     text-align: right;
   }
   .swatch {
-    width: 10px;
-    height: 10px;
+    width: 12px;
+    height: 12px;
+    padding: 0;
+    border: none;
     border-radius: 50%;
+    cursor: pointer;
+  }
+  .swatch:hover,
+  .swatch[aria-expanded='true'] {
+    box-shadow: 0 0 0 2px var(--panel), 0 0 0 3px var(--accent);
   }
   .swatch.none {
     border: 1px dashed var(--muted);
     box-sizing: border-box;
+  }
+  /* a row's colours, under its swatch */
+  .colors {
+    position: absolute;
+    left: 26px;
+    top: calc(100% - 4px);
+    z-index: 2;
+    display: flex;
+    gap: 6px;
+    padding: 7px 8px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  }
+  .dot {
+    width: 18px;
+    height: 18px;
+    padding: 0;
+    border: none;
+    border-radius: 50%;
+  }
+  .dot.auto {
+    /* (the graph picks: the first few of its colours) */
+    background: conic-gradient(var(--accent) 0 25%, var(--ink-red) 0 50%, var(--ink-green) 0 75%, var(--ink-purple) 0);
+  }
+  .dot.on,
+  .dot:focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 2px var(--panel), 0 0 0 3.5px var(--accent);
   }
   /* each row's formula in a field of its own, outlined in the accent while it's typed in */
   .field {

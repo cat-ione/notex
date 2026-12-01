@@ -140,8 +140,12 @@ export function rangeLine(raw: string): { name: string; lo: string; hi: string }
   return { name: (range[1] === 'theta' ? 'θ' : range[1]) + (range[2] ? `_${range[2]}` : ''), lo: range[3], hi: range[4] };
 }
 
-/** Each function's colour: the graph's own first (else the accent), then the inks. */
-export const curveColor = (i: number, c: string | undefined) => [c ? `var(--ink-${c})` : 'var(--accent)', 'var(--ink-red)', 'var(--ink-green)', 'var(--ink-purple)', 'var(--ink-blue)'][i % 5];
+/** Each function's colour: its own if it has one (`colors`), else the graph's first (or the accent), then the inks. */
+export const curveColor = (i: number, c: string | undefined, colors?: (string | null)[]) => {
+  const own = colors?.[i];
+  if (own != null) return own ? `var(--ink-${own})` : 'var(--fg)';
+  return [c ? `var(--ink-${c})` : 'var(--accent)', 'var(--ink-red)', 'var(--ink-green)', 'var(--ink-purple)', 'var(--ink-blue)'][i % 5];
+};
 
 /** A graph's label read: what each line plots (or what's wrong with it), its ranges if set; with z, a 3D one. */
 export function parsePlot(src: string, ctx: PlotCtx = {}): PlotSpec {

@@ -41,9 +41,13 @@ export type Head = 'none' | 'end' | 'both';
 /** A line, with an optional label at its middle. */
 export type LineShape = Base & { k: 'line'; a: End; b: End; head: Head; label?: string };
 /** A box, ellipse or diamond (with a label inside), or a text (a label with no outline). */
-/** `plot`: a graph of the functions its label says (see plot.ts); `view`: how a 3D one is turned. */
+/**
+ * `plot`: a graph of the functions its label says (see plot.ts); `view`: how a 3D one is turned;
+ * `colors`: each function's own ink colour, in the order the graph reads them ('' the text
+ * colour; null or past the end: the graph's own colours, see curveColor).
+ */
 export type BoxKind = 'rect' | 'ellipse' | 'diamond' | 'text' | 'plot';
-export type BoxShape = Base & Box & { k: BoxKind; label?: string; fill?: boolean; view?: [number, number]; params?: Record<string, number> };
+export type BoxShape = Base & Box & { k: BoxKind; label?: string; fill?: boolean; view?: [number, number]; params?: Record<string, number>; colors?: (string | null)[] };
 export type Shape = InkShape | LineShape | BoxShape;
 export type ShapeKind = Shape['k'];
 

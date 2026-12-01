@@ -98,13 +98,16 @@ export class NoteTyping {
   private commitShape() {
     const n = this.note!;
     const graph = this.ed.graphEd;
-    const text = graph.id === n.id ? graph.label(n.blk.items) : shapeText(n.blk.items);
-    if (graph.id === n.id) graph.id = null;
+    const inGraph = graph.id === n.id;
+    const text = inGraph ? graph.label(n.blk.items) : shapeText(n.blk.items);
+    // (a graph's curves' own colours, by function)
+    const extra = inGraph ? { colors: graph.colorsFor(n.blk.items) } : undefined;
+    if (inGraph) graph.id = null;
     this.endNote();
     const sk = this.ed.sketch;
     const s = sk.shapes().find((x) => x.id === n.id);
     // (a box grows to hold what it says; a line's label sits on it as it is)
-    if (s && labelled(s)) sk.setLabel(n.id, text, s.k === 'line' || s.k === 'plot' ? undefined : sk.labelSize(s, text));
+    if (s && labelled(s)) sk.setLabel(n.id, text, s.k === 'line' || s.k === 'plot' ? undefined : sk.labelSize(s, text), extra);
     if (sk.editing === n.id) sk.editing = null;
     if (n.blk.items.some((i) => i.t === 'm' && i.root.length)) this.ed.learned('note-math');
   }

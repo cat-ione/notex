@@ -133,11 +133,11 @@
     onslide?.(id, sl.name, stepped(sl, to[e.key]), true);
   }
   /** A surface's patch: its colour, darker where it faces away from the light. */
-  const patchFill = (i: number, c: string | undefined, lit: number) => `color-mix(in srgb, ${curveColor(i, c)} ${Math.round(25 + lit * 75)}%, #000)`;
+  const patchFill = (i: number, c: string | undefined, lit: number, colors?: (string | null)[]) => `color-mix(in srgb, ${curveColor(i, c, colors)} ${Math.round(25 + lit * 75)}%, #000)`;
 
   /** A 3D graph's patches drawn on a canvas, while it's being turned (as the svg draws them, back to front). */
-  function paint(canvas: HTMLCanvasElement, p: { g: Plot3dGeom; color?: string }) {
-    const draw = ({ g, color }: { g: Plot3dGeom; color?: string }) => {
+  function paint(canvas: HTMLCanvasElement, p: { g: Plot3dGeom; color?: string; colors?: (string | null)[] }) {
+    const draw = ({ g, color, colors }: { g: Plot3dGeom; color?: string; colors?: (string | null)[] }) => {
       const r = canvas.getBoundingClientRect();
       const k = ((r.width || g.area.w) / g.area.w) * (window.devicePixelRatio || 1);
       const w = Math.max(1, Math.round(g.area.w * k)), h = Math.max(1, Math.round(g.area.h * k));
@@ -153,7 +153,7 @@
       const rgb = new Map<number, number[]>();
       const base = (i: number) => {
         if (!rgb.has(i)) {
-          canvas.style.color = curveColor(i, color);
+          canvas.style.color = curveColor(i, color, colors);
           rgb.set(i, (getComputedStyle(canvas).color.match(/[\d.]+/g) ?? ['0', '0', '0']).map(Number));
         }
         return rgb.get(i)!;
@@ -251,12 +251,12 @@
           {#each g.back as l, i (i)}<line class="pbox" x1={l.x1} y1={l.y1} x2={l.x2} y2={l.y2} />{/each}
           <clipPath id="plot-{s.id}"><rect x={g.area.x} y={g.area.y} width={g.area.w} height={g.area.h} /></clipPath>
           {#if turnView}
-            <foreignObject class="pturn" x={g.area.x} y={g.area.y} width={g.area.w} height={g.area.h}><canvas use:paint={{ g, color: s.color }}></canvas></foreignObject>
+            <foreignObject class="pturn" x={g.area.x} y={g.area.y} width={g.area.w} height={g.area.h}><canvas use:paint={{ g, color: s.color, colors: s.colors }}></canvas></foreignObject>
           {:else}
           <g clip-path="url(#plot-{s.id})">
             <!-- (a traced surface's patches are small triangles: their edges in their own colour, so no seams show) -->
             <!-- (thousands of them: written out at once, much faster than each as its own element) -->
-            {@html g.patches.map((q) => { if (q.dot) { const [x, y] = q.d.slice(1).split(',').map(Number); return `<circle class="pdot" cx="${x}" cy="${y}" r="3.5" fill="${curveColor(q.i, s.color)}"/>`; } if (q.line) return `<path class="pline" d="${q.d}" stroke="${curveColor(q.i, s.color)}"/>`; const fill = patchFill(q.i, s.color, q.lit); return `<path class="psurf${q.mesh ? ' mesh' : ''}" d="${q.d}" fill="${fill}"${q.mesh ? '' : ` stroke="${fill}"`}/>`; }).join('')}
+            {@html g.patches.map((q) => { if (q.dot) { const [x, y] = q.d.slice(1).split(',').map(Number); return `<circle class="pdot" cx="${x}" cy="${y}" r="3.5" fill="${curveColor(q.i, s.color, s.colors)}"/>`; } if (q.line) return `<path class="pline" d="${q.d}" stroke="${curveColor(q.i, s.color, s.colors)}"/>`; const fill = patchFill(q.i, s.color, q.lit, s.colors); return `<path class="psurf${q.mesh ? ' mesh' : ''}" d="${q.d}" fill="${fill}"${q.mesh ? '' : ` stroke="${fill}"`}/>`; }).join('')}
           </g>
           {/if}
           {#each g.ticks as t, i (i)}<text class="ptick" x={t.x} y={t.y} text-anchor={t.anchor}>{t.label}</text>{/each}
@@ -267,13 +267,13 @@
         <clipPath id="plot-{s.id}"><rect x={g.area.x} y={g.area.y} width={g.area.w} height={g.area.h} /></clipPath>
         <g clip-path="url(#plot-{s.id})">
           <!-- (an inequality's region shaded under the curves; its edge dashed when it's not in it: < or >) -->
-          {#each g.fills as f (f.i)}<path class="pfill" d={f.d} fill={curveColor(f.i, s.color)} />{/each}
-          {#each g.curves as c (c.i)}<path class="pcurve" class:dash={s.dash || c.dash} d={c.d} stroke={curveColor(c.i, s.color)} stroke-width={w} />{/each}
-          {#each g.dots as d, k (k)}<circle class="pdot" cx={d.x} cy={d.y} r="3.5" fill={curveColor(d.i, s.color)} />{/each}
+          {#each g.fills as f (f.i)}<path class="pfill" d={f.d} fill={curveColor(f.i, s.color, s.colors)} />{/each}
+          {#each g.curves as c (c.i)}<path class="pcurve" class:dash={s.dash || c.dash} d={c.d} stroke={curveColor(c.i, s.color, s.colors)} stroke-width={w} />{/each}
+          {#each g.dots as d, k (k)}<circle class="pdot" cx={d.x} cy={d.y} r="3.5" fill={curveColor(d.i, s.color, s.colors)} />{/each}
           <!-- (selected: where its curves cross the axes and each other, and turn, each with its coordinates) -->
           {#if selected.has(s.id)}
             {#each g.marks as m, k (k)}
-              <circle class="pmark" cx={m.x} cy={m.y} r="3" stroke={curveColor(m.i, s.color)} />
+              <circle class="pmark" cx={m.x} cy={m.y} r="3" stroke={curveColor(m.i, s.color, s.colors)} />
               <text class="pmarklabel" x={m.x + 5} y={m.y - 5}>{m.label}</text>
             {/each}
           {/if}
@@ -313,7 +313,7 @@
           {@const lh = 18}
           <rect class="pback" x={s.x + s.w - lw - 4} y={s.y + 5} width={lw} height={fns.length * lh + 4} rx="3" />
           {#each fns as f, i (i)}
-            <line class="pcurve" x1={s.x + s.w - 14} y1={s.y + 16 + i * lh} x2={s.x + s.w - 4} y2={s.y + 16 + i * lh} stroke={curveColor(i, s.color)} stroke-width="2" />
+            <line class="pcurve" x1={s.x + s.w - 14} y1={s.y + 16 + i * lh} x2={s.x + s.w - 4} y2={s.y + 16 + i * lh} stroke={curveColor(i, s.color, s.colors)} stroke-width="2" />
             <foreignObject x={s.x + s.w - lw - 4} y={s.y + 7 + i * lh} width={lw - 16} height={lh}>
               <div class="plegend">{@html renderLabel(f.includes('$') ? f : `$${plotLineTex(f)}$`)}</div>
             </foreignObject>

@@ -20,6 +20,12 @@ const WIDTH = ['thin', 'semithick', 'very thick'];
  */
 export function diagramTikz(shapes: Shape[], w: number, color: (c: string) => string, text: (s: string) => string, defs?: Defs): string[] {
   const find = lookupIn(shapes);
+  /** A graph's function's colour, as curveColor has it on the page: its own, else the graph's first, then the others. */
+  const curve = (s: { color?: string; colors?: (string | null)[] }, i: number) => {
+    const own = s.colors?.[i];
+    if (own != null) return own ? color(own) : 'black';
+    return i === 0 && s.color ? color(s.color) : CURVES[i % CURVES.length];
+  };
   const k = (1 / Math.max(1, w)).toFixed(6);
   const out = [`\\begin{tikzpicture}[x=${k}\\linewidth, y=-${k}\\linewidth]`];
   for (const s of shapes) {
@@ -67,7 +73,7 @@ export function diagramTikz(shapes: Shape[], w: number, color: (c: string) => st
           for (const l of g.grid) out.push(`  \\draw[gray!25, very thin] ${pt(l.x1, l.y1)} -- ${pt(l.x2, l.y2)};`);
           for (const l of g.back) out.push(`  \\draw[gray!60, thin] ${pt(l.x1, l.y1)} -- ${pt(l.x2, l.y2)};`);
           for (const q of g.patches) {
-            const col = q.i === 0 && s.color ? color(s.color) : CURVES[q.i % CURVES.length];
+            const col = curve(s, q.i);
             if (q.dot) {
               const [x, y] = q.d.slice(1).split(',').map(Number);
               out.push(`  \\fill[${col}] ${pt(x, y)} circle[radius=1.5pt];`);
@@ -96,12 +102,12 @@ export function diagramTikz(shapes: Shape[], w: number, color: (c: string) => st
         for (const t of g.yticks) out.push(`  \\node[font=\\tiny, gray, anchor=east] at ${pt(t.x, t.y - 3)} {${tickTex(t.label)}};`);
         // an inequality's region, shaded as on the page: its cells, one fill
         for (const f of g.fills) {
-          const col = f.i === 0 && s.color ? color(s.color) : CURVES[f.i % CURVES.length];
+          const col = curve(s, f.i);
           const cells = f.d.split('M').filter(Boolean).map((cell) => cell.replace(/Z$/, '').split('L').map((q) => q.split(',').map(Number)));
           if (cells.length) out.push(`  \\fill[${col}, opacity=0.18] ${cells.map((c) => `${c.map(([x, y]) => pt(x, y)).join(' -- ')} -- cycle`).join(' ')};`);
         }
         for (const c of g.curves) {
-          const col = c.i === 0 && s.color ? color(s.color) : CURVES[c.i % CURVES.length];
+          const col = curve(s, c.i);
           for (const seg of c.d.split('M').filter(Boolean)) {
             const ps = seg.split('L').map((q) => q.split(',').map(Number)).filter((q) => q.length === 2 && q.every(Number.isFinite));
             // (within the graph's box: what's beyond it is cut off, as on the page)
@@ -112,7 +118,7 @@ export function diagramTikz(shapes: Shape[], w: number, color: (c: string) => st
         // the points, as dots (those in the box)
         for (const d of g.dots) {
           if (d.x < g.area.x || d.x > g.area.x + g.area.w || d.y < g.area.y || d.y > g.area.y + g.area.h) continue;
-          out.push(`  \\fill[${d.i === 0 && s.color ? color(s.color) : CURVES[d.i % CURVES.length]}] ${pt(d.x, d.y)} circle[radius=1.5pt];`);
+          out.push(`  \\fill[${curve(s, d.i)}] ${pt(d.x, d.y)} circle[radius=1.5pt];`);
         }
         break;
       }

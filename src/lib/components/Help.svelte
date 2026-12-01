@@ -67,7 +67,7 @@
       ['ctrl+shift+d', 'draw in the diagram at the caret, or on the note; press again to stop'],
       ['v p h l a r o d t g e', 'select, pen, highlighter, line, arrow, box, ellipse, diamond, text, graph, eraser'],
       ['\\graph', 'insert a graph and type its formulas, one per row (y = sin x); double-click a graph, or select it and press enter, to edit it'],
-      ['in a graph’s window', 'enter adds a row, ↑ ↓ move between rows, backspace in an empty row removes it, esc closes; drag the graph to pan and scroll to zoom; sliders and ranges are under the rows'],
+      ['in a graph’s window', 'enter adds a row, ↑ ↓ move between rows, backspace in an empty row removes it, esc closes; drag the graph to pan and scroll to zoom; click a row’s coloured dot to change its curve’s colour; sliders and ranges are under the rows'],
       ['x = y^2   x^2 + y^2 = 1', 'equations work too: x = y^2 is drawn directly, and others, like x^2 + y^2 = 1, are traced (a circle, or a sphere in 3D)'],
       ['y < x^2   x^2 + y^2 ≤ 1', 'an inequality is shaded (with a dashed edge for < and >); in 3D it’s a solid'],
       ['(\\cos t, \\sin t)   r = 1 + \\cos\\theta', 'a parametric curve in t, or a polar curve in θ (set their ranges in the graph’s window); (\\cos t, \\sin t, t) is a curve in 3D'],

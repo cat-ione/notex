@@ -563,3 +563,36 @@ test('in a graph’s window, → at the end of a row’s formula goes to the nex
   await page.keyboard.press('Escape');
   expect(await plots(page)).toEqual(['$y=x2$\n$1y=3$']);
 });
+
+test('a row’s swatch picks its curve’s colour; it’s kept with the graph, and goes with its row when another is removed', async ({ page }) => {
+  await graph(page);
+  await page.keyboard.type('y = x');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('y = 2x');
+  await page.locator('.graph-ed .swatch').nth(1).click();
+  await expect(page.locator('.graph-ed .colors')).toBeVisible();
+  // (esc closes the colours, not the window)
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.graph-ed .colors')).toHaveCount(0);
+  await expect(page.locator('.graph-ed .win')).toBeVisible();
+  await page.locator('.graph-ed .swatch').nth(1).click();
+  await page.locator('.graph-ed .colors').getByLabel('green').click();
+  await expect(page.locator('.graph-ed .pane .pcurve').nth(1)).toHaveAttribute('stroke', 'var(--ink-green)');
+  await page.locator('.graph-ed .done').click();
+  expect((await shapes(page))[0].colors).toEqual([null, 'green']);
+  await expect(page.locator('svg.canvas .pcurve').nth(1)).toHaveAttribute('stroke', 'var(--ink-green)');
+  // open again: the first row taken away, the green one is still green
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.graph-ed .swatch').nth(1)).toHaveCSS('background-color', /.+/);
+  await page.locator('.graph-ed .row').first().hover();
+  await page.locator('.graph-ed .row').first().locator('.del').click();
+  await page.keyboard.press('Escape');
+  expect(await plots(page)).toEqual(['$y=2x$']);
+  expect((await shapes(page))[0].colors).toEqual(['green']);
+  // and back to automatic: no colours of its own
+  await page.keyboard.press('Enter');
+  await page.locator('.graph-ed .swatch').first().click();
+  await page.locator('.graph-ed .colors').getByLabel('automatic').click();
+  await page.keyboard.press('Escape');
+  expect((await shapes(page))[0].colors).toBeUndefined();
+});
