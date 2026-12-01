@@ -142,11 +142,11 @@ export class GraphEditing {
     this.ranges = !lo.trim() && !hi.trim() ? rest : [...rest, `$${tex}:${texEnd(lo)}..${texEnd(hi)}$`];
   }
 
-  /** Show these x and y ranges (the graph panned or zoomed in the window). */
-  showRanges(xr: [number, number], yr: [number, number]) {
-    if (!(xr[1] > xr[0]) || !(yr[1] > yr[0])) return;
-    const rest = this.ranges.filter((l) => { const n = rangeLine(l)?.name; return n !== 'x' && n !== 'y'; });
-    this.ranges = [...rest, `$x:${niceRange(xr)}$`, `$y:${niceRange(yr)}$`];
+  /** Show these x and y ranges, and z's if given (the graph panned or zoomed in the window). */
+  showRanges(xr: [number, number], yr: [number, number], zr?: [number, number]) {
+    if (!(xr[1] > xr[0]) || !(yr[1] > yr[0]) || (zr && !(zr[1] > zr[0]))) return;
+    const rest = this.ranges.filter((l) => { const n = rangeLine(l)?.name; return n !== 'x' && n !== 'y' && (!zr || n !== 'z'); });
+    this.ranges = [...rest, `$x:${niceRange(xr)}$`, `$y:${niceRange(yr)}$`, ...(zr ? [`$z:${niceRange(zr)}$`] : [])];
   }
 
   /** Back to the ranges the graph would pick for itself. */

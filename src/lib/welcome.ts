@@ -121,7 +121,7 @@ export function welcomeDoc(): Doc {
     h: 230,
     shapes: [boxShape('plot', { x: 80, y: 12, w: 520, h: 206 }, { label: '$y=\\sin x$\n$y=\\sin x+\\frac{\\sin 3x}{3}+\\frac{\\sin 5x}{5}$\n$x:-2\\pi ..2\\pi $' })],
   });
-  const graph3d = Object.assign(block(chars('With z in it, a graph is 3D. Select it, then drag inside it to turn it'), 'diagram'), {
+  const graph3d = Object.assign(block(chars('With z in it, a graph is 3D. Select it, then drag inside it to turn it and scroll to zoom'), 'diagram'), {
     w: 680,
     h: 300,
     shapes: [

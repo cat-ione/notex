@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { compile, curveColor, niceRange, parsePlot, plotGeometry, rangeLine, ticks } from './plot';
+import { compile, curveColor, niceRange, pan3d, parsePlot, plotGeometry, rangeLine, ticks, zoom3d } from './plot';
 
 describe('expressions in x', () => {
   it.each([
@@ -574,5 +574,30 @@ describe('curve colours', () => {
     expect(curveColor(1, 'blue', [null, 'green'])).toBe('var(--ink-green)');
     expect(curveColor(0, 'blue', [null, 'green'])).toBe('var(--ink-blue)');
     expect(curveColor(0, undefined, [''])).toBe('var(--fg)');
+  });
+});
+
+describe('panning and zooming a 3D graph', () => {
+  const frame = { ranges: [[-5, 5], [-5, 5], [0, 1]] as [number, number][], scale: [1, 1, 0.6], k: 100 };
+  it('a drag moves its floor with the pointer, looking straight down', () => {
+    // (turned 0°, from straight above: right is +x, up the screen is +y)
+    const right = pan3d(frame, [0, 90], 100, 0);
+    expect(right.xr[0]).toBeCloseTo(-10);
+    expect(right.yr).toEqual([-5, 5]);
+    const up = pan3d(frame, [0, 90], 0, -100);
+    expect(up.yr[0]).toBeCloseTo(-10);
+    expect(up.xr[0]).toBeCloseTo(-5);
+  });
+  it('a drag up and down still moves it, seen from the side', () => {
+    const r = pan3d(frame, [0, 0], 0, -100);
+    expect(r.yr[0]).not.toBeCloseTo(-5);
+    expect(Number.isFinite(r.yr[0])).toBe(true);
+  });
+  it('zooms x and y round their middles, and z only if it’s set', () => {
+    const spec = parsePlot('z = x y\nx: 0..4');
+    const r = zoom3d(spec, 0.5);
+    expect(r.xr).toEqual([1, 3]);
+    expect(r.zr).toBeUndefined();
+    expect(zoom3d(parsePlot('z = x y\nz: -2..2'), 2).zr).toEqual([-4, 4]);
   });
 });

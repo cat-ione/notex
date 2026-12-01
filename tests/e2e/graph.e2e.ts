@@ -596,3 +596,58 @@ test('a row’s swatch picks its curve’s colour; it’s kept with the graph, a
   await page.keyboard.press('Escape');
   expect((await shapes(page))[0].colors).toBeUndefined();
 });
+
+/** A drag across the graph's window with a mouse button. */
+async function paneDrag(page: Page, button: 'left' | 'middle' | 'right', dx: number, dy = 0) {
+  const p = (await page.locator('.graph-ed .pane').boundingBox())!;
+  await page.mouse.move(p.x + p.width / 2, p.y + p.height / 2);
+  await page.mouse.down({ button });
+  await page.mouse.move(p.x + p.width / 2 + dx, p.y + p.height / 2 + dy, { steps: 5 });
+  await page.mouse.up({ button });
+}
+
+test('in the graph’s window, a 2D graph pans with the middle or right button too', async ({ page }) => {
+  await graph(page);
+  await page.keyboard.type('y = x');
+  await paneDrag(page, 'middle', -100);
+  const a = +(await page.getByLabel('x from').inputValue());
+  expect(a).toBeGreaterThan(-5);
+  await paneDrag(page, 'right', -100);
+  expect(+(await page.getByLabel('x from').inputValue())).toBeGreaterThan(a);
+  // (no menu: the right button was the graph's)
+  await expect(page.locator('.graph-ed .win')).toBeVisible();
+});
+
+test('in the graph’s window, a 3D graph zooms with the wheel, turns with the left or middle button, and pans with the right', async ({ page }) => {
+  await graph(page);
+  await page.keyboard.type('z = x y');
+  const p = (await page.locator('.graph-ed .pane').boundingBox())!;
+  await page.mouse.move(p.x + p.width / 2, p.y + p.height / 2);
+  await page.mouse.wheel(0, -300);
+  const [a, b] = [+(await page.getByLabel('x from').inputValue()), +(await page.getByLabel('x to').inputValue())];
+  expect(b - a).toBeLessThan(10);
+  expect(a + b).toBeCloseTo(0, 1);
+  // the middle button turns it
+  await paneDrag(page, 'middle', 60);
+  expect((await views(page))[0]).toEqual([-25, 28]);
+  // the right button pans: what it shows moves, how it's turned doesn't
+  await paneDrag(page, 'right', 80);
+  expect(+(await page.getByLabel('x from').inputValue())).not.toBeCloseTo(a, 1);
+  expect((await views(page))[0]).toEqual([-25, 28]);
+  await page.keyboard.press('Escape');
+  expect((await plots(page))[0]).toMatch(/^\$z=xy\$\n\$x:.*\$\n\$y:.*\$$/);
+});
+
+test('a selected 3D graph in the note zooms with the wheel, one undo step', async ({ page }) => {
+  await graph(page);
+  await page.keyboard.type('z = x y');
+  await page.keyboard.press('Escape');
+  const g = (await page.locator('svg.canvas .pframe').boundingBox())!;
+  await page.mouse.move(g.x + g.width / 2, g.y + g.height / 2);
+  await page.mouse.wheel(0, -200);
+  const label = (await plots(page))[0];
+  const xr = /\$x:(-?[\d.]+)\.\.(-?[\d.]+)\$/.exec(label)!;
+  expect(+xr[2] - +xr[1]).toBeLessThan(10);
+  await page.keyboard.press('Control+z');
+  expect((await plots(page))[0]).toBe('$z=xy$');
+});

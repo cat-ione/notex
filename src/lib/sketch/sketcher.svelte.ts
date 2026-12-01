@@ -12,7 +12,7 @@ import { INKS } from '../marks';
 import { getPath } from '../config';
 import { renderLabel } from '../labels';
 import { recognize } from './recognize';
-import { isPlot3d, parsePlot, plotGeometry, VIEW, withRanges } from './plot';
+import { isPlot3d, parsePlot, plotGeometry, VIEW, withRanges, zoom3d } from './plot';
 import {
   attachTarget, boundsOf, boxOf, boxShape, centre, cloneShapes, detach, erased, inkShape, isBox, labelled, lineShape, lookupIn,
   endOn, lineEnds, moved, scaled, shapeAt, shapesIn, shapesInLasso, simplify, WIDTHS, bounds, endsAt, keepJoined, snapEnd, snapMove,
@@ -1005,6 +1005,20 @@ export class Sketcher {
     if (!this.on || this.sel.length !== 1) return false;
     const s = this.selected[0];
     if (s?.k !== 'plot' || !s.label?.trim()) return false;
+    // (a 3D graph: round its middle)
+    const spec = parsePlot(s.label, { defs: this.ed.plotDefs, values: s.params });
+    if (spec.three) {
+      const p = this.toSurface(e);
+      if (p.x < s.x || p.x > s.x + s.w || p.y < s.y || p.y > s.y + s.h) return false;
+      e.preventDefault();
+      const now = Date.now();
+      if (this.zoomed?.id !== s.id || now - this.zoomed.t > 800) this.ed.checkpoint('style');
+      this.zoomed = { id: s.id, t: now };
+      const r = zoom3d(spec, Math.exp(Math.max(-60, Math.min(60, e.deltaY)) * 0.004));
+      if (r.xr[1] > r.xr[0] && r.yr[1] > r.yr[0]) this.write(this.shapes().map((x) => (x.id === s.id && x.k === 'plot' ? { ...x, label: withRanges(x.label ?? '', r.xr, r.yr, r.zr) } : x)), new Set([s.id]));
+      this.ed.touch();
+      return true;
+    }
     const v = this.graphView(s), p = this.toSurface(e);
     if (!v || p.x < v.area.x || p.x > v.area.x + v.area.w || p.y < v.area.y || p.y > v.area.y + v.area.h) return false;
     e.preventDefault();

@@ -739,19 +739,13 @@ const defsIds = new WeakMap<Defs, number>();
 let lastDefs = 0;
 const defsId = (d: Defs) => defsIds.get(d) ?? (defsIds.set(d, ++lastDefs), lastDefs);
 
-/** Whether a line of a graph's label sets x's or y's range (x: -2..2, $x\colon -\pi\ldots\pi$). */
-const rangeOf = (line: string) =>
-  /^([xy])\s*(?::|∈|in\b|=)\s*[[(]?.+?(?:\.\.|…|,|\bto\b).+$/.exec(
-    line.trim().replace(/^\$([^$]*)\$$/, '$1').trim().replace(/\\in(?![a-zA-Z])/g, '∈').replace(/\\colon/g, ':').replace(/\\(?:[lc]?dots|ldotp)(?![a-zA-Z])/g, '..').replace(/\\left|\\right/g, ''),
-  )?.[1];
-
 /**
  * A graph's label with its x and y ranges set (a graph panned or zoomed): the lines that set
  * them replaced, at its end; each end rounded to what the range's size needs.
  */
-export function withRanges(label: string, xr: [number, number], yr: [number, number]): string {
-  const kept = label.split('\n').filter((l) => !rangeOf(l));
-  return [...kept, `$x:${niceRange(xr)}$`, `$y:${niceRange(yr)}$`].join('\n');
+export function withRanges(label: string, xr: [number, number], yr: [number, number], zr?: [number, number]): string {
+  const kept = label.split('\n').filter((l) => { const r = rangeLine(l)?.name; return r !== 'x' && r !== 'y' && (!zr || r !== 'z'); });
+  return [...kept, `$x:${niceRange(xr)}$`, `$y:${niceRange(yr)}$`, ...(zr ? [`$z:${niceRange(zr)}$`] : [])].join('\n');
 }
 
 /** A range as a graph's label writes it: each end to three figures of its size (-2.13 in a range 4 wide). */
@@ -1183,7 +1177,30 @@ export type Plot3dGeom = {
   names: { x: number; y: number; label: string }[];
   errors: string[];
   area: Box;
+  /** How data goes onto the page: the box's ranges, each side's length in the -1..1 box, and pixels per unit of it. */
+  frame: Frame3d;
 };
+export type Frame3d = { ranges: [number, number][]; scale: number[]; k: number };
+
+/**
+ * A 3D graph's x and y ranges after a drag of dx, dy pixels across it, turned as `view` says:
+ * its floor moves with the pointer (looking from low down, as if from a little higher, so a
+ * drag up and down still moves it).
+ */
+export function pan3d({ ranges: [[x0, x1], [y0, y1]], scale: [sx, sy], k }: Frame3d, view: View, dx: number, dy: number): { xr: [number, number]; yr: [number, number] } {
+  const az = (view[0] * Math.PI) / 180, el = (view[1] * Math.PI) / 180;
+  const ca = Math.cos(az), sa = Math.sin(az), se = Math.sin(el);
+  const across = dx / k, away = -dy / (k * (Math.abs(se) < 0.25 ? Math.sign(se || 1) * 0.25 : se));
+  const du = across * ca + away * sa, dv = -across * sa + away * ca;
+  const mx = (du * (x1 - x0)) / (2 * sx), my = (dv * (y1 - y0)) / (2 * sy);
+  return { xr: [x0 - mx, x1 - mx], yr: [y0 - my, y1 - my] };
+}
+
+/** A 3D graph's ranges zoomed round their middles (k < 1 in, k > 1 out): x and y, and z if it's set (else it fits what's drawn). */
+export function zoom3d(spec: PlotSpec, k: number): { xr: [number, number]; yr: [number, number]; zr?: [number, number] } {
+  const z = ([a, b]: [number, number]): [number, number] => [(a + b) / 2 - ((b - a) / 2) * k, (a + b) / 2 + ((b - a) / 2) * k];
+  return { xr: z(spec.xr), yr: z(spec.yr ?? spec.xr), ...(spec.zr ? { zr: z(spec.zr) } : {}) };
+}
 
 /**
  * A 3D graph laid out in box `b`, turned as `view` says (`n`: patches along each side of a
@@ -1319,6 +1336,7 @@ export function plot3dGeometry(spec: PlotSpec, b: Box, view: View = VIEW, n = 32
     ticks: placed,
     names,
     sliderRows: { y: area.y + area.h + 4, h: SLIDER_ROW },
+    frame: { ranges: solid.ranges, scale: solid.scale, k: k3 },
     errors: spec.fns.filter((f) => f.err).map((f) => `${f.src}: ${f.err}`),
     area,
   };

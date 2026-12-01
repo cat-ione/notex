@@ -10,7 +10,7 @@
   import { NOTE_B, type Editor } from '$lib/editor.svelte';
   import { rowsOf, shownEnd } from '$lib/editor/graph.svelte';
   import { INKS } from '$lib/marks';
-  import { curveColor, niceRange, parsePlot, plotGeometry, SLIDER_ROW, sliderName, sliderValue, VIEW, type Slider } from '$lib/sketch/plot';
+  import { curveColor, niceRange, pan3d, parsePlot, plot3dGeometry, plotGeometry, zoom3d, type Frame3d, SLIDER_ROW, sliderName, sliderValue, VIEW, type Slider } from '$lib/sketch/plot';
   import { turned } from '$lib/sketch/sketcher.svelte';
   import type { Shape } from '$lib/sketch/shapes';
   import MathView from './MathView.svelte';
@@ -78,12 +78,21 @@
   const laid = () => (spec && !spec.three ? plotGeometry(spec, box, 60) : null);
   const shown = $derived(spec && !spec.three ? laid()?.ranges : null);
 
-  let drag: { x: number; y: number; xr?: [number, number]; yr?: [number, number]; w?: number; h?: number; view?: [number, number] } | null = null;
+  /** A drag on the graph: turning a 3D one (`view`), panning a 3D one (`floor`) or a 2D one (its ranges and area). */
+  let drag: { x: number; y: number; xr?: [number, number]; yr?: [number, number]; w?: number; h?: number; view?: [number, number]; floor?: { frame: Frame3d; view: [number, number] } } | null = null;
   let frame = 0;
+  /**
+   * A press on the graph, with any button: a 2D graph pans; a 3D one turns, or with the right
+   * button pans across its floor (as other graphing and 3D programs have it).
+   */
   function paneDown(e: PointerEvent) {
-    if (!spec || !shape || e.button > 0) return;
+    if (!spec || !shape || e.button > 2) return;
+    // (no browser autoscroll for the middle button)
+    e.preventDefault();
     (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
-    if (spec.three) drag = { x: e.clientX, y: e.clientY, view: shape.view ?? VIEW };
+    const view = shape.view ?? VIEW;
+    if (spec.three && e.button !== 2) drag = { x: e.clientX, y: e.clientY, view };
+    else if (spec.three) drag = { x: e.clientX, y: e.clientY, floor: { frame: plot3dGeometry(spec, box, view, 8, true).frame, view } };
     else {
       const v = laid();
       if (v) drag = { x: e.clientX, y: e.clientY, xr: v.ranges.x, yr: v.ranges.y, w: v.area.w, h: v.area.h };
@@ -98,6 +107,9 @@
       const v = turned([d.view[0] + dx / 2, d.view[1] + dy / 2]);
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => (turnView = v));
+    } else if (d.floor) {
+      const r = pan3d(d.floor.frame, d.floor.view, dx, dy);
+      g.showRanges(r.xr, r.yr);
     } else if (d.xr && d.yr && d.w && d.h) {
       const ux = (dx / d.w) * (d.xr[1] - d.xr[0]), uy = (dy / d.h) * (d.yr[1] - d.yr[0]);
       g.showRanges([d.xr[0] - ux, d.xr[1] - ux], [d.yr[0] + uy, d.yr[1] + uy]);
@@ -109,9 +121,13 @@
     turnView = null;
     drag = null;
   }
-  /** The wheel zooms in or out round the pointer. */
+  /** The wheel zooms in or out round the pointer (a 3D graph: round its middle). */
   function paneWheel(e: WheelEvent) {
     e.preventDefault();
+    if (spec?.three) {
+      const r = zoom3d(spec, Math.exp(Math.max(-60, Math.min(60, e.deltaY)) * 0.004));
+      return g.showRanges(r.xr, r.yr, r.zr);
+    }
     const v = laid();
     if (!v) return;
     const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
@@ -195,7 +211,7 @@
     <div class="win" role="dialog" aria-modal="true" aria-label="graph" transition:fly={{ y: 8, duration: 180, easing: cubicOut }}>
       <header>
         <span class="title">graph</span>
-        <span class="keys">{ed.input === 'mouse' ? 'drag the graph to move it · wheel to zoom' : 'enter new row · ↑↓ rows · ctrl+z undo'}</span>
+        <span class="keys">{ed.input !== 'mouse' ? 'enter new row · ↑↓ rows · ctrl+z undo' : spec?.three ? 'drag to turn · right-drag to pan · wheel to zoom' : 'drag to pan · wheel to zoom'}</span>
         <button class="done" onclick={() => run(() => g.close())}>done{#if ed.input === 'keys'} <kbd>esc</kbd>{/if}</button>
       </header>
       <div class="body">
@@ -267,7 +283,7 @@
           </section>
         </aside>
         <!-- svelte-ignore a11y_no_static_element_interactions -->
-        <div class="pane" class:three={spec?.three} bind:clientWidth={W} bind:clientHeight={H} onpointerdown={paneDown} onpointermove={paneMove} onpointerup={paneUp} onpointercancel={paneUp} onwheel={paneWheel}>
+        <div class="pane" class:three={spec?.three} bind:clientWidth={W} bind:clientHeight={H} onpointerdown={paneDown} onpointermove={paneMove} onpointerup={paneUp} onpointercancel={paneUp} onwheel={paneWheel} oncontextmenu={(e) => e.preventDefault()}>
           <svg width={W} height={H} viewBox="0 0 {W} {H}" role="img" aria-label="the graph">
             <SketchShapes shapes={[big]} sel={[BIG]} defs={ed.plotDefs} turning={turnView ? { id: BIG, view: turnView } : null} bare />
           </svg>

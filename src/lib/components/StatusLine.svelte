@@ -22,7 +22,7 @@
   // drawing, with something selected
   const SKETCH_SEL = 'enter label · ctrl+→ add a connected box · ←→↑↓ move · del delete · c colour · w width · - dashes · f fill · ] [ bring forward / send back · ctrl+d copy · esc done';
   // drawing, with a 3D graph selected
-  const TURN = 'drag inside to turn it · drag its edge to move it · alt+←→↑↓ turn · enter edit · del delete · esc done';
+  const TURN = 'drag inside to turn it · wheel to zoom · drag its edge to move it · alt+←→↑↓ turn · enter edit · del delete · esc done';
   const PAN = 'drag inside to pan · wheel to zoom · drag its edge to move it · enter edit · esc done';
   // after a click: what the mouse can do (the keys again after a key)
   const MOUSE: Record<string, string> = {
