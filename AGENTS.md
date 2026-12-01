@@ -18,7 +18,13 @@ What matters to the owner:
 - **Terminal-modern look**: mono UI font, quiet panels, keys shown beside actions.
 - **Pen and touch first-class**: everything reachable from where the pen is (the ring menu),
   not only from bars.
-- **Plain wording** in the UI, help and docs: short, concrete, no em dashes in prose.
+- **Plain wording** in the UI, help and docs: short, concrete, no em dashes in prose. Write
+  the way a person would say it, with the ordinary word for a thing: "ranges", "zoom to fit",
+  "edit graph", "pan", "more actions", "unknown letter “q”". Avoid roundabout "what it…"
+  phrases ("what it shows", "what to plot", "what to do with it", "back to what all notes
+  have") and colon shorthand ("(shift: by 10)", "Hidden, it…", "a “)” missing"); write
+  "(shift moves by 10)", "When it's hidden…", "missing “)”". The code comments' own style
+  doesn't carry over into what the user reads.
 
 ## Commands
 
