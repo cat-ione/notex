@@ -730,3 +730,33 @@ test('a slider’s value can be typed: a letter’s (its range widening to take 
   // (the window's still open: esc in a field isn't the window's)
   await expect(page.locator('.graph-ed .win')).toBeVisible();
 });
+
+test('a slider’s value under a graph in the note can be typed: a click on it, or enter on the slider; one undo step', async ({ page }) => {
+  await graph(page);
+  await page.keyboard.type('y = k x');
+  await page.keyboard.press('Escape');
+  await page.locator('svg.canvas .pslval').click();
+  const field = page.getByLabel('k value');
+  await expect(field).toBeFocused();
+  await page.keyboard.type('3');
+  await page.keyboard.press('Enter');
+  expect((await shapes(page))[0].params).toEqual({ k: 3 });
+  await expect(page.locator('svg.canvas .pslval')).toHaveText('3');
+  // past its end, from the keys: its range widens to take it
+  await page.locator('svg.canvas .pslider').focus();
+  await page.keyboard.press('Enter');
+  await expect(field).toBeFocused();
+  await page.keyboard.type('20');
+  await page.keyboard.press('Enter');
+  expect((await shapes(page))[0].params).toEqual({ k: 20 });
+  expect((await plots(page))[0]).toBe('$y=kx$\n$k:-5..20$');
+  // esc: as it was
+  await page.locator('svg.canvas .pslval').click();
+  await page.keyboard.type('7');
+  await page.keyboard.press('Escape');
+  expect((await shapes(page))[0].params).toEqual({ k: 20 });
+  // one undo step each: the range and the value together
+  await page.keyboard.press('Control+z');
+  expect((await shapes(page))[0].params).toEqual({ k: 3 });
+  expect((await plots(page))[0]).toBe('$y=kx$');
+});

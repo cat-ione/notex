@@ -74,7 +74,7 @@
       ['(\\cos t, \\sin t)   r = 1 + \\cos\\theta', 'a parametric curve in t, or a polar curve in θ (set their ranges in the graph’s window); (\\cos t, \\sin t, t) is a curve in 3D'],
       ['\\sum  \\int  \\frac{d}{dx}', 'graphs understand sums, integrals, derivatives, floor and ceiling, logs with a base, factorials and binomials'],
       ['z = x^2 + y^2', 'a graph with z in it, or an expression in x and y, is drawn in 3D; select it, then drag inside it or press alt+arrows to turn it, and scroll to zoom'],
-      ['y = a \\sin(bx)', 'an unknown letter gets a slider (set its range in the graph’s window); writing a = 2 in the note or as a row of the graph gives it a fixed value instead'],
+      ['y = a \\sin(bx)', 'an unknown letter gets a slider (click its value to type one; set its range in the graph’s window); writing a = 2 in the note or as a row of the graph gives it a fixed value instead'],
       ['(1, 2)   (y, -x)   \\begin{cases}', 'a point, a vector field (arrows), and a piecewise function'],
       ['select a 2D graph', 'it marks where its curves cross the axes and where they turn; drag inside it to pan, and scroll to zoom'],
       ['hold the pen still', 'at the end of a rough line, box, circle or diamond to straighten it'],

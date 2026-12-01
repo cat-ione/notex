@@ -3,7 +3,7 @@
   // lines with their heads, boxes, ellipses, diamonds and their labels; the selection and its
   // handles; the shape being drawn and the selection rectangle; graphs of functions.
   import type { Id } from '$lib/model';
-  import { curveColor, parsePlot, solidReady, type PlotSpec, type View, sliderName, sliderValue, plot3dGeometry, plotGeometry, VIEW, type Plot3dGeom, type PlotGeom, type Slider } from '$lib/sketch/plot';
+  import { compile, curveColor, parsePlot, solidReady, type PlotSpec, type View, sliderName, sliderValue, plot3dGeometry, plotGeometry, VIEW, type Plot3dGeom, type PlotGeom, type Slider } from '$lib/sketch/plot';
   import type { Defs } from '$lib/math/read';
   import { GL_N, QUICK_N, gl3d, makeFine, paint3d, render3d } from '$lib/sketch/render3d';
   import { plotLineTex, renderLabel } from '$lib/labels';
@@ -28,6 +28,7 @@
     big = false,
     defs = null,
     onslide,
+    ontype,
     bare = false,
   }: {
     shapes: Shape[];
@@ -52,6 +53,8 @@
     defs?: Defs | null;
     /** A graph's slider moved (`first`: as a drag starts). */
     onslide?: (id: Id, name: string, value: number, first: boolean) => void;
+    /** A slider's value typed (past an end of its range: the range widens to take it). */
+    ontype?: (id: Id, name: string, value: number, range: [number, number]) => void;
     /** A graph alone, in its window: no sliders or legend (the window has them beside it). */
     bare?: boolean;
   } = $props();
@@ -168,8 +171,50 @@
     el.addEventListener('pointerup', up);
     el.addEventListener('pointercancel', up);
   }
-  /** Keys on a slider: ← → a step, page up / down ten, home / end its ends. */
+  /** The slider whose value is being typed, over its value (by its graph and letter). */
+  let typing = $state<{ id: Id; name: string } | null>(null);
+  /** A press on a slider's value: type one there (not a drag of the slider). */
+  function typeDown(e: PointerEvent, id: Id, name: string) {
+    if (!ontype) return;
+    e.stopPropagation();
+    e.preventDefault();
+    typing = { id, name };
+  }
+  /** Focus the field as it opens, what it says selected (to type over). */
+  const focusSel = (el: HTMLInputElement) => void (el.focus(), el.select());
+  /** A number as typed beside a slider (2, -1.5, 2pi, π/2), or null if it isn't one. */
+  function typedValue(text: string): number | null {
+    const t = text.trim().replace(/−/g, '-').replace(/π/g, 'pi');
+    if (!t) return null;
+    try {
+      const v = compile(t)(0);
+      return Number.isFinite(v) ? v : null;
+    } catch {
+      return null;
+    }
+  }
+  /** Done typing a slider's value: kept if it's a number (`keep`: not Esc). */
+  function typeDone(el: HTMLInputElement, id: Id, sl: Slider, keep: boolean) {
+    if (!typing) return;
+    typing = null;
+    const v = keep ? typedValue(el.value) : null;
+    if (v !== null && v !== sl.value) ontype?.(id, sl.name, v, [Math.min(sl.lo, v), Math.max(sl.hi, v)]);
+  }
+  /** Keys in a slider's value: Enter keeps it, Esc doesn't (neither is the page's). */
+  function typeKey(e: KeyboardEvent, id: Id, sl: Slider) {
+    e.stopPropagation();
+    if (e.key === 'Enter') (e.preventDefault(), typeDone(e.currentTarget as HTMLInputElement, id, sl, true));
+    else if (e.key === 'Escape') (e.preventDefault(), typeDone(e.currentTarget as HTMLInputElement, id, sl, false));
+  }
+  /** Keys on a slider: ← → a step, page up / down ten, home / end its ends, enter to type its value. */
   function slideKey(e: KeyboardEvent, id: Id, sl: Slider) {
+    // (enter: type its value)
+    if (e.key === 'Enter' && ontype) {
+      e.stopPropagation();
+      e.preventDefault();
+      typing = { id, name: sl.name };
+      return;
+    }
     const st = (sl.hi - sl.lo) / 100;
     const to: Record<string, number> = { ArrowLeft: sl.value - st, ArrowDown: sl.value - st, ArrowRight: sl.value + st, ArrowUp: sl.value + st, PageDown: sl.value - st * 10, PageUp: sl.value + st * 10, Home: sl.lo, End: sl.hi };
     if (!(e.key in to)) return;
@@ -374,7 +419,15 @@
             <rect x={x0 - 8} y={y - 9} width={x1 - x0 + 16} height="18" fill="transparent" />
             <line class="psltrack" x1={x0} y1={y} x2={x1} y2={y} />
             <circle class="pslknob" cx={x0 + ((sl.value - sl.lo) / (sl.hi - sl.lo)) * (x1 - x0)} cy={y} r="5.5" />
-            <text class="pslval" x={s.x + s.w - 10} y={y + 4} text-anchor="end">{sliderValue(sl.value)}</text>
+            {#if typing?.id === s.id && typing.name === sl.name}
+              <foreignObject x={s.x + s.w - 58} y={y - 10} width="52" height="20">
+                <input class="pslin" aria-label="{sliderName(sl.name)} value" value={sliderValue(sl.value)} use:focusSel onkeydown={(e) => typeKey(e, s.id, sl)} onblur={(e) => typeDone(e.currentTarget, s.id, sl, true)} onpointerdown={own} />
+              </foreignObject>
+            {:else}
+              <!-- (a press on it types a value; from the keys, enter on the slider) -->
+              <!-- svelte-ignore a11y_no_static_element_interactions -->
+              <text class="pslval" class:typeable={!!ontype} x={s.x + s.w - 10} y={y + 4} text-anchor="end" onpointerdown={(e) => typeDown(e, s.id, sl.name)}>{sliderValue(sl.value)}</text>
+            {/if}
           </g>
         {/each}
         {#if fns.length > 1 && !bare}
@@ -544,6 +597,28 @@
   }
   .pslval {
     fill: var(--muted);
+  }
+  /* (a value that can be typed: a field once clicked) */
+  .pslval.typeable {
+    cursor: text;
+  }
+  .pslval.typeable:hover {
+    fill: var(--fg);
+    text-decoration: underline dotted;
+  }
+  .pslin {
+    width: 100%;
+    height: 100%;
+    box-sizing: border-box;
+    padding: 0 4px;
+    font-family: var(--mono);
+    font-size: 11px;
+    text-align: right;
+    color: var(--fg);
+    background: var(--bg);
+    border: 1px solid var(--accent);
+    border-radius: 3px;
+    outline: none;
   }
   .psltrack {
     stroke: var(--border);

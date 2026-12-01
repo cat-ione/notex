@@ -12,7 +12,7 @@ import { INKS } from '../marks';
 import { getPath } from '../config';
 import { renderLabel } from '../labels';
 import { recognize } from './recognize';
-import { isPlot3d, parsePlot, plotGeometry, VIEW, withRanges, zoom3d } from './plot';
+import { isPlot3d, parsePlot, plotGeometry, rangeLine, VIEW, withRanges, zoom3d } from './plot';
 import {
   attachTarget, boundsOf, boxOf, boxShape, centre, cloneShapes, detach, erased, inkShape, isBox, labelled, lineShape, lookupIn,
   endOn, lineEnds, moved, scaled, shapeAt, shapesIn, shapesInLasso, simplify, WIDTHS, bounds, endsAt, keepJoined, snapEnd, snapMove,
@@ -1054,6 +1054,27 @@ export class Sketcher {
   turnGraph(id: Id, view: [number, number]) {
     this.ed.checkpoint('style');
     this.turnTo(id, view);
+  }
+
+  /**
+   * A graph's slider's value typed (wherever the graph is, drawing or not): kept on the graph, and
+   * its range (`range`) written into its label if that's wider than the slider's was. One undo step.
+   */
+  typeSlider(id: Id, name: string, value: number, range: [number, number]) {
+    const blk = this.ed.doc.blocks.find((b) => b.shapes?.some((s) => s.id === id));
+    const t: Target = blk ? { kind: 'block', id: blk.id } : { kind: 'free' };
+    const shape = this.shapes(t).find((s) => s.id === id);
+    if (!shape || shape.k !== 'plot') return;
+    const spec = parsePlot(shape.label ?? '', { defs: this.ed.plotDefs, values: shape.params });
+    const was = spec.sliders?.find((q) => q.name === name);
+    this.ed.checkpoint('style');
+    let label = shape.label ?? '';
+    if (!was || range[0] < was.lo || range[1] > was.hi) {
+      const tex = name === 'θ' ? '\\theta' : name;
+      label = [...label.split('\n').filter((l) => rangeLine(l)?.name !== name), `$${tex}:${range[0]}..${range[1]}$`].join('\n');
+    }
+    this.write(this.shapes(t).map((s) => (s.id === id && s.k === 'plot' ? { ...s, label, params: { ...s.params, [name]: value } } : s)), new Set([id]), t);
+    this.ed.touch();
   }
 
   private turnTo(id: Id, view: [number, number]) {
