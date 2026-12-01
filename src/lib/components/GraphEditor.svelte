@@ -1,0 +1,521 @@
+<script lang="ts">
+  // A graph edited in a window over the note, as a graphing calculator has it: what it plots a
+  // formula a row on the left (typed with the page's own formulas and caret, see GraphEditing),
+  // each with its colour and anything wrong with it; its sliders and ranges under them; the graph
+  // as big as the rest of the window, dragged to move what it shows (a 3D one: to turn it) and
+  // zoomed with the wheel.
+  import { untrack } from 'svelte';
+  import { fly } from 'svelte/transition';
+  import { cubicOut } from 'svelte/easing';
+  import { NOTE_B, type Editor } from '$lib/editor.svelte';
+  import { rowsOf, shownEnd } from '$lib/editor/graph.svelte';
+  import { shapeText } from '$lib/labels';
+  import { curveColor, niceRange, parsePlot, plotGeometry, SLIDER_ROW, sliderName, sliderValue, VIEW, type Slider } from '$lib/sketch/plot';
+  import { turned } from '$lib/sketch/sketcher.svelte';
+  import type { Shape } from '$lib/sketch/shapes';
+  import MathView from './MathView.svelte';
+  import SketchShapes from './SketchShapes.svelte';
+
+  let { ed }: { ed: Editor } = $props();
+
+  const g = untrack(() => ed.graphEd);
+  /** The big graph's own id (the one in the note keeps its: their clip paths mustn't share one). */
+  const BIG = 'graph-window';
+  const shape = $derived(g.shape);
+  const note = $derived(ed.noteEd.note && ed.noteEd.note.id === g.id ? ed.noteEd.note : null);
+  const items = $derived(note?.blk.items ?? []);
+  const rows = $derived(rowsOf(items));
+  const label = $derived(note ? g.label(note.blk.items) : '');
+  const spec = $derived(shape ? parsePlot(label, { defs: ed.plotDefs, values: shape.params }) : null);
+  const cur = $derived(note ? g.row() : -1);
+
+  /** Each row's function in what the graph reads (-1: none, as a = 2, which only gives a letter a value). */
+  const rowFn = $derived.by(() => {
+    const used = new Set<number>();
+    return rows.map(([s, e]) => {
+      const line = shapeText(items.slice(s, e)).trim();
+      const i = spec?.fns.findIndex((f, k) => !used.has(k) && f.line === line) ?? -1;
+      if (i >= 0) used.add(i);
+      return i;
+    });
+  });
+  const emptyRow = (s: number, e: number) => items.slice(s, e).every((it) => it.t === 'm' && !it.root.length);
+
+  // ── the graph, as big as its pane ──
+
+  let W = $state(600), H = $state(400);
+  /** A 3D graph being turned in the window (the note's own changes when it's let go). */
+  let turnView = $state<[number, number] | null>(null);
+  /** Its box (taller than the pane by its sliders' rows: they're beside it here, so out of sight below). */
+  const box = $derived({ x: 0, y: 0, w: W, h: H + (spec?.sliders?.length ?? 0) * SLIDER_ROW });
+  const big = $derived(shape ? ({ ...shape, id: BIG, ...box, label, view: turnView ?? shape.view } as Shape) : null);
+  /** The 2D graph as laid out in its pane: its ranges and plotting area. */
+  const laid = () => (spec && !spec.three ? plotGeometry(spec, box, 60) : null);
+  const shown = $derived(spec && !spec.three ? laid()?.ranges : null);
+
+  let drag: { x: number; y: number; xr?: [number, number]; yr?: [number, number]; w?: number; h?: number; view?: [number, number] } | null = null;
+  let frame = 0;
+  function paneDown(e: PointerEvent) {
+    if (!spec || !shape || e.button > 0) return;
+    (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
+    if (spec.three) drag = { x: e.clientX, y: e.clientY, view: shape.view ?? VIEW };
+    else {
+      const v = laid();
+      if (v) drag = { x: e.clientX, y: e.clientY, xr: v.ranges.x, yr: v.ranges.y, w: v.area.w, h: v.area.h };
+    }
+  }
+  function paneMove(e: PointerEvent) {
+    const d = drag;
+    if (!d) return;
+    const dx = e.clientX - d.x, dy = e.clientY - d.y;
+    if (d.view) {
+      // (as a graph is turned in the note: across round its upright axis, up and down tipping it)
+      const v = turned([d.view[0] + dx / 2, d.view[1] + dy / 2]);
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => (turnView = v));
+    } else if (d.xr && d.yr && d.w && d.h) {
+      const ux = (dx / d.w) * (d.xr[1] - d.xr[0]), uy = (dy / d.h) * (d.yr[1] - d.yr[0]);
+      g.showRanges([d.xr[0] - ux, d.xr[1] - ux], [d.yr[0] + uy, d.yr[1] + uy]);
+    }
+  }
+  function paneUp() {
+    if (drag?.view && turnView && shape) ed.sketch.turnGraph(shape.id, turnView);
+    cancelAnimationFrame(frame);
+    turnView = null;
+    drag = null;
+  }
+  /** The wheel zooms in or out round the pointer. */
+  function paneWheel(e: WheelEvent) {
+    e.preventDefault();
+    const v = laid();
+    if (!v) return;
+    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    const px = e.clientX - r.left, py = e.clientY - r.top;
+    const k = Math.exp(Math.max(-60, Math.min(60, e.deltaY)) * 0.004);
+    const cx = v.ranges.x[0] + ((px - v.area.x) / v.area.w) * (v.ranges.x[1] - v.ranges.x[0]);
+    const cy = v.ranges.y[1] - ((py - v.area.y) / v.area.h) * (v.ranges.y[1] - v.ranges.y[0]);
+    const z = ([a, b]: [number, number], c: number): [number, number] => [c + (a - c) * k, c + (b - c) * k];
+    g.showRanges(z(v.ranges.x, cx), z(v.ranges.y, cy));
+  }
+
+  // ── the rows ──
+
+  /** Something done from the window (a button): as a key is, so the caret and the note follow. */
+  const run = (f: () => void) => ed.withFrame(() => (f(), ed.touch()));
+
+  function down(e: MouseEvent) {
+    if (e.button > 1) return;
+    e.stopPropagation();
+    e.preventDefault();
+    // (a range's field may have the keys: typing goes to the rows again)
+    if (document.activeElement instanceof HTMLInputElement) document.activeElement.blur();
+    if (e.button !== 0 || !g.id) return;
+    ed.noteDown(g.id, e);
+    if (e.detail === 1) run(() => g.settle());
+  }
+
+  /** The caret, in the window (the page's is under it). */
+  const caret = $derived.by(() => {
+    const c = ed.caret, p = ed.page?.getBoundingClientRect();
+    return c && p && note ? { x: p.left + c.r.x, y: p.top + c.r.y, w: c.r.w, h: c.r.h, shape: c.shape } : null;
+  });
+
+  // ── sliders and ranges ──
+
+  let sliding = false;
+  function slide(sl: Slider, e: Event) {
+    if (!shape) return;
+    ed.sketch.slide(shape.id, sl.name, +(e.currentTarget as HTMLInputElement).value, !sliding);
+    sliding = true;
+  }
+  /** A range's two fields changed: the range they say (one empty: as it is now; both: the graph's own). */
+  function setRange(name: string, e: Event) {
+    const fields = [...((e.currentTarget as HTMLElement).closest('.range')?.querySelectorAll('input') ?? [])];
+    const both = fields.every((i) => !i.value.trim());
+    const [lo, hi] = fields.map((i) => (both ? '' : (i.value.trim() || i.placeholder).replace(/−/g, '-')));
+    run(() => g.setRange(name, lo ?? '', hi ?? ''));
+  }
+  /** The range whose fields were typed in since they were last kept. */
+  let edited: string | null = null;
+  /** Out of a range's fields (not from one to the other: half a range isn't one yet): what was typed is kept. */
+  function left(name: string, e: FocusEvent) {
+    const box = e.currentTarget as HTMLElement;
+    if (box.contains(e.relatedTarget as Node | null) || edited !== name) return;
+    edited = null;
+    setRange(name, e);
+  }
+  /** Esc in a field: back to the rows; Enter: keep what it says. */
+  function fieldKey(e: KeyboardEvent) {
+    if (e.key === 'Escape' || e.key === 'Enter') (e.currentTarget as HTMLInputElement).blur();
+  }
+  const fmt = (r: [number, number] | null | undefined) => (r ? niceRange(r).split('..').map((v) => v.replace('-', '−')) : ['', '']);
+  const usesT = $derived(!!spec?.fns.some((f) => f.curve && !f.curve.polar));
+  const usesTheta = $derived(!!spec?.fns.some((f) => f.curve?.polar || f.region?.curve?.polar));
+  const rangeRows = $derived(
+    !spec
+      ? []
+      : [
+          { name: 'x', auto: fmt(shown?.x ?? spec.xr) },
+          { name: 'y', auto: fmt(shown?.y ?? spec.yr) },
+          ...(spec.three ? [{ name: 'z', auto: fmt(spec.zr) }] : []),
+          ...(usesT ? [{ name: 't', auto: fmt(spec.tr) }] : []),
+          ...(usesTheta ? [{ name: 'θ', auto: fmt(spec.thr) }] : []),
+        ],
+  );
+</script>
+
+{#if shape && note && big}
+  <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+  <div class="graph-ed" onmousedown={(e) => e.target === e.currentTarget && run(() => g.close())} onwheel={(e) => e.stopPropagation()}>
+    <div class="win" role="dialog" aria-modal="true" aria-label="graph" transition:fly={{ y: 8, duration: 180, easing: cubicOut }}>
+      <header>
+        <span class="title">graph</span>
+        <span class="keys">{ed.input === 'mouse' ? 'drag the graph to move it · wheel to zoom' : 'enter new row · ↑↓ rows · ctrl+z undo'}</span>
+        <button class="done" onclick={() => run(() => g.close())}>done{#if ed.input === 'keys'} <kbd>esc</kbd>{/if}</button>
+      </header>
+      <div class="body">
+        <aside class="side" onscroll={() => ed.touch()}>
+          <div class="rows noting" onmousedown={down}>
+            {#each rows as [s, e], r (r)}
+              {@const i = rowFn[r]}
+              {@const fn = i >= 0 ? spec?.fns[i] : undefined}
+              <div class="row" class:cur={cur === r}>
+                <span class="num">{r + 1}</span>
+                <span class="swatch" class:none={!fn || fn.err} style:background={fn && !fn.err ? curveColor(i, shape.color) : undefined}></span>
+                <div class="field" class:empty={emptyRow(s, e)} data-hint={r === 0 ? 'y = sin x' : 'another formula, or a = 2'}>{#each items.slice(s, e) as it, k (it.id)}{#if it.t === 'c'}<span class="ch" class:lsel={ed.isSelected(NOTE_B, s + k)} data-nx={it.id}>{it.ch}</span>{:else}<MathView item={it} cursor={ed.drawings.inFormula && ed.o === s + k ? ed.mc : null} sel={ed.drawings.inFormula && ed.o === s + k ? ed.mathSelRange : null} selected={ed.isSelected(NOTE_B, s + k)} />{/if}{/each}{#if e < items.length}<span class="ch nl" data-nx={items[e].id}>&#8203;</span>{:else}<span class="eol">&#8203;</span>{/if}</div>
+                <button class="del" aria-label="remove row {r + 1}" data-tip="remove" onmousedown={(ev) => ev.stopPropagation()} onclick={() => run(() => g.deleteRow(r))}>×</button>
+                {#if fn?.err}<div class="err">{fn.err}</div>{/if}
+              </div>
+            {/each}
+          </div>
+          <button class="add" onclick={() => run(() => g.addRow())}>+ add a row{#if ed.input === 'keys'} <kbd>enter</kbd>{/if}</button>
+
+          {#if spec?.sliders?.length}
+            <section>
+              <h3>sliders</h3>
+              {#each spec.sliders as sl (sl.name)}
+                {@const r = g.range(sl.name)}
+                <div class="slider">
+                  <span class="sname">{sliderName(sl.name)}</span>
+                  <input type="range" aria-label={sliderName(sl.name)} min={sl.lo} max={sl.hi} step={(sl.hi - sl.lo) / 200} value={sl.value} oninput={(e) => slide(sl, e)} onchange={() => (sliding = false)} />
+                  <span class="sval">{sliderValue(sl.value)}</span>
+                  <div class="range bounds" oninput={() => (edited = sl.name)} onfocusout={(e) => left(sl.name, e)}>
+                    <input aria-label="{sliderName(sl.name)} from" value={r ? shownEnd(r.lo) : ''} placeholder={fmt([sl.lo, sl.hi])[0]} onkeydown={fieldKey} />
+                    <span>to</span>
+                    <input aria-label="{sliderName(sl.name)} to" value={r ? shownEnd(r.hi) : ''} placeholder={fmt([sl.lo, sl.hi])[1]} onkeydown={fieldKey} />
+                  </div>
+                </div>
+              {/each}
+            </section>
+          {/if}
+
+          <section>
+            <h3>what it shows</h3>
+            {#each rangeRows as q (q.name)}
+              {@const r = g.range(q.name)}
+              <div class="range" oninput={() => (edited = q.name)} onfocusout={(e) => left(q.name, e)}>
+                <span class="rname">{q.name}</span>
+                <input aria-label="{q.name} from" value={r ? shownEnd(r.lo) : ''} placeholder={q.auto[0]} onkeydown={fieldKey} />
+                <span>to</span>
+                <input aria-label="{q.name} to" value={r ? shownEnd(r.hi) : ''} placeholder={q.auto[1]} onkeydown={fieldKey} />
+              </div>
+            {/each}
+            <button class="fit" onclick={() => run(() => g.resetView())}>fit to what it plots</button>
+          </section>
+        </aside>
+        <!-- svelte-ignore a11y_no_static_element_interactions -->
+        <div class="pane" class:three={spec?.three} bind:clientWidth={W} bind:clientHeight={H} onpointerdown={paneDown} onpointermove={paneMove} onpointerup={paneUp} onpointercancel={paneUp} onwheel={paneWheel}>
+          <svg width={W} height={H} viewBox="0 0 {W} {H}" role="img" aria-label="the graph">
+            <SketchShapes shapes={[big]} sel={[BIG]} defs={ed.plotDefs} turning={turnView ? { id: BIG, view: turnView } : null} bare />
+          </svg>
+        </div>
+      </div>
+    </div>
+    {#if caret}
+      <div class="caret {caret.shape}" style="transform: translate({caret.x}px, {caret.y}px); width: {caret.w}px; height: {caret.h}px;"></div>
+    {/if}
+  </div>
+{/if}
+
+<style>
+  .graph-ed {
+    position: fixed;
+    inset: 0;
+    /* (over the bars: it's a window of its own) */
+    z-index: 36;
+    display: grid;
+    place-items: center;
+    background: var(--scrim);
+    font-family: var(--mono);
+    font-size: 12.5px;
+    font-variant-ligatures: none;
+  }
+  .win {
+    width: min(1280px, 94vw);
+    height: min(820px, 90vh);
+    display: flex;
+    flex-direction: column;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5);
+    overflow: hidden;
+  }
+  header {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 9px 12px 9px 16px;
+    border-bottom: 1px solid var(--border);
+  }
+  .title {
+    color: var(--accent);
+    font-weight: 700;
+    font-size: 14px;
+  }
+  .keys {
+    flex: 1;
+    color: var(--muted);
+    font-size: 11.5px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  button {
+    font: inherit;
+    color: var(--fg);
+    background: none;
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    padding: 4px 10px;
+    cursor: pointer;
+  }
+  button:hover {
+    border-color: var(--accent);
+  }
+  .done {
+    color: var(--accent);
+  }
+  kbd {
+    margin-left: 6px;
+    font: inherit;
+    color: var(--muted);
+    font-size: 11px;
+  }
+  .body {
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: minmax(280px, 380px) 1fr;
+  }
+  .side {
+    overflow-y: auto;
+    border-right: 1px solid var(--border);
+    padding-bottom: 12px;
+  }
+  .row {
+    position: relative;
+    display: grid;
+    grid-template-columns: 22px 10px 1fr 26px;
+    align-items: center;
+    gap: 8px;
+    padding: 9px 8px 9px 6px;
+    border-bottom: 1px solid var(--border);
+  }
+  .row.cur {
+    background: color-mix(in srgb, var(--accent) 7%, transparent);
+    box-shadow: inset 2px 0 var(--accent);
+  }
+  .num {
+    color: var(--muted);
+    font-size: 11px;
+    text-align: right;
+  }
+  .swatch {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+  }
+  .swatch.none {
+    border: 1px dashed var(--muted);
+    box-sizing: border-box;
+  }
+  .field {
+    position: relative;
+    min-height: 1.4em;
+    color: var(--fg);
+    font-family: var(--prose);
+    font-size: 17px;
+    line-height: 1.4;
+    white-space: pre-wrap;
+    overflow-x: auto;
+    overflow-y: hidden;
+    cursor: text;
+  }
+  .field.empty::before {
+    content: attr(data-hint);
+    position: absolute;
+    left: 1.2em;
+    top: 0.15em;
+    color: var(--muted);
+    font-family: var(--mono);
+    font-size: 12px;
+    white-space: nowrap;
+    pointer-events: none;
+  }
+  .nl,
+  .eol {
+    display: inline-block;
+    width: 0;
+  }
+  .lsel,
+  .field :global(.nx-sel),
+  .field :global(.math.selected) {
+    background: var(--text-sel);
+    border-radius: 2px;
+  }
+  .del {
+    border: none;
+    color: var(--muted);
+    font-size: 15px;
+    padding: 0 6px;
+    opacity: 0;
+  }
+  .row:hover .del,
+  .row.cur .del {
+    opacity: 1;
+  }
+  .del:hover {
+    color: var(--danger);
+  }
+  .err {
+    grid-column: 3 / 5;
+    color: var(--danger);
+    font-size: 11.5px;
+  }
+  .add {
+    margin: 10px 12px 4px;
+    border-style: dashed;
+    color: var(--muted);
+  }
+  section {
+    margin: 16px 12px 0;
+  }
+  h3 {
+    margin: 0 0 8px;
+    color: var(--muted);
+    font-size: 11.5px;
+    font-weight: 400;
+  }
+  .slider {
+    display: grid;
+    grid-template-columns: 2.5em 1fr 4em;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+  .sname {
+    font-family: var(--prose);
+    font-style: italic;
+    font-size: 15px;
+  }
+  .sval {
+    text-align: right;
+  }
+  .slider input[type='range'] {
+    accent-color: var(--accent);
+    min-width: 0;
+  }
+  .slider .bounds {
+    grid-column: 2 / 4;
+    margin: 0;
+  }
+  .range {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 6px;
+    color: var(--muted);
+  }
+  .rname {
+    width: 1.5em;
+    color: var(--fg);
+    font-family: var(--prose);
+    font-style: italic;
+    font-size: 15px;
+  }
+  .range input {
+    width: 0;
+    flex: 1;
+    min-width: 0;
+    font: inherit;
+    color: var(--fg);
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 3px 6px;
+  }
+  .range input:focus {
+    outline: none;
+    border-color: var(--accent);
+  }
+  .fit {
+    margin-top: 4px;
+  }
+  .pane {
+    position: relative;
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+    background: var(--bg);
+    cursor: grab;
+    touch-action: none;
+  }
+  .pane:active {
+    cursor: grabbing;
+  }
+  .pane svg {
+    position: absolute;
+    inset: 0;
+    display: block;
+  }
+  .caret {
+    position: fixed;
+    left: 0;
+    top: 0;
+    z-index: 1;
+    background: var(--accent);
+    pointer-events: none;
+    animation: blink 1.1s steps(1) infinite;
+  }
+  @keyframes blink {
+    50% {
+      opacity: 0;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .caret {
+      animation: none;
+    }
+  }
+  /* a narrow screen: the graph on top, the rows under it */
+  @media (max-width: 720px) {
+    .win {
+      width: 100vw;
+      height: 100dvh;
+      border-radius: 0;
+      border: none;
+    }
+    .body {
+      grid-template-columns: 1fr;
+      grid-template-rows: 45% 1fr;
+    }
+    .pane {
+      order: -1;
+      border-bottom: 1px solid var(--border);
+    }
+    .side {
+      border-right: none;
+    }
+  }
+</style>

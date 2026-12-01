@@ -122,6 +122,27 @@ function rangeNum(s: string): number {
   return v;
 }
 
+/** A line of a graph's label as it's read (a line typed as math is saved as $LaTeX$: its range written as LaTeX writes it). */
+const plainLine = (raw: string) =>
+  raw.trim().replace(/^\$([^$]*)\$$/, '$1').trim()
+    .replace(/\\in(?![a-zA-Z])/g, '∈').replace(/\\colon/g, ':').replace(/\\(?:[lc]?dots|ldotp)(?![a-zA-Z])/g, '..')
+    .replace(/\\(?:var)?theta(?![a-zA-Z])/g, 'θ');
+
+/**
+ * The range a line of a graph's label sets (x: -2..2, a: 0..5, θ: 0..pi): its letter (theta as
+ * θ, k_1 as k_1) and its two ends as written. Null for any other line.
+ */
+export function rangeLine(raw: string): { name: string; lo: string; hi: string } | null {
+  const plain = plainLine(raw).replace(/\\left(?![a-zA-Z])|\\right(?![a-zA-Z])/g, '');
+  const range = /^([a-zA-Z]|\\[a-zA-Z]+|θ|theta)(?:_\{?([a-zA-Z0-9]+)\}?)?\s*(?::|∈|in\b|=)\s*[[(]?\s*(.+?)\s*(?:\.\.|…|,|\bto\b)\s*(.+?)\s*[\])]?$/.exec(plain);
+  // (its ends are numbers, pi and e besides)
+  if (!range || /(?<![a-zA-Z\\])[a-zA-Z](?![a-zA-Z])/.test(range[3].replace(/pi|tau|e/g, '') + range[4].replace(/pi|tau|e/g, ''))) return null;
+  return { name: (range[1] === 'theta' ? 'θ' : range[1]) + (range[2] ? `_${range[2]}` : ''), lo: range[3], hi: range[4] };
+}
+
+/** Each function's colour: the graph's own first (else the accent), then the inks. */
+export const curveColor = (i: number, c: string | undefined) => [c ? `var(--ink-${c})` : 'var(--accent)', 'var(--ink-red)', 'var(--ink-green)', 'var(--ink-purple)', 'var(--ink-blue)'][i % 5];
+
 /** A graph's label read: what each line plots (or what's wrong with it), its ranges if set; with z, a 3D one. */
 export function parsePlot(src: string, ctx: PlotCtx = {}): PlotSpec {
   const lines: { raw: string; text: string }[] = [];
@@ -132,22 +153,18 @@ export function parsePlot(src: string, ctx: PlotCtx = {}): PlotSpec {
   // what the graph knows: the note's definitions, and its own lines that give a letter a value (a = 2)
   const defs: Defs = { vals: new Map(ctx.defs?.vals), fns: new Map(ctx.defs?.fns) };
   for (const raw of src.split(/\n|;/)) {
-    // (a line typed as math is saved as $LaTeX$: its range written as LaTeX writes it)
-    const line = raw.trim().replace(/^\$([^$]*)\$$/, '$1').trim()
-      .replace(/\\in(?![a-zA-Z])/g, '∈').replace(/\\colon/g, ':').replace(/\\(?:[lc]?dots|ldotp)(?![a-zA-Z])/g, '..')
-      .replace(/\\(?:var)?theta(?![a-zA-Z])/g, 'θ');
+    const line = plainLine(raw);
     if (!line) continue;
-    const plain = line.replace(/\\left(?![a-zA-Z])|\\right(?![a-zA-Z])/g, '');
-    const range = /^([a-zA-Z]|\\[a-zA-Z]+|θ|theta)(?:_\{?([a-zA-Z0-9]+)\}?)?\s*(?::|∈|in\b|=)\s*[[(]?\s*(.+?)\s*(?:\.\.|…|,|\bto\b)\s*(.+?)\s*[\])]?$/.exec(plain);
-    if (range && !/(?<![a-zA-Z\\])[a-zA-Z](?![a-zA-Z])/.test(range[3].replace(/pi|tau|e/g, '') + range[4].replace(/pi|tau|e/g, ''))) {
+    const range = rangeLine(raw);
+    if (range) {
       try {
-        const a = rangeNum(range[3]), b = rangeNum(range[4]);
-        const name = range[1] + (range[2] ? `_${range[2]}` : '');
+        const a = rangeNum(range.lo), b = rangeNum(range.hi);
+        const name = range.name;
         if (a !== b) {
           const r: [number, number] = [Math.min(a, b), Math.max(a, b)];
           // (t's and θ's: how much of a curve is drawn, not what the graph shows; another letter's: its slider's)
           if (name === 't') tr = r;
-          else if (name === 'θ' || name === 'theta') thr = r;
+          else if (name === 'θ') thr = r;
           else if ('xyz'.includes(name)) {
             if (name === 'x') (xr = r), (piTicks = /pi|π/.test(line));
             else if (name === 'y') yr = r;
@@ -729,12 +746,22 @@ const rangeOf = (line: string) =>
  * them replaced, at its end; each end rounded to what the range's size needs.
  */
 export function withRanges(label: string, xr: [number, number], yr: [number, number]): string {
-  // (three figures of the range's size: -2.13 in a range 4 wide)
-  const end = (v: number, span: number) => String(+v.toFixed(Math.max(0, 2 - Math.floor(Math.log10(span)))) || 0);
-  const nice = ([a, b]: [number, number]) => `${end(a, b - a)}..${end(b, b - a)}`;
   const kept = label.split('\n').filter((l) => !rangeOf(l));
-  return [...kept, `$x:${nice(xr)}$`, `$y:${nice(yr)}$`].join('\n');
+  return [...kept, `$x:${niceRange(xr)}$`, `$y:${niceRange(yr)}$`].join('\n');
 }
+
+/** A range as a graph's label writes it: each end to three figures of its size (-2.13 in a range 4 wide). */
+export function niceRange([a, b]: [number, number]): string {
+  const end = (v: number, span: number) => String(+v.toFixed(Math.max(0, 2 - Math.floor(Math.log10(span)))) || 0);
+  return `${end(a, b - a)}..${end(b, b - a)}`;
+}
+
+/** A slider's value as shown beside it: to two decimals at most. */
+export const sliderValue = (v: number) => (Math.round(v * 100) / 100).toString().replace('-', '−');
+const GREEK_CH: Record<string, string> = { alpha: 'α', beta: 'β', gamma: 'γ', delta: 'δ', epsilon: 'ε', varepsilon: 'ε', theta: 'θ', lambda: 'λ', mu: 'μ', sigma: 'σ', phi: 'φ', varphi: 'φ', omega: 'ω', rho: 'ρ', kappa: 'κ', nu: 'ν', xi: 'ξ', eta: 'η', zeta: 'ζ', psi: 'ψ', chi: 'χ', tau: 'τ' };
+/** A slider's letter as shown: \alpha as α, k_1 as k₁. */
+export const sliderName = (n: string) =>
+  n.replace(/^\\([a-zA-Z]+)/, (_, g: string) => GREEK_CH[g] ?? g).replace(/_(\w+)$/, (_, d: string) => [...d].map((c) => '₀₁₂₃₄₅₆₇₈₉'['0123456789'.indexOf(c)] ?? c).join(''));
 
 /** How tall a slider's row is, under a graph. */
 export const SLIDER_ROW = 22;

@@ -48,6 +48,7 @@ import { Paper } from './editor/paper.svelte';
 import { NoteFiles } from './editor/files.svelte';
 import { PageLayout } from './editor/layout.svelte';
 import { NoteTyping } from './editor/notes.svelte';
+import { GraphEditing } from './editor/graph.svelte';
 import { Menus } from './editor/menus.svelte';
 import { Drawings } from './editor/drawings.svelte';
 import { Finder } from './editor/find.svelte';
@@ -160,6 +161,7 @@ export class Editor {
   drawings = new Drawings(this);
   menus = new Menus(this);
   noteEd = new NoteTyping(this);
+  graphEd = new GraphEditing(this);
   pageLayout = new PageLayout(this);
   files = new NoteFiles(this);
   paper = new Paper(this);
@@ -369,7 +371,7 @@ export class Editor {
   private lastKind = '';
   private lastTime = 0;
   private msgTimer: ReturnType<typeof setTimeout> | undefined;
-  private dragging = false;
+  dragging = false;
   /** Last internal copy, so pasting it back keeps math intact. */
   private clip: { text: string; blocks: Item[][] } | null = null;
 

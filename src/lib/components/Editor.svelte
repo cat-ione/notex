@@ -25,6 +25,7 @@
   import NoteInk from './NoteInk.svelte';
   import SketchBar from './SketchBar.svelte';
   import LabelEditor from './LabelEditor.svelte';
+  import GraphEditor from './GraphEditor.svelte';
   import RadialMenu from './RadialMenu.svelte';
   import { isDesktop, setWindowTitle } from '$lib/files';
   import { base } from '$app/paths';
@@ -480,6 +481,39 @@
       <span class="dgrip" data-dgrip={blk.id} data-tip="drag to make it taller or shorter"></span>
     </div>{/if}{/snippet}
 
+{#snippet paletteBox_()}
+      {#if ed.palette && ed.drawings.paletteAnchor}
+        {@const at = ed.drawings.paletteAnchor}
+        <!-- (below the caret, or above when there's more room there; its list shrinks to fit between the bars) -->
+        {@const y = (ed.page?.getBoundingClientRect().top ?? 0) + at.y}
+        {@const below = window.innerHeight - (ed.config.ui.statusBar ? 30 : 8) - (y + at.h + 6)}
+        {@const above = y - 6 - (ed.config.ui.toolbar ? 38 : 8)}
+        {@const up = below < 300 && above > below}
+        {@const room = Math.max(44, Math.min(264, (up ? above : below) - 40))}
+        <!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
+        <div
+          class="palette"
+          bind:this={paletteBox}
+          style="left: {at.x + paletteShift}px; top: {up ? at.y - 6 : at.y + at.h + 6}px; {up ? 'transform: translateY(-100%);' : ''}"
+          transition:fly={{ y: up ? 6 : -6, duration: 140, easing: cubicOut }}
+          onmousedown={(e) => (e.stopPropagation(), e.preventDefault())}
+        >
+          <!-- (typing filters it; opened by a click, it says what it is until something is typed) -->
+          <div class="prompt"><span class="sigil">{SIGIL[ed.palette.ctx]}</span> {#if ed.input === 'mouse' && !ed.palette.query}<span class="what">{ed.palette.ctx === 'note' && ed.palette.open ? 'open a note' : (WHAT[ed.palette.ctx]?.[0] ?? 'commands')}</span>{:else}{WHAT[ed.palette.ctx]?.[1] ?? '\\'}{ed.palette.query}<span class="blink">▏</span>{/if}</div>
+          <div class="opts" bind:this={paletteList} style:max-height="{room}px" role="listbox" aria-label={ed.palette.ctx === 'note' ? 'notes' : 'commands'}>
+          {#each ed.commands.paletteItems as item, i (item.name)}
+            {#if item.rule}<div class="rule"></div>{/if}
+            <div class="opt" class:sel={i === ed.palette.sel} role="option" tabindex="-1" aria-selected={i === ed.palette.sel} aria-label="{item.name}: {item.desc}" onmousemove={(e) => mouseMoved(e) && ed.palette && ed.palette.sel !== i && (ed.palette.sel = i)} onclick={() => ed.commands.pickPalette(i)}>
+              <span class="name">{#if item.draw && ed.palette.ctx !== 'draw'}<span class="pen">✎</span>{/if}{#each matched(item.name, ed.palette.query) as [part, hit], k (k)}<span class:hit>{part}</span>{/each}</span><span class="desc" title={item.desc}>{item.desc}</span>
+            </div>
+          {:else}
+            <div class="opt empty">{ed.palette.ctx === 'math' ? `insert \\${ed.palette.query}` : ed.palette.ctx === 'note' && !ed.palette.open ? (ed.palette.query ? `link to a new note: ${ed.palette.query}` : 'type a note’s name') : 'no match'}</div>
+          {/each}
+          </div>
+        </div>
+      {/if}
+{/snippet}
+
 <div class="shell">
   <DrawingMenu {ed} />
   <FindBar {ed} />
@@ -510,6 +544,13 @@
     <SketchBar {ed} />
   {/if}
   <Tooltip {ed} />
+  {#if ed.graphEd.id}
+    <!-- (a graph being edited: in a window of its own, see GraphEditing) -->
+    <GraphEditor {ed} />
+    <!-- (the commands for its formulas: over it, where the page's would be) -->
+    {@const pr = ed.page?.getBoundingClientRect()}
+    <div class="over-win" style:left="{pr?.left ?? 0}px" style:top="{pr?.top ?? 0}px">{@render paletteBox_()}</div>
+  {/if}
   {#if ed.config.ui.toolbar}
     <Toolbar {ed} />
   {/if}
@@ -594,14 +635,14 @@
             ed.touch();
           }}>⋯</button>
       {/if}
-      {#if ed.sketch.editing}
+      {#if ed.sketch.editing && !ed.graphEd.id}
         <!-- (one per shape: going on to the next box is a new editor) -->
         {#key ed.sketch.editing}
           <LabelEditor {ed} />
         {/key}
       {/if}
 
-      {#if ed.caret && ed.mode !== 'sketch'}
+      {#if ed.caret && ed.mode !== 'sketch' && !ed.graphEd.id}
         <div
           class="caret {ed.caret.shape}"
           class:resting={caretResting}
@@ -629,36 +670,7 @@
         {/each}
       {/if}
 
-      {#if ed.palette && ed.drawings.paletteAnchor}
-        {@const at = ed.drawings.paletteAnchor}
-        <!-- (below the caret, or above when there's more room there; its list shrinks to fit between the bars) -->
-        {@const y = (ed.page?.getBoundingClientRect().top ?? 0) + at.y}
-        {@const below = window.innerHeight - (ed.config.ui.statusBar ? 30 : 8) - (y + at.h + 6)}
-        {@const above = y - 6 - (ed.config.ui.toolbar ? 38 : 8)}
-        {@const up = below < 300 && above > below}
-        {@const room = Math.max(44, Math.min(264, (up ? above : below) - 40))}
-        <!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
-        <div
-          class="palette"
-          bind:this={paletteBox}
-          style="left: {at.x + paletteShift}px; top: {up ? at.y - 6 : at.y + at.h + 6}px; {up ? 'transform: translateY(-100%);' : ''}"
-          transition:fly={{ y: up ? 6 : -6, duration: 140, easing: cubicOut }}
-          onmousedown={(e) => (e.stopPropagation(), e.preventDefault())}
-        >
-          <!-- (typing filters it; opened by a click, it says what it is until something is typed) -->
-          <div class="prompt"><span class="sigil">{SIGIL[ed.palette.ctx]}</span> {#if ed.input === 'mouse' && !ed.palette.query}<span class="what">{ed.palette.ctx === 'note' && ed.palette.open ? 'open a note' : (WHAT[ed.palette.ctx]?.[0] ?? 'commands')}</span>{:else}{WHAT[ed.palette.ctx]?.[1] ?? '\\'}{ed.palette.query}<span class="blink">▏</span>{/if}</div>
-          <div class="opts" bind:this={paletteList} style:max-height="{room}px" role="listbox" aria-label={ed.palette.ctx === 'note' ? 'notes' : 'commands'}>
-          {#each ed.commands.paletteItems as item, i (item.name)}
-            {#if item.rule}<div class="rule"></div>{/if}
-            <div class="opt" class:sel={i === ed.palette.sel} role="option" tabindex="-1" aria-selected={i === ed.palette.sel} aria-label="{item.name}: {item.desc}" onmousemove={(e) => mouseMoved(e) && ed.palette && ed.palette.sel !== i && (ed.palette.sel = i)} onclick={() => ed.commands.pickPalette(i)}>
-              <span class="name">{#if item.draw && ed.palette.ctx !== 'draw'}<span class="pen">✎</span>{/if}{#each matched(item.name, ed.palette.query) as [part, hit], k (k)}<span class:hit>{part}</span>{/each}</span><span class="desc" title={item.desc}>{item.desc}</span>
-            </div>
-          {:else}
-            <div class="opt empty">{ed.palette.ctx === 'math' ? `insert \\${ed.palette.query}` : ed.palette.ctx === 'note' && !ed.palette.open ? (ed.palette.query ? `link to a new note: ${ed.palette.query}` : 'type a note’s name') : 'no match'}</div>
-          {/each}
-          </div>
-        </div>
-      {/if}
+      {#if !ed.graphEd.id}{@render paletteBox_()}{/if}
     </div>
   </div>
 
@@ -1413,6 +1425,13 @@
     opacity: 0.45;
   }
 
+  /* the page's origin, over a graph's window */
+  .over-win {
+    position: fixed;
+    z-index: 37;
+    width: 0;
+    height: 0;
+  }
   .palette {
     position: absolute;
     z-index: 6;

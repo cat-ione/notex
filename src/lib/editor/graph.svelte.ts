@@ -1,0 +1,230 @@
+// Editing a graph in a big window over the note, as a graphing calculator does: what it plots a
+// formula a row (typed as a label is, see NoteTyping), the graph beside them as big as the window,
+// its sliders under the rows and its ranges below. Part of the Editor (see editor.svelte.ts).
+
+import { shapeText } from '../labels';
+import * as M from '../math/edit';
+import { ch, math, type Id, type Item } from '../model';
+import { niceRange, parsePlot, rangeLine, type PlotSpec } from '../sketch/plot';
+import type { BoxShape } from '../sketch/shapes';
+import type { Editor } from '../editor.svelte';
+
+/** Where each row of the formulas typed starts and ends (between their new lines). */
+export function rowsOf(items: Item[]): [number, number][] {
+  const rows: [number, number][] = [];
+  let from = 0;
+  items.forEach((it, o) => {
+    if (it.t === 'c' && it.ch === '\n') rows.push([from, o]), (from = o + 1);
+  });
+  rows.push([from, items.length]);
+  return rows;
+}
+
+/** A range's end as typed in its field (2pi, -π/2) as a graph's label writes it. */
+const texEnd = (s: string) => s.trim().replace(/π|\\pi(?![a-zA-Z])|(?<![a-zA-Z\\])pi(?![a-zA-Z])/g, '\\pi ').replace(/\s+$/, '');
+/** A range's end as written in the label, to show in its field. */
+export const shownEnd = (s: string) => s.replace(/\\pi\s*/g, 'π').replace(/\\tau\s*/g, 'τ').replace(/\\left|\\right/g, '').trim();
+
+export class GraphEditing {
+  constructor(private ed: Editor) {}
+
+  /** The graph being edited in the window (null: none is). */
+  id = $state<Id | null>(null);
+  /**
+   * The lines of its label that set a range (x: -2..2, a: 0..5): not rows to type in, but the
+   * fields under them, and what panning and zooming change.
+   */
+  ranges = $state<string[]>([]);
+
+  /** The graph's shape. */
+  get shape(): BoxShape | null {
+    const id = this.id;
+    const s = id ? this.ed.sketch.shapes().find((x) => x.id === id) : null;
+    return s?.k === 'plot' ? s : null;
+  }
+
+  /** Open graph `id` in the window, to type what it plots. */
+  open(id: Id) {
+    const s = this.ed.sketch.shapes().find((x) => x.id === id);
+    if (s?.k !== 'plot') return;
+    const lines = (s.label ?? '').split(/\n|;/);
+    this.ranges = lines.filter((l) => rangeLine(l));
+    this.id = id;
+    this.ed.noteEd.editShape(id, lines.filter((l) => !rangeLine(l)).join('\n'));
+  }
+
+  /** Keep what's typed and close the window. */
+  close() {
+    if (this.id && this.ed.noteEd.note?.id === this.id) this.ed.noteEd.commitNote();
+    this.id = null;
+  }
+
+  /** The label as typed so far: the rows, then the ranges. */
+  label(items: Item[]): string {
+    return [shapeText(items), ...this.ranges].filter((l) => l.trim()).join('\n');
+  }
+
+  /** The graph as typed so far, read. */
+  spec(): PlotSpec | null {
+    const n = this.ed.noteEd.note, s = this.shape;
+    if (!n || !s) return null;
+    return parsePlot(this.label(n.blk.items), { defs: this.ed.plotDefs, values: s.params });
+  }
+
+  // ── ranges ──
+
+  /** The range a letter is given (its ends as written), if it is. */
+  range(name: string): { lo: string; hi: string } | null {
+    for (const l of this.ranges) {
+      const r = rangeLine(l);
+      if (r?.name === name) return { lo: r.lo, hi: r.hi };
+    }
+    return null;
+  }
+
+  /** Give a letter a range, as typed in its fields (both empty: none, so the graph's own). */
+  setRange(name: string, lo: string, hi: string) {
+    const rest = this.ranges.filter((l) => rangeLine(l)?.name !== name);
+    const tex = name === 'θ' ? '\\theta' : name;
+    this.ranges = !lo.trim() && !hi.trim() ? rest : [...rest, `$${tex}:${texEnd(lo)}..${texEnd(hi)}$`];
+  }
+
+  /** Show these x and y ranges (the graph panned or zoomed in the window). */
+  showRanges(xr: [number, number], yr: [number, number]) {
+    if (!(xr[1] > xr[0]) || !(yr[1] > yr[0])) return;
+    const rest = this.ranges.filter((l) => { const n = rangeLine(l)?.name; return n !== 'x' && n !== 'y'; });
+    this.ranges = [...rest, `$x:${niceRange(xr)}$`, `$y:${niceRange(yr)}$`];
+  }
+
+  /** Back to the ranges the graph would pick for itself. */
+  resetView() {
+    this.ranges = this.ranges.filter((l) => { const n = rangeLine(l)?.name; return n !== 'x' && n !== 'y' && n !== 'z'; });
+  }
+
+  // ── rows ──
+
+  /** The row the caret is in. */
+  row(): number {
+    const n = this.ed.noteEd.note;
+    if (!n) return 0;
+    return Math.max(0, rowsOf(n.blk.items).findIndex(([, e]) => this.ed.o <= e));
+  }
+
+  /** Go to row `r` (in its formula, at its end, or its start). */
+  goto(r: number, end = true) {
+    const ed = this.ed, n = ed.noteEd.note;
+    if (!n) return;
+    const rows = rowsOf(n.blk.items);
+    const [s, e] = rows[Math.max(0, Math.min(rows.length - 1, r))];
+    ed.anchor = null;
+    ed.msel = null;
+    const at = n.blk.items.slice(s, e).findIndex((it) => it.t === 'm');
+    if (at >= 0) {
+      const m = n.blk.items[s + at];
+      ed.o = s + at;
+      ed.mc = { path: [], off: end && m.t === 'm' ? m.root.length : 0 };
+      if (ed.mode !== 'math') ed.setMode('math');
+    } else {
+      ed.o = end ? e : s;
+      if (ed.mode !== 'text') ed.setMode('text');
+    }
+  }
+
+  /** A new row after row `r` (else after the last), the caret in it. */
+  addRow(r?: number) {
+    const ed = this.ed, n = ed.noteEd.note;
+    if (!n) return;
+    const rows = rowsOf(n.blk.items);
+    const at = r === undefined ? rows.length - 1 : r;
+    ed.checkpoint('type');
+    n.blk.items.splice(rows[at][1], 0, ch('\n'), math([], false));
+    this.goto(at + 1, false);
+  }
+
+  /** Take row `r` away (the only row: emptied). */
+  deleteRow(r: number) {
+    const ed = this.ed, n = ed.noteEd.note;
+    if (!n) return;
+    const rows = rowsOf(n.blk.items);
+    if (!rows[r]) return;
+    ed.checkpoint('type');
+    if (rows.length === 1) n.blk.items = [math([], false)];
+    else {
+      // (with the new line before it; the first row, the one after it)
+      const [s, e] = rows[r];
+      n.blk.items.splice(r ? s - 1 : s, e - s + 1);
+    }
+    this.goto(Math.min(r ? r - 1 : 0, rowsOf(n.blk.items).length - 1));
+  }
+
+  /**
+   * After a click: beside a row's formula (past its end, before its start) is in it, at that
+   * end, as a row is a formula (a row with words besides is left as it is).
+   */
+  settle() {
+    const ed = this.ed, n = ed.noteEd.note;
+    if (!n || ed.mode !== 'text' || ed.selection) return;
+    const [s, e] = rowsOf(n.blk.items)[this.row()];
+    const row = n.blk.items.slice(s, e);
+    if (!row.length || row.some((it) => it.t !== 'm')) return;
+    ed.dragging = false;
+    this.goto(this.row(), ed.o > s);
+  }
+
+  /**
+   * Keys in the window that aren't as in a label (null: as in one). Enter is a new row, ↑ ↓ go
+   * between rows (in a formula, through its parts first), Backspace in an empty row takes it
+   * away, Esc or ctrl+enter is done.
+   */
+  key(k: string): boolean | null {
+    const ed = this.ed, n = ed.noteEd.note!;
+    const inMath = ed.mode === 'math';
+    switch (k) {
+      case 'Enter': case 'S-Enter':
+        // (in a matrix, Enter goes to its next row)
+        if (inMath && ed.mathItem && M.gridAt(ed.mathItem.root, ed.mc)) return null;
+        this.addRow(this.row());
+        return true;
+      case 'C-Enter':
+        this.close();
+        return true;
+      case 'Escape':
+        if (ed.selection || ed.msel) return null;
+        this.close();
+        return true;
+      case 'Tab':
+        if (inMath) return null;
+        this.goto(this.row() + 1);
+        return true;
+      case 'Up': case 'Down': {
+        const r = this.row(), to = r + (k === 'Up' ? -1 : 1);
+        if (inMath) {
+          // (through a fraction's parts first: the next row once it can go no further)
+          const before = JSON.stringify(ed.mc);
+          ed.mathKey(k);
+          if (JSON.stringify(ed.mc) !== before) return true;
+        }
+        if (to >= 0 && to < rowsOf(n.blk.items).length) this.goto(to);
+        return true;
+      }
+      case 'Left': case 'Right': {
+        // (out of a row's formula: to the row before's end, or the next one's start)
+        const m = ed.mathItem;
+        if (!inMath || !m || ed.mc.path.length || ed.msel) return null;
+        const r = this.row(), [s, e] = rowsOf(n.blk.items)[r];
+        if (k === 'Left' ? ed.mc.off > 0 || ed.o > s : ed.mc.off < m.root.length || ed.o < e - 1) return null;
+        const to = r + (k === 'Left' ? -1 : 1);
+        if (to >= 0 && to < rowsOf(n.blk.items).length) this.goto(to, k === 'Left');
+        return true;
+      }
+      case 'Backspace': {
+        const rows = rowsOf(n.blk.items), r = this.row(), [s, e] = rows[r];
+        const empty = n.blk.items.slice(s, e).every((it) => it.t === 'm' && !it.root.length);
+        if (!empty || rows.length === 1 || ed.selection || ed.msel) return null;
+        this.deleteRow(r);
+        return true;
+      }
+    }
+    return null;
+  }
+}

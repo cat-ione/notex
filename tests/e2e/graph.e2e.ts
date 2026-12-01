@@ -17,7 +17,7 @@ const mode = (page: Page) => ed(page, (e) => e.mode);
 async function graph(page: Page) {
   await type(page, B + 'graph');
   await page.keyboard.press('Enter');
-  await expect(page.locator('.lbl-edit.plot')).toBeVisible();
+  await expect(page.locator('.graph-ed .win')).toBeVisible();
 }
 
 test('\\graph puts in a graph, what to plot typed as math; the curve shows as it is typed', async ({ page }) => {
@@ -25,16 +25,16 @@ test('\\graph puts in a graph, what to plot typed as math; the curve shows as it
   // (straight into a formula)
   expect(await mode(page)).toBe('math');
   await page.keyboard.type('y = x^2');
-  await expect(page.locator('.lbl-edit .math')).toHaveCount(1);
+  await expect(page.locator('.graph-ed .rows .math')).toHaveCount(1);
   await expect(page.locator('svg.canvas .pcurve')).toHaveCount(1);
   await page.keyboard.press('Shift+Enter');
   // the next line: a formula of its own
-  await expect(page.locator('.lbl-edit .math')).toHaveCount(2);
+  await expect(page.locator('.graph-ed .rows .math')).toHaveCount(2);
   expect(await mode(page)).toBe('math');
   await page.keyboard.type('y = 2 - x');
-  await page.keyboard.press('Enter');
+  await page.keyboard.press('Escape');
   expect(await plots(page)).toEqual(['$y=x^{2}$\n$y=2-x$']);
-  await expect(page.locator('.lbl-edit')).toHaveCount(0);
+  await expect(page.locator('.graph-ed')).toHaveCount(0);
   await expect(page.locator('svg.canvas .pcurve')).toHaveCount(4); // two curves, and their legend's lines
   // the legend: the formulas, typeset
   await expect(page.locator('svg.canvas .plegend .katex')).toHaveCount(2);
@@ -44,15 +44,15 @@ test('the status bar’s keys for typing a graph fit in a laptop-sized window, a
   await page.setViewportSize({ width: 1024, height: 700 });
   await graph(page);
   const keys = page.locator('.status .keys');
-  await expect(keys).toContainText('x: -pi..pi sets the range');
+  await expect(keys).toContainText('esc done');
   expect(await keys.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
-  await expect(keys).toHaveAttribute('title', /sets the range/);
+  await expect(keys).toHaveAttribute('title', /esc done/);
 });
 
 test('a fraction typed in a graph is plotted as one', async ({ page }) => {
   await graph(page);
   await page.keyboard.type('1/(1+x^2');
-  await page.keyboard.press('Enter');
+  await page.keyboard.press('Escape');
   expect(await plots(page)).toEqual([`$${B}frac{1}{1+x^{2}}$`]);
   await expect(page.locator('svg.canvas .pcurve')).toHaveCount(1);
   await expect(page.locator('svg.canvas .perr')).toHaveCount(0);
@@ -68,7 +68,7 @@ test('the g tool draws a graph in a diagram', async ({ page }) => {
   await page.mouse.move(c.x + 300, c.y + 200, { steps: 6 });
   await page.mouse.up();
   await page.keyboard.type('sin x');
-  await page.keyboard.press('Enter');
+  await page.keyboard.press('Escape');
   expect((await plots(page))[0]).toMatch(/^\$(\\sin )?x?/);
   await expect(page.locator('svg.canvas .pcurve')).toHaveCount(1);
   await expect(page.locator('svg.canvas .perr')).toHaveCount(0);
@@ -76,18 +76,18 @@ test('the g tool draws a graph in a diagram', async ({ page }) => {
 
 test('what isn’t a function says what’s wrong; an empty graph says what to do', async ({ page }) => {
   await graph(page);
-  await page.keyboard.press('Enter');
+  await page.keyboard.press('Escape');
   await expect(page.locator('svg.canvas .phint')).toHaveCount(1);
   await page.keyboard.press('Enter');
   await page.keyboard.type('y = x +');
-  await page.keyboard.press('Enter');
+  await page.keyboard.press('Escape');
   await expect(page.locator('svg.canvas .perr')).toContainText('x+');
 });
 
 test('a graph is kept with the note', async ({ page }) => {
   await graph(page);
   await page.keyboard.type('cos x');
-  await page.keyboard.press('Enter');
+  await page.keyboard.press('Escape');
   await page.keyboard.press('Escape');
   await saved(page);
   const was = await plots(page);
@@ -97,9 +97,9 @@ test('a graph is kept with the note', async ({ page }) => {
   await expect(page.locator('svg.canvas .pcurve')).toHaveCount(1);
 });
 
-test('a graph written as plain text (as older notes have) opens as formulas to type in', async ({ page }) => {
+test('a graph written as plain text (as older notes have) opens as formulas to type in, its range in the range’s fields', async ({ page }) => {
   await graph(page);
-  await page.keyboard.press('Enter');
+  await page.keyboard.press('Escape');
   // (as an older version saved it)
   await ed(page, (e) => {
     const s = e.doc.blocks.flatMap((b: any) => b.shapes ?? []).find((s: any) => s.k === 'plot');
@@ -108,29 +108,32 @@ test('a graph written as plain text (as older notes have) opens as formulas to t
   });
   await expect(page.locator('svg.canvas .pcurve')).toHaveCount(1);
   await page.keyboard.press('Enter');
-  await expect(page.locator('.lbl-edit .math')).toHaveCount(2);
-  await expect(page.locator('.lbl-edit .math').first().locator('.mfrac, .frac, [data-nx]').first()).toBeVisible();
-  await page.keyboard.press('Enter');
-  expect(await plots(page)).toEqual([`$y=${B}frac{x^{2}}{4}$\n$x:-2..2$`]);
+  await expect(page.locator('.graph-ed .rows .math')).toHaveCount(1);
+  await expect(page.locator('.graph-ed .rows .math').first().locator('.mfrac, .frac, [data-nx]').first()).toBeVisible();
+  // (its range: in the range's fields, not a row)
+  await expect(page.getByLabel('x from')).toHaveValue('-2');
+  await expect(page.getByLabel('x to')).toHaveValue('2');
+  await page.keyboard.press('Escape');
+  expect(await plots(page)).toEqual([`$y=${B}frac{x^{2}}{4}$\nx: -2..2`]);
   await expect(page.locator('svg.canvas .pcurve')).toHaveCount(1);
 });
 
 test('a click in a graph’s formula puts the caret there; a drag selects in it, as on the page', async ({ page }) => {
   await graph(page);
   await page.keyboard.type('x+123');
-  await page.keyboard.press('Enter');
+  await page.keyboard.press('Escape');
   // (double-click the graph: what it plots, to edit)
   const g = (await page.locator('svg.canvas .pframe').boundingBox())!;
   await page.mouse.dblclick(g.x + g.width / 2, g.y + g.height / 2);
-  await expect(page.locator('.lbl-edit .math')).toHaveCount(1);
-  const f = (await page.locator('.lbl-edit .math').boundingBox())!;
+  await expect(page.locator('.graph-ed .rows .math')).toHaveCount(1);
+  const f = (await page.locator('.graph-ed .rows .math').boundingBox())!;
   // a click at its start: the caret at the formula's start, typing there
   await page.mouse.click(f.x + 2, f.y + f.height / 2);
   expect(await mode(page)).toBe('math');
   expect(await ed(page, (e) => e.mc.off)).toBe(0);
   await page.keyboard.type('2');
   // a drag across the end of it: those selected
-  const f2 = (await page.locator('.lbl-edit .math').boundingBox())!;
+  const f2 = (await page.locator('.graph-ed .rows .math').boundingBox())!;
   await page.mouse.move(f2.x + f2.width - 2, f2.y + f2.height / 2);
   await page.mouse.down();
   await page.mouse.move(f2.x + f2.width * 0.6, f2.y + f2.height / 2, { steps: 5 });
@@ -138,7 +141,7 @@ test('a click in a graph’s formula puts the caret there; a drag selects in it,
   expect(await mode(page)).toBe('math');
   expect(await ed(page, (e) => !!e.mathSelRange)).toBe(true);
   await page.keyboard.press('Backspace');
-  await page.keyboard.press('Enter');
+  await page.keyboard.press('Escape');
   const [label] = await plots(page);
   expect(label.startsWith('$2x+')).toBe(true);
   expect(label.length).toBeLessThan('$2x+123$'.length);
@@ -149,7 +152,7 @@ const views = (page: Page) => ed(page, (e) => e.doc.blocks.flatMap((b: any) => (
 test('a graph in x and y is drawn in 3D: a shaded surface in a box, x, y and z round it', async ({ page }) => {
   await graph(page);
   await page.keyboard.type('z = x^2 - y^2');
-  await page.keyboard.press('Enter');
+  await page.keyboard.press('Escape');
   expect(await plots(page)).toEqual(['$z=x^{2}-y^{2}$']);
   expect(await page.locator('svg.canvas .psurf').count()).toBeGreaterThan(400);
   await expect(page.locator('svg.canvas .pname')).toHaveText(['x', 'y', 'z']);
@@ -160,7 +163,7 @@ test('a graph in x and y is drawn in 3D: a shaded surface in a box, x, y and z r
 test('a drag inside a selected 3D graph turns it, its edge still moves it; alt+arrows turn it too, and undo turns it back', async ({ page }) => {
   await graph(page);
   await page.keyboard.type('sin x cos y');
-  await page.keyboard.press('Enter');
+  await page.keyboard.press('Escape');
   const g = (await page.locator('svg.canvas .pframe').boundingBox())!;
   const cx = g.x + g.width / 2, cy = g.y + g.height / 2;
   // a click selects it; a drag inside, then, turns it (it stays where it is)
@@ -194,7 +197,7 @@ test('a drag inside a selected 3D graph turns it, its edge still moves it; alt+a
 test('how a 3D graph is turned is kept with the note', async ({ page }) => {
   await graph(page);
   await page.keyboard.type('x y');
-  await page.keyboard.press('Enter');
+  await page.keyboard.press('Escape');
   await page.keyboard.press('Alt+ArrowRight');
   await page.keyboard.press('Alt+ArrowUp');
   const was = await views(page);
@@ -210,14 +213,14 @@ test('how a 3D graph is turned is kept with the note', async ({ page }) => {
 test('an equation solved for x is drawn from it, in 2D (x = y^2) and in 3D (x = zy)', async ({ page }) => {
   await graph(page);
   await page.keyboard.type('x = y^2');
-  await page.keyboard.press('Enter');
+  await page.keyboard.press('Escape');
   await expect(page.locator('svg.canvas .pcurve')).toHaveCount(1);
   await expect(page.locator('svg.canvas .perr')).toHaveCount(0);
   await page.locator('svg.canvas .plot').screenshot({ path: 'test-results/graph-sideways.png' });
   await page.keyboard.press('Enter');
   await page.keyboard.press('Control+a');
   await page.keyboard.type('x = zy');
-  await page.keyboard.press('Enter');
+  await page.keyboard.press('Escape');
   expect(await plots(page)).toEqual(['$x=zy$']);
   expect(await page.locator('svg.canvas .psurf.mesh').count()).toBeGreaterThan(400);
   await expect(page.locator('svg.canvas .perr')).toHaveCount(0);
@@ -227,14 +230,14 @@ test('an equation solved for x is drawn from it, in 2D (x = y^2) and in 3D (x = 
 test('any other equation is traced: a circle in 2D, a sphere in 3D', async ({ page }) => {
   await graph(page);
   await page.keyboard.type('x^2 + y^2 = 1');
-  await page.keyboard.press('Enter');
+  await page.keyboard.press('Escape');
   await expect(page.locator('svg.canvas .pcurve')).toHaveCount(1);
   await expect(page.locator('svg.canvas .perr')).toHaveCount(0);
   await page.locator('svg.canvas .plot').screenshot({ path: 'test-results/graph-circle.png' });
   await page.keyboard.press('Enter');
   await page.keyboard.press('Control+a');
   await page.keyboard.type('x^2 + y^2 + z^2 = 1');
-  await page.keyboard.press('Enter');
+  await page.keyboard.press('Escape');
   expect(await page.locator('svg.canvas .psurf').count()).toBeGreaterThan(300);
   await expect(page.locator('svg.canvas .perr')).toHaveCount(0);
   await page.locator('svg.canvas .plot').screenshot({ path: 'test-results/graph-sphere.png' });
@@ -257,7 +260,7 @@ test('\ in a graph’s formula opens the commands over the graph, as on the page
   await page.keyboard.press('Enter');
   await expect(pal).toHaveCount(0);
   await page.keyboard.type('x');
-  await page.keyboard.press('Enter');
+  await page.keyboard.press('Escape');
   expect(await plots(page)).toEqual([`$y=${B}sqrt{x}$`]);
 });
 
@@ -267,10 +270,10 @@ test('esc in the commands over a graph’s formula closes them, not the formula 
   await expect(page.locator('.palette')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.locator('.palette')).toHaveCount(0);
-  await expect(page.locator('.lbl-edit')).toBeVisible();
+  await expect(page.locator('.graph-ed')).toBeVisible();
   expect(await mode(page)).toBe('math');
   await page.keyboard.type('x');
-  await page.keyboard.press('Enter');
+  await page.keyboard.press('Escape');
   expect((await plots(page))[0]).toMatch(/^\$y=.*x\$$/);
 });
 
@@ -283,7 +286,7 @@ test('a graph draws what typed math writes: floor from \\floor, a factorial, a l
   await page.keyboard.type('y = x!');
   await page.keyboard.press('Shift+Enter');
   await page.keyboard.type('y = log_2 x');
-  await page.keyboard.press('Enter');
+  await page.keyboard.press('Escape');
   const [label] = await plots(page);
   expect(label).toContain(B + 'lfloor');
   expect(label).toContain('x!');
@@ -296,7 +299,7 @@ test('a graph draws what typed math writes: floor from \\floor, a factorial, a l
 test('an inequality shades where it holds, its edge dashed for <', async ({ page }) => {
   await graph(page);
   await page.keyboard.type('y < x^2');
-  await page.keyboard.press('Enter');
+  await page.keyboard.press('Escape');
   await expect(page.locator('svg.canvas .perr')).toHaveCount(0);
   await expect(page.locator('svg.canvas .pfill')).toHaveCount(1);
   await expect(page.locator('svg.canvas .pcurve.dash')).toHaveCount(1);
@@ -305,7 +308,7 @@ test('an inequality shades where it holds, its edge dashed for <', async ({ page
 test('a curve by a parameter is drawn as t goes: (cos t, sin t), a circle', async ({ page }) => {
   await graph(page);
   await page.keyboard.type('(cos t, sin t)');
-  await page.keyboard.press('Enter');
+  await page.keyboard.press('Escape');
   await expect(page.locator('svg.canvas .perr')).toHaveCount(0);
   await expect(page.locator('svg.canvas g.plot path.pcurve')).toHaveCount(1);
   expect((await plots(page))[0]).toMatch(/t/);
@@ -317,7 +320,7 @@ test('a polar curve is drawn as θ goes: r = 1 + cos θ, a cardioid', async ({ p
   await page.keyboard.type('r = 1 + cos ' + B + 'theta');
   await expect(page.locator('.palette')).toBeVisible();
   await page.keyboard.press('Enter');
-  await page.keyboard.press('Enter');
+  await page.keyboard.press('Escape');
   expect((await plots(page))[0]).toContain(B + 'theta');
   await expect(page.locator('svg.canvas .perr')).toHaveCount(0);
   await expect(page.locator('svg.canvas g.plot path.pcurve')).toHaveCount(1);
@@ -327,7 +330,7 @@ test('a polar curve is drawn as θ goes: r = 1 + cos θ, a cardioid', async ({ p
 test('a curve in 3D: (cos t, sin t, t) a helix, drawn as a line in the box', async ({ page }) => {
   await graph(page);
   await page.keyboard.type('(cos t, sin t, t)');
-  await page.keyboard.press('Enter');
+  await page.keyboard.press('Escape');
   await expect(page.locator('svg.canvas .perr')).toHaveCount(0);
   await expect(page.locator('svg.canvas .plot.three')).toHaveCount(1);
   expect(await page.locator('svg.canvas .pline').count()).toBeGreaterThan(300);
@@ -339,7 +342,7 @@ const shapes = (page: Page) => ed(page, (e) => e.doc.blocks.flatMap((b: any) => 
 test('a letter a graph doesn’t know gets a slider: moving it redraws the curve, its value kept on the graph, one undo step', async ({ page }) => {
   await graph(page);
   await page.keyboard.type('y = sin(a x');
-  await page.keyboard.press('Enter');
+  await page.keyboard.press('Escape');
   const slider = page.locator('svg.canvas .pslider');
   await expect(slider).toHaveCount(1);
   await expect(slider).toHaveAttribute('role', 'slider');
@@ -369,7 +372,7 @@ test('a graph uses what the note defines: a = 2 written before it is no slider',
   await page.keyboard.press('Enter');
   await graph(page);
   await page.keyboard.type('y = a x');
-  await page.keyboard.press('Enter');
+  await page.keyboard.press('Escape');
   await expect(page.locator('svg.canvas .pcurve')).toHaveCount(1);
   await expect(page.locator('svg.canvas .pslider')).toHaveCount(0);
   await expect(page.locator('svg.canvas .perr')).toHaveCount(0);
@@ -380,7 +383,7 @@ test('a point is a dot, and a vector field is arrows', async ({ page }) => {
   await page.keyboard.type('(1,2');
   await page.keyboard.press('Shift+Enter');
   await page.keyboard.type('(y,-x');
-  await page.keyboard.press('Enter');
+  await page.keyboard.press('Escape');
   await expect(page.locator('svg.canvas .pdot')).toHaveCount(1);
   await expect(page.locator('svg.canvas .perr')).toHaveCount(0);
   const d = await page.locator('svg.canvas .pcurve').first().getAttribute('d');
@@ -390,7 +393,7 @@ test('a point is a dot, and a vector field is arrows', async ({ page }) => {
 test('a selected graph marks where its curve crosses the axes and turns, each with its coordinates', async ({ page }) => {
   await graph(page);
   await page.keyboard.type('y = x^2 - 1');
-  await page.keyboard.press('Enter');
+  await page.keyboard.press('Escape');
   // (still selected once it's typed; not once it isn't)
   await expect(page.locator('svg.canvas .pmarklabel')).toHaveCount(3);
   const labels = (await page.locator('svg.canvas .pmarklabel').allTextContents()).sort();
@@ -402,7 +405,7 @@ test('a selected graph marks where its curve crosses the axes and turns, each wi
 test('a drag inside a selected 2D graph moves what it shows; the wheel over it zooms; each one undo step', async ({ page }) => {
   await graph(page);
   await page.keyboard.type('y = x');
-  await page.keyboard.press('Enter');
+  await page.keyboard.press('Escape');
   const g = (await page.locator('svg.canvas .pframe').boundingBox())!;
   const cx = g.x + g.width / 2, cy = g.y + g.height / 2;
   await page.mouse.click(cx, cy);
@@ -426,4 +429,137 @@ test('a drag inside a selected 2D graph moves what it shows; the wheel over it z
   expect((await plots(page))[0]).toBe(label);
   await page.keyboard.press('Control+z');
   expect((await plots(page))[0]).toBe('$y=x$');
+});
+
+// ── the graph's window ──
+
+const rowCount = (page: Page) => page.locator('.graph-ed .rows .row');
+
+test('in a graph’s window, enter is a new row, ↑ ↓ go between rows, backspace in an empty row takes it away, and esc keeps it all', async ({ page }) => {
+  await graph(page);
+  await page.keyboard.type('y = x');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('y = 2x');
+  await page.keyboard.press('Enter');
+  await expect(rowCount(page)).toHaveCount(3);
+  // (each row's colour is its curve's; an empty row has none)
+  await expect(page.locator('.graph-ed .swatch:not(.none)')).toHaveCount(2);
+  await page.keyboard.press('Backspace');
+  await expect(rowCount(page)).toHaveCount(2);
+  // ↑ to the first row, typing at its end
+  await page.keyboard.press('ArrowUp');
+  await page.keyboard.type('+1');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.type('+3');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.graph-ed')).toHaveCount(0);
+  expect(await plots(page)).toEqual(['$y=x+1$\n$y=2x+3$']);
+});
+
+test('a row’s × takes it away, “add a row” adds one, and what’s wrong with a row shows under it', async ({ page }) => {
+  await graph(page);
+  await page.keyboard.type('y = x +');
+  await expect(page.locator('.graph-ed .row .err')).toHaveCount(1);
+  await page.locator('.graph-ed .add').click();
+  await expect(rowCount(page)).toHaveCount(2);
+  expect(await mode(page)).toBe('math');
+  await page.keyboard.type('y = x^2');
+  await page.locator('.graph-ed .row').first().hover();
+  await page.locator('.graph-ed .row').first().locator('.del').click();
+  await expect(rowCount(page)).toHaveCount(1);
+  await expect(page.locator('.graph-ed .row .err')).toHaveCount(0);
+  await page.locator('.graph-ed .done').click();
+  expect(await plots(page)).toEqual(['$y=x^{2}$']);
+});
+
+test('the range’s fields set what the graph shows; dragging the big graph moves it, the wheel zooms, and “fit” goes back', async ({ page }) => {
+  await graph(page);
+  await page.keyboard.type('y = x');
+  // (from one field to the other with a click, as you would)
+  await page.getByLabel('x from').click();
+  await page.keyboard.type('-1');
+  await page.getByLabel('x to').click();
+  await page.keyboard.type('2pi');
+  await page.keyboard.press('Enter');
+  await expect(page.getByLabel('x to')).toHaveValue('2π');
+  // (typing goes back to the rows with a click in them: past the formula, at its end)
+  const field = page.locator('.graph-ed .row .field').first();
+  await field.click({ position: { x: (await field.boundingBox())!.width - 4, y: 8 } });
+  await page.keyboard.type('+1');
+  await page.keyboard.press('Escape');
+  expect(await plots(page)).toEqual([`$y=x+1$\n$x:-1..2${B}pi$`]);
+  // open again: a drag in the big graph moves what it shows, left to right
+  await page.keyboard.press('Enter');
+  const p = (await page.locator('.graph-ed .pane').boundingBox())!;
+  await page.mouse.move(p.x + p.width / 2, p.y + p.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(p.x + p.width / 2 - 100, p.y + p.height / 2, { steps: 5 });
+  await page.mouse.up();
+  const lo = +(await page.getByLabel('x from').inputValue());
+  expect(lo).toBeGreaterThan(-1);
+  await page.mouse.wheel(0, -300);
+  const [a, b] = [+(await page.getByLabel('x from').inputValue()), +(await page.getByLabel('x to').inputValue())];
+  expect(b - a).toBeLessThan(2 * Math.PI + 1 - 0.5);
+  await page.locator('.graph-ed .fit').click();
+  await expect(page.getByLabel('x from')).toHaveValue('');
+  await page.keyboard.press('Escape');
+  expect(await plots(page)).toEqual(['$y=x+1$']);
+});
+
+test('a graph’s sliders are in its window: moving one changes the graph, and its fields set how far it goes', async ({ page }) => {
+  await graph(page);
+  await page.keyboard.type('y = k x');
+  const slider = page.locator('.graph-ed .slider input[type=range]');
+  await expect(slider).toHaveCount(1);
+  await page.getByLabel('k to').fill('20');
+  await page.getByLabel('k to').press('Enter');
+  await expect(slider).toHaveAttribute('max', '20');
+  await slider.focus();
+  await page.keyboard.press('End');
+  expect((await shapes(page))[0].params).toEqual({ k: 20 });
+  await page.locator('.graph-ed .row .field').first().click();
+  await page.keyboard.press('Escape');
+  expect(await plots(page)).toEqual(['$y=kx$\n$k:-5..20$']);
+});
+
+test('a 3D graph turns with a drag in its window, and a click outside the window keeps what was typed', async ({ page }) => {
+  await graph(page);
+  await page.keyboard.type('z = x y');
+  const p = (await page.locator('.graph-ed .pane').boundingBox())!;
+  await page.mouse.move(p.x + p.width / 2, p.y + p.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(p.x + p.width / 2 + 60, p.y + p.height / 2, { steps: 5 });
+  await page.mouse.up();
+  expect((await views(page))[0]).toEqual([-25, 28]);
+  // (the dimmed page round the window)
+  await page.mouse.click(4, p.y + p.height / 2);
+  await expect(page.locator('.graph-ed')).toHaveCount(0);
+  expect(await plots(page)).toEqual(['$z=xy$']);
+});
+
+test('on a narrow screen the graph’s window fills it, the graph above its rows', async ({ page }) => {
+  await page.setViewportSize({ width: 400, height: 760 });
+  await graph(page);
+  await page.keyboard.type('y = x^2');
+  const win = (await page.locator('.graph-ed .win').boundingBox())!;
+  expect(win.width).toBeCloseTo(400, 0);
+  const pane = (await page.locator('.graph-ed .pane').boundingBox())!, rows = (await page.locator('.graph-ed .rows').boundingBox())!;
+  expect(pane.y + pane.height).toBeLessThanOrEqual(rows.y + 1);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+});
+
+test('in a graph’s window, → at the end of a row’s formula goes to the next row’s start, ← at its start to the row before’s end', async ({ page }) => {
+  await graph(page);
+  await page.keyboard.type('y = x');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('y = 3');
+  await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.type('1');
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.type('2');
+  expect(await mode(page)).toBe('math');
+  await page.keyboard.press('Escape');
+  expect(await plots(page)).toEqual(['$y=x2$\n$1y=3$']);
 });

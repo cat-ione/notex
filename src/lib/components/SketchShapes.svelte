@@ -3,7 +3,7 @@
   // lines with their heads, boxes, ellipses, diamonds and their labels; the selection and its
   // handles; the shape being drawn and the selection rectangle; graphs of functions.
   import type { Id } from '$lib/model';
-  import { parsePlot, plot3dGeometry, plotGeometry, VIEW, type Plot3dGeom, type PlotGeom, type Slider } from '$lib/sketch/plot';
+  import { curveColor, parsePlot, sliderName, sliderValue, plot3dGeometry, plotGeometry, VIEW, type Plot3dGeom, type PlotGeom, type Slider } from '$lib/sketch/plot';
   import type { Defs } from '$lib/math/read';
   import { plotLineTex, renderLabel } from '$lib/labels';
   import {
@@ -27,6 +27,7 @@
     big = false,
     defs = null,
     onslide,
+    bare = false,
   }: {
     shapes: Shape[];
     sel?: Id[];
@@ -50,6 +51,8 @@
     defs?: Defs | null;
     /** A graph's slider moved (`first`: as a drag starts). */
     onslide?: (id: Id, name: string, value: number, first: boolean) => void;
+    /** A graph alone, in its window: no sliders or legend (the window has them beside it). */
+    bare?: boolean;
   } = $props();
 
   const find = $derived(lookupIn(draft ? [...shapes, draft] : shapes));
@@ -93,14 +96,8 @@
     }
     return g;
   }
-  /** A slider's value as shown beside it: to two decimals at most. */
-  const sliderValue = (v: number) => (Math.round(v * 100) / 100).toString().replace('-', '−');
   /** Keys and pointers on a slider are the slider's (not the editor's, nor the drawing's). */
   const own = (e: Event) => e.stopPropagation();
-  const GREEK_CH: Record<string, string> = { alpha: 'α', beta: 'β', gamma: 'γ', delta: 'δ', epsilon: 'ε', varepsilon: 'ε', theta: 'θ', lambda: 'λ', mu: 'μ', sigma: 'σ', phi: 'φ', varphi: 'φ', omega: 'ω', rho: 'ρ', kappa: 'κ', nu: 'ν', xi: 'ξ', eta: 'η', zeta: 'ζ', psi: 'ψ', chi: 'χ', tau: 'τ' };
-  /** A slider's letter as shown: \alpha as α, k_1 as k₁. */
-  const sliderName = (n: string) =>
-    n.replace(/^\\([a-zA-Z]+)/, (_, g: string) => GREEK_CH[g] ?? g).replace(/_(\w+)$/, (_, d: string) => [...d].map((c) => '₀₁₂₃₄₅₆₇₈₉'['0123456789'.indexOf(c)] ?? c).join(''));
   /** A slider's value at a step: its range in 200 steps. */
   const stepped = (sl: Slider, v: number) => {
     const st = (sl.hi - sl.lo) / 200;
@@ -137,8 +134,6 @@
   }
   /** A surface's patch: its colour, darker where it faces away from the light. */
   const patchFill = (i: number, c: string | undefined, lit: number) => `color-mix(in srgb, ${curveColor(i, c)} ${Math.round(25 + lit * 75)}%, #000)`;
-  /** Each function's colour: the graph's own first (else the accent), then the inks. */
-  const curveColor = (i: number, c: string | undefined) => [c ? ink(c) : 'var(--accent)', 'var(--ink-red)', 'var(--ink-green)', 'var(--ink-purple)', 'var(--ink-blue)'][i % 5];
 
   /** A 3D graph's patches drawn on a canvas, while it's being turned (as the svg draws them, back to front). */
   function paint(canvas: HTMLCanvasElement, p: { g: Plot3dGeom; color?: string }) {
@@ -288,7 +283,7 @@
         {/if}
         <!-- its sliders, under it: one for each letter it doesn't know -->
         <!-- (drawn in the svg, not a page's own slider: so it's copied into a PDF as it is) -->
-        {#each g.sliders as sl, k (sl.name)}
+        {#each bare ? [] : g.sliders as sl, k (sl.name)}
           {@const y = g.sliderRows.y + k * g.sliderRows.h + g.sliderRows.h / 2}
           {@const x0 = s.x + 40}
           {@const x1 = Math.max(x0 + 10, s.x + s.w - 56)}
@@ -311,7 +306,7 @@
             <text class="pslval" x={s.x + s.w - 10} y={y + 4} text-anchor="end">{sliderValue(sl.value)}</text>
           </g>
         {/each}
-        {#if fns.length > 1}
+        {#if fns.length > 1 && !bare}
           <!-- (behind the legend: the page, so curves under it don't cross the words) -->
           <!-- (each as its formula: one typed as plain text, as the formula it says) -->
           {@const lw = Math.max(...fns.map(legendWidth)) + 26}
@@ -324,8 +319,8 @@
             </foreignObject>
           {/each}
         {/if}
-        {#each g.errors as err, i (i)}<text class="perr" x={s.x + 8} y={s.y + s.h - 10 - i * 13}>{err}</text>{/each}
-        {#if !label?.trim() && editing !== s.id}<text class="phint" x={s.x + s.w / 2} y={s.y + s.h / 2} text-anchor="middle">a graph: what to plot? (enter)</text>{/if}
+        {#each bare ? [] : g.errors as err, i (i)}<text class="perr" x={s.x + 8} y={s.y + s.h - 10 - i * 13}>{err}</text>{/each}
+        {#if !label?.trim() && editing !== s.id && !bare}<text class="phint" x={s.x + s.w / 2} y={s.y + s.h / 2} text-anchor="middle">a graph: what to plot? (enter)</text>{/if}
       </g>
     {:else}
       {#if s.k === 'rect'}

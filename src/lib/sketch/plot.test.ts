@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { compile, parsePlot, plotGeometry, ticks } from './plot';
+import { compile, niceRange, parsePlot, plotGeometry, rangeLine, ticks } from './plot';
 
 describe('expressions in x', () => {
   it.each([
@@ -545,5 +545,23 @@ describe('the points worth marking on a graph', () => {
   it('none across an asymptote: tan x has no turn or zero where it jumps', () => {
     const g = plotGeometry(parsePlot('y = tan x\nx: -2..2\ny: -5..5'), { x: 0, y: 0, w: 300, h: 200 });
     expect(g.marks.map((m) => m.label)).toEqual(['(0, 0)']);
+  });
+});
+
+describe('range lines', () => {
+  it('reads the letter a line gives a range and its two ends, as written', () => {
+    expect(rangeLine('x: -2..2')).toEqual({ name: 'x', lo: '-2', hi: '2' });
+    expect(rangeLine(String.raw`$x:-1..2\pi $`)).toEqual({ name: 'x', lo: '-1', hi: String.raw`2\pi` });
+    expect(rangeLine(String.raw`$\theta \in 0\ldots \pi $`)).toEqual({ name: 'θ', lo: '0', hi: String.raw`\pi` });
+    expect(rangeLine('k_1: 0..10')).toEqual({ name: 'k_1', lo: '0', hi: '10' });
+  });
+  it('is null for a line that plots something or gives a value', () => {
+    expect(rangeLine(String.raw`$y=\sin x$`)).toBeNull();
+    expect(rangeLine('a = 2')).toBeNull();
+    expect(rangeLine('b = a..2')).toBeNull();
+  });
+  it('writes a range to three figures of its size', () => {
+    expect(niceRange([-2.13456, 1.8765])).toBe('-2.13..1.88');
+    expect(niceRange([-500.4, 499.6])).toBe('-500..500');
   });
 });

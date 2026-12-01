@@ -66,7 +66,8 @@
     ['diagrams and the pen  (\\diagram  \\sketch)', [
       ['ctrl+shift+d', 'draw in the diagram at the caret, or on the note; press again to stop'],
       ['v p h l a r o d t g e', 'select, pen, highlighter, line, arrow, box, ellipse, diamond, text, graph, eraser'],
-      ['\\graph', 'a graph: type what to plot as math, y = sin x (shift+enter adds another function; x: -pi..pi, y: -1..1); double-click it to change it'],
+      ['\\graph', 'a graph: it opens in a window, a row for each thing to plot, typed as math (y = sin x); double-click a graph, or select it and press enter, to open it again'],
+      ['in a graph’s window', 'enter a new row, ↑ ↓ between rows, backspace in an empty row removes it, esc done; drag the graph to move what it shows, the wheel zooms; its sliders and ranges are under the rows'],
       ['x = y^2   x^2 + y^2 = 1', 'equations too: one solved for x, y or z is drawn from it, any other is traced where it holds (a circle, a sphere)'],
       ['y < x^2   x^2 + y^2 ≤ 1', 'an inequality shades where it holds (its edge dashed for < and >); in 3D, a solid'],
       ['(\\cos t, \\sin t)   r = 1 + \\cos\\theta', 'a curve by t, or a polar one by θ (t: 0..pi and θ: 0..4pi set how much is drawn); (\\cos t, \\sin t, t) is a curve in 3D'],

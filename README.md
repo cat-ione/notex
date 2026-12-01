@@ -24,7 +24,8 @@ with a lecture, and you can draw arrows, boxes and notes directly on parts of an
   before it (`a = 2`, `f(x) = x^2`, matrices).
 - **Tables, diagrams and graphs.** Markdown tables that work like a spreadsheet, simple
   diagrams and flowcharts whose lines snap together and stay joined, and graphs of the functions, equations and inequalities you type in,
-  parametric and polar curves too, in 2D or 3D.
+  parametric and polar curves too, in 2D or 3D. A graph is edited in a big window, like a
+  graphing calculator: a formula a row, its sliders and ranges beside the graph.
 - **Pen and touch.** Write and draw with a pen on a tablet, with a tool menu that opens where
   the pen is.
 - **Export and import.** Save a note as a PDF, copy it as LaTeX (drawings included), or save it as

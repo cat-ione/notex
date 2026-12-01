@@ -74,7 +74,7 @@ type Gesture =
   | { k: 'shift'; id: number; from: Pt; sid: Id; xr: [number, number]; yr: [number, number]; w: number; h: number; done: boolean };
 
 /** A way to turn a 3D graph in whole degrees, round from -180 to 180, looking from no further than straight above or below. */
-const turned = (view: [number, number]): [number, number] => [Math.round((((view[0] % 360) + 540) % 360) - 180), Math.round(Math.max(-90, Math.min(90, view[1])))];
+export const turned = (view: [number, number]): [number, number] => [Math.round((((view[0] % 360) + 540) % 360) - 180), Math.round(Math.max(-90, Math.min(90, view[1])))];
 
 export class Sketcher {
   /** What's being drawn on (null: not sketching). */
@@ -1036,6 +1036,12 @@ export class Sketcher {
     this.ed.touch();
   }
 
+  /** Turn a 3D graph to `view` (one undo step). */
+  turnGraph(id: Id, view: [number, number]) {
+    this.ed.checkpoint('style');
+    this.turnTo(id, view);
+  }
+
   private turnTo(id: Id, view: [number, number]) {
     const v = turned(view);
     this.write(this.shapes().map((s) => (s.id === id ? { ...s, view: v } : s)), new Set([id]));
@@ -1106,7 +1112,9 @@ export class Sketcher {
   editLabel(id: Id) {
     const s = this.shapes().find((x) => x.id === id);
     if (!s || !labelled(s)) return;
-    this.ed.noteEd.editShape(id);
+    // (a graph: in a window of its own, big enough to see what's typed)
+    if (s.k === 'plot') this.ed.graphEd.open(id);
+    else this.ed.noteEd.editShape(id);
     this.editing = id;
   }
 

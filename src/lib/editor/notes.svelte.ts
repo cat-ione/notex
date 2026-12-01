@@ -32,6 +32,8 @@ export class NoteTyping {
 
   /** The element of the note being typed. */
   noteRoot(): HTMLElement | null {
+    // (a graph's: in its window, over the page)
+    if (this.note && this.ed.graphEd.id === this.note.id) return document.querySelector<HTMLElement>('.graph-ed .noting');
     return this.ed.page?.querySelector<HTMLElement>(this.note?.shape ? '.lbl-edit .noting' : '.dlabel.noting') ?? null;
   }
 
@@ -52,14 +54,15 @@ export class NoteTyping {
 
   /**
    * Start typing a shape's label (the Sketcher's editLabel): typed as a note is, so its
-   * formulas are typed as on the page. A graph's is a formula a line, the caret in the last.
+   * formulas are typed as on the page. A graph's is a formula a line, the caret in the last
+   * (`text`: what to type in, if not its label: a graph's, without its ranges).
    */
-  editShape(id: Id) {
+  editShape(id: Id, text?: string) {
     const s = this.ed.sketch.shapes().find((x) => x.id === id);
     if (!s || !labelled(s)) return;
     if (this.note) this.commitNote();
     const plot = s.k === 'plot';
-    const items = shapeItems(s.label ?? '', plot);
+    const items = shapeItems(text ?? s.label ?? '', plot);
     this.note = { id, blk: block(items), from: { b: this.ed.b, o: this.ed.o }, undo: [], redo: [], lastKind: '', lastTime: 0, shape: true, plot };
     this.ed.b = NOTE_B;
     this.ed.anchor = null;
@@ -94,7 +97,9 @@ export class NoteTyping {
   /** Keep the label being typed (a box grows to hold it), back to drawing. */
   private commitShape() {
     const n = this.note!;
-    const text = shapeText(n.blk.items);
+    const graph = this.ed.graphEd;
+    const text = graph.id === n.id ? graph.label(n.blk.items) : shapeText(n.blk.items);
+    if (graph.id === n.id) graph.id = null;
     this.endNote();
     const sk = this.ed.sketch;
     const s = sk.shapes().find((x) => x.id === n.id);
@@ -107,7 +112,8 @@ export class NoteTyping {
   /** The label being typed for a shape, as it would be saved (a graph shows what's typed as it's typed). */
   liveLabel(id: Id): string | null {
     const n = this.note;
-    return n?.shape && n.id === id ? shapeText(n.blk.items) : null;
+    if (!n?.shape || n.id !== id) return null;
+    return this.ed.graphEd.id === id ? this.ed.graphEd.label(n.blk.items) : shapeText(n.blk.items);
   }
 
   /** Drop what was typed in the note, back to its drawing. */
@@ -169,6 +175,11 @@ export class NoteTyping {
   private shapeKey(k: string): boolean | null {
     const n = this.note!, ed = this.ed;
     const inMath = ed.mode === 'math';
+    // (a graph in its window: rows of formulas)
+    if (ed.graphEd.id === n.id) {
+      const r = ed.graphEd.key(k);
+      if (r !== null) return r;
+    }
     switch (k) {
       case 'Enter': case 'Tab':
         // (in a formula, Tab goes to its next box; in a matrix, Enter to its next row)

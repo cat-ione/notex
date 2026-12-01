@@ -16,7 +16,7 @@
     palette: 'enter accept · ↑↓ choose · esc cancel',
     label: 'enter save · esc cancel',
     shape: '$ math · enter or esc done · shift+enter new line · ctrl+→ add a connected box',
-    plot: 'enter done · shift+enter new function · x: -pi..pi sets the range',
+    plot: 'enter new row · ↑↓ rows · backspace in an empty row removes it · esc done',
     sketch: 'v select · p pen · h highlighter · a arrow · r box · o ellipse · d diamond · t text · e eraser · s snapping · enter new box · esc done',
   };
   // drawing, with something selected
