@@ -524,3 +524,70 @@ test('--- alone on a line is a horizontal line: its dashes shown only where the 
   expect(tex).toContain(String.raw`\noindent\rule{\linewidth}{0.4pt}`);
   expect(tex).not.toContain('---');
 });
+
+test.describe('linking notes', () => {
+  /** A note kept in the browser, its first line `title` (and so its name in the list). */
+  async function note(page: Page, lines: string) {
+    await fresh(page);
+    await type(page, lines);
+    await saved(page);
+  }
+  test('[[ lists the notes: typing narrows them, enter links the one chosen', async ({ page }) => {
+    await note(page, 'Fourier series');
+    await note(page, 'Group theory #algebra');
+    await fresh(page);
+    await type(page, 'see [[');
+    await expect(page.locator('.palette .opt .name')).toHaveText(['Group theory #algebra', 'Fourier series']);
+    await type(page, 'four');
+    await expect(page.locator('.palette .opt .name')).toHaveText(['Fourier series']);
+    await page.keyboard.press('Enter');
+    await type(page, ' now');
+    expect(await text(page)).toBe('see [[Fourier series]] now');
+  });
+  test('a name that is no note yet: ] links it as typed; esc keeps what was typed', async ({ page }) => {
+    await type(page, 'a [[New idea]] b');
+    expect(await text(page)).toBe('a [[New idea]] b');
+    await type(page, ' [[draft');
+    await page.keyboard.press('Escape');
+    expect(await text(page)).toBe('a [[New idea]] b [[draft]]');
+  });
+  test('[[a note#a heading]] opens the note at that heading; [[#a heading]] goes there in this note', async ({ page }) => {
+    await note(page, '# Notes\nintro\n## Convergence\nDirichlet');
+    await fresh(page);
+    await page.evaluate(() => (window as any).__nx.ed.updateConfig({ suggestNotes: false }));
+    await type(page, 'see [[Notes#convergence]]\n## Here\nx\n[[#Here]]');
+    const r = await rectOfText(page, 'Here', 1);
+    await page.keyboard.down('Control');
+    await page.mouse.click(r.cx, r.cy);
+    await page.keyboard.up('Control');
+    expect(await ed(page, (e) => e.b)).toBe(1);
+    const n = await rectOfText(page, 'convergence');
+    await page.keyboard.down('Control');
+    await page.mouse.click(n.cx, n.cy);
+    await page.keyboard.up('Control');
+    await expect.poll(() => text(page)).toBe('# Notes\nintro\n## Convergence\nDirichlet');
+    expect(await ed(page, (e) => e.b)).toBe(2);
+    await page.evaluate(() => (window as any).__nx.ed.updateConfig({ suggestNotes: true }));
+  });
+  test('the backlinks command lists the notes that link here, and opens the one picked', async ({ page }) => {
+    await note(page, 'Topology');
+    await note(page, 'Week 1, see [[topology]]');
+    await note(page, 'Week 2, nothing');
+    await note(page, 'Week 3 [[Topology|the topology note]]');
+    await page.keyboard.press('Control+o');
+    await page.locator('.panel .row .name', { hasText: /^Topology$/ }).click();
+    await expect.poll(() => text(page)).toBe('Topology');
+    await command(page, 'backlinks');
+    await expect(page.locator('.palette .opt .name')).toHaveText(['Week 3 [[Topology|the topology note]]', 'Week 1, see [[topology]]']);
+    await page.keyboard.press('Enter');
+    await expect.poll(() => text(page)).toBe('Week 3 [[Topology|the topology note]]');
+  });
+});
+
+test.describe('tags', () => {
+  test('#a-tag in text is one: shown as a tag (not in code, and not a heading)', async ({ page }) => {
+    await type(page, '# Title\nabout #calculus and `#not` here');
+    await page.keyboard.press('Home');
+    await expect(page.locator('.ch.tg')).toHaveCount('#calculus'.length);
+  });
+});

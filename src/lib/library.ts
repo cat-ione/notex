@@ -4,6 +4,7 @@
 
 import type { Doc } from './model';
 import { deserialize, serialize, type FileParts } from './format';
+import { OBJ, parseInline, tagsOf } from './markdown';
 
 export type NoteMeta = {
   id: string;
@@ -15,6 +16,8 @@ export type NoteMeta = {
   updated: number;
   /** The name of the file it's tied to, if any. */
   file?: string;
+  /** Its tags (#calculus: calculus), in lower case. */
+  tags?: string[];
 };
 type Row = NoteMeta & { doc: string; handle?: FileSystemFileHandle };
 
@@ -58,13 +61,39 @@ export function titleOf(doc: Doc): string {
   return '';
 }
 
+/** A note's tags, each once (not in code). */
+export function docTags(doc: Doc): string[] {
+  const out = new Set<string>();
+  for (const b of doc.blocks) {
+    if (b.kind === 'code' || b.kind === 'fence') continue;
+    const text = b.items.map((i) => (i.t === 'c' ? i.ch : OBJ)).join('');
+    if (text.includes('#')) for (const t of parseInline(text).tags) out.add(t.name);
+  }
+  return [...out];
+}
+
+/** A note saved before tags were kept: its tags read from its stored text (a quick look, without reading it as a note). */
+function storedTags(r: Row): string[] {
+  if (!r.doc.includes('#')) return [];
+  try {
+    const file = JSON.parse(r.doc) as { blocks?: { kind?: string; content?: unknown[] }[] };
+    const text = (file.blocks ?? [])
+      .filter((b) => b.kind !== 'code' && b.kind !== 'fence')
+      .map((b) => (b.content ?? []).map((c) => (typeof c === 'string' ? c : c && typeof c === 'object' && 's' in c ? String((c as { s: string }).s) : ' ')).join(''))
+      .join('\n');
+    return tagsOf(text);
+  } catch {
+    return [];
+  }
+}
+
 /** How a note is listed: its name, or for an untitled one its first line. */
 export const shownName = (n: Pick<NoteMeta, 'name' | 'title'>) => (n.name === 'untitled' && n.title ? n.title : n.name);
 
 /** Every note, most recently saved first. */
 export async function listNotes(): Promise<NoteMeta[]> {
   const rows = (await done((await store('readonly')).getAll())) as Row[];
-  return rows.map(({ doc: _, handle: __, ...meta }) => meta).sort((a, b) => b.updated - a.updated);
+  return rows.map(({ doc: _, handle: __, ...meta }, k) => ({ ...meta, tags: meta.tags ?? storedTags(rows[k]) })).sort((a, b) => b.updated - a.updated);
 }
 
 export async function loadNote(id: string): Promise<(NoteMeta & { doc: Doc; handle: FileSystemFileHandle | null }) | null> {
@@ -77,7 +106,7 @@ export async function loadNote(id: string): Promise<(NoteMeta & { doc: Doc; hand
 /** Save a note (all of it: its file's handle too, or none). */
 /** (`parts`: see FileParts; for a snapshot of the editor's) */
 export async function saveNote(n: { id: string; name: string; doc: Doc; handle: FileSystemFileHandle | null }, parts?: FileParts) {
-  const row: Row = { id: n.id, name: n.name, title: titleOf(n.doc), updated: Date.now(), doc: serialize(n.doc, parts) };
+  const row: Row = { id: n.id, name: n.name, title: titleOf(n.doc), updated: Date.now(), doc: serialize(n.doc, parts), tags: docTags(n.doc) };
   if (n.handle) (row.handle = n.handle), (row.file = n.handle.name);
   await done((await store('readwrite')).put(row));
 }
@@ -124,6 +153,16 @@ export async function searchNotes(q: string): Promise<Map<string, string>> {
     } catch {}
   }
   return out;
+}
+
+/** The notes that link to a note by any of these names ([[name]], [[name|…]], [[name#…]]). */
+export async function linksTo(names: string[]): Promise<string[]> {
+  const esc = (n: string) => n.trim().toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const want = names.filter((n) => n.trim()).map(esc);
+  if (!want.length) return [];
+  const re = new RegExp(String.raw`\[\[\s*(?:${want.join('|')})\s*(?:[|#][^\]]*)?\]\]`);
+  const rows = (await done((await store('readonly')).getAll())) as Row[];
+  return rows.filter((r) => r.doc.includes('[[') && re.test(r.doc.toLowerCase())).map((r) => r.id);
 }
 
 // ── keeping notes safe: the browser may clear them, so they can be kept for good and backed up ──

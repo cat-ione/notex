@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BOLD, CODE, HIGHLIGHT, ITALIC, LINK, MARK, STRIKE, closesFence, fenceOf, headingOf, parseInline } from './markdown';
+import { BOLD, CODE, HIGHLIGHT, ITALIC, LINK, MARK, STRIKE, TAG, closesFence, tagsOf, fenceOf, headingOf, parseInline } from './markdown';
 
 /** Each character as: m marker, B bold, I italic, # both, C code, . plain. */
 const show = (text: string) =>
@@ -48,6 +48,21 @@ describe('inline markdown', () => {
     const r = parseInline(text);
     expect([...r.flags].map((x) => (x & MARK ? 'm' : x & CODE ? 'C' : x & LINK ? 'L' : '.')).join('')).toBe(want);
     expect(r.links).toEqual(links);
+  });
+  it.each([
+    ['notes on #calculus today', '.........TTTTTTTTT......', ['calculus']],
+    ['#week-3 #Fourier/series', 'TTTTTTT.TTTTTTTTTTTTTTT', ['week-3', 'fourier/series']],
+    ['# a heading', '...........', []],
+    ['C# and x#y', '..........', []],
+    ['`#code` #1 #t_1', 'mCCCCCm....TTTT', ['t_1']],
+    ['[[a #b]] #c.', 'mmLLLLmm.TT.', ['c']],
+  ])('tags: %s', (text, want, names) => {
+    const r = parseInline(text);
+    expect([...r.flags].map((x) => (x & MARK ? 'm' : x & CODE ? 'C' : x & LINK ? 'L' : x & TAG ? 'T' : '.')).join('')).toBe(want);
+    expect(r.tags.map((t) => t.name)).toEqual(names);
+  });
+  it('a text’s tags: each once, in lower case', () => {
+    expect(tagsOf('#Calculus and #calculus, #limits')).toEqual(['calculus', 'limits']);
   });
   it('gives the spans', () => {
     expect(parseInline('x **b** `c`').spans).toEqual([

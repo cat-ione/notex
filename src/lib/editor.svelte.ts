@@ -25,7 +25,7 @@ import { besideNote, labelOffsetAt, layoutRow, measureLabel, noteItems, noteText
 import { docToLatex } from './export';
 import { inlineItems, parsePaste, type PastedBlock } from './paste';
 import { docToMarkdown } from './mdfile';
-import { BOLD, CODE, HIGHLIGHT, ITALIC, LINK, MARK, OBJ, STRIKE, closesFence, fenceOf, headingOf, parseInline, ruleBlock, unnumberedOf, type Link } from './markdown';
+import { BOLD, CODE, HIGHLIGHT, ITALIC, LINK, MARK, OBJ, STRIKE, TAG, closesFence, fenceOf, headingOf, parseInline, ruleBlock, unnumberedOf, type Link, type Tag } from './markdown';
 import { settingsOf, withMarkdown, type FileParts } from './format';
 import { welcomeDoc } from './welcome';
 import { imageSrc, pickImageFiles } from './images';
@@ -37,7 +37,7 @@ import { cellSpans, emptyRow, findTables, isSeparator, isWall, markdownCells, ro
 import * as C from './config';
 import { byLine, fromDOM, inkRects, lineGroups, measure, relTo, releaseRange, sharedRange, union, type Rect } from './geom';
 import * as M from './math/edit';
-import { BIG_OPS, CMDS, GREEK_LEADER, MATH_PALETTE, OPENERS, SUB_GROUPS } from './math/defs';
+import { BIG_OPS, CMDS, GREEK_LEADER, MATH_PALETTE, MATRICES, OPENERS, SUB_GROUPS } from './math/defs';
 import { parseLatex } from './math/parse';
 import { slotPath, toLatex, type MCursor, type MSelRange, type Step } from './math/latex';
 import { Sketcher, type Tool } from './sketch/sketcher.svelte';
@@ -90,7 +90,7 @@ export type PaletteEntry = { name: string; desc: string; run: () => void; draw?:
 export type RadialItem = { label: string; icon: string; run?: () => void; sub?: () => RadialItem[]; on?: boolean; off?: boolean; color?: string };
 
 /** Which palette: text's commands, math's, drawing's, a drawing's actions, or what to refer to. */
-export type PaletteCtx = 'math' | 'text' | 'draw' | 'style' | 'ref';
+export type PaletteCtx = 'math' | 'text' | 'draw' | 'style' | 'ref' | 'note';
 /** A step of a note's undo history. */
 export type NoteSnap = { items: Item[]; o: number; mode: 'text' | 'math'; mc: MCursor; anchor: Pos | null };
 /** The block index that stands for the note being typed (see Editor.blockAt). */
@@ -132,7 +132,16 @@ export const MATRIX_ACTIONS = [
   ['row-', 'deleterow', 'delete this row'],
   ['col+', 'addcolumn', 'add a column after this one'],
   ['col-', 'deletecolumn', 'delete this column'],
+  // (a matrix's only, not cases or aligned)
+  ['T', 'transpose', 'swap its rows and columns'],
+  ['kind:pmatrix', 'parens', 'round brackets round it ( )'],
+  ['kind:bmatrix', 'brackets', 'square brackets round it [ ]'],
+  ['kind:vmatrix', 'bars', 'bars round it | |: a determinant'],
+  ['kind:Bmatrix', 'braces', 'braces round it { }'],
+  ['kind:matrix', 'nobrackets', 'no brackets round it'],
 ] as const;
+/** The matrix actions for the grid the caret is in (a matrix's own only in a matrix). */
+export const gridActions = (name: string) => MATRIX_ACTIONS.filter(([what]) => !(what === 'T' || what.startsWith('kind:')) || (MATRICES.includes(name) && what !== `kind:${name}`));
 /** A matrix of a chosen size (pmatrix3x3): found when typed, not listed with nothing typed. */
 export const SIZED = /\dx\d$/;
 type NoteFile = { path: string | null; name: string; id?: string };
@@ -174,7 +183,8 @@ export class Editor {
   mc = $state<MCursor>({ path: [], off: 0 });
 
   /** `draw` is the drawing menu (Ctrl+D), available from text and math. */
-  palette = $state<{ ctx: PaletteCtx; query: string; sel: number } | null>(null);
+  /** The palette open: what for, what's typed, which is chosen; for notes, the notes listed, and (`open`) whether picking one opens it rather than linking to it. */
+  palette = $state<{ ctx: PaletteCtx; query: string; sel: number; notes?: PaletteItem[]; open?: boolean } | null>(null);
   /** Choosing a target: for an arrow (two phases) or a mark (one). */
   pick = $state<{ phase: 'from' | 'to'; loc: Loc; from?: Loc; purpose: 'arrow' | MarkKind; edit?: { id: Id; end: 'from' | 'to' | 'at' } } | null>(null);
   styling = $state<Id | null>(null);
@@ -201,6 +211,8 @@ export class Editor {
   handle = $state.raw<FileSystemFileHandle | null>(null);
   /** Browser: the list of notes is open (ctrl+o). */
   showNotes = $state(false);
+  /** What the list of notes opens filtered by (a tag clicked: #calculus), once. */
+  notesQuery = $state('');
   /** What was used last, keys or the mouse: hints show the way that fits (keys, or what to click). */
   input = $state<'keys' | 'mouse'>('keys');
   /** What the last press was made with: a mouse, a pen, a finger (a pen or finger gets bigger handles, the ⋯ on a selection). */
@@ -2537,6 +2549,16 @@ export class Editor {
         this.commands.openPalette('text');
         return true;
     }
+    // [[: the notes to link to, listed
+    if (k === '[' && this.charAt(this.o - 1) === '[' && !this.selection && !this.literal && this.config.suggestNotes && this.b !== NOTE_B) {
+      if (!this.pairKey(k)) {
+        this.checkpoint('type');
+        this.blk.items.splice(this.o, 0, ch(k));
+        this.o++;
+      }
+      this.commands.openNotes(false);
+      return true;
+    }
     if (k.length === 1 && this.pairKey(k)) return true;
     if ((k === '^' || k === '_') && !this.selection && this.config.typing.autoMath && !this.literal && this.autoMath(k)) return true;
     if (k.length === 1) {
@@ -2596,7 +2618,7 @@ export class Editor {
   }
 
   /** The character at o in the caret's paragraph ('' past either end, OBJ for math). */
-  private charAt(o: number): string {
+  charAt(o: number): string {
     const it = this.blk.items[o];
     return !it ? '' : it.t === 'c' ? it.ch : OBJ;
   }
@@ -2759,8 +2781,8 @@ export class Editor {
       const it = items[o];
       if (it.t !== 'c') continue;
       const f = !flags ? 0 : o < prefix || o >= suffix ? MARK : flags[o];
-      const want = [!!(f & BOLD), !!(f & ITALIC), !!(f & CODE), !!(f & MARK), !!(f & STRIKE), !!(f & HIGHLIGHT), !!(f & LINK)];
-      const keys = ['b', 'i', 'c', 'm', 's', 'h', 'l'] as const;
+      const want = [!!(f & BOLD), !!(f & ITALIC), !!(f & CODE), !!(f & MARK), !!(f & STRIKE), !!(f & HIGHLIGHT), !!(f & LINK), !!(f & TAG)];
+      const keys = ['b', 'i', 'c', 'm', 's', 'h', 'l', 'tg'] as const;
       for (let k = 0; k < keys.length; k++)
         if (!!it[keys[k]] !== want[k]) {
           changed = true;
@@ -3393,17 +3415,59 @@ export class Editor {
   /** Open the link at `pos`: a web address in the browser, [[a note]] by its name. False: none there. */
   openLinkAt(pos: Pos): boolean {
     const l = this.linkAt(pos);
-    if (!l) return false;
+    if (!l) return this.openTagAt(pos);
     if (l.note) void this.openNoteNamed(l.to);
     else void F.openUrl(l.to);
     return true;
+  }
+
+  /** The tag at a caret position (#calculus), if any. */
+  tagAt(pos: Pos): Tag | null {
+    const blk = this.doc.blocks[pos.b];
+    if (!blk || blk.kind === 'code' || blk.kind === 'fence') return null;
+    return parseInline(plainText(blk.items)).tags.find((t) => t.start <= pos.o && pos.o <= t.end) ?? null;
+  }
+
+  /**
+   * A tag clicked: the notes with it (in the browser, the list of notes filtered by it; on the
+   * desktop, where else it is in this note). False: no tag there.
+   */
+  openTagAt(pos: Pos): boolean {
+    const t = this.tagAt(pos);
+    if (!t) return false;
+    this.showTag(t.name);
+    return true;
+  }
+
+  /** The notes with a tag: the list of notes, filtered by it (on the desktop, finding it in this note). */
+  showTag(name: string) {
+    if (F.isDesktop()) return void this.finder.findText(`#${name}`);
+    this.notesQuery = `#${name}`;
+    this.showNotes = true;
   }
 
   /**
    * [[a note]]: the note of that name (in the browser, one kept here, made if there's none
    * yet; on the desktop, its file next to this note's).
    */
-  async openNoteNamed(name: string) {
+  async openNoteNamed(link: string) {
+    // [[a note#a heading]]: that heading in it; [[#a heading]]: in this note
+    const hash = link.indexOf('#'), name = hash < 0 ? link : link.slice(0, hash), heading = hash < 0 ? '' : link.slice(hash + 1).trim();
+    if (!name.trim()) return void (heading && this.goToHeading(heading));
+    const before = this.doc;
+    await this.openNote(name);
+    if (heading && this.doc !== before) this.goToHeading(heading);
+  }
+
+  /** Go to the heading called `name` (its words, without its #s), else say there's none. */
+  goToHeading(name: string) {
+    const want = name.trim().toLowerCase();
+    const b = this.doc.blocks.findIndex((blk) => /^h[1-3]$/.test(blk.kind) && plainText(blk.items).replace(/^#+\s*/, '').replace(/\s*\{(?:-|\.unnumbered)\}\s*$/, '').trim().toLowerCase() === want);
+    if (b < 0) return this.flash(`no heading called “${name.trim()}” here`);
+    this.goToBlock(b);
+  }
+
+  private async openNote(name: string) {
     const want = name.trim().toLowerCase();
     if (F.isDesktop()) {
       if (!this.file.path) return this.flash('save this note first: [[links]] point to notes in the same folder');
@@ -3420,7 +3484,7 @@ export class Editor {
     }
     const notes = await L.listNotes();
     const hit = notes.find((n) => n.name.toLowerCase() === want) ?? notes.find((n) => L.shownName(n).toLowerCase() === want || n.title.toLowerCase() === want);
-    if (hit) return this.files.openKept(hit.id);
+    if (hit) return void (await this.files.openKept(hit.id));
     await this.files.persist();
     this.load({ blocks: [block(chars('# ' + name.trim())), block()], arrows: [], marks: [] }, { path: null, name: name.trim(), id: uid() });
     this.b = 1;

@@ -133,3 +133,40 @@ test('backspace takes an empty row or column, never unwrapping the matrix', asyn
   await page.keyboard.press('Backspace');
   expect(await tex(page)).toBe(env([['a', 'bc']]));
 });
+
+test('any size by its name: \pmatrix2x3, offered in the palette as it is typed', async ({ page }) => {
+  await type(page, 'M = $' + B + 'bmatrix2x3');
+  await expect(page.locator('.palette .opt .name').first()).toHaveText('bmatrix2x3');
+  await page.keyboard.press('Enter');
+  expect(await tex(page)).toBe(env([['', '', ''], ['', '', '']]).replace(/pmatrix/g, 'bmatrix'));
+});
+
+test('from the palette: transposed, and its brackets changed (the caret staying in its cell)', async ({ page }) => {
+  await matrix(page);
+  await type(page, 'a&b');
+  await page.keyboard.press('Enter');
+  await type(page, 'c&d&e');
+  await type(page, B + 'transpose');
+  await page.keyboard.press('Enter');
+  expect(await tex(page)).toBe(env([['a', 'c'], ['b', 'd'], ['', 'e']]));
+  expect(await cell(page)).toEqual([2, 1]);
+  await type(page, B + 'brackets');
+  await page.keyboard.press('Enter');
+  expect(await tex(page)).toBe(env([['a', 'c'], ['b', 'd'], ['', 'e']]).replace(/pmatrix/g, 'bmatrix'));
+  // (the kind it is now isn't offered)
+  await type(page, B);
+  const names = await page.locator('.palette .opt .name').allInnerTexts();
+  expect(names).toContain('parens');
+  expect(names).not.toContain('brackets');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Control+z');
+  expect(await tex(page)).toBe(env([['a', 'c'], ['b', 'd'], ['', 'e']]));
+});
+
+test('cases are not a matrix: no transposing or brackets offered in them', async ({ page }) => {
+  await matrix(page, 'cases');
+  await type(page, B);
+  const names = await page.locator('.palette .opt .name').allInnerTexts();
+  expect(names.slice(0, 4)).toEqual(['addrow', 'deleterow', 'addcolumn', 'deletecolumn']);
+  expect(names).not.toContain('transpose');
+});

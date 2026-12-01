@@ -10,14 +10,15 @@ import { docToLatex } from '../export';
 import { docToMarkdown } from '../mdfile';
 import { headingOf } from '../markdown';
 import * as F from '../files';
+import * as L from '../library';
 import { zip } from '../zip';
 import * as C from '../config';
 import * as M from '../math/edit';
-import { MATH_PALETTE } from '../math/defs';
+import { MATH_PALETTE, MATH_WORDS, sizedMatrix } from '../math/defs';
 import { parseLatex } from '../math/parse';
-import { block, BOX_KINDS, ch, chars, cmd, isFigure, math, sym, type BlockKind, type Doc } from '../model';
+import { block, BOX_KINDS, ch, chars, cmd, isFigure, math, sym, type BlockKind, type Doc, type MRow } from '../model';
 import type { Editor, PaletteEntry, PaletteCtx, PaletteItem } from '../editor.svelte';
-import { MATH_COMMON, MATH_WRAP, TABLE_ACTIONS, MATRIX_ACTIONS, SIZED, plainText, keyLabel, describeInserter, TAGS, BOX_DESC, MARK_DESC } from '../editor.svelte';
+import { MATH_COMMON, MATH_WRAP, TABLE_ACTIONS, gridActions, SIZED, plainText, keyLabel, describeInserter, TAGS, BOX_DESC, MARK_DESC } from '../editor.svelte';
 
 export class Palette {
   constructor(private ed: Editor) {}
@@ -37,6 +38,11 @@ export class Palette {
     const draws = this.drawCommands();
     const rankDraws = () => find(draws.map((c) => c.name), (n) => `${draws.find((c) => c.name === n)!.desc} draw drawing shape`).map((n) => draws.find((c) => c.name === n)!);
     if (p.ctx === 'draw') return rankDraws();
+    if (p.ctx === 'note') {
+      // (by name, or by a word of what's under it: its tags)
+      const ns = p.notes ?? [];
+      return (q ? rank(ns.map((n) => n.name), q, () => 0, (n) => ns.find((m) => m.name === n)!.desc) : ns.map((n) => n.name)).map((n) => ns.find((m) => m.name === n)!);
+    }
     if (p.ctx === 'ref') {
       const ts = this.ed.refTargets();
       // (in the note's order, nothing typed: not by use, which says little about what to refer to)
@@ -57,11 +63,21 @@ export class Palette {
       // nothing typed yet: the likeliest first (what wraps a selection, with one)
       const first = this.ed.mathSelRange ? MATH_WRAP : MATH_COMMON;
       const listed = q ? names : [...first.filter((n) => names.includes(n)), ...names.filter((n) => !first.includes(n) && !SIZED.test(n))];
-      const math = find(listed).map((n) => ({ name: n, desc: user[n] !== undefined ? user[n] : describeInserter(n) }));
+      // (what this note already uses counts too: a note full of \mathbb offers it early; found by
+      // its name, or by what it's called in words: union finds \cup)
+      const local = this.noteUse();
+      const mathUse = (n: string) => use(n) + Math.min(10, local.get(n) ?? 0) * 0.3;
+      const desc = (n: string) => `${MATH_WORDS[n] ?? ''} ${user[n] !== undefined ? '' : describeInserter(n).replace(/\\/g, '')}`;
+      // (nothing typed: the most used first, the rest in the order listed)
+      const ranked = q ? rank(listed, q, mathUse, desc) : [...listed].sort((a, b) => mathUse(b) - mathUse(a));
+      const math = ranked.map((n) => ({ name: n, desc: user[n] !== undefined ? user[n] : describeInserter(n) }));
       // in a matrix: its rows and columns first
-      const grid = this.ed.mathItem && M.gridAt(this.ed.mathItem.root, this.ed.mc) ? MATRIX_ACTIONS : [];
+      const at = this.ed.mathItem && M.gridAt(this.ed.mathItem.root, this.ed.mc);
+      const grid = at ? gridActions(at.node.name) : [];
       const gridItems = find(grid.map(([, n]) => n), (n) => grid.find(([, m]) => m === n)![2]).map((n) => ({ name: n, desc: grid.find(([, m]) => m === n)![2] }));
-      return [...gridItems, ...math.filter((m) => !grid.some(([, n]) => n === m.name)), ...extra];
+      // (a matrix of any size, as typed: pmatrix2x3)
+      const sized = q && !names.includes(q) && sizedMatrix(q) ? [{ name: q, desc: `\\${q.replace(/\d+x\d+$/, '')}  ${q.replace(/^\D+/, '').replace('x', '×')}` }] : [];
+      return [...sized, ...gridItems, ...math.filter((m) => !grid.some(([, n]) => n === m.name)), ...extra];
     }
     const cmds = this.textCommands();
     // what fits where the caret is comes first (as typed, an exact name still wins)
@@ -98,7 +114,76 @@ export class Palette {
     return null;
   }
 
+  /** How often each math command is in this note's formulas (worked out when the palette opens). */
+  private used: Map<string, number> | null = null;
+  noteUse(): Map<string, number> {
+    if (this.used) return this.used;
+    // what each palette name puts in: a command's name, or a symbol
+    const of = new Map<string, string[]>();
+    for (const [n, ins] of Object.entries(MATH_PALETTE)) {
+      const node = 'node' in ins ? ins.node() : ins.nodes()[0];
+      const key = node.k === 'cmd' ? `cmd:${node.name}` : `sym:${node.v}`;
+      of.set(key, [...(of.get(key) ?? []), n]);
+    }
+    const count = new Map<string, number>();
+    const walk = (row: MRow) => {
+      for (const node of row) {
+        const key = node.k === 'cmd' ? `cmd:${node.name}` : `sym:${node.v}`;
+        for (const n of of.get(key) ?? []) count.set(n, (count.get(n) ?? 0) + 1);
+        if (node.k === 'cmd') node.slots.forEach(walk);
+      }
+    };
+    for (const blk of this.ed.doc.blocks) for (const it of blk.items) if (it.t === 'm') walk(it.root);
+    return (this.used = count);
+  }
+
+  /**
+   * The notes listed in the palette: to link to (`open` false: [[ typed, picking one puts its
+   * name in) or to open (`which`: the notes that link here). In the browser, the notes kept
+   * here; on the desktop none are listed, a name is typed.
+   */
+  openNotes(open: boolean, which?: 'backlinks') {
+    this.openPalette('note');
+    const p = this.ed.palette!;
+    p.open = open;
+    p.notes = [];
+    if (F.isDesktop()) return;
+    const here = this.ed.file;
+    void (async () => {
+      const all = await L.listNotes();
+      const named = (n: L.NoteMeta) => L.shownName(n) || 'untitled';
+      let ns = all.filter((n) => n.id !== here.id);
+      if (which === 'backlinks') {
+        const from = new Set(await L.linksTo([here.name, L.titleOf(this.ed.doc)]));
+        ns = ns.filter((n) => from.has(n.id));
+        if (!ns.length) {
+          if (this.ed.palette?.ctx === 'note') this.closePalette();
+          return this.ed.flash(`no note links here yet: [[${here.name}]] in one would`);
+        }
+      }
+      // (the palette may have been closed, or another opened, meanwhile)
+      if (this.ed.palette !== p && this.ed.palette?.ctx !== 'note') return;
+      // (each name once: a link names a note by it)
+      ns = ns.filter((n, k) => ns.findIndex((m) => named(m) === named(n)) === k);
+      this.ed.palette!.notes = ns.map((n) => ({ name: named(n), desc: n.tags?.length ? n.tags.map((t) => `#${t}`).join(' ') : n.title !== named(n) ? n.title : '' }));
+    })();
+  }
+
+  /** A note's name put in a link being typed ([[|): the link closed after it (`typedClose`: a ] typed, which closes one bracket). */
+  private putLink(name: string, typedClose: boolean) {
+    const ed = this.ed;
+    ed.checkpoint('type');
+    ed.blk.items.splice(ed.o, 0, ...chars(name));
+    ed.o += name.length;
+    // (closing brackets typed with the opening ones: already there, so stepped over)
+    const have = ed.charAt(ed.o) === ']' ? (ed.charAt(ed.o + 1) === ']' ? 2 : 1) : 0;
+    const want = typedClose ? 1 : 2;
+    if (have < want) ed.blk.items.splice(ed.o + have, 0, ...chars(']'.repeat(want - have)));
+    ed.o += want;
+  }
+
   openPalette(ctx: PaletteCtx) {
+    this.used = null;
     this.ed.palette = { ctx, query: '', sel: 0 };
     this.ed.paletteAt = null;
     this.ed.setMode('palette');
@@ -118,7 +203,11 @@ export class Palette {
     const p = this.ed.palette!;
     const items = this.paletteItems;
     switch (k) {
-      case 'Escape': this.closePalette(); return true;
+      case 'Escape':
+        this.closePalette();
+        // (a link's name being typed stays typed)
+        if (p.ctx === 'note' && !p.open && p.query) this.ed.typeText(p.query);
+        return true;
       case 'Backspace':
         if (!p.query) this.closePalette();
         else { p.query = p.query.slice(0, -1); p.sel = 0; }
@@ -129,11 +218,18 @@ export class Palette {
       case 'PageUp': p.sel = Math.max(0, p.sel - 10); return true;
       case 'Enter': case 'Tab': case ' ':
         // (what to refer to has spaces in its name: theorem 2)
-        if (k === ' ' && p.ctx === 'ref') break;
+        if (k === ' ' && (p.ctx === 'ref' || p.ctx === 'note')) break;
         this.acceptPalette(items[p.sel]);
         return true;
     }
     if (k.length === 1) {
+      // ]: the link's name as typed, closed
+      if (p.ctx === 'note' && !p.open && (k === ']' || k === '|' || k === '#')) {
+        this.closePalette();
+        if (k === ']') this.putLink(p.query, true);
+        else this.ed.typeText(p.query + k);
+        return true;
+      }
       if (p.ctx === 'math' && !p.query && !/[a-zA-Z]/.test(k)) {
         // `\,` `\;` `\{` … → raw single-char control sequences
         this.closePalette();
@@ -143,7 +239,7 @@ export class Palette {
         return true;
       }
       // (unless the name goes on with it: pmatrix3x3)
-      const goesOn = (n: string) => n.startsWith(p.query + k);
+      const goesOn = (n: string) => n.startsWith(p.query + k) || /^[pbvBV]?matrix[1-9](x[1-9]?)?$/.test(p.query + k);
       if (p.ctx === 'math' && p.query && !/[a-zA-Z]/.test(k) && !Object.keys(MATH_PALETTE).some(goesOn) && !Object.keys(this.ed.config.snippets.math).some(goesOn)) {
         // as in LaTeX, the name ends at the first non-letter: \int_0^1, \alpha^2, \sin(x)
         // (only the name as typed: an unknown one is a raw \name, not the closest suggestion)
@@ -173,6 +269,13 @@ export class Palette {
     this.closePalette();
     // (remembered, to come first next time)
     const picks = (n: string) => this.ed.config.rememberCommands && U.used(p.ctx, n);
+    if (p.ctx === 'note') {
+      // the note chosen, else the name as typed (a note to make)
+      const to = (name ?? p.query).trim();
+      if (!to) return;
+      if (p.open) return void this.ed.openNoteNamed(to);
+      return this.putLink(to, false);
+    }
     if (p.ctx === 'ref') {
       const ts = this.ed.refTargets();
       const t = ts.find((t) => t.name === q) ?? ts.find((t) => t.name === name);
@@ -201,7 +304,8 @@ export class Palette {
     if (p.ctx === 'math') {
       const item = this.ed.mathItem!;
       // a matrix's rows and columns
-      const ga = this.ed.mathItem && M.gridAt(item.root, this.ed.mc) ? (MATRIX_ACTIONS.find(([, n]) => n === q) ?? MATRIX_ACTIONS.find(([, n]) => n === name)) : undefined;
+      const at = M.gridAt(item.root, this.ed.mc), acts = at ? gridActions(at.node.name) : [];
+      const ga = acts.find(([, n]) => n === q) ?? acts.find(([, n]) => n === name);
       if (ga) return picks(ga[1]), this.ed.menus.matrixCommand(ga[0]);
       this.ed.checkpoint();
       // Exact names win over the highlighted suggestion; user snippets win over built-ins.
@@ -224,6 +328,7 @@ export class Palette {
       this.ed.learned('sub-names');
       if (key && user[key] !== undefined) M.insertParsed(item.root, this.ed.mc, parseLatex(user[key]));
       else if (key && MATH_PALETTE[key]) M.applyInserter(item.root, this.ed.mc, MATH_PALETTE[key]);
+      else if (sizedMatrix(q)) picks(q.replace(/\d+x\d+$/, '')), M.applyInserter(item.root, this.ed.mc, sizedMatrix(q)!);
       else if (q) M.insertNode(item.root, this.ed.mc, sym('\\' + q));
       return;
     }
@@ -316,7 +421,8 @@ export class Palette {
         run: () => this.ed.toggleHeadingNumbers(),
         tags: 'numbering setting section',
       },
-      { name: 'link', desc: 'link to a note: [[its name]]; a web address links by itself', run: () => this.ed.typeText('[[]]', 2) },
+      { name: 'link', desc: 'link to a note: [[its name]]; a web address links by itself', run: () => (this.ed.typeText('[[]]', 2), this.ed.config.suggestNotes && this.openNotes(false)) },
+      ...(F.isDesktop() ? [] : [{ name: 'backlinks', desc: 'the notes that link here: pick one to open it', run: () => this.openNotes(true, 'backlinks'), tags: 'link' }]),
       { name: 'fold', desc: 'fold or unfold the section under this heading  ctrl+.', run: () => this.ed.toggleFold() },
       { name: 'foldall', desc: 'fold every section', run: () => this.ed.foldAll(true) },
       { name: 'unfoldall', desc: 'unfold every section', run: () => this.ed.foldAll(false) },

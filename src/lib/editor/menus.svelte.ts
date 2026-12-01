@@ -6,7 +6,7 @@ import * as C from '../config';
 import * as M from '../math/edit';
 import { block, cmd, math, type Id } from '../model';
 import type { Editor, DrawingAction } from '../editor.svelte';
-import { TABLE_ACTIONS, MATRIX_ACTIONS, cmpPos, round, MARK_VERB } from '../editor.svelte';
+import { TABLE_ACTIONS, gridActions, cmpPos, round, MARK_VERB } from '../editor.svelte';
 
 export class Menus {
   constructor(private ed: Editor) {}
@@ -54,7 +54,7 @@ export class Menus {
 
   /** In a formula: the commonest structures (wrapping the selection, if any), and the rest of math's commands. */
   /** A row or column of the matrix the caret is in, added or taken away. */
-  matrixCommand(what: 'row+' | 'row-' | 'col+' | 'col-') {
+  matrixCommand(what: M.GridEdit) {
     const item = this.ed.mathItem;
     if (!item || !M.gridAt(item.root, this.ed.mc)) return this.ed.flash('not in a matrix');
     this.ed.checkpoint();
@@ -72,7 +72,8 @@ export class Menus {
       ? [['frac', 'a fraction over it'], ['sqrt', 'a square root of it'], ['hat', 'a hat on it'], ['bar', 'a bar over it'], ['boxed', 'a box round it']]
       : [['frac', 'fraction'], ['sqrt', 'square root'], ['sum', 'sum'], ['int', 'integral'], ['pmatrix', 'matrix']];
     const grid = this.ed.mathItem && M.gridAt(this.ed.mathItem.root, this.ed.mc)
-      ? MATRIX_ACTIONS.map(([what, name, desc], i): DrawingAction => ({ name, desc, keys: [`\\${name}`], run: () => this.matrixCommand(what), ...(i === 0 ? { sep: true as const } : {}) }))
+      // (its brackets changed from the palette: the menu stays short)
+      ? gridActions(M.gridAt(this.ed.mathItem!.root, this.ed.mc)!.node.name).filter(([what]) => !what.startsWith('kind:')).map(([what, name, desc], i): DrawingAction => ({ name, desc, keys: [`\\${name}`], run: () => this.matrixCommand(what), ...(i === 0 ? { sep: true as const } : {}) }))
       : [];
     return [
       ...grid,

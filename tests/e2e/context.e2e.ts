@@ -453,3 +453,33 @@ test('the palette opens under a heading, beside its #s or its words, wherever th
     expect(await text(page)).toBe('## Title here');
   }
 });
+
+const BS = String.fromCharCode(92);
+
+test('the math palette finds a command by what it is called in words: union, integral, infinity', async ({ page }) => {
+  await type(page, '$');
+  for (const [word, want] of [['union', 'cup'], ['integral', 'int'], ['infinity', 'inf']]) {
+    await type(page, BS + word);
+    expect((await names(page))[0]).toBe(want);
+    await page.keyboard.press('Escape');
+  }
+});
+
+test('the math commands a note already uses come early in its palette', async ({ page }) => {
+  await page.evaluate(() => { const e = (window as any).__nx.ed; e.updateConfig({ rememberCommands: false }); });
+  await type(page, '$');
+  await type(page, BS);
+  const before = (await names(page)).indexOf('otimes');
+  await page.keyboard.press('Escape');
+  // a note full of ⊗
+  for (let k = 0; k < 4; k++) {
+    await type(page, BS + 'otimes');
+    await page.keyboard.press('Enter');
+  }
+  await type(page, BS);
+  const after = (await names(page)).indexOf('otimes');
+  expect(after).toBeLessThan(before);
+  expect(after).toBeLessThan(3);
+  await page.keyboard.press('Escape');
+  await page.evaluate(() => { const e = (window as any).__nx.ed; e.updateConfig({ rememberCommands: true }); });
+});

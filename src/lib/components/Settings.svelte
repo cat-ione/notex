@@ -87,6 +87,12 @@
       value: () => (ed.globalConfig.rememberCommands ? 'on' : 'off'),
       change: () => ed.updateConfig({ rememberCommands: !ed.globalConfig.rememberCommands }),
     },
+    {
+      label: 'suggest notes',
+      tip: 'Typing [[ in text lists your notes, to link to one: keep typing to narrow them down, enter picks one. A name that is no note yet links to a new one.',
+      value: () => (ed.globalConfig.suggestNotes ? 'on' : 'off'),
+      change: () => ed.updateConfig({ suggestNotes: !ed.globalConfig.suggestNotes }),
+    },
     { label: 'show tips', tip: 'Now and then, a short tip in the status bar about a faster way to do what you just did. Each tip shows at most twice.', value: () => (ed.globalConfig.tips ? 'on' : 'off'), change: () => ed.updateConfig({ tips: !ed.globalConfig.tips }) },
     { label: 'substitutions…', tip: 'Text replaced as you type, like -> with →. Turn groups of built-in substitutions on or off, and add your own.', act: () => openSubs(), hint: () => `${onCount()} on, ${mineCount()} custom` },
     { label: 'edit config file…', tip: 'All settings as JSON, including custom themes and extra CSS.', act: () => openEditor(), hint: 'themes, css' },

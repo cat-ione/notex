@@ -48,7 +48,8 @@
   );
   const keys = $derived(
     // (the command palette's keys, over a label being typed too)
-    ed.mode === 'palette' ? (ed.input === 'mouse' ? MOUSE.palette : HINTS.palette)
+    ed.mode === 'palette' && ed.palette?.ctx === 'note' && !ed.palette.open && ed.input !== 'mouse' ? 'enter links the note · ] links the name as typed · esc keeps what’s typed'
+    : ed.mode === 'palette' ? (ed.input === 'mouse' ? MOUSE.palette : HINTS.palette)
     : ed.noteEd.note?.plot ? HINTS.plot
     : ed.noteEd.note && ed.mode === 'text' ? HINTS[ed.noteEd.note.shape ? 'shape' : 'label']
     : ed.mode === 'sketch' && ed.sketch.sel.length === 1 && ed.sketch.selected[0]?.k === 'plot' && isPlot3d(ed.sketch.selected[0].label) ? TURN

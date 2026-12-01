@@ -458,6 +458,35 @@ describe('matrices', () => {
     M.gridEdit(one.root, one.cur, 'col-');
     expect(M.gridEdit(one.root, one.cur, 'col-')).toBe(false);
   });
+
+  it('transposed: rows as columns, the caret in the same cell (now across)', () => {
+    const m = matrix('a&b&c|d&e&f');
+    M.gridEdit(m.root, m.cur, 'T');
+    expect(m.tex()).toBe(env([['a', 'd'], ['b', 'e'], ['c', 'f']]));
+    // (it was in f: row 2, column 3; now row 3, column 2)
+    M.typeChar(m.root, m.cur, 'g');
+    expect(m.tex()).toBe(env([['a', 'd'], ['b', 'e'], ['c', 'fg']]));
+  });
+
+  it('its brackets changed in place; cases are not a matrix to change', () => {
+    const m = matrix('a&b|c&d');
+    M.gridEdit(m.root, m.cur, 'kind:bmatrix');
+    expect(m.tex()).toBe(env([['a', 'b'], ['c', 'd']]).replace(/pmatrix/g, 'bmatrix'));
+    const c = matrix('a', 'cases');
+    expect(M.gridEdit(c.root, c.cur, 'kind:pmatrix')).toBe(false);
+    expect(M.gridEdit(c.root, c.cur, 'T')).toBe(false);
+  });
+
+  it('any size by its name: pmatrix2x3 is 2 rows of 3; Bmatrix and Vmatrix too', async () => {
+    const { sizedMatrix } = await import('./defs');
+    const root: MRow = [];
+    const cur: MCursor = { path: [], off: 0 };
+    M.applyInserter(root, cur, sizedMatrix('Vmatrix2x3')!);
+    const g = M.gridAt(root, cur)!;
+    expect([g.rows, g.cols, g.node.name]).toEqual([2, 3, 'Vmatrix']);
+    expect(sizedMatrix('cases2x2')).toBeNull();
+    expect(() => katex.renderToString(toLatex(root))).not.toThrow();
+  });
 });
 
 describe('display-size operators (\\dint, \\dsum, \\dlim…)', () => {

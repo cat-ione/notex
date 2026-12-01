@@ -27,7 +27,7 @@ const LEFT_DELIMS: Record<string, string> = {
 };
 
 const ENVS: Record<string, string> = {
-  pmatrix: 'pmatrix', bmatrix: 'bmatrix', vmatrix: 'vmatrix', matrix: 'matrix', smallmatrix: 'matrix', array: 'matrix',
+  pmatrix: 'pmatrix', bmatrix: 'bmatrix', vmatrix: 'vmatrix', Bmatrix: 'Bmatrix', Vmatrix: 'Vmatrix', matrix: 'matrix', smallmatrix: 'matrix', array: 'matrix',
   cases: 'cases', aligned: 'aligned', align: 'aligned', 'align*': 'aligned', gathered: 'aligned', split: 'aligned',
 };
 

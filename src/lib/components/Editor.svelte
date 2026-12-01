@@ -278,6 +278,7 @@
       if (it.s) c += ' s';
       if (it.h) c += ' hl';
       if (it.l) c += ' ln';
+      if (it.tg) c += ' tg';
     }
     if (it.c) c += ' c';
     if (codeText(it)) {
@@ -401,7 +402,9 @@
     window.addEventListener('mousemove', move);
     window.addEventListener('mouseup', up);
   }
-  const SIGIL = { math: 'ƒ', text: '❯', draw: '✎', style: '✎', ref: '↗' };
+  const SIGIL = { math: 'ƒ', text: '❯', draw: '✎', style: '✎', ref: '↗', note: '[[' };
+  /** What the palette is for, shown before anything is typed (with the mouse), and before what's typed. */
+  const WHAT: Record<string, [string, string]> = { draw: ['draw', ''], ref: ['refer to', 'refer to '], note: ['a note', ''] };
 
   /** A heading's level (0: not a heading). */
   const level = (blk: Block) => (blk.kind === 'h1' ? 1 : blk.kind === 'h2' ? 2 : blk.kind === 'h3' ? 3 : 0);
@@ -446,7 +449,7 @@
 {#snippet ch(blk: Block, it: Char, o: number)}<span
       class={chClass(blk.items, it, o)}
       data-tk={blk.kind === 'code' ? codeTokens[blk.id]?.[o] : undefined}
-      title={it.l && !it.m ? 'ctrl+click to open' : undefined}
+      title={it.l && !it.m ? 'ctrl+click to open' : it.tg ? 'ctrl+click: the notes with this tag' : undefined}
       data-nx={it.id}>{it.ch}</span>{/snippet}
 
 <!-- One item of a block: a character, or a formula (with what makes room for drawings).
@@ -640,7 +643,7 @@
           onmousedown={(e) => (e.stopPropagation(), e.preventDefault())}
         >
           <!-- (typing filters it; opened by a click, it says what it is until something is typed) -->
-          <div class="prompt"><span class="sigil">{SIGIL[ed.palette.ctx]}</span> {#if ed.input === 'mouse' && !ed.palette.query}<span class="what">{ed.palette.ctx === 'draw' ? 'draw' : ed.palette.ctx === 'ref' ? 'refer to' : 'commands'}</span>{:else}{ed.palette.ctx === 'draw' ? '' : ed.palette.ctx === 'ref' ? 'refer to ' : '\\'}{ed.palette.query}<span class="blink">▏</span>{/if}</div>
+          <div class="prompt"><span class="sigil">{SIGIL[ed.palette.ctx]}</span> {#if ed.input === 'mouse' && !ed.palette.query}<span class="what">{ed.palette.ctx === 'note' && ed.palette.open ? 'open a note' : (WHAT[ed.palette.ctx]?.[0] ?? 'commands')}</span>{:else}{WHAT[ed.palette.ctx]?.[1] ?? '\\'}{ed.palette.query}<span class="blink">▏</span>{/if}</div>
           <div class="opts" bind:this={paletteList} style:max-height="{room}px">
           {#each ed.commands.paletteItems as item, i (item.name)}
             {#if item.rule}<div class="rule"></div>{/if}
@@ -648,7 +651,7 @@
               <span class="name">{#if item.draw && ed.palette.ctx !== 'draw'}<span class="pen">✎</span>{/if}{#each matched(item.name, ed.palette.query) as [part, hit], k (k)}<span class:hit>{part}</span>{/each}</span><span class="desc" title={item.desc}>{item.desc}</span>
             </div>
           {:else}
-            <div class="opt empty">{ed.palette.ctx === 'math' ? `insert \\${ed.palette.query}` : 'no match'}</div>
+            <div class="opt empty">{ed.palette.ctx === 'math' ? `insert \\${ed.palette.query}` : ed.palette.ctx === 'note' && !ed.palette.open ? (ed.palette.query ? `link to a new note: ${ed.palette.query}` : 'type a note’s name') : 'no match'}</div>
           {/each}
           </div>
         </div>
@@ -1098,6 +1101,12 @@
   }
   .ch.ln.s {
     text-decoration: underline line-through;
+  }
+  /* a tag (#calculus): in the accent, on a faint tint */
+  .ch.tg {
+    color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 12%, transparent);
+    cursor: pointer;
   }
   /* inline code: a tinted run in the mono font (see-through, so selections show under it) */
   .ch.c {

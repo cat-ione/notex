@@ -44,6 +44,8 @@ export type Config = {
   highlightCode: boolean;
   /** The palette puts the commands you pick most (and lately) first. */
   rememberCommands: boolean;
+  /** Typing [[ lists the notes to link to (and the notes that link here are a command away). */
+  suggestNotes: boolean;
   /** The bars around the page: the toolbar (and whether it fades while you type) and the status bar. */
   ui: { toolbar: boolean; fadeToolbar: boolean; statusBar: boolean };
   /**
@@ -93,6 +95,7 @@ export const DEFAULT_CONFIG: Config = {
   ui: { toolbar: true, fadeToolbar: true, statusBar: true },
   highlightCode: true,
   rememberCommands: true,
+  suggestNotes: true,
   sketch: { penDraws: true, touch: 'auto', snap: false },
   numbering: 'through',
   headings: false,

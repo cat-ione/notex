@@ -430,3 +430,32 @@ test('once a note is kept, the browser is asked to keep the notes for good', asy
   await page.keyboard.press('Control+o');
   await expect(page.locator('.panel .title')).toContainText('which may clear them: back them up');
 });
+
+test('tags: the list filters by #tag, offers the tags there are, and a tag clicked in a note lists its notes', async ({ page }) => {
+  await open(page);
+  for (const t of ['Limits #calculus', 'Groups #algebra', 'Series #calculus #week-2']) {
+    await fresh(page);
+    await type(page, t);
+    await saved(page);
+  }
+  await page.keyboard.press('Control+o');
+  await page.keyboard.type('#');
+  await expect(page.locator('.alltags .tag')).toHaveText(['#calculus 2', '#algebra 1', '#week-2 1']);
+  await page.keyboard.type('calc');
+  await expect(panelRows(page)).toHaveText(['Series #calculus #week-2', 'Limits #calculus', '+ new note', 'open a file…', 'the welcome note', 'back up all notes…', 'restore from a backup…']);
+  // a word too: the notes with the tag and the word
+  await page.keyboard.type(' lim');
+  await expect(panelRows(page).first()).toHaveText('Limits #calculus');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.panel')).toHaveCount(0);
+  // ctrl+click on a tag in the open note
+  const r = await page.evaluate(() => {
+    const el = [...document.querySelectorAll('.ch.tg')].find((e) => e.textContent === 'w')!.getBoundingClientRect();
+    return { x: el.x + el.width / 2, y: el.y + el.height / 2 };
+  });
+  await page.keyboard.down('Control');
+  await page.mouse.click(r.x, r.y);
+  await page.keyboard.up('Control');
+  await expect(page.locator('.panel input')).toHaveValue('#week-2');
+  await expect(panelRows(page).first()).toHaveText('Series #calculus #week-2');
+});

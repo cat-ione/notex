@@ -1,7 +1,7 @@
 <script lang="ts">
   // The notes kept in the browser (ctrl+o in the web version): open, rename, delete, and
   // files from disk, and the welcome note. Type to filter (by name, and by what the notes
-  // say: the line it's in shows, and opening the note finds it there); ↑ ↓ and Enter open;
+  // say: the line it's in shows, and opening the note finds it there; #tag: the notes with it); ↑ ↓ and Enter open;
   // F2 renames; del twice deletes. With the mouse: click to open, ✎ renames, ✕ then
   // "delete" deletes. At the end, backing them all up to a zip and restoring from one.
   import { onMount, tick } from 'svelte';
@@ -37,14 +37,26 @@
   })();
   /** The notes whose text has what's typed, with the line it's in. */
   let hits = $state(new Map<string, string>());
-  const byName = (n: NoteMeta) => `${shownName(n)} ${n.title} ${n.file ?? ''}`.toLowerCase().includes(query.trim().toLowerCase());
+  // what's typed: #tags (the notes with each, a tag's start enough), and words (by name, or by what the notes say)
+  const words = $derived(query.trim().toLowerCase().split(/\s+/).filter(Boolean));
+  const wantTags = $derived(words.filter((w) => w.length > 1 && w.startsWith('#')).map((w) => w.slice(1)));
+  const text = $derived(words.filter((w) => !w.startsWith('#')).join(' '));
+  /** Every tag, the most used first (# typed: shown, to pick one). */
+  const allTags = $derived.by(() => {
+    const count = new Map<string, number>();
+    for (const n of notes) for (const t of n.tags ?? []) count.set(t, (count.get(t) ?? 0) + 1);
+    return [...count].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  });
+  const tagged = (n: NoteMeta) => wantTags.every((t) => n.tags?.some((nt) => nt.startsWith(t)));
+  const byName = (n: NoteMeta) => `${shownName(n)} ${n.title} ${n.file ?? ''}`.toLowerCase().includes(text);
   // (found by name first, then by what they say)
-  const shown = $derived(
-    !query.trim() ? notes : [...notes.filter(byName), ...notes.filter((n) => !byName(n) && hits.has(n.id))],
-  );
+  const shown = $derived.by(() => {
+    const ns = wantTags.length ? notes.filter(tagged) : notes;
+    return !text ? ns : [...ns.filter(byName), ...ns.filter((n) => !byName(n) && hits.has(n.id))];
+  });
   let searching = 0;
   $effect(() => {
-    const q = query;
+    const q = text;
     const n = ++searching;
     if (q.trim().length < 2) return void (hits = new Map());
     const t = setTimeout(async () => {
@@ -55,7 +67,7 @@
   });
   /** The line a note was found by, marked where what's typed is in it. */
   function snippet(line: string): [string, boolean][] {
-    const q = query.trim().toLowerCase(), at = line.toLowerCase().indexOf(q);
+    const q = text, at = line.toLowerCase().indexOf(q);
     return at < 0 ? [[line, false]] : [[line.slice(0, at), false], [line.slice(at, at + q.length), true], [line.slice(at + q.length), false]];
   }
   const rows = $derived<Row[]>([...shown.map((note) => ({ kind: 'note' as const, note })), { kind: 'new' }, { kind: 'file' }, { kind: 'welcome' }, { kind: 'backup' }, { kind: 'restore' }]);
@@ -72,7 +84,7 @@
   async function act(r: Row) {
     // (found by what it says: there, found)
     if (r.kind === 'note') {
-      const found = !byName(r.note) && hits.has(r.note.id) ? query.trim() : '';
+      const found = text && !byName(r.note) && hits.has(r.note.id) ? text : '';
       await ed.files.openKept(r.note.id);
       if (found) ed.finder.findText(found);
     }
@@ -148,9 +160,13 @@
 
   onMount(() => {
     // the latest other note first: ctrl+o, enter goes back and forth between two notes
-    refresh().then(() => (sel = Math.max(0, notes.findIndex((n) => n.id !== ed.file.id))));
+    refresh().then(() => (sel = query ? 0 : Math.max(0, notes.findIndex((n) => n.id !== ed.file.id))));
     keptForGood().then((k) => (safe = k));
     input?.focus();
+  });
+  // (opened by a tag clicked: filtered by it)
+  $effect(() => {
+    if (ed.notesQuery) (query = ed.notesQuery), (ed.notesQuery = ''), (sel = 0);
   });
   // notes restored: listed
   $effect(() => {
@@ -168,7 +184,12 @@
 <div class="scrim" onmousedown={(e) => e.target === e.currentTarget && close()}>
   <div class="panel" transition:fly={{ y: 8, duration: 180, easing: cubicOut }} onkeydown={onKey}>
     <div class="title">notes <span>· kept in this browser{#if safe === false}, which may clear them: back them up{/if}</span></div>
-    <div class="search"><span class="sigil">/</span><input bind:this={input} bind:value={query} placeholder="filter" spellcheck="false" aria-label="filter notes" /></div>
+    <div class="search"><span class="sigil">/</span><input bind:this={input} bind:value={query} placeholder="filter, or #tag" spellcheck="false" aria-label="filter notes" /></div>
+    {#if words.at(-1)?.startsWith('#') && allTags.length}
+      <!-- (the tags that go with what's typed: a click picks one) -->
+      {@const start = words.at(-1)!.slice(1)}
+      <div class="alltags">{#each allTags.filter(([t]) => t.startsWith(start) && t !== start).slice(0, 12) as [t, k] (t)}<button class="tag" onclick={() => ((query = [...words.slice(0, -1), `#${t}`].join(' ') + ' '), input?.focus())}>#{t} <span>{k}</span></button>{/each}</div>
+    {/if}
     <div class="list">
       {#each rows as r, i (r.kind === 'note' ? r.note.id : r.kind)}
         <div
@@ -197,7 +218,11 @@
               {:else}
                 <button class="icon danger" title="delete (del twice)" aria-label="delete" onclick={(e) => (e.stopPropagation(), remove(n, 'mouse'))}>✕</button>
               {/if}
-              {#if query.trim() && hits.has(n.id) && !byName(n)}
+              {#if n.tags?.length}
+                <!-- (a click on one: the notes with it) -->
+                <span class="tags">{#each n.tags.slice(0, 4) as t (t)}<button class="tag" title="the notes tagged #{t}" onclick={(e) => (e.stopPropagation(), (query = `#${t}`), input?.focus())}>#{t}</button>{/each}</span>
+              {/if}
+              {#if text && hits.has(n.id) && !byName(n)}
                 <span class="snippet">{#each snippet(hits.get(n.id)!) as [part, hit], k (k)}<span class:hit>{part}</span>{/each}</span>
               {/if}
             {/if}
@@ -298,6 +323,19 @@
   .file, .when, kbd { color: var(--muted); font-size: 11px; white-space: nowrap; font-family: inherit; }
   .file { max-width: 30%; overflow: hidden; text-overflow: ellipsis; }
   .warn { color: var(--danger); font-size: 11px; }
+  .tags { display: flex; gap: 4px; }
+  .alltags { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 18px 8px; }
+  .alltags .tag span { color: var(--muted); }
+  .tag {
+    background: color-mix(in srgb, var(--accent) 12%, transparent);
+    border: none;
+    border-radius: 3px;
+    padding: 0 4px;
+    color: var(--accent);
+    font: inherit;
+    font-size: 11px;
+    cursor: pointer;
+  }
   /* the line a note was found by */
   .snippet {
     flex-basis: 100%;

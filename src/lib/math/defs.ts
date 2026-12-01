@@ -85,6 +85,8 @@ export const CMDS: Record<string, CmdDef> = {
   pmatrix: env('pmatrix'),
   bmatrix: env('bmatrix'),
   vmatrix: env('vmatrix'),
+  Bmatrix: env('Bmatrix'),
+  Vmatrix: env('Vmatrix'),
   matrix: env('matrix'),
   cases: env('cases'),
   aligned: env('aligned'),
@@ -109,6 +111,15 @@ const withScript = (v: string, script: 'sub' | 'subsup', big = false): Inserter 
   nodes: () => [{ ...sym(v), ...(big ? { big: true as const } : {}) }, cmd(script, script === 'sub' ? [[]] : [[], []])],
   enterLast: 0,
 });
+
+/** The kinds of matrix: round brackets, square, bars (a determinant), braces, double bars, none. */
+export const MATRICES = ['pmatrix', 'bmatrix', 'vmatrix', 'Bmatrix', 'Vmatrix', 'matrix'];
+
+/** A matrix of any size by its name, as typed: pmatrix2x3 is 2 rows of 3 (up to 9 each way). */
+export function sizedMatrix(name: string): Inserter | null {
+  const m = /^([pbvBV]?matrix)([1-9])x([1-9])$/.exec(name);
+  return m && MATRICES.includes(m[1]) ? grid(m[1], +m[2], +m[3]) : null;
+}
 
 /** Palette entries for `\` inside math. Unknown names fall back to a raw `\name`. */
 export const MATH_PALETTE: Record<string, Inserter> = {
@@ -152,10 +163,12 @@ export const MATH_PALETTE: Record<string, Inserter> = {
   pmatrix: grid('pmatrix', 2, 2),
   bmatrix: grid('bmatrix', 2, 2),
   vmatrix: grid('vmatrix', 2, 2),
+  Bmatrix: grid('Bmatrix', 2, 2),
+  Vmatrix: grid('Vmatrix', 2, 2),
   matrix: grid('matrix', 2, 2),
-  // bigger to start with: pmatrix3x3, bmatrix4x4…
+  // bigger to start with: pmatrix3x3, bmatrix4x4… (any other size typed: see sizedMatrix)
   ...Object.fromEntries(
-    ['pmatrix', 'bmatrix', 'vmatrix', 'matrix'].flatMap((n) => [3, 4].map((k) => [`${n}${k}x${k}`, grid(n, k, k)])),
+    MATRICES.flatMap((n) => [3, 4].map((k) => [`${n}${k}x${k}`, grid(n, k, k)])),
   ),
   cases: grid('cases', 2, 2),
   aligned: grid('aligned', 2, 2),
@@ -240,6 +253,45 @@ export const MATH_PALETTE: Record<string, Inserter> = {
 };
 for (const g of 'alpha beta gamma delta epsilon varepsilon zeta eta theta vartheta iota kappa lambda mu nu xi pi rho sigma tau upsilon phi varphi chi psi omega Gamma Delta Theta Lambda Xi Pi Sigma Phi Psi Omega'.split(' '))
   MATH_PALETTE[g] = s('\\' + g);
+
+/**
+ * What a math command is called in words, so the palette finds it by what it means: union
+ * finds \cup, integral \int, "not equal" \ne.
+ */
+export const MATH_WORDS: Record<string, string> = {
+  frac: 'fraction divide over quotient', dfrac: 'fraction display big', binom: 'binomial choose combination',
+  sqrt: 'square root radical', root: 'nth root cube radical', slash: 'divide',
+  hat: 'unit vector estimate accent', widehat: 'hat wide accent', bar: 'mean average conjugate overline accent', overline: 'bar conjugate closure',
+  underline: 'under line', vec: 'vector arrow accent', tilde: 'accent approximate', dot: 'derivative time accent', ddot: 'second derivative accent',
+  bb: 'blackboard bold set numbers', mathbb: 'blackboard bold set numbers', cal: 'calligraphic script', mathcal: 'calligraphic script',
+  frak: 'fraktur gothic', bf: 'bold vector', rm: 'upright roman', op: 'operator name function', text: 'words',
+  boxed: 'box answer', cancel: 'cross out strike', abs: 'absolute value modulus magnitude', norm: 'length magnitude',
+  angle: 'angle brackets inner product', floor: 'round down integer part', ceil: 'ceiling round up',
+  overset: 'over above stack', underset: 'under below stack', overbrace: 'brace above', underbrace: 'brace below',
+  pmatrix: 'matrix parentheses round', bmatrix: 'matrix square brackets', vmatrix: 'determinant matrix', matrix: 'grid array',
+  cases: 'piecewise function cases', aligned: 'align equations steps',
+  sum: 'sigma series summation', prod: 'product pi', int: 'integral antiderivative', oint: 'contour line integral closed',
+  lim: 'limit tends', dsum: 'sum display big', dprod: 'product display big', dint: 'integral display big', dlim: 'limit display big',
+  bigcup: 'union big', bigcap: 'intersection big',
+  R: 'real numbers reals', N: 'natural numbers', Z: 'integers', Q: 'rational numbers rationals', C: 'complex numbers',
+  inf: 'infinity', infty: 'infinity', to: 'arrow tends maps right', mapsto: 'maps arrow function', implies: 'then arrow therefore',
+  iff: 'if and only if equivalent arrow', in: 'element member belongs', notin: 'not element member',
+  subset: 'subset contained', subseteq: 'subset equal contained', supset: 'superset contains',
+  cup: 'union or', cap: 'intersection and', setminus: 'difference minus without', empty: 'empty set null',
+  forall: 'for all every each', exists: 'there exists some', neg: 'not negation', land: 'and logic wedge', lor: 'or logic vee',
+  partial: 'partial derivative', nabla: 'gradient del divergence curl', cdot: 'dot times multiply product',
+  times: 'cross multiply product', div: 'divide obelus', pm: 'plus minus', mp: 'minus plus',
+  le: 'less than or equal at most', ge: 'greater than or equal at least', ne: 'not equal different', approx: 'approximately about',
+  equiv: 'equivalent congruent identical modulo', sim: 'similar distributed tilde', cong: 'congruent isomorphic',
+  propto: 'proportional', circ: 'compose composition degree', otimes: 'tensor product', oplus: 'direct sum xor',
+  dots: 'ellipsis and so on', cdots: 'ellipsis dots centre', vdots: 'vertical dots', ddots: 'diagonal dots',
+  quad: 'space gap', qquad: 'space gap wide', ell: 'script l length', hbar: 'planck reduced',
+  langle: 'angle bracket left inner product', rangle: 'angle bracket right', mid: 'divides such that bar',
+  perp: 'perpendicular orthogonal', parallel: 'parallel', deg: 'degree',
+  alpha: 'greek', beta: 'greek', gamma: 'greek', delta: 'greek change', epsilon: 'greek small', varepsilon: 'greek small',
+  theta: 'greek angle', lambda: 'greek eigenvalue wavelength', mu: 'greek mean micro', pi: 'greek', sigma: 'greek standard deviation',
+  phi: 'greek golden angle', omega: 'greek angular frequency', Delta: 'greek change difference laplacian', Sigma: 'greek sum',
+};
 
 /**
  * Substitutions while typing in math, in groups that can each be switched on or off
