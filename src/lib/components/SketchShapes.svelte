@@ -81,7 +81,7 @@
    * (a 3D graph drawn by the graphics card, see render3d: `picture`, once it's drawn finely, and
    * `gl`, what to paint it from as it changes or turns)
    */
-  type Laid = ({ three?: false } & PlotGeom | { three: true; picture?: string | null; gl?: { spec: PlotSpec; view: View; box: Box; n: number; look: Look3d } } & Plot3dGeom) & { legend: string[]; sliders: Slider[] };
+  type Laid = ({ three?: false } & PlotGeom | { three: true; picture?: string | null; gl?: { spec: PlotSpec; view: View; box: Box; n: number; look: Look3d } } & Plot3dGeom) & { legend: { line: string; i: number }[]; sliders: Slider[] };
   /** (the theme changed: its colours are read again, and 3D graphs, drawn in them, drawn again) */
   let themed = $state(0);
   onMount(() => onLook(() => themed++));
@@ -96,10 +96,10 @@
   let ready = $state(0);
   /** The definitions the graphs kept were drawn with (others: drawn afresh). */
   let drawnWith: Defs | null = null;
-  function plotOf(s: Shape & { x: number; y: number; w: number; h: number; label?: string; view?: [number, number]; params?: Record<string, number>; colors?: (string | null)[]; opacity?: number }, turned = false): Laid {
-    const read = () => parsePlot(s.label ?? '', { defs, values: s.params });
+  function plotOf(s: Shape & { x: number; y: number; w: number; h: number; label?: string; view?: [number, number]; params?: Record<string, number>; colors?: (string | null)[]; opacity?: number; hidden?: boolean[] }, turned = false): Laid {
+    const read = () => parsePlot(s.label ?? '', { defs, values: s.params, hidden: s.hidden });
     const box = { x: s.x, y: s.y, w: s.w, h: s.h }, view = s.view ?? VIEW;
-    const key = `${s.label ?? ''}|${s.x},${s.y},${s.w},${s.h}|${s.view ?? ''}|${s.params ? JSON.stringify(s.params) : ''}|${s.color ?? ''}|${s.colors ?? ''}|${s.opacity ?? ''}|${themed}`;
+    const key = `${s.label ?? ''}|${s.x},${s.y},${s.w},${s.h}|${s.view ?? ''}|${s.params ? JSON.stringify(s.params) : ''}|${s.color ?? ''}|${s.colors ?? ''}|${s.opacity ?? ''}|${s.hidden ?? ''}|${themed}`;
     /** How a 3D graph is drawn: its functions' colours as the theme has them, and how see-through it is. */
     const look: Look3d = { rgb: (i) => cssRgb(curveColor(i, s.color, s.colors)), opacity: s.opacity ?? OPACITY };
     /**
@@ -109,7 +109,7 @@
      * and it's drawn as pictures (see render3d), shown once they're ready to.
      */
     const three = (spec: PlotSpec, turned: boolean): Laid => {
-      const legend = spec.fns.map((f) => f.line), sliders = spec.sliders ?? [];
+      const legend = spec.fns.flatMap((f, i) => (f.hidden ? [] : [{ line: f.line, i }])), sliders = spec.sliders ?? [];
       const drawn = (n: number, picture: string | null): Laid =>
         ({ three: true, ...plot3dGeometry(spec, box, view, n, false, true), picture, gl: { spec, view, box, n, look }, legend, sliders });
       if (!gl3d()) return { three: true, ...plot3dGeometry(spec, s, view, 32, turned), legend, sliders };
@@ -117,7 +117,7 @@
         clearTimeout(due.get(s.id));
         due.set(s.id, setTimeout(async () => {
           due.delete(s.id);
-          await makeFine(spec, s.label ?? '', s.params, defs);
+          await makeFine(spec, s.label ?? '', s.params, defs, s.hidden);
           const picture = render3d(spec, box, view, look, GL_N);
           if (!picture) return;
           // (decoded first, so the picture shows at once in the canvas's place)
@@ -134,7 +134,7 @@
     if (turned) {
       // (a new way each frame: not kept, and its patches as points for the canvas)
       const spec = read();
-      const legend = spec.fns.map((f) => f.line), sliders = spec.sliders ?? [];
+      const legend = spec.fns.flatMap((f, i) => (f.hidden ? [] : [{ line: f.line, i }])), sliders = spec.sliders ?? [];
       return spec.three ? three(spec, true) : { ...plotGeometry(spec, s), legend, sliders };
     }
     if (defs !== drawnWith) plots.clear(), fine.clear(), (drawnWith = defs);
@@ -145,7 +145,7 @@
     if (!g) {
       if (plots.size > 64) plots.clear();
       const spec = read();
-      const legend = spec.fns.map((f) => f.line), sliders = spec.sliders ?? [];
+      const legend = spec.fns.flatMap((f, i) => (f.hidden ? [] : [{ line: f.line, i }])), sliders = spec.sliders ?? [];
       g = spec.three ? three(spec, false) : { ...plotGeometry(spec, s), legend, sliders };
       // (one painted as it changes isn't kept: drawn again, it's drawn finely in a moment)
       if (!g.three || !g.gl) plots.set(key, g);
@@ -420,13 +420,13 @@
         {#if fns.length > 1 && !bare}
           <!-- (behind the legend: the page, so curves under it don't cross the words) -->
           <!-- (each as its formula: one typed as plain text, as the formula it says) -->
-          {@const lw = Math.max(...fns.map(legendWidth)) + 26}
+          {@const lw = Math.max(...fns.map((f) => legendWidth(f.line))) + 26}
           {@const lh = 18}
           <rect class="pback" x={s.x + s.w - lw - 4} y={s.y + 5} width={lw} height={fns.length * lh + 4} rx="3" />
-          {#each fns as f, i (i)}
-            <line class="pcurve" x1={s.x + s.w - 14} y1={s.y + 16 + i * lh} x2={s.x + s.w - 4} y2={s.y + 16 + i * lh} stroke={curveColor(i, s.color, s.colors)} stroke-width="2" />
+          {#each fns as f, i (f.i)}
+            <line class="pcurve" x1={s.x + s.w - 14} y1={s.y + 16 + i * lh} x2={s.x + s.w - 4} y2={s.y + 16 + i * lh} stroke={curveColor(f.i, s.color, s.colors)} stroke-width="2" />
             <foreignObject x={s.x + s.w - lw - 4} y={s.y + 7 + i * lh} width={lw - 16} height={lh}>
-              <div class="plegend">{@html renderLabel(f.includes('$') ? f : `$${plotLineTex(f)}$`)}</div>
+              <div class="plegend">{@html renderLabel(f.line.includes('$') ? f.line : `$${plotLineTex(f.line)}$`)}</div>
             </foreignObject>
           {/each}
         {/if}

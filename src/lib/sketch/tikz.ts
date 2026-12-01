@@ -66,7 +66,7 @@ export function diagramTikz(shapes: Shape[], w: number, color: (c: string) => st
         break;
       }
       case 'plot': {
-        const spec = parsePlot(s.label ?? '', { defs, values: s.params });
+        const spec = parsePlot(s.label ?? '', { defs, values: s.params, hidden: s.hidden });
         if (spec.three) {
           // a 3D graph as on the page: the box's back, each patch shaded, back to front
           const g = plot3dGeometry(spec, s, s.view ?? VIEW, 18);

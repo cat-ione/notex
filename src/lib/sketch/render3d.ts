@@ -298,7 +298,7 @@ function fineWorker(): Worker | null {
  * again, with the note's definitions and its sliders' values, as `spec` was read here. Once it
  * resolves, render3d and paint3d draw it finely without waiting.
  */
-export function makeFine(spec: PlotSpec, label: string, values: Record<string, number> | undefined, defs: Defs | null | undefined): Promise<void> {
+export function makeFine(spec: PlotSpec, label: string, values: Record<string, number> | undefined, defs: Defs | null | undefined, hidden?: boolean[]): Promise<void> {
   if (solidReady(spec, GL_N)) return Promise.resolve();
   const w = fineWorker();
   const here = () => void solidOf(spec, GL_N);
@@ -310,6 +310,6 @@ export function makeFine(spec: PlotSpec, label: string, values: Record<string, n
       else meshes.set(adoptSolid(spec, GL_N, { ranges: d.ranges, scale: d.scale }), { data: d.data, fns: new Map(d.fns) });
       resolve();
     });
-    w.postMessage({ id, label, values: values ? { ...values } : undefined, defs: definedFrom(defs), n: GL_N } satisfies FineJob);
+    w.postMessage({ id, label, values: values ? { ...values } : undefined, hidden: hidden ? [...hidden] : undefined, defs: definedFrom(defs), n: GL_N } satisfies FineJob);
   });
 }

@@ -10,7 +10,7 @@
   import { NOTE_B, type Editor } from '$lib/editor.svelte';
   import { rowsOf, shownEnd } from '$lib/editor/graph.svelte';
   import { INKS } from '$lib/marks';
-  import { compile, curveColor, niceRange, pan3d, parsePlot, plot3dGeometry, plotGeometry, zoom3d, type Frame3d, SLIDER_ROW, sliderName, sliderValue, VIEW, type Slider } from '$lib/sketch/plot';
+  import { compile, curveColor, niceRange, withHidden, pan3d, parsePlot, plot3dGeometry, plotGeometry, zoom3d, type Frame3d, SLIDER_ROW, sliderName, sliderValue, VIEW, type Slider } from '$lib/sketch/plot';
   import { turned } from '$lib/sketch/sketcher.svelte';
   import { OPACITY } from '$lib/sketch/render3d';
   import type { Shape } from '$lib/sketch/shapes';
@@ -34,6 +34,9 @@
   const rowFn = $derived(g.rowFns(items, spec));
   /** The curves' own colours, as typed so far (by function, as the graph keeps them). */
   const colors = $derived(note ? g.colorsFor(items, spec ?? undefined) : undefined);
+  /** The curves hidden, and the graph as it's drawn without them (what it shows is fitted to those drawn). */
+  const hidden = $derived(note ? g.hiddenFor(items, spec ?? undefined) : undefined);
+  const drawnSpec = $derived(spec ? withHidden(spec, hidden) : null);
 
   // ── a row's colour ──
 
@@ -74,9 +77,9 @@
   let turnView = $state<[number, number] | null>(null);
   /** Its box (taller than the pane by its sliders' rows: they're beside it here, so out of sight below). */
   const box = $derived({ x: 0, y: 0, w: W, h: H + (spec?.sliders?.length ?? 0) * SLIDER_ROW });
-  const big = $derived(shape ? ({ ...shape, id: BIG, ...box, label, colors, view: turnView ?? shape.view } as Shape) : null);
+  const big = $derived(shape ? ({ ...shape, id: BIG, ...box, label, colors, hidden, view: turnView ?? shape.view } as Shape) : null);
   /** The 2D graph as laid out in its pane: its ranges and plotting area. */
-  const laid = () => (spec && !spec.three ? plotGeometry(spec, box, 60) : null);
+  const laid = () => (drawnSpec && !drawnSpec.three ? plotGeometry(drawnSpec, box, 60) : null);
   /**
    * The 2D graph's ranges and plotting area: as its label sets them, when it sets both (as it does
    * once it's panned or zoomed), without laying it out again; else as it's laid out.
@@ -321,13 +324,15 @@
               {@const i = rowFn[r]}
               {@const fn = i >= 0 ? spec?.fns[i] : undefined}
               {@const own = g.rowColor(items, r)}
+              {@const off = g.rowHidden(items, r)}
               <div class="row" class:cur={cur === r}>
                 <span class="num">{r + 1}</span>
                 <button
                   class="swatch"
+                  class:off
                   class:none={own === undefined && (!fn || fn.err)}
                   style:background={own !== undefined ? (own ? `var(--ink-${own})` : 'var(--fg)') : fn && !fn.err ? curveColor(i, shape.color, colors) : undefined}
-                  aria-label="colour of row {r + 1}"
+                  aria-label="colour of row {r + 1}{off ? ' (hidden)' : ''}"
                   aria-expanded={picking === r}
                   data-tip="colour"
                   onmousedown={(ev) => ev.stopPropagation()}
@@ -339,6 +344,11 @@
                     {#each CHOICES as ch (ch.name)}
                       <button class="dot" class:auto={ch.c === undefined} class:on={own === ch.c} style:background={ch.css || undefined} aria-label={ch.name} data-tip={ch.name} onclick={() => pick(r, ch.c)}></button>
                     {/each}
+                    <!-- (and not drawn at all: the curve hidden, its formula still in use) -->
+                    <span class="sep"></span>
+                    <button class="eye" class:on={off} aria-pressed={off} aria-label={off ? 'show the curve' : 'hide the curve'} data-tip={off ? 'show the curve' : 'hide the curve'} onclick={() => { run(() => g.toggleHidden(r)); picking = null; }}>
+                      <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8 12.1 12.5 8 12.5 1.5 8 1.5 8z" /><circle cx="8" cy="8" r="2" />{#if !off}<path d="M2.5 13.5l11-11" />{/if}</svg>
+                    </button>
                   </div>
                 {/if}
                 <div class="field" class:empty={emptyRow(s, e)} data-hint={r === 0 ? 'y = sin x' : 'another formula, or a = 2'}><span class="line">{#each items.slice(s, e) as it, k (it.id)}{#if it.t === 'c'}<span class="ch" class:lsel={ed.isSelected(NOTE_B, s + k)} data-nx={it.id}>{it.ch}</span>{:else}<MathView item={it} cursor={ed.drawings.inFormula && ed.o === s + k ? ed.mc : null} sel={ed.drawings.inFormula && ed.o === s + k ? ed.mathSelRange : null} selected={ed.isSelected(NOTE_B, s + k)} />{/if}{/each}{#if e < items.length}<span class="ch nl" data-nx={items[e].id}>&#8203;</span>{:else}<span class="eol">&#8203;</span>{/if}</span></div>
@@ -517,6 +527,45 @@
   .swatch.none {
     border: 1px dashed var(--muted);
     box-sizing: border-box;
+  }
+  /* (its curve hidden: a ring in its colour, the row's formula faded) */
+  .swatch.off {
+    background-clip: content-box !important;
+    padding: 3px;
+    border: 1.5px solid var(--muted);
+    box-sizing: border-box;
+  }
+  .row:has(.swatch.off) .field {
+    opacity: 0.55;
+  }
+  .sep {
+    width: 1px;
+    margin: 0 2px;
+    background: var(--border);
+  }
+  .eye {
+    display: grid;
+    place-items: center;
+    width: 22px;
+    height: 18px;
+    padding: 0;
+    border: none;
+    color: var(--muted);
+  }
+  .eye svg {
+    width: 16px;
+    height: 16px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.3;
+  }
+  .eye svg circle {
+    fill: currentColor;
+    stroke: none;
+  }
+  .eye:hover,
+  .eye.on {
+    color: var(--accent);
   }
   /* a row's colours, under its swatch */
   .colors {

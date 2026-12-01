@@ -41,11 +41,13 @@ export type Fn = {
   point?: () => number[];
   /** A vector field, (y, -x): its vector at each point. */
   field?: (x: number, y: number) => number[];
+  /** Not drawn (hidden in the graph's window); it still gives the others what it defines. */
+  hidden?: boolean;
 };
 /** A graph's slider: a letter it doesn't know (y = a sin x), its value, and how far the slider goes. */
 export type Slider = { name: string; value: number; lo: number; hi: number };
-/** What a graph is read with: the note's definitions (a = 2, f(x) = …), and its sliders' values (kept on the shape). */
-export type PlotCtx = { defs?: Defs | null; values?: Record<string, number> };
+/** What a graph is read with: the note's definitions (a = 2, f(x) = …), its sliders' values and the functions not drawn (kept on the shape). */
+export type PlotCtx = { defs?: Defs | null; values?: Record<string, number>; hidden?: (boolean | null)[] };
 /**
  * An inequality's region: where its `f` is below 0 (`strict`: < or >, its edge drawn dashed, as
  * not in it). `edge`: its edge given by one variable, when it is (y < x^2: y = x^2), to draw as
@@ -321,7 +323,13 @@ export function parsePlot(src: string, ctx: PlotCtx = {}): PlotSpec {
   });
   const key = `${ctx.defs ? defsId(ctx.defs) : 0}|${sliders.map((q) => q.value).join(',')}`;
   const more = { tr, thr, ranged, key, ...(sliders.length ? { sliders } : {}) };
-  return three ? { fns, xr, yr: yr ?? xr, piTicks, three, zr, ...more } : { fns, xr, yr, piTicks, ...more };
+  return withHidden(three ? { fns, xr, yr: yr ?? xr, piTicks, three, zr, ...more } : { fns, xr, yr, piTicks, ...more }, ctx.hidden);
+}
+
+/** A graph read, with the functions `hidden` says (by their place in it) not drawn. */
+export function withHidden(spec: PlotSpec, hidden: (boolean | null)[] | undefined): PlotSpec {
+  if (!hidden?.some((h) => h)) return spec;
+  return { ...spec, fns: spec.fns.map((f, i) => (hidden[i] ? { ...f, hidden: true } : f)), key: `${spec.key ?? ''}|hidden ${hidden.map((h) => (h ? 1 : 0)).join('')}` };
 }
 
 /**
@@ -634,7 +642,7 @@ export function plotGeometry(spec: PlotSpec, b: Box, samples = Math.max(120, Mat
   const pad = { l: 6, r: 6, t: 6, b: 6 + rows * SLIDER_ROW };
   const area: Box = { x: b.x + pad.l, y: b.y + pad.t, w: Math.max(10, b.w - pad.l - pad.r), h: Math.max(10, b.h - pad.t - pad.b) };
   let [x0, x1] = spec.xr;
-  const fs = spec.fns.filter((f) => f.f);
+  const fs = spec.fns.filter((f) => f.f && !f.hidden);
   // what each line draws: a curve y = … or x = … (an inequality's edge too, when it's given by
   // one variable), or one traced where it's 0; an inequality's region is shaded besides
   type Curve = { i: number; f: (a: number) => number; dash: boolean };
@@ -734,7 +742,7 @@ export function plotGeometry(spec: PlotSpec, b: Box, samples = Math.max(120, Mat
   const xticks = tx.filter((t) => Math.abs(t.v) > 1e-9 || ay === area.x).map((t) => ({ x: at(t.v, 0).x, y: Math.min(area.y + area.h - 2, ax + 12), label: t.label }));
   const yticks = ty.filter((t) => Math.abs(t.v) > 1e-9 || ax === area.y + area.h).map((t) => ({ x: Math.max(area.x + 2, ay - 4), y: at(0, t.v).y + 4, label: t.label }));
   const sliderRows = { y: area.y + area.h + 4, h: SLIDER_ROW };
-  return { curves, fills, dots, marks, sliderRows, ranges: { x: [x0, x1], y: [y0, y1] }, axes, grid, xticks, yticks, errors: spec.fns.filter((f) => f.err).map((f) => `${f.src}: ${f.err}`), area, at };
+  return { curves, fills, dots, marks, sliderRows, ranges: { x: [x0, x1], y: [y0, y1] }, axes, grid, xticks, yticks, errors: spec.fns.filter((f) => f.err && !f.hidden).map((f) => `${f.src}: ${f.err}`), area, at };
 }
 
 /** Each set of definitions a graph has been read with, by a number of its own (a graph read with others is drawn afresh). */
@@ -1038,7 +1046,7 @@ export function adoptSolid(spec: PlotSpec, n: number, box: { ranges: [Range, Ran
 }
 
 function buildSolid(spec: PlotSpec, n: number): Solid {
-  const fs = spec.fns.filter((f) => f.f);
+  const fs = spec.fns.filter((f) => f.f && !f.hidden);
   const xr = spec.xr, yr = spec.yr ?? spec.xr;
   // each curve by a parameter: its points as it goes
   const curves = fs.filter((f) => f.curve).map((fn) => {
@@ -1414,7 +1422,7 @@ export function plot3dGeometry(spec: PlotSpec, b: Box, view: View = VIEW, n = 32
     sliderRows: { y: area.y + area.h + 4, h: SLIDER_ROW },
     frame: { ranges: solid.ranges, scale: solid.scale, k: k3 },
     camera: { cx, cy, light: [lx, ly, lz] },
-    errors: spec.fns.filter((f) => f.err).map((f) => `${f.src}: ${f.err}`),
+    errors: spec.fns.filter((f) => f.err && !f.hidden).map((f) => `${f.src}: ${f.err}`),
     area,
   };
 }

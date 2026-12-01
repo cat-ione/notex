@@ -627,3 +627,17 @@ describe('a 3D surface with a jump', () => {
     expect(tall('z = 10 x\nx: -3..3\ny: -3..3\nz: -30..30')).toBeGreaterThan(0);
   });
 });
+
+describe('hidden functions', () => {
+  it('aren’t drawn, but what they define is still used, and colours keep their places', () => {
+    const spec = parsePlot('f(x) = x^2\ny = f(x) + 1', { hidden: [true] });
+    const g = plotGeometry(spec, { x: 0, y: 0, w: 300, h: 200 });
+    expect(g.curves.map((c) => c.i)).toEqual([1]);
+    expect(spec.fns[1].f!(2)).toBe(5);
+  });
+  it('are no part of the 3D box’s height', () => {
+    const z = (h?: boolean[]) => solidOf(parsePlot('z = x y\nz = 100 + x', { hidden: h }), 32).ranges[2][1];
+    expect(z([false, true])).toBeLessThan(50);
+    expect(z()).toBeGreaterThan(50);
+  });
+});

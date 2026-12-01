@@ -41,6 +41,8 @@ export class GraphEditing {
    * when the window closes (see colorsFor).
    */
   colors = $state<Record<Id, string>>({});
+  /** The rows whose curves aren't drawn, as `colors` has them (by each row's first item's id). */
+  hidden = $state<Record<Id, true>>({});
 
   /** The graph's shape. */
   get shape(): BoxShape | null {
@@ -60,12 +62,14 @@ export class GraphEditing {
     // (its functions' colours, on the rows that give them)
     const items = this.ed.noteEd.note?.blk.items ?? [];
     const fns = this.rowFns(items, parsePlot(s.label ?? '', { defs: this.ed.plotDefs, values: s.params }));
-    const colors: Record<Id, string> = {};
+    const colors: Record<Id, string> = {}, hidden: Record<Id, true> = {};
     rowsOf(items).forEach(([a, b], r) => {
       const c = s.colors?.[fns[r]];
       if (a < b && fns[r] >= 0 && c != null) colors[items[a].id] = c;
+      if (a < b && fns[r] >= 0 && s.hidden?.[fns[r]]) hidden[items[a].id] = true;
     });
     this.colors = colors;
+    this.hidden = hidden;
   }
 
   /** Keep what's typed and close the window. */
@@ -112,6 +116,30 @@ export class GraphEditing {
     if (!items || s >= e) return;
     const { [items[s].id]: _, ...rest } = this.colors;
     this.colors = c === undefined ? rest : { ...rest, [items[s].id]: c };
+  }
+
+  /** Whether row `r`'s curve is hidden. */
+  rowHidden(items: Item[], r: number): boolean {
+    const [s, e] = rowsOf(items)[r] ?? [0, 0];
+    return s < e && !!this.hidden[items[s].id];
+  }
+
+  /** Hide row `r`'s curve, or show it again. */
+  toggleHidden(r: number) {
+    const items = this.ed.noteEd.note?.blk.items;
+    const [s, e] = (items && rowsOf(items)[r]) ?? [0, 0];
+    if (!items || s >= e) return;
+    const { [items[s].id]: was, ...rest } = this.hidden;
+    this.hidden = was ? rest : { ...rest, [items[s].id]: true };
+  }
+
+  /** The rows hidden, as the graph keeps them: by function (undefined: none). */
+  hiddenFor(items: Item[], spec = parsePlot(this.label(items), { defs: this.ed.plotDefs, values: this.shape?.params })): boolean[] | undefined {
+    const fns = this.rowFns(items, spec), out: boolean[] = [];
+    rowsOf(items).forEach((_, r) => {
+      if (fns[r] >= 0 && this.rowHidden(items, r)) out[fns[r]] = true;
+    });
+    return out.length ? Array.from(out, (h) => !!h) : undefined;
   }
 
   /** The rows' colours as the graph keeps them: each function's, in the order it reads them (undefined: none of its own). */

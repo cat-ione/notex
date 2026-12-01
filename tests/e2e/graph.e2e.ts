@@ -784,3 +784,26 @@ test('a 3D graph is drawn again in the new theme’s colours when the theme chan
   await ed(page, (e) => e.updateConfig({ theme: 'paper' }));
   await expect.poll(() => page.locator('svg.canvas image.p3d').getAttribute('href'), { timeout: 10000 }).not.toBe(before);
 });
+
+test('a row’s curve can be hidden from its colours: not drawn, its formula still in use, kept with the graph', async ({ page }) => {
+  await graph(page);
+  await page.keyboard.type('f(x) = x^2');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('y = f(x) + 1');
+  await expect(page.locator('.graph-ed .pane .pcurve')).toHaveCount(2);
+  await page.locator('.graph-ed .swatch').first().click();
+  await page.locator('.graph-ed .colors').getByLabel('hide the curve').click();
+  await expect(page.locator('.graph-ed .colors')).toHaveCount(0);
+  await expect(page.locator('.graph-ed .pane .pcurve')).toHaveCount(1);
+  await expect(page.locator('.graph-ed .swatch').first()).toHaveClass(/off/);
+  await page.locator('.graph-ed .done').click();
+  expect((await shapes(page))[0].hidden).toEqual([true]);
+  // (in the note: one curve, no legend for one)
+  await expect(page.locator('svg.canvas .pcurve')).toHaveCount(1);
+  // shown again
+  await page.keyboard.press('Enter');
+  await page.locator('.graph-ed .swatch').first().click();
+  await page.locator('.graph-ed .colors').getByLabel('show the curve').click();
+  await page.keyboard.press('Escape');
+  expect((await shapes(page))[0].hidden).toBeUndefined();
+});
