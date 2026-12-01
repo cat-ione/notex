@@ -123,6 +123,15 @@ export function welcomeDoc(): Doc {
     ],
   });
 
+  const graphCurves = Object.assign(block(chars('A curve can go by t, as (sin 3t, sin 2t), or be polar, as r = cos 3θ'), 'diagram'), {
+    w: 680,
+    h: 230,
+    shapes: [
+      boxShape('plot', { x: 14, y: 12, w: 320, h: 206 }, { label: '$\\left(\\sin 3t,\\sin 2t\\right)$' }),
+      boxShape('plot', { x: 346, y: 12, w: 320, h: 206 }, { label: '$r=\\cos 3\\theta $\n$r=1+\\cos \\theta $' }),
+    ],
+  });
+
   // ── structure: boxes, a numbered formula and a reference to it, boxes to tick ──
   const inBox = (k: BoxKind, ...bs: Block[]) => {
     const id = uid();
@@ -160,6 +169,7 @@ export function welcomeDoc(): Doc {
       graph,
       graph3d,
       graphMore,
+      graphCurves,
 
       P('Theorems, proofs and lists to tick', 'h2'),
       ...inBox('definition', T(['The Fourier coefficients of ', M('f'), ' are ', M('\\hat f(n)=\\frac{1}{2\\pi}\\int_{-\\pi}^{\\pi} f(x)e^{-inx}\\,dx'), '.'])),

@@ -301,3 +301,35 @@ test('an inequality shades where it holds, its edge dashed for <', async ({ page
   await expect(page.locator('svg.canvas .pfill')).toHaveCount(1);
   await expect(page.locator('svg.canvas .pcurve.dash')).toHaveCount(1);
 });
+
+test('a curve by a parameter is drawn as t goes: (cos t, sin t), a circle', async ({ page }) => {
+  await graph(page);
+  await page.keyboard.type('(cos t, sin t)');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('svg.canvas .perr')).toHaveCount(0);
+  await expect(page.locator('svg.canvas g.plot path.pcurve')).toHaveCount(1);
+  expect((await plots(page))[0]).toMatch(/t/);
+  await page.locator('svg.canvas .plot').screenshot({ path: 'test-results/graph-param.png' });
+});
+
+test('a polar curve is drawn as θ goes: r = 1 + cos θ, a cardioid', async ({ page }) => {
+  await graph(page);
+  await page.keyboard.type('r = 1 + cos ' + B + 'theta');
+  await expect(page.locator('.palette')).toBeVisible();
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Enter');
+  expect((await plots(page))[0]).toContain(B + 'theta');
+  await expect(page.locator('svg.canvas .perr')).toHaveCount(0);
+  await expect(page.locator('svg.canvas g.plot path.pcurve')).toHaveCount(1);
+  await page.locator('svg.canvas .plot').screenshot({ path: 'test-results/graph-polar.png' });
+});
+
+test('a curve in 3D: (cos t, sin t, t) a helix, drawn as a line in the box', async ({ page }) => {
+  await graph(page);
+  await page.keyboard.type('(cos t, sin t, t)');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('svg.canvas .perr')).toHaveCount(0);
+  await expect(page.locator('svg.canvas .plot.three')).toHaveCount(1);
+  expect(await page.locator('svg.canvas .pline').count()).toBeGreaterThan(300);
+  await page.locator('svg.canvas .plot').screenshot({ path: 'test-results/graph-helix.png' });
+});

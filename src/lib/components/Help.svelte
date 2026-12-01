@@ -66,6 +66,7 @@
       ['\\graph', 'a graph: type what to plot as math, y = sin x (shift+enter adds another function; x: -pi..pi, y: -1..1); double-click it to change it'],
       ['x = y^2   x^2 + y^2 = 1', 'equations too: one solved for x, y or z is drawn from it, any other is traced where it holds (a circle, a sphere)'],
       ['y < x^2   x^2 + y^2 ≤ 1', 'an inequality shades where it holds (its edge dashed for < and >); in 3D, a solid'],
+      ['(\\cos t, \\sin t)   r = 1 + \\cos\\theta', 'a curve by t, or a polar one by θ (t: 0..pi and θ: 0..4pi set how much is drawn); (\\cos t, \\sin t, t) is a curve in 3D'],
       ['\\sum  \\int  \\frac{d}{dx}', 'a graph reads sums, integrals, derivatives, floor and ceiling, a log’s base, factorials and binomials as you type them'],
       ['z = x^2 + y^2', 'a graph with z in it, or an expression in x and y, is drawn in 3D (z: -1..1 sets the height); select it, then drag inside it or press alt+arrows to turn it'],
       ['hold the pen still', 'at the end of a rough line, box, circle or diamond to straighten it'],

@@ -22,7 +22,7 @@ with a lecture, and you can draw arrows, boxes and notes directly on parts of an
   across all your notes.
 - **Tables, diagrams and graphs.** Markdown tables that work like a spreadsheet, simple
   diagrams and flowcharts, and graphs of the functions, equations and inequalities you type in,
-  in 2D or 3D.
+  parametric and polar curves too, in 2D or 3D.
 - **Pen and touch.** Write and draw with a pen on a tablet, with a tool menu that opens where
   the pen is.
 - **Export and import.** Save a note as a PDF, copy it as LaTeX (drawings included), or save it as

@@ -108,6 +108,18 @@
         return rgb.get(i)!;
       };
       for (const q of g.patches) {
+        if (q.line) {
+          // (a curve's segment: in its own colour, as the svg draws it)
+          const [r0, g0, b0] = base(q.i), pts = q.pts!;
+          c.beginPath();
+          c.moveTo(pts[0], pts[1]);
+          c.lineTo(pts[2], pts[3]);
+          c.strokeStyle = `rgb(${r0},${g0},${b0})`;
+          c.lineWidth = 2;
+          c.lineCap = 'round';
+          c.stroke();
+          continue;
+        }
         const [r0, g0, b0] = base(q.i), t = (25 + q.lit * 75) / 100;
         const fill = `rgb(${Math.round(r0 * t)},${Math.round(g0 * t)},${Math.round(b0 * t)})`;
         const pts = q.pts!;
@@ -185,7 +197,7 @@
           <g clip-path="url(#plot-{s.id})">
             <!-- (a traced surface's patches are small triangles: their edges in their own colour, so no seams show) -->
             <!-- (thousands of them: written out at once, much faster than each as its own element) -->
-            {@html g.patches.map((q) => { const fill = patchFill(q.i, s.color, q.lit); return `<path class="psurf${q.mesh ? ' mesh' : ''}" d="${q.d}" fill="${fill}"${q.mesh ? '' : ` stroke="${fill}"`}/>`; }).join('')}
+            {@html g.patches.map((q) => { if (q.line) return `<path class="pline" d="${q.d}" stroke="${curveColor(q.i, s.color)}"/>`; const fill = patchFill(q.i, s.color, q.lit); return `<path class="psurf${q.mesh ? ' mesh' : ''}" d="${q.d}" fill="${fill}"${q.mesh ? '' : ` stroke="${fill}"`}/>`; }).join('')}
           </g>
           {/if}
           {#each g.ticks as t, i (i)}<text class="ptick" x={t.x} y={t.y} text-anchor={t.anchor}>{t.label}</text>{/each}
@@ -301,6 +313,12 @@
     stroke: color-mix(in srgb, #000 22%, transparent);
     stroke-width: 0.5;
     stroke-linejoin: round;
+  }
+  /* a curve in 3D: its segments, among the surfaces' patches */
+  :global(.pline) {
+    fill: none;
+    stroke-width: 2;
+    stroke-linecap: round;
   }
   .pturn,
   .pturn canvas {

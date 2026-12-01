@@ -43,7 +43,7 @@ describe('expressions in x', () => {
   ])('%s at %s is %s', (src, x, want) => {
     expect(compile(src)(x)).toBeCloseTo(want, 9);
   });
-  it.each([['x +'], ['(x'], ['t^2'], ['x $ 2'], ['sin']])('%s: says what is wrong', (src) => {
+  it.each([['x +'], ['(x'], ['q^2'], ['x $ 2'], ['sin']])('%s: says what is wrong', (src) => {
     expect(() => compile(src)).toThrow();
   });
 });
@@ -300,7 +300,7 @@ describe('a graph reads what typed math writes', () => {
     [R`\sum_{1}^{5}n`, /its letter/],
     [R`\int x`, /both its limits/],
     [R`\int_0^1 x`, /its d/],
-    [R`\frac{d}{dt}t`, /what's “t”/],
+    [R`\frac{d}{dq}q`, /what's “q”/],
   ])('%s says what is wrong', (src, err) => {
     expect(() => compile(src)).toThrow(err);
   });
@@ -359,5 +359,110 @@ describe('drawing a curve clearly', () => {
     const { contour } = await import('./plot');
     const [line] = contour((x, y) => x * x + y * y - 1, [-1.5, 1.5], [-1.5, 1.5], 22, 22);
     for (const [x, y] of line) expect(Math.hypot(x, y)).toBeCloseTo(1, 3);
+  });
+});
+
+describe('curves by a parameter, and polar ones', () => {
+  const R = String.raw;
+  const box = { x: 0, y: 0, w: 312, h: 212 };
+  const points = (d: string) => [...d.matchAll(/[ML](-?[\d.]+),(-?[\d.]+)/g)].map((m) => ({ x: +m[1], y: +m[2] }));
+  it('(cos t, sin t) is a circle: one closed, round line, framed on it', () => {
+    const spec = parsePlot(R`\left(\cos t,\sin t\right)`);
+    expect(spec.fns[0].err).toBeUndefined();
+    expect(spec.three).toBeFalsy();
+    const g = plotGeometry(spec, box);
+    const pts = points(g.curves[0].d);
+    expect(g.curves[0].d.match(/M/g)).toHaveLength(1);
+    expect(Math.hypot(pts[0].x - pts.at(-1)!.x, pts[0].y - pts.at(-1)!.y)).toBeLessThan(1);
+    const w = Math.max(...pts.map((p) => p.x)) - Math.min(...pts.map((p) => p.x));
+    const h = Math.max(...pts.map((p) => p.y)) - Math.min(...pts.map((p) => p.y));
+    expect(w / h).toBeCloseTo(1, 1);
+    expect(h).toBeGreaterThan(120);
+  });
+  it('t: sets how much is drawn (half a circle: from the right, over the top, to the left)', () => {
+    const g = plotGeometry(parsePlot('(cos t, sin t)\nt: 0..pi\nx: -2..2'), box);
+    const pts = points(g.curves[0].d), mid = g.at(0, 0);
+    expect(pts[0].x).toBeGreaterThan(mid.x + 10);
+    expect(pts.at(-1)!.x).toBeLessThan(mid.x - 10);
+    expect(pts.every((p) => p.y <= mid.y + 0.5)).toBe(true);
+    // (t's range is the curve's, not the graph's: x stays as written)
+    expect(parsePlot('(cos t, sin t)\nt: 0..pi').ranged).toBeFalsy();
+  });
+  it('a jump is not joined: (t, tan t)', () => {
+    const g = plotGeometry(parsePlot('(t, tan t)\nt: -3..3\nx: -3..3\ny: -5..5'), box);
+    // its three branches (asymptotes at ±π/2)
+    expect(g.curves[0].d.match(/M/g)).toHaveLength(3);
+  });
+  it('r = … of θ is drawn as θ goes: r = 2 a circle of radius 2', () => {
+    const spec = parsePlot('r = 2\nx: -3..3\ny: -3..3');
+    expect(spec.fns[0].err).toBeUndefined();
+    const g = plotGeometry(spec, box);
+    // (back in the graph's own coordinates: the box isn't square)
+    const o = g.at(0, 0), kx = (g.at(1, 0).x - o.x), ky = (o.y - g.at(0, 1).y);
+    for (const p of points(g.curves[0].d)) expect(Math.hypot((p.x - o.x) / kx, (o.y - p.y) / ky)).toBeCloseTo(2, 1);
+  });
+  it('a cardioid in LaTeX: r = 1 + cos θ, from θ = 0 (r = 2) round to 2π', () => {
+    const spec = parsePlot(R`$r=1+\cos \theta $`);
+    expect(spec.fns[0].err).toBeUndefined();
+    const g = plotGeometry(spec, box);
+    expect(g.curves[0].d.match(/M/g)).toHaveLength(1);
+    // framed on it: from x = 0 to 2, so its start (2, 0) is the furthest right
+    const pts = points(g.curves[0].d);
+    expect(pts[0].x).toBeCloseTo(Math.max(...pts.map((p) => p.x)), 0);
+  });
+  it('θ: sets θ’s range; θ written as plain text, or θ', () => {
+    for (const src of ['r = theta\ntheta: 0..4pi', 'r = θ\nθ: 0..4π', R`$r=\theta $` + '\n' + R`$\theta \colon 0\ldots 4\pi $`]) {
+      const spec = parsePlot(src);
+      expect(spec.fns[0].err).toBeUndefined();
+      expect(spec.thr![1]).toBeCloseTo(4 * Math.PI);
+      // the spiral reaches r = 4π
+      const at = spec.fns[0].curve!.at(4 * Math.PI);
+      expect(Math.hypot(at[0], at[1])).toBeCloseTo(4 * Math.PI);
+    }
+  });
+  it('r and θ in any other equation or inequality: r < 2 shaded, its edge the circle; θ = π/4 a ray', () => {
+    const spec = parsePlot('r < 2\nx: -3..3\ny: -3..3');
+    expect(spec.fns[0].region?.curve).toBeTruthy();
+    const g = plotGeometry(spec, box);
+    expect(g.fills[0].d).not.toBe('');
+    expect(g.curves[0].dash).toBe(true);
+    expect(spec.fns[0].f!(1, 1)).toBeLessThan(0);
+    expect(spec.fns[0].f!(2, 1)).toBeGreaterThan(0);
+    const ray = parsePlot(R`\theta = \pi/4` + '\nx: -3..3\ny: -3..3');
+    const rg = plotGeometry(ray, box), rp = points(rg.curves[0].d), o = rg.at(0, 0);
+    const kx = rg.at(1, 0).x - o.x, ky = o.y - rg.at(0, 1).y;
+    expect(rp.length).toBeGreaterThan(1);
+    // (only the ray up and right, not its other half)
+    for (const p of rp) expect((p.x - o.x) / kx).toBeCloseTo((o.y - p.y) / ky, 1), expect(p.x).toBeGreaterThan(o.x - 2);
+  });
+  it('a curve in 3D: (cos t, sin t, t) a helix, drawn as segments among the patches', async () => {
+    const { plot3dGeometry } = await import('./plot');
+    const spec = parsePlot('(cos t, sin t, t/4)');
+    expect(spec.three).toBe(true);
+    const g = plot3dGeometry(spec, { x: 0, y: 0, w: 300, h: 240 }, [-55, 28], 16);
+    const lines = g.patches.filter((q) => q.line);
+    expect(lines.length).toBeGreaterThan(300);
+    expect(lines.every((q) => !q.d.endsWith('Z'))).toBe(true);
+    expect(g.errors).toHaveLength(0);
+    // with a surface: both, and z = r a cone (r from x and y)
+    const both = plot3dGeometry(parsePlot('z = r\n(cos t, sin t, 1)\nx: -2..2\nz: 0..2'), { x: 0, y: 0, w: 300, h: 240 }, [-55, 28], 16);
+    expect(both.patches.some((q) => q.line) && both.patches.some((q) => q.mesh)).toBe(true);
+    expect(parsePlot('z = r').fns[0].f!(3, 4)).toBeCloseTo(5);
+  });
+  it('a curve by a parameter in LaTeX', async () => {
+    const { plotTex } = await import('./plot');
+    expect(plotTex('(cos t, sin t)')).toBe(R`\left(\cos t, \sin t\right)`);
+  });
+  it('says what’s wrong: t outside a curve, x in one, a point, r alone', () => {
+    const err = (s: string) => parsePlot(s).fns[0].err;
+    expect(err('y = t')).toMatch(/t goes in a curve/);
+    expect(err('(x, t)')).toMatch(/each of t/);
+    expect(err('(1, 2)')).toMatch(/point/);
+    expect(err('r^2')).toMatch(/r = /);
+    expect(err('(t, t, t, t)')).toMatch(/\(x, y\) or \(x, y, z\)/);
+  });
+  it('a bracket round only part of a line is not a curve: (x+1)(x-1)', () => {
+    expect(parsePlot('(x+1)(x-1)').fns[0].err).toBeUndefined();
+    expect(parsePlot('(x+1)(x-1)').fns[0].f!(3)).toBe(8);
   });
 });

@@ -67,6 +67,11 @@ export function diagramTikz(shapes: Shape[], w: number, color: (c: string) => st
           for (const l of g.back) out.push(`  \\draw[gray!60, thin] ${pt(l.x1, l.y1)} -- ${pt(l.x2, l.y2)};`);
           for (const q of g.patches) {
             const col = q.i === 0 && s.color ? color(s.color) : CURVES[q.i % CURVES.length];
+            if (q.line) {
+              const [a, b] = q.d.slice(1).split('L').map((c) => c.split(',').map(Number));
+              out.push(`  \\draw[${col}, semithick, line cap=round] ${pt(a[0], a[1])} -- ${pt(b[0], b[1])};`);
+              continue;
+            }
             const ps = q.d.slice(1, -1).split('L').map((c) => c.split(',').map(Number));
             // (as on the page: a grid's edges show, a traced surface's are its own colour)
             const fill = `${col}!${Math.round(25 + q.lit * 75)}!black`;
