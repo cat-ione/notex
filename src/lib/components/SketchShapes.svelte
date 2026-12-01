@@ -1,3 +1,19 @@
+<script module lang="ts">
+  import type { Id as ShapeId } from '$lib/model';
+  /**
+   * 3D graphs drawn finely (by key), for every diagram: a graph is drawn coarsely at once as it
+   * changes (a slider moved, typed in, panned), and finely once it's been still a moment (`due`,
+   * by shape). (Kept here, not in each diagram: a diagram drawn again, as when the note is laid
+   * out for paper, finds its graphs' pictures still made.)
+   */
+  const fineDrawn = new Map<string, unknown>();
+  const due = new Map<ShapeId, { key: string; release: () => void; timer?: ReturnType<typeof setTimeout> }>();
+  /** (one more fine drawing is ready: the graphs are drawn again) */
+  const fineReady = $state({ n: 0 });
+  /** The note's definitions the fine pictures were drawn with. */
+  const fineWith: { defs: unknown } = { defs: undefined };
+</script>
+
 <script lang="ts">
   // Shapes, drawn into an svg (a diagram's canvas, or the layer on top of the note): strokes,
   // lines with their heads, boxes, ellipses, diamonds and their labels; the selection and its
@@ -6,7 +22,7 @@
   import { compile, curveColor, parsePlot, solidReady, type PlotSpec, type View, sliderName, sliderValue, plot3dGeometry, plotGeometry, VIEW, type Plot3dGeom, type PlotGeom, type Slider } from '$lib/sketch/plot';
   import type { Defs } from '$lib/math/read';
   import { onMount } from 'svelte';
-  import { cssRgb, GL_N, OPACITY, QUICK_N, gl3d, makeFine, onLook, paint3d, ratio, render3d, type Look3d } from '$lib/sketch/render3d';
+  import { cssRgb, GL_N, OPACITY, QUICK_N, gl3d, hold, makeFine, onLook, paint3d, ratio, render3d, type Look3d } from '$lib/sketch/render3d';
   import { plotLineTex, renderLabel } from '$lib/labels';
   import {
     diamondPath, HL_PX, inkPoints, isBox, lineEnds, lineLabelBox, lookupIn, penOutline, smoothPath, strokePx,
@@ -86,14 +102,7 @@
   let themed = $state(0);
   onMount(() => onLook(() => themed++));
   const plots = new Map<string, Laid>();
-  /**
-   * 3D graphs drawn finely (by key): a graph is drawn coarsely at once as it changes (a slider
-   * moved, typed in, panned), and finely once it's been still a moment (`due`, by shape).
-   */
-  const fine = new Map<string, Laid>();
-  const due = new Map<Id, ReturnType<typeof setTimeout>>();
-  /** (one more fine drawing is ready: the graphs are drawn again) */
-  let ready = $state(0);
+  const fine = fineDrawn as Map<string, Laid>;
   /** The definitions the graphs kept were drawn with (others: drawn afresh). */
   let drawnWith: Defs | null = null;
   function plotOf(s: Shape & { x: number; y: number; w: number; h: number; label?: string; view?: [number, number]; params?: Record<string, number>; colors?: (string | null)[]; opacity?: number; hidden?: boolean[] }, turned = false): Laid {
@@ -114,21 +123,36 @@
         ({ three: true, ...plot3dGeometry(spec, box, view, n, false, true), picture, gl: { spec, view, box, n, look }, legend, sliders });
       if (!gl3d()) return { three: true, ...plot3dGeometry(spec, s, view, 32, turned), legend, sliders };
       if (!turned) {
-        clearTimeout(due.get(s.id));
-        due.set(s.id, setTimeout(async () => {
-          due.delete(s.id);
-          // (drawn in the worker where it can be; else here)
-          const rgb = spec.fns.map((_, i) => look.rgb(i));
-          const picture = (await makeFine(spec, s.label ?? '', s.params, defs, s.hidden, { box, view, pr: ratio(box), rgb, opacity: look.opacity })) ?? render3d(spec, box, view, look, GL_N);
-          if (!picture) return;
-          // (decoded first, so the picture shows at once in the canvas's place)
-          const im = new Image();
-          im.src = picture;
-          await im.decode().catch(() => {});
-          if (fine.size > 16) fine.clear();
-          fine.set(key, drawn(GL_N, picture));
-          ready++;
-        }, 120));
+        // (already to be drawn finely, or being drawn, as it is now: nothing more to do)
+        const was = due.get(s.id);
+        if (was?.key !== key) {
+          clearTimeout(was?.timer);
+          // (one to be drawn finely: a PDF being made waits for it, see settled3d; the one it
+          // replaces let go of only after, so there's no moment with none)
+          const release = hold();
+          was?.release();
+          const job: { key: string; release: () => void; timer?: ReturnType<typeof setTimeout> } = { key, release };
+          due.set(s.id, job);
+          job.timer = setTimeout(async () => {
+            try {
+              // (drawn in the worker where it can be; else here)
+              const rgb = spec.fns.map((_, i) => look.rgb(i));
+              const picture = (await makeFine(spec, s.label ?? '', s.params, defs, s.hidden, { box, view, pr: ratio(box), rgb, opacity: look.opacity })) ?? render3d(spec, box, view, look, GL_N);
+              if (!picture) return;
+              // (decoded first, so the picture shows at once in the canvas's place)
+              const im = new Image();
+              im.src = picture;
+              await im.decode().catch(() => {});
+              fine.set(key, drawn(GL_N, picture));
+              // (the oldest let go, not all: one just made for another graph stays)
+              for (const k of fine.keys()) if (fine.size > 24) fine.delete(k);
+              fineReady.n++;
+            } finally {
+              if (due.get(s.id) === job) due.delete(s.id);
+              release();
+            }
+          }, 120);
+        }
       }
       return drawn(solidReady(spec, GL_N) ? GL_N : QUICK_N, null);
     };
@@ -138,8 +162,10 @@
       const legend = spec.fns.flatMap((f, i) => (f.hidden ? [] : [{ line: f.line, i }])), sliders = spec.sliders ?? [];
       return spec.three ? three(spec, true) : { ...plotGeometry(spec, s), legend, sliders };
     }
-    if (defs !== drawnWith) plots.clear(), fine.clear(), (drawnWith = defs);
-    void ready;
+    if (defs !== drawnWith) plots.clear(), (drawnWith = defs);
+    // (the fine pictures, every diagram's: drawn again only once the note's definitions change)
+    if (defs !== fineWith.defs) fine.clear(), (fineWith.defs = defs);
+    void fineReady.n;
     const done = fine.get(key);
     if (done) return done;
     let g = plots.get(key);

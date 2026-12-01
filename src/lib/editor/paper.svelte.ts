@@ -1,6 +1,7 @@
 // The note on paper: laying it out as it will be printed, and making the PDF (written by the
 // Windows app, or in the browser sheet by sheet). Part of the Editor (see editor.svelte.ts).
 
+import { settled3d } from '../sketch/render3d';
 import { flushSync, tick } from 'svelte';
 import { parseInline } from '../markdown';
 import * as F from '../files';
@@ -126,6 +127,8 @@ export class Paper {
     if (!path) return;
     this.beginPrint();
     try {
+      // (3D graphs drawn again in the PDF's theme first)
+      await settled3d();
       await F.savePdf(path, C.PAPERS[this.ed.config.pdf.paper] ?? C.PAPERS.A4, C.PAPER_MARGIN);
       this.ed.flash(`saved ${path.split(/[\\/]/).pop()}`);
     } catch (e) {
@@ -243,6 +246,8 @@ export class Paper {
       const paper = C.PAPERS[this.ed.config.pdf.paper] ?? C.PAPERS.A4;
       const bg = hexColour(getComputedStyle(document.documentElement).getPropertyValue('--bg').trim() || '#ffffff');
       const making = (this.pdfMaking = { count: 0, drawing: [], pictures: [], paper: paper.w / paper.h, margin: C.PAPER_MARGIN / paper.w, bg, theme });
+      // (3D graphs drawn again in the PDF's theme first)
+      await settled3d();
       const blob = await pdfOf(
         this.ed.page,
         { w: paper.w, h: paper.h, margin: C.PAPER_MARGIN, textHeight: (paper.h - 2 * C.PAPER_MARGIN) * 96, bg },

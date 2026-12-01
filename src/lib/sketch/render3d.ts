@@ -103,7 +103,16 @@ const lookers = new Set<() => void>();
 let watching: MutationObserver | null = null;
 export function onLook(f: () => void): () => void {
   if (!watching && typeof MutationObserver !== 'undefined') {
+    // (only when the colours change: a style added for something else, as many are, isn't a new theme)
+    const colours = () => {
+      const cs = getComputedStyle(document.documentElement);
+      return ['--fg', '--bg', '--accent', '--ink-red', '--ink-green', '--ink-blue', '--ink-purple'].map((v) => cs.getPropertyValue(v).trim()).join('|');
+    };
+    let seen = colours();
     watching = new MutationObserver(() => {
+      const now = colours();
+      if (now === seen) return;
+      seen = now;
       rgbs.clear();
       for (const g of lookers) g();
     });
@@ -115,6 +124,33 @@ export function onLook(f: () => void): () => void {
 }
 
 // ── drawing finely, off the page ──
+
+/** 3D graphs still to be drawn finely (see SketchShapes), and what waits till there are none. */
+let busy = 0;
+let waiters: (() => void)[] = [];
+/** One more graph to be drawn finely: call what's returned once it is (or it no longer will be). */
+export function hold(): () => void {
+  busy++;
+  let done = false;
+  return () => {
+    if (done) return;
+    done = true;
+    if (--busy) return;
+    const w = waiters;
+    waiters = [];
+    for (const f of w) f();
+  };
+}
+/**
+ * Once every 3D graph is drawn finely (waiting `ms` at most): as a PDF is made, so its graphs
+ * are as the screen shows them (in the PDF's theme, drawn again a moment after it applies).
+ */
+export async function settled3d(ms = 8000) {
+  // (a frame or two for the graphs to see the change, and start)
+  for (let k = 0; k < 2; k++) await new Promise((r) => requestAnimationFrame(r));
+  if (!busy) return;
+  await Promise.race([new Promise<void>((r) => waiters.push(r)), new Promise((r) => setTimeout(r, ms))]);
+}
 
 /** The worker that makes fine surfaces (null: none to be had, so they're made here). */
 let worker: Worker | null | undefined;
