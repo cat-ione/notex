@@ -43,7 +43,7 @@ export const FUNCS: Record<string, (...a: number[]) => number> = {
   sin: Math.sin, cos: Math.cos, tan: Math.tan,
   sec: (x) => 1 / Math.cos(x), csc: (x) => 1 / Math.sin(x), cot: (x) => 1 / Math.tan(x),
   asin: Math.asin, acos: Math.acos, atan: Math.atan, arcsin: Math.asin, arccos: Math.acos, arctan: Math.atan,
-  sinh: Math.sinh, cosh: Math.cosh, tanh: Math.tanh, asinh: Math.asinh, acosh: Math.acosh, atanh: Math.atanh,
+  sinh: Math.sinh, cosh: Math.cosh, tanh: Math.tanh, asinh: Math.asinh, acosh: Math.acosh, atanh: Math.atanh, arsinh: Math.asinh, arcosh: Math.acosh, artanh: Math.atanh,
   exp: Math.exp, ln: Math.log, log: Math.log10, lg: Math.log10, log2: Math.log2,
   sqrt: Math.sqrt, cbrt: Math.cbrt, abs: Math.abs, floor: Math.floor, ceil: Math.ceil, round: Math.round,
   sgn: Math.sign, sign: Math.sign, min: Math.min, max: Math.max, Gamma: gamma,
@@ -59,8 +59,12 @@ const CONSTS: Record<string, number> = { pi: Math.PI, e: Math.E, tau: 2 * Math.P
  */
 export type Tok = { t: 'num'; v: number } | { t: 'id'; v: string } | { t: 'cmd'; v: string } | { t: 'op'; v: string };
 
-/** Words read as one, written as plain text or typed as letters: function names and constants. */
-const WORD = /^(theta|arcsin|arccos|arctan|asinh|acosh|atanh|asin|acos|atan|sinh|cosh|tanh|sqrt|cbrt|floor|ceil|round|log2|sign|sin|cos|tan|sec|csc|cot|exp|abs|sgn|min|max|tau|ln|log|lg|pi)/;
+/**
+ * Words read as one, written as plain text or typed as letters: function names and constants.
+ * (Not asin, acos, atan: typed as letters, a sin x is far likelier than arcsin; that's arcsin,
+ * \arcsin or \sin^{-1}.)
+ */
+const WORD = /^(theta|arcsin|arccos|arctan|arsinh|arcosh|artanh|sinh|cosh|tanh|sqrt|cbrt|floor|ceil|round|log2|sign|sin|cos|tan|sec|csc|cot|exp|abs|sgn|min|max|tau|ln|log|lg|pi)/;
 /** Commands that mean nothing here: spacing, and how big a bracket or operator is drawn. */
 const IGNORED = new Set(['quad', 'qquad', 'displaystyle', 'textstyle', 'limits', 'nolimits', 'big', 'Big', 'bigg', 'Bigg', 'bigl', 'bigr', 'Bigl', 'Bigr', ',', ';', ':', '!', ' ']);
 

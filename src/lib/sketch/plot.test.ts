@@ -641,3 +641,12 @@ describe('hidden functions', () => {
     expect(z()).toBeGreaterThan(50);
   });
 });
+
+describe('a letter before a function’s name', () => {
+  it('a sin x typed as letters is a times sin x (a slider), not arcsin', () => {
+    const spec = parsePlot('y = asinx');
+    expect(spec.sliders?.map((s) => s.name)).toEqual(['a']);
+    expect(spec.fns[0].f!(Math.PI / 2)).toBeCloseTo(1);
+    expect(parsePlot('y = arcsin x').fns[0].f!(1)).toBeCloseTo(Math.PI / 2);
+  });
+});
