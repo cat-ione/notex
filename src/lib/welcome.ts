@@ -113,6 +113,15 @@ export function welcomeDoc(): Doc {
       boxShape('plot', { x: 386, y: 12, w: 280, h: 276 }, { label: '$x^{2}+y^{2}+z^{2}=1$', view: [-50, 24] }),
     ],
   });
+  const graphMore = Object.assign(block(chars('An inequality shades where it holds; sums, integrals and derivatives are worked out'), 'diagram'), {
+    w: 680,
+    h: 230,
+    shapes: [
+      // (x and y to the same scale: the disc round)
+      boxShape('plot', { x: 14, y: 12, w: 220, h: 206 }, { label: '$x^{2}+y^{2}\\le 4$\n$y<x$\n$x:-3..3$\n$y:-2.8..2.8$' }),
+      boxShape('plot', { x: 250, y: 12, w: 416, h: 206 }, { label: '$y=\\int_{0}^{x}e^{-t^{2}}dt$\n$y=\\frac{d}{dx}e^{-x^{2}}$\n$x:-3..3$' }),
+    ],
+  });
 
   // ── structure: boxes, a numbered formula and a reference to it, boxes to tick ──
   const inBox = (k: BoxKind, ...bs: Block[]) => {
@@ -150,6 +159,7 @@ export function welcomeDoc(): Doc {
       P('On a tablet: tap the pen’s side button, or hold a finger still, for a ring of tools round it (on a selection: what to do with it); drag with the side button to lasso. Two fingers tapped undo, three redo, and a pinch zooms. A tap on the text brings up the touch keyboard.'),
       graph,
       graph3d,
+      graphMore,
 
       P('Theorems, proofs and lists to tick', 'h2'),
       ...inBox('definition', T(['The Fourier coefficients of ', M('f'), ' are ', M('\\hat f(n)=\\frac{1}{2\\pi}\\int_{-\\pi}^{\\pi} f(x)e^{-inx}\\,dx'), '.'])),

@@ -273,3 +273,31 @@ test('esc in the commands over a graph’s formula closes them, not the formula 
   await page.keyboard.press('Enter');
   expect((await plots(page))[0]).toMatch(/^\$y=.*x\$$/);
 });
+
+test('a graph draws what typed math writes: floor from \\floor, a factorial, a log’s base', async ({ page }) => {
+  await graph(page);
+  await page.keyboard.type('y = ' + B + 'floor');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('x');
+  await page.keyboard.press('Shift+Enter');
+  await page.keyboard.type('y = x!');
+  await page.keyboard.press('Shift+Enter');
+  await page.keyboard.type('y = log_2 x');
+  await page.keyboard.press('Enter');
+  const [label] = await plots(page);
+  expect(label).toContain(B + 'lfloor');
+  expect(label).toContain('x!');
+  // (log typed as letters, or as \log: either is read)
+  expect(label).toMatch(/log\s*_\{2\}/);
+  await expect(page.locator('svg.canvas .perr')).toHaveCount(0);
+  await expect(page.locator('svg.canvas g.plot path.pcurve')).toHaveCount(3);
+});
+
+test('an inequality shades where it holds, its edge dashed for <', async ({ page }) => {
+  await graph(page);
+  await page.keyboard.type('y < x^2');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('svg.canvas .perr')).toHaveCount(0);
+  await expect(page.locator('svg.canvas .pfill')).toHaveCount(1);
+  await expect(page.locator('svg.canvas .pcurve.dash')).toHaveCount(1);
+});

@@ -83,13 +83,19 @@ export function diagramTikz(shapes: Shape[], w: number, color: (c: string) => st
         for (const l of g.axes) out.push(`  \\draw[gray, thin] ${pt(l.x1, l.y1)} -- ${pt(l.x2, l.y2)};`);
         for (const t of g.xticks) out.push(`  \\node[font=\\tiny, gray] at ${pt(t.x, t.y - 3)} {${tickTex(t.label)}};`);
         for (const t of g.yticks) out.push(`  \\node[font=\\tiny, gray, anchor=east] at ${pt(t.x, t.y - 3)} {${tickTex(t.label)}};`);
+        // an inequality's region, shaded as on the page: its cells, one fill
+        for (const f of g.fills) {
+          const col = f.i === 0 && s.color ? color(s.color) : CURVES[f.i % CURVES.length];
+          const cells = f.d.split('M').filter(Boolean).map((cell) => cell.replace(/Z$/, '').split('L').map((q) => q.split(',').map(Number)));
+          if (cells.length) out.push(`  \\fill[${col}, opacity=0.18] ${cells.map((c) => `${c.map(([x, y]) => pt(x, y)).join(' -- ')} -- cycle`).join(' ')};`);
+        }
         for (const c of g.curves) {
           const col = c.i === 0 && s.color ? color(s.color) : CURVES[c.i % CURVES.length];
           for (const seg of c.d.split('M').filter(Boolean)) {
             const ps = seg.split('L').map((q) => q.split(',').map(Number)).filter((q) => q.length === 2 && q.every(Number.isFinite));
             // (within the graph's box: what's beyond it is cut off, as on the page)
             const inBox = ps.map(([x, y]) => [x, Math.max(g.area.y, Math.min(g.area.y + g.area.h, y))]);
-            if (inBox.length > 1) out.push(`  \\draw[${col}${s.width ? `, ${WIDTH[(s.width ?? 2) - 1]}` : ''}${s.dash ? ', dashed' : ''}] plot coordinates {${inBox.map(([x, y]) => pt(x, y)).join(' ')}};`);
+            if (inBox.length > 1) out.push(`  \\draw[${col}${s.width ? `, ${WIDTH[(s.width ?? 2) - 1]}` : ''}${s.dash || c.dash ? ', dashed' : ''}] plot coordinates {${inBox.map(([x, y]) => pt(x, y)).join(' ')}};`);
           }
         }
         break;

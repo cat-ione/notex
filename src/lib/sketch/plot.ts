@@ -21,7 +21,12 @@ import type { Box } from './shapes';
  * variable it gives (y = …, x = …, z = …), `f` that variable's value from the others; null: an
  * equation that holds where `f` is 0.
  */
-export type Fn = { src: string; line: string; solve?: Axis | null; f: ((x: number, y?: number, z?: number) => number) | null; err?: string };
+export type Fn = { src: string; line: string; solve?: Axis | null; f: ((x: number, y?: number, z?: number) => number) | null; err?: string; region?: Region };
+/**
+ * An inequality's region: where its `f` is below 0 (`strict`: < or >, its edge drawn dashed, as
+ * not in it). `edge`: its edge given by one variable, when it is (y < x^2: y = x^2), to draw as one.
+ */
+export type Region = { strict: boolean; edge?: { solve: Axis; f: Fn3 } };
 export type Axis = 'x' | 'y' | 'z';
 /**
  * A graph's label read. `three`: a graph of surfaces, its y range where y goes (else the x
@@ -38,96 +43,122 @@ export type PlotSpec = {
   ranged?: boolean;
 };
 
+/** Γ(x) (Lanczos; to the left of ½ by reflection). */
+function gamma(x: number): number {
+  if (x < 0.5) return Math.PI / (Math.sin(Math.PI * x) * gamma(1 - x));
+  const g = 7, c = [0.99999999999980993, 676.5203681218851, -1259.1392167224028, 771.32342877765313, -176.61502916214059, 12.507343278686905, -0.13857109526572012, 9.9843695780195716e-6, 1.5056327351493116e-7];
+  x -= 1;
+  let a = c[0];
+  const t = x + g + 0.5;
+  for (let k = 1; k < g + 2; k++) a += c[k] / (x + k);
+  return Math.sqrt(2 * Math.PI) * Math.pow(t, x + 0.5) * Math.exp(-t) * a;
+}
+/** x! (whole numbers exactly; between them, Γ(x + 1); none at the negative whole numbers). */
+function factorial(x: number): number {
+  if (Number.isInteger(x)) {
+    if (x < 0) return NaN;
+    let p = 1;
+    for (let k = 2; k <= x && p < Infinity; k++) p *= k;
+    return p;
+  }
+  return gamma(x + 1);
+}
+/** n choose k (a whole k: the product, for any n; else by Γ). */
+function binomial(n: number, k: number): number {
+  if (Number.isInteger(k)) {
+    if (k < 0) return 0;
+    let p = 1;
+    for (let j = 0; j < k; j++) p *= (n - j) / (j + 1);
+    return p;
+  }
+  return gamma(n + 1) / (gamma(k + 1) * gamma(n - k + 1));
+}
+
 const FUNCS: Record<string, (...a: number[]) => number> = {
   sin: Math.sin, cos: Math.cos, tan: Math.tan,
   sec: (x) => 1 / Math.cos(x), csc: (x) => 1 / Math.sin(x), cot: (x) => 1 / Math.tan(x),
   asin: Math.asin, acos: Math.acos, atan: Math.atan, arcsin: Math.asin, arccos: Math.acos, arctan: Math.atan,
-  sinh: Math.sinh, cosh: Math.cosh, tanh: Math.tanh,
+  sinh: Math.sinh, cosh: Math.cosh, tanh: Math.tanh, asinh: Math.asinh, acosh: Math.acosh, atanh: Math.atanh,
   exp: Math.exp, ln: Math.log, log: Math.log10, lg: Math.log10, log2: Math.log2,
   sqrt: Math.sqrt, cbrt: Math.cbrt, abs: Math.abs, floor: Math.floor, ceil: Math.ceil, round: Math.round,
-  sgn: Math.sign, sign: Math.sign, min: Math.min, max: Math.max,
+  sgn: Math.sign, sign: Math.sign, min: Math.min, max: Math.max, Gamma: gamma,
 };
-const CONSTS: Record<string, number> = { pi: Math.PI, 'π': Math.PI, e: Math.E, tau: 2 * Math.PI, 'τ': 2 * Math.PI };
+/** A function to the power −1 is its inverse: \sin^{-1} x is arcsin x. */
+const INVERSE: Record<string, string> = { sin: 'asin', cos: 'acos', tan: 'atan', sinh: 'asinh', cosh: 'acosh', tanh: 'atanh' };
+const CONSTS: Record<string, number> = { pi: Math.PI, e: Math.E, tau: 2 * Math.PI };
 
-type Tok = { t: 'num'; v: number } | { t: 'id'; v: string } | { t: 'op'; v: string };
+/**
+ * A piece of what's plotted: a number, a letter or a word that names something (sin, pi:
+ * older notes have them as plain text), a LaTeX command (without its backslash; \{ is `{`),
+ * or a character.
+ */
+type Tok = { t: 'num'; v: number } | { t: 'id'; v: string } | { t: 'cmd'; v: string } | { t: 'op'; v: string };
 
-/** LaTeX's ways of writing what this reads, as it reads them: \frac{a}{b}, \sqrt{x}, \cdot, \sin… */
-function unlatex(s: string): string {
-  // (a fraction or a root may hold braces of its own, as typed math writes them: \frac{x^{2}}{4})
-  let out = '';
-  let i = 0;
-  const arg = (): string => {
-    while (s[i] === ' ') i++;
-    if (s[i] !== '{') {
-      const one = /^\\[a-zA-Z]+|^./s.exec(s.slice(i))?.[0] ?? '';
-      i += one.length;
-      return unlatex(one);
-    }
-    let depth = 0, j = i;
-    for (; j < s.length; j++) {
-      if (s[j] === '{') depth++;
-      else if (s[j] === '}' && !--depth) break;
-    }
-    const inner = s.slice(i + 1, j);
-    i = j + 1;
-    return unlatex(inner);
-  };
-  while (i < s.length) {
-    const head = /^\\(?:[dt]?frac|sqrt|operatorname|mathrm|text)(?![a-zA-Z])/.exec(s.slice(i))?.[0];
-    if (!head) {
-      out += s[i++];
-      continue;
-    }
-    i += head.length;
-    if (head.endsWith('frac')) out += `((${arg()})/(${arg()}))`;
-    else if (head === '\\sqrt') {
-      // \sqrt[3]{x}: the cube root
-      const n = /^\s*\[([^\]]*)\]/.exec(s.slice(i));
-      if (n) i += n[0].length;
-      out += n ? `((${arg()})^(1/(${unlatex(n[1])})))` : `sqrt(${arg()})`;
-    } else out += ` ${arg()} `;
-  }
-  s = out;
-  return s
-    .replace(/\\left|\\right|\\[,;:! ]|\\quad/g, ' ')
-    .replace(/\\cdot|\\times/g, '*')
-    .replace(/\\([a-zA-Z]+)/g, '$1')
-    .replace(/[{[]/g, '(')
-    .replace(/[}\]]/g, ')')
-    .replace(/[−–]/g, '-')
-    .replace(/[·×]/g, '*');
-}
+/** Words read as one, written as plain text or typed as letters: function names and constants. */
+const WORD = /^(arcsin|arccos|arctan|asinh|acosh|atanh|asin|acos|atan|sinh|cosh|tanh|sqrt|cbrt|floor|ceil|round|log2|sign|sin|cos|tan|sec|csc|cot|exp|abs|sgn|min|max|tau|ln|log|lg|pi)/;
+/** Commands that mean nothing here: spacing, and how big a bracket or operator is drawn. */
+const IGNORED = new Set(['quad', 'qquad', 'displaystyle', 'textstyle', 'limits', 'nolimits', 'big', 'Big', 'bigg', 'Bigg', 'bigl', 'bigr', 'Bigl', 'Bigr', ',', ';', ':', '!', ' ']);
+
+/** Characters that stand for a command or another character. */
+const UNICODE: Record<string, Tok[]> = {
+  'π': [{ t: 'cmd', v: 'pi' }], 'τ': [{ t: 'cmd', v: 'tau' }], '∞': [{ t: 'cmd', v: 'infty' }],
+  '≤': [{ t: 'cmd', v: 'le' }], '≥': [{ t: 'cmd', v: 'ge' }], '≠': [{ t: 'cmd', v: 'ne' }],
+  '·': [{ t: 'op', v: '*' }], '×': [{ t: 'op', v: '*' }], '−': [{ t: 'op', v: '-' }], '–': [{ t: 'op', v: '-' }],
+  '²': [{ t: 'op', v: '^' }, { t: 'num', v: 2 }], '³': [{ t: 'op', v: '^' }, { t: 'num', v: 3 }],
+};
 
 function tokens(src: string): Tok[] {
   const out: Tok[] = [];
-  const s = unlatex(src);
-  for (let i = 0; i < s.length; ) {
-    const c = s[i];
+  for (let i = 0; i < src.length; ) {
+    const c = src[i];
     if (/\s/.test(c)) {
       i++;
       continue;
     }
-    const num = /^(\d+\.?\d*|\.\d+)(e[+-]?\d+)?/i.exec(s.slice(i));
+    if (c === '\\') {
+      const name = /^\\([a-zA-Z]+|.)/.exec(src.slice(i))![1];
+      i += name.length + 1;
+      if (IGNORED.has(name)) continue;
+      // \operatorname{sgn}, \mathrm{d}, \text{floor}: the word inside
+      if (name === 'operatorname' || name === 'mathrm' || name === 'text' || name === 'textrm' || name === 'mathit') {
+        const m = /^\s*\{\s*([^{}]*?)\s*\}/.exec(src.slice(i));
+        if (m) {
+          i += m[0].length;
+          out.push({ t: 'id', v: m[1] });
+          continue;
+        }
+      }
+      out.push({ t: 'cmd', v: name });
+      continue;
+    }
+    const num = /^(\d+\.?\d*|\.\d+)(e[+-]?\d+)?/i.exec(src.slice(i));
     if (num && /[\d.]/.test(c)) {
       // (an `e` after a number that isn't an exponent is the constant: 2e is 2·e)
-      const m = num[2] && /^e[+-]?\d/i.test(s.slice(i + num[1].length)) ? num[0] : num[1];
+      const m = num[2] && /^e[+-]?\d/i.test(src.slice(i + num[1].length)) ? num[0] : num[1];
       out.push({ t: 'num', v: parseFloat(m) });
       i += m.length;
       continue;
     }
-    const id = /^(arcsin|arccos|arctan|asin|acos|atan|sinh|cosh|tanh|sqrt|cbrt|floor|ceil|round|log2|sign|sin|cos|tan|sec|csc|cot|exp|abs|sgn|min|max|tau|ln|log|lg|pi|[a-zA-Zπτ])/.exec(s.slice(i));
-    if (id) {
-      out.push({ t: 'id', v: id[1] });
-      i += id[1].length;
+    if (/[a-zA-Z]/.test(c)) {
+      const w = WORD.exec(src.slice(i))?.[1] ?? c;
+      out.push({ t: 'id', v: w });
+      i += w.length;
       continue;
     }
-    if ('+-*/^(),|'.includes(c)) {
-      out.push({ t: 'op', v: c });
+    if (UNICODE[c]) {
+      out.push(...UNICODE[c]);
       i++;
       continue;
     }
-    if (c === '²' || c === '³') {
-      out.push({ t: 'op', v: '^' }, { t: 'num', v: c === '²' ? 2 : 3 });
+    // (!=, <=, >= as plain text writes them)
+    const two = { '!=': 'ne', '<=': 'le', '>=': 'ge' }[src.slice(i, i + 2)];
+    if (two) {
+      out.push({ t: 'cmd', v: two });
+      i += 2;
+      continue;
+    }
+    if ('+-*/^_()[]{}|,!=<>'.includes(c)) {
+      out.push({ t: 'op', v: c });
       i++;
       continue;
     }
@@ -136,20 +167,436 @@ function tokens(src: string): Tok[] {
   return out;
 }
 
-type Node = (x: number, y: number, z: number) => number;
-/** An expression read: as a function, and as LaTeX (`br`: in brackets a fraction or a script doesn't need). */
-type Expr = { f: Node; tex: string; br?: boolean };
+/** The variables' values as an expression is worked out (x, y, z, and a sum's or an integral's own). */
+type Scope = Record<string, number>;
+type Ev = (s: Scope) => number;
+/** An expression read: worked out, and as LaTeX (`br`: in brackets a fraction or a script doesn't need). */
+type Expr = { f: Ev; tex: string; br?: boolean };
+/** An expression read whole, and the plot's variables in it. */
+type Read = Expr & { vars: Set<Axis> };
 
 /** LaTeX's names for the functions it sets upright itself; the rest are \operatorname. */
 const TEX_OPS = new Set('sin cos tan sec csc cot arcsin arccos arctan sinh cosh tanh exp ln log lg min max'.split(' '));
-const TEX_CONSTS: Record<string, string> = { pi: '\\pi ', 'π': '\\pi ', e: 'e', tau: '\\tau ', 'τ': '\\tau ' };
+const TEX_CONSTS: Record<string, string> = { pi: '\\pi ', e: 'e', tau: '\\tau ' };
 /** What's in brackets, without them (a fraction's or a script's own braces group it). */
 const bare = (e: Expr) => (e.br ? e.tex.slice('\\left('.length, -'\\right)'.length) : e.tex);
+const RELATIONS: Record<string, string> = { '=': '=', '<': '<', '>': '>', le: '≤', leq: '≤', leqslant: '≤', ge: '≥', geq: '≥', geqslant: '≥', lt: '<', gt: '>', ne: '≠', neq: '≠' };
+const relOf = (t: Tok | undefined) => (t && (t.t === 'op' || t.t === 'cmd') ? RELATIONS[t.v] : undefined);
+
+/** A line split at its relations (=, <, ≤…) outside any brackets: its sides, and the relations between them. */
+function relations(ts: Tok[]): { sides: [number, number][]; rels: string[] } {
+  const sides: [number, number][] = [], rels: string[] = [];
+  let depth = 0, from = 0;
+  ts.forEach((t, k) => {
+    if (t.t === 'op' && '([{'.includes(t.v)) depth++;
+    else if (t.t === 'op' && ')]}'.includes(t.v)) depth--;
+    else if (t.t === 'cmd' && t.v === 'left') depth++;
+    else if (t.t === 'cmd' && t.v === 'right') depth--;
+    else if (depth === 0 && relOf(t)) sides.push([from, k]), rels.push(relOf(t)!), (from = k + 1);
+  });
+  sides.push([from, ts.length]);
+  return { sides, rels };
+}
+
+/** An expression in `ts` from `a` to `b`, read: worked out, as LaTeX, and its variables. */
+function readTokens(ts: Tok[], a: number, b: number): Read {
+  let i = a, end = b, inAbs = 0;
+  /** The letters a sum or an integral gives values to, inside it. */
+  const bound: string[] = [];
+  const vars = new Set<Axis>();
+  const peek = (k = 0) => (i + k < end ? ts[i + k] : undefined);
+  const isOp = (v: string, k = 0) => { const t = peek(k); return t?.t === 'op' && t.v === v; };
+  const isCmd = (v: string, k = 0) => { const t = peek(k); return t?.t === 'cmd' && t.v === v; };
+  const expectOp = (v: string) => {
+    if (!isOp(v)) throw new Error(`a “${v}” missing`);
+    i++;
+  };
+  /** Where what opens at `from` closes (`open` and `close`: how to know each), or an error. */
+  const closing = (from: number, open: (t: Tok) => boolean, close: (t: Tok) => boolean, what: string) => {
+    let depth = 0;
+    for (let k = from; k < end; k++) {
+      if (open(ts[k]) && (k === from || !close(ts[k]))) depth++;
+      else if (close(ts[k]) && !--depth) return k;
+    }
+    throw new Error(`a “${what}” missing`);
+  };
+  const op = (v: string) => (t: Tok) => t.t === 'op' && t.v === v;
+  const cmdIs = (v: string) => (t: Tok) => t.t === 'cmd' && t.v === v;
+  /** Read what's between `from` and `to` (as a group: its own end), then carry on after `to` + `skip`. */
+  const within = <T>(from: number, to: number, read: () => T, skip = 1): T => {
+    const outer = end;
+    i = from;
+    end = to;
+    const r = read();
+    if (i < end) throw new Error(`a “${tokText(ts[i])}” out of place`);
+    i = to + skip;
+    end = outer;
+    return r;
+  };
+  /** A `{…}` group, read as an expression. */
+  const group = (): Expr => {
+    const j = closing(i, op('{'), op('}'), '}');
+    return within(i + 1, j, sum);
+  };
+  /** A power: a `{…}` group, or one thing (x^2, e^-x, 2^10 as plain text has it). */
+  const script = (): Expr => (isOp('{') ? group() : unary());
+  /** A limit or a base: a `{…}` group, or one thing alone (\int_0^1: the 0, not 0 to the 1). */
+  const limit = (): Expr => {
+    if (isOp('{')) return group();
+    if (!isOp('-')) return factorialOf(atom());
+    i++;
+    const a = factorialOf(atom());
+    return { f: (s) => -a.f(s), tex: `-${a.tex}` };
+  };
+  const isFunc = (t: Tok | undefined) => (t?.t === 'id' || t?.t === 'cmd') && t.v in FUNCS;
+  /** Can this token start a factor (for a product written without ·: 2x, x(x+1), 2 sin x)? */
+  const startsFactor = (t: Tok | undefined) =>
+    !!t && (t.t === 'num' || t.t === 'id' || (t.t === 'op' && '([{|'.includes(t.v)) || (t.t === 'cmd' && !relOf(t) && !['cdot', 'times', 'div', 'right', 'rfloor', 'rceil', 'rvert', 'rVert', '}', 'infty', 'pm', 'mp'].includes(t.v)));
+
+  // sum := product (± product)*
+  function sum(): Expr {
+    let a = product(false);
+    while (isOp('+') || isOp('-')) {
+      const o = ts[i++] as { v: string }, l = a.f, r = product(false);
+      a = { f: o.v === '+' ? (s) => l(s) + r.f(s) : (s) => l(s) - r.f(s), tex: `${a.tex}${o.v}${r.tex}` };
+    }
+    return a;
+  }
+  // product := unary (( * | / | · | × | ÷ | nothing ) unary)*; as a function's argument without
+  // brackets (or what a sum adds up), it stops at the next function (sin x cos x is sin(x)·cos(x))
+  function product(arg: boolean): Expr {
+    let a = unary();
+    for (;;) {
+      const times = isOp('*') || isCmd('cdot') || isCmd('times'), over = isOp('/') || isCmd('div');
+      if (times || over) {
+        i++;
+        const l = a, r = unary();
+        a = times ? { f: (s) => l.f(s) * r.f(s), tex: `${l.tex}\\cdot ${r.tex}` } : { f: (s) => l.f(s) / r.f(s), tex: `\\frac{${bare(l)}}{${bare(r)}}` };
+      } else if (startsFactor(peek()) && !(arg && isFunc(peek())) && !(isOp('|') && inAbs > 0)) {
+        const l = a, r = unary();
+        // (a number after something is written with a dot: 2·3, not 23)
+        a = { f: (s) => l.f(s) * r.f(s), tex: `${l.tex}${/^[\d.]/.test(r.tex) ? '\\cdot ' : ' '}${r.tex}` };
+      } else return a;
+    }
+  }
+  // unary := -unary | power (so -x^2 is -(x^2))
+  function unary(): Expr {
+    if (isOp('-')) {
+      i++;
+      const a = unary();
+      return { f: (s) => -a.f(s), tex: `-${a.tex}` };
+    }
+    if (isOp('+')) {
+      i++;
+      return unary();
+    }
+    return power();
+  }
+  // power := factorial (^ script)?  (to the right: 2^3^2 is 2^9)
+  function power(): Expr {
+    const a = factorialOf(atom());
+    if (isOp('^')) {
+      i++;
+      const b = script();
+      return { f: (s) => Math.pow(a.f(s), b.f(s)), tex: `${a.tex}^{${bare(b)}}` };
+    }
+    return a;
+  }
+  /** x!, x!!… after a thing. */
+  function factorialOf(a: Expr): Expr {
+    while (isOp('!')) {
+      i++;
+      const x = a;
+      a = { f: (s) => factorial(x.f(s)), tex: `${x.tex}!` };
+    }
+    return a;
+  }
+  /** A variable, or a letter a sum or an integral gives values to. */
+  function letter(v: string): Expr {
+    if (bound.includes(v)) return { f: (s) => s[v], tex: v };
+    if (v === 'x' || v === 'y' || v === 'z') return vars.add(v), { f: (s) => s[v], tex: v };
+    if (v in CONSTS) {
+      const c = CONSTS[v];
+      return { f: () => c, tex: TEX_CONSTS[v] ?? v };
+    }
+    throw new Error(`what's “${v}”? (plot in x, y and z)`);
+  }
+  /** Brackets of a kind round an expression: grouping, |…|, ⌊…⌋, ⌈…⌉. */
+  function wrapped(kind: string, e: Expr): Expr {
+    if (kind === 'abs') return { f: (s) => Math.abs(e.f(s)), tex: `\\left|${e.tex}\\right|` };
+    if (kind === 'floor') return { f: (s) => Math.floor(e.f(s)), tex: `\\left\\lfloor ${e.tex}\\right\\rfloor ` };
+    if (kind === 'ceil') return { f: (s) => Math.ceil(e.f(s)), tex: `\\left\\lceil ${e.tex}\\right\\rceil ` };
+    return { f: e.f, tex: `\\left(${e.tex}\\right)`, br: true };
+  }
+  /** What a bracket opening is: grouping, |…|, ⌊…⌋, ⌈…⌉ (null: not one). */
+  const bracketKind = (t: Tok | undefined): string | null => {
+    if (!t) return null;
+    if (t.t === 'op') return '([{'.includes(t.v) ? 'group' : t.v === '|' ? 'abs' : null;
+    if (t.t === 'cmd') return t.v === '{' ? 'group' : ['|', 'lvert', 'vert', 'lVert', 'Vert'].includes(t.v) ? 'abs' : t.v === 'lfloor' ? 'floor' : t.v === 'lceil' ? 'ceil' : null;
+    return null;
+  };
+  /** A function's argument: in brackets (several, for min and max), or the product after it. */
+  function args(): Expr[] {
+    const inBrackets = (from: number, to: number, skip: number) => within(from, to, () => {
+      const out = [sum()];
+      while (isOp(',')) i++, out.push(sum());
+      return out;
+    }, skip);
+    if (isOp('(')) return inBrackets(i + 1, closing(i, op('('), op(')'), ')'), 1);
+    if (isCmd('left') && peek(1)?.t === 'op' && (peek(1) as { v: string }).v === '(') {
+      const j = closing(i, cmdIs('left'), cmdIs('right'), '\\right');
+      return inBrackets(i + 2, j, 2);
+    }
+    return [product(true)];
+  }
+  function func(name: string): Expr {
+    // \log_2 x: a base
+    let base: Expr | null = null;
+    if (isOp('_')) {
+      i++;
+      base = limit();
+    }
+    // sin^2 x: the result squared; sin^{-1} x: arcsin
+    let pow: Expr | null = null;
+    if (isOp('^')) {
+      i++;
+      pow = script();
+    }
+    const inverse = pow && INVERSE[name] && pow.f({}) === -1 && !/[xyz]/.test(pow.tex);
+    const bracketed = isOp('(') || isCmd('left');
+    const as = args();
+    const f = FUNCS[inverse ? INVERSE[name] : name];
+    let call: Ev = as.length === 1 ? (s) => f(as[0].f(s)) : (s) => f(...as.map((a) => a.f(s)));
+    if (base) {
+      const arg = as[0], b = base;
+      call = (s) => Math.log(arg.f(s)) / Math.log(b.f(s));
+    }
+    const inner = as.map((a) => a.tex).join(',');
+    const texName = name === 'Gamma' || name === 'gamma' ? '\\Gamma ' : TEX_OPS.has(name) ? `\\${name}` : `\\operatorname{${name}}`;
+    const tex =
+      name === 'sqrt' && as.length === 1 ? `\\sqrt{${bare(as[0])}}`
+      : name === 'abs' && as.length === 1 ? `\\left|${bare(as[0])}\\right|`
+      : `${texName}${base ? `_{${bare(base)}}` : ''}${pow ? `^{${bare(pow)}}` : ''}${bracketed ? `\\left(${inner}\\right)` : ` ${inner}`}`;
+    if (!pow || inverse) return { f: call, tex };
+    const p = pow;
+    const powered = name === 'sqrt' || name === 'abs' ? `\\left(${tex}\\right)^{${bare(p)}}` : tex;
+    return { f: (s) => Math.pow(call(s), p.f(s)), tex: powered };
+  }
+  /** A sum's or a product's limits (_{n=1}^{10}, either first): its letter, from, to (∞: until its terms are too small to count). */
+  function limits(what: string): { v: string; lo: Expr; hi: Expr | null } {
+    let v = '', lo: Expr | null = null, hi: Expr | null | undefined;
+    for (let k = 0; k < 2; k++) {
+      if (isOp('_')) {
+        i++;
+        const t = peek(1), eq = peek(2);
+        if (!isOp('{') || t?.t !== 'id' || t.v.length !== 1 || !(eq?.t === 'op' && eq.v === '='))
+          throw new Error(`a ${what} needs its letter and where it starts, as _{n=1}`);
+        v = t.v;
+        lo = within(i + 3, closing(i, op('{'), op('}'), '}'), sum);
+      } else if (isOp('^')) {
+        i++;
+        const infinite = isOp('{') ? peek(1)?.t === 'cmd' && (peek(1) as { v: string }).v === 'infty' && isOp('}', 2) : isCmd('infty');
+        if (infinite) {
+          i += isOp('{') ? 3 : 1;
+          hi = null;
+        } else hi = limit();
+      }
+    }
+    if (!lo || hi === undefined) throw new Error(`a ${what} needs both its limits, as _{n=1}^{10}`);
+    return { v, lo, hi };
+  }
+  /** ∑ or ∏ of what follows, over its letter. */
+  function series(prod: boolean): Expr {
+    const what = prod ? 'product' : 'sum';
+    const { v, lo, hi } = limits(what);
+    bound.push(v);
+    const body = product(true);
+    bound.pop();
+    const f: Ev = (s) => {
+      const a = Math.ceil(lo.f(s) - 1e-9), b = hi ? Math.floor(hi.f(s) + 1e-9) : Infinity;
+      if (!Number.isFinite(a) || Number.isNaN(b) || b - a > 1e5 && hi) return NaN;
+      const inner = { ...s };
+      let acc = prod ? 1 : 0;
+      for (let k = a, n = 0; k <= b; k++, n++) {
+        inner[v] = k;
+        const t = body.f(inner);
+        acc = prod ? acc * t : acc + t;
+        // (to ∞: until what's added no longer changes it, or ten thousand terms)
+        if (!hi && (n > 10000 || (n > 5 && Math.abs(prod ? t - 1 : t) <= 1e-15 * Math.abs(acc)))) break;
+      }
+      return acc;
+    };
+    return { f, tex: `\\${prod ? 'prod' : 'sum'}_{${v}=${lo.tex}}^{${hi ? bare(hi) : '\\infty '}}${body.tex}` };
+  }
+  /** ∫ from a to b of what follows, up to its dx (worked out by Simpson's rule). */
+  function integral(): Expr {
+    let lo: Expr | null = null, hi: Expr | null = null;
+    for (let k = 0; k < 2; k++) {
+      if (isOp('_')) i++, (lo = limit());
+      else if (isOp('^')) i++, (hi = limit());
+    }
+    if (!lo || !hi) throw new Error('an integral needs both its limits, as \\int_0^1');
+    // its d (dx, dt…): the end of what it integrates
+    let depth = 0, k = i;
+    for (; k < end - 1; k++) {
+      const t = ts[k];
+      if (t.t === 'op' && '([{'.includes(t.v)) depth++;
+      else if (t.t === 'op' && ')]}'.includes(t.v)) depth--;
+      else if (!depth && t.t === 'id' && t.v === 'd' && ts[k + 1].t === 'id' && (ts[k + 1] as { v: string }).v.length === 1) break;
+    }
+    if (k >= end - 1) throw new Error('an integral needs its d at the end (dx, dt…)');
+    const v = (ts[k + 1] as { v: string }).v;
+    bound.push(v);
+    const body = within(i, k, sum, 2);
+    bound.pop();
+    const [a, b] = [lo, hi];
+    const f: Ev = (s) => {
+      const from = a.f(s), to = b.f(s), n = 64, h = (to - from) / n;
+      if (!Number.isFinite(h)) return NaN;
+      const inner = { ...s };
+      let acc = 0;
+      for (let j = 0; j <= n; j++) {
+        inner[v] = from + h * j;
+        acc += body.f(inner) * (j === 0 || j === n ? 1 : j % 2 ? 4 : 2);
+      }
+      return (acc * h) / 3;
+    };
+    return { f, tex: `\\int_{${bare(a)}}^{${bare(b)}}${body.tex}\\,d${v}` };
+  }
+  /** d/dx, d²/dx², ∂/∂x (\frac{d}{dx} f, or \frac{d f}{dx}): worked out numerically. */
+  function derivative(num: [number, number], den: [number, number]): Expr | null {
+    const isD = (t: Tok | undefined) => (t?.t === 'id' && t.v === 'd') || (t?.t === 'cmd' && t.v === 'partial');
+    const order = (k: number): [number, number] => {
+      // d^{2} or d^2: the order, and where what follows starts
+      if (!(ts[k]?.t === 'op' && (ts[k] as { v: string }).v === '^')) return [1, k];
+      const t = ts[k + 1];
+      if (t?.t === 'num') return [t.v, k + 2];
+      if (t?.t === 'op' && t.v === '{' && ts[k + 2]?.t === 'num' && ts[k + 3]?.t === 'op') return [(ts[k + 2] as { v: number }).v, k + 4];
+      return [0, k];
+    };
+    if (!isD(ts[num[0]]) || !isD(ts[den[0]])) return null;
+    const [n, rest] = order(num[0] + 1);
+    const vt = ts[den[0] + 1];
+    if (!n || n > 3 || vt?.t !== 'id' || vt.v.length !== 1) return null;
+    const [n2, after] = order(den[0] + 2);
+    if (after !== den[1] || (n2 !== 1 && n2 !== n)) return null;
+    const v = vt.v;
+    if (v === 'x' || v === 'y' || v === 'z') vars.add(v);
+    else if (!bound.includes(v)) throw new Error(`what's “${v}”? (plot in x, y and z)`);
+    // what's differentiated: in the top (\frac{d x^2}{dx}), else what follows
+    const resume = i;
+    const g = rest < num[1] ? within(rest, num[1], sum, 0) : product(true);
+    if (rest < num[1]) i = resume;
+    const at = (s: Scope, d: number) => g.f({ ...s, [v]: s[v] + d });
+    const f: Ev = (s) => {
+      const h = (n === 1 ? 1e-5 : 1e-3) * Math.max(1, Math.abs(s[v]));
+      if (n === 1) return (at(s, h) - at(s, -h)) / (2 * h);
+      if (n === 2) return (at(s, h) - 2 * at(s, 0) + at(s, -h)) / (h * h);
+      return (at(s, 2 * h) - 2 * at(s, h) + 2 * at(s, -h) - at(s, -2 * h)) / (2 * h * h * h);
+    };
+    const d = ts[num[0]].t === 'cmd' ? '\\partial ' : 'd';
+    return { f, tex: `\\frac{${d}${n > 1 ? `^{${n}}` : ''}}{${d}${v}${n > 1 ? `^{${n}}` : ''}}\\left(${g.tex}\\right)` };
+  }
+  function atom(): Expr {
+    const t = peek();
+    if (!t) throw new Error('it ends too soon');
+    if (t.t === 'num') {
+      i++;
+      const v = t.v;
+      return { f: () => v, tex: String(v) };
+    }
+    if (t.t === 'id') {
+      i++;
+      if (t.v in FUNCS) return func(t.v);
+      return letter(t.v);
+    }
+    // brackets: (…), […], {…}, \{…\}, |…|, \lfloor…\rfloor, \left( … \right)…
+    if (t.t === 'cmd' && t.v === 'left') {
+      const kind = bracketKind(peek(1)) ?? (peek(1)?.t === 'op' && (peek(1) as { v: string }).v === '.' ? 'group' : null);
+      if (!kind) throw new Error(`what's “\\left${tokText(peek(1))}”?`);
+      const j = closing(i, cmdIs('left'), cmdIs('right'), '\\right');
+      return wrapped(kind, within(i + 2, j, sum, 2));
+    }
+    const kind = bracketKind(t);
+    if (kind) {
+      const closer: Record<string, (u: Tok) => boolean> = {
+        '(': op(')'), '[': op(']'), '{': t.t === 'cmd' ? cmdIs('}') : op('}'), '|': t.t === 'op' ? op('|') : cmdIs('|'),
+        lvert: cmdIs('rvert'), vert: cmdIs('vert'), lVert: cmdIs('rVert'), Vert: cmdIs('Vert'), lfloor: cmdIs('rfloor'), lceil: cmdIs('rceil'),
+      };
+      const close = closer[t.v];
+      // |…|: the next | that can close it (one in the middle of a product opens another)
+      if (t.t === 'op' && t.v === '|') {
+        i++;
+        inAbs++;
+        const e = sum();
+        inAbs--;
+        expectOp('|');
+        return wrapped('abs', e);
+      }
+      const same = (u: Tok) => u.t === t.t && u.v === t.v;
+      const names: Record<string, string> = { '(': ')', '[': ']', '{': t.t === 'cmd' ? '\\}' : '}', lvert: '\\rvert', vert: '\\vert', lVert: '\\rVert', Vert: '\\Vert', '|': '\\|', lfloor: '\\rfloor', lceil: '\\rceil' };
+      const j = closing(i, same, close, names[t.v] ?? t.v);
+      return wrapped(kind, within(i + 1, j, sum));
+    }
+    if (t.t === 'cmd') {
+      i++;
+      // (\sqrt{…} is a root of what's in its braces, not a function of what follows)
+      if (t.v in FUNCS && t.v !== 'sqrt') return func(t.v);
+      if (t.v in CONSTS) return letter(t.v);
+      switch (t.v) {
+        case 'frac': case 'dfrac': case 'tfrac': {
+          const j = closing(i, op('{'), op('}'), '}');
+          const k = closing(j + 1, op('{'), op('}'), '}');
+          const num: [number, number] = [i + 1, j], den: [number, number] = [j + 2, k];
+          const [si] = [i];
+          i = k + 1;
+          const d = derivative(num, den);
+          if (d) return d;
+          i = si;
+          const top = group(), bottom = group();
+          return { f: (s) => top.f(s) / bottom.f(s), tex: `\\frac{${top.tex}}{${bottom.tex}}` };
+        }
+        case 'sqrt': {
+          if (isOp('[')) {
+            const j = closing(i, op('['), op(']'), ']');
+            const n = within(i + 1, j, sum), a = script();
+            return { f: (s) => Math.pow(a.f(s), 1 / n.f(s)), tex: `\\sqrt[${n.tex}]{${bare(a)}}` };
+          }
+          const a = script();
+          return { f: (s) => Math.sqrt(a.f(s)), tex: `\\sqrt{${bare(a)}}` };
+        }
+        case 'binom': case 'dbinom': case 'tbinom': {
+          const n = group(), k = group();
+          return { f: (s) => binomial(n.f(s), k.f(s)), tex: `\\binom{${n.tex}}{${k.tex}}` };
+        }
+        case 'sum': return series(false);
+        case 'prod': return series(true);
+        case 'int': return integral();
+        case 'lim': throw new Error('limits (\\lim) aren’t drawn');
+        case 'infty': throw new Error('∞ only goes at the top of a sum');
+      }
+      throw new Error(`what's “\\${t.v}”?`);
+    }
+    throw new Error(`a “${tokText(t)}” out of place`);
+  }
+  const e = sum();
+  if (i < end) throw new Error(`a “${tokText(ts[i])}” out of place`);
+  return { ...e, vars };
+}
+
+/** A token as it's written. */
+const tokText = (t: Tok | undefined) => (!t ? '' : t.t === 'cmd' ? `\\${t.v}` : String(t.v));
+
+/** An expression read, or an error saying what's wrong with it. */
+function read(src: string): Read {
+  const ts = tokens(src);
+  return readTokens(ts, 0, ts.length);
+}
 
 /** An expression in x (y and z) as a function, or an error saying what's wrong with it. */
 export function compile(src: string): (x: number, y?: number, z?: number) => number {
   const f = read(src).f;
-  return (x, y = 0, z = 0) => f(x, y, z);
+  return (x, y = 0, z = 0) => f({ x, y, z });
 }
 
 /**
@@ -159,8 +606,10 @@ export function compile(src: string): (x: number, y?: number, z?: number) => num
  */
 export function plotTex(src: string): string | null {
   try {
-    const sides = splitEq(src);
-    return sides.length === 2 ? `${read(sides[0]).tex}=${read(sides[1]).tex}` : read(src).tex;
+    const ts = tokens(src);
+    const { sides, rels } = relations(ts);
+    const tex = { '=': '=', '<': '<', '>': '>', '≤': '\\le ', '≥': '\\ge ', '≠': '\\ne ' } as Record<string, string>;
+    return sides.map(([a, b], k) => (k ? tex[rels[k - 1]] : '') + readTokens(ts, a, b).tex).join('');
   } catch {
     return null;
   }
@@ -177,136 +626,7 @@ function splitEq(src: string): string[] {
     else if (c === '=' && depth === 0) out.push(src.slice(from, i)), (from = i + 1);
   }
   out.push(src.slice(from));
-  if (out.length > 2) throw new Error('one = a line');
   return out.map((x) => x.trim());
-}
-
-function read(src: string): Expr & { vars: Set<Axis> } {
-  const ts = tokens(src);
-  let i = 0;
-  const vars = new Set<Axis>();
-  const peek = () => ts[i];
-  const isOp = (v: string) => ts[i]?.t === 'op' && ts[i].v === v;
-  const expect = (v: string) => {
-    if (!isOp(v)) throw new Error(`a “${v}” missing`);
-    i++;
-  };
-  const isFunc = (t: Tok | undefined) => t?.t === 'id' && t.v in FUNCS;
-  /** Can this token start a factor (for a product written without ·: 2x, x(x+1), 2 sin x)? */
-  const startsFactor = (t: Tok | undefined) => !!t && (t.t === 'num' || t.t === 'id' || (t.t === 'op' && (t.v === '(' || t.v === '|')));
-
-  // sum := product (± product)*
-  function sum(): Expr {
-    let a = product(false);
-    while (isOp('+') || isOp('-')) {
-      const op = ts[i++].v, l = a.f, r = product(false);
-      a = { f: op === '+' ? (x, y, z) => l(x, y, z) + r.f(x, y, z) : (x, y, z) => l(x, y, z) - r.f(x, y, z), tex: `${a.tex}${op}${r.tex}` };
-    }
-    return a;
-  }
-  // product := unary (( * | / | nothing ) unary)*; as a function's argument without brackets, it
-  // stops at the next function (sin x cos x is sin(x)·cos(x))
-  function product(arg: boolean): Expr {
-    let a = unary();
-    for (;;) {
-      if (isOp('*') || isOp('/')) {
-        const op = ts[i++].v, l = a, r = unary();
-        a = op === '*' ? { f: (x, y, z) => l.f(x, y, z) * r.f(x, y, z), tex: `${l.tex}\\cdot ${r.tex}` } : { f: (x, y, z) => l.f(x, y, z) / r.f(x, y, z), tex: `\\frac{${bare(l)}}{${bare(r)}}` };
-      } else if (startsFactor(peek()) && !(arg && isFunc(peek())) && !(isOp('|') && inAbs > 0)) {
-        const l = a, r = unary();
-        // (a number after something is written with a dot: 2·3, not 23)
-        a = { f: (x, y, z) => l.f(x, y, z) * r.f(x, y, z), tex: `${l.tex}${/^[\d.]/.test(r.tex) ? '\\cdot ' : ' '}${r.tex}` };
-      } else return a;
-    }
-  }
-  // unary := -unary | power (so -x^2 is -(x^2))
-  function unary(): Expr {
-    if (isOp('-')) {
-      i++;
-      const a = unary();
-      return { f: (x, y, z) => -a.f(x, y, z), tex: `-${a.tex}` };
-    }
-    if (isOp('+')) {
-      i++;
-      return unary();
-    }
-    return power();
-  }
-  // power := atom (^ unary)?  (to the right: 2^3^2 is 2^9)
-  function power(): Expr {
-    const a = atom();
-    if (isOp('^')) {
-      i++;
-      const b = unary();
-      return { f: (x, y, z) => Math.pow(a.f(x, y, z), b.f(x, y, z)), tex: `${a.tex}^{${bare(b)}}` };
-    }
-    return a;
-  }
-  let inAbs = 0;
-  function atom(): Expr {
-    const t = ts[i];
-    if (!t) throw new Error('it ends too soon');
-    if (t.t === 'num') {
-      i++;
-      const v = t.v;
-      return { f: () => v, tex: String(v) };
-    }
-    if (t.t === 'op' && t.v === '(') {
-      i++;
-      const a = sum();
-      expect(')');
-      return { f: a.f, tex: `\\left(${a.tex}\\right)`, br: true };
-    }
-    if (t.t === 'op' && t.v === '|') {
-      i++;
-      inAbs++;
-      const a = sum();
-      inAbs--;
-      expect('|');
-      return { f: (x, y, z) => Math.abs(a.f(x, y, z)), tex: `\\left|${a.tex}\\right|` };
-    }
-    if (t.t === 'id') {
-      i++;
-      if (t.v in FUNCS) {
-        const f = FUNCS[t.v];
-        // sin^2 x: the function's result squared
-        let pow: Expr | null = null;
-        if (isOp('^')) {
-          i++;
-          pow = atom();
-        }
-        let args: Expr[], inBrackets = false;
-        if (isOp('(')) {
-          i++;
-          args = [sum()];
-          while (isOp(',')) i++, args.push(sum());
-          expect(')');
-          inBrackets = true;
-        } else args = [product(true)];
-        const call: Node = args.length === 1 ? (x, y, z) => f(args[0].f(x, y, z)) : (x, y, z) => f(...args.map((a) => a.f(x, y, z)));
-        const inner = args.map((a) => a.tex).join(',');
-        const name = TEX_OPS.has(t.v) ? `\\${t.v}` : `\\operatorname{${t.v}}`;
-        const tex =
-          t.v === 'sqrt' && args.length === 1 ? `\\sqrt{${bare(args[0])}}`
-          : t.v === 'abs' && args.length === 1 ? `\\left|${bare(args[0])}\\right|`
-          : `${name}${pow ? `^{${bare(pow)}}` : ''}${inBrackets ? `\\left(${inner}\\right)` : ` ${inner}`}`;
-        const powered = pow && (t.v === 'sqrt' || t.v === 'abs') ? `\\left(${tex}\\right)^{${bare(pow)}}` : tex;
-        return { f: pow ? (x, y, z) => Math.pow(call(x, y, z), pow!.f(x, y, z)) : call, tex: powered };
-      }
-      if (t.v === 'x') return vars.add('x'), { f: (x) => x, tex: 'x' };
-      if (t.v === 'y') return vars.add('y'), { f: (_x, y) => y, tex: 'y' };
-      if (t.v === 'z') return vars.add('z'), { f: (_x, _y, z) => z, tex: 'z' };
-      if (t.v in CONSTS) {
-        const v = CONSTS[t.v];
-        return { f: () => v, tex: TEX_CONSTS[t.v] ?? t.v };
-      }
-      throw new Error(`what's “${t.v}”? (plot in x, y and z)`);
-    }
-    throw new Error(`a “${t.v}” out of place`);
-  }
-  const e = sum();
-  if (i < ts.length) throw new Error(`a “${(ts[i] as { v: unknown }).v}” out of place`);
-  return { ...e, vars };
 }
 
 /** A number as written in a range: 2, -1.5, pi, 2pi, pi/2, -3π/4. */
@@ -323,9 +643,10 @@ export function parsePlot(src: string): PlotSpec {
   for (const raw of src.split(/\n|;/)) {
     // (a line typed as math is saved as $LaTeX$: its range written as LaTeX writes it)
     const line = raw.trim().replace(/^\$([^$]*)\$$/, '$1').trim()
-      .replace(/\\in(?![a-zA-Z])/g, '∈').replace(/\\colon/g, ':').replace(/\\(?:[lc]?dots|ldotp)(?![a-zA-Z])/g, '..').replace(/\\left|\\right/g, '');
+      .replace(/\\in(?![a-zA-Z])/g, '∈').replace(/\\colon/g, ':').replace(/\\(?:[lc]?dots|ldotp)(?![a-zA-Z])/g, '..');
     if (!line) continue;
-    const range = /^([xyz])\s*(?::|∈|in\b|=)\s*[[(]?\s*(.+?)\s*(?:\.\.|…|,|\bto\b)\s*(.+?)\s*[\])]?$/.exec(line);
+    const plain = line.replace(/\\left(?![a-zA-Z])|\\right(?![a-zA-Z])/g, '');
+    const range = /^([xyz])\s*(?::|∈|in\b|=)\s*[[(]?\s*(.+?)\s*(?:\.\.|…|,|\bto\b)\s*(.+?)\s*[\])]?$/.exec(plain);
     if (range && !/[xyz]/.test(range[2] + range[3])) {
       try {
         const a = rangeNum(range[2]), b = rangeNum(range[3]);
@@ -341,30 +662,56 @@ export function parsePlot(src: string): PlotSpec {
     }
     lines.push({ raw: raw.trim(), text: line });
   }
-  // each line: an expression, a variable given by one (y = …, f(x) = …, x = y^2, x^2 = y), or an equation
-  type Read = { src: string; solve: Axis | null; f: Node; vars: Set<Axis>; bare?: boolean };
-  const readLine = (text: string): Read => {
+  // each line: an expression, a variable given by one (y = …, f(x) = …, x = y^2, x^2 = y), an
+  // equation, or an inequality (a region)
+  type Line = { src: string; solve: Axis | null; f: Fn3; vars: Set<Axis>; bare?: boolean; region?: Region };
+  const readLine = (text: string): Line => {
     // (f(x) = …, f(x, y) = …: what it gives is y, or z)
     const named = /^\s*[a-zA-Z]\s*\(\s*x\s*(,\s*y\s*)?\)\s*=\s*/.exec(text);
     if (named) {
       const r = read(text.slice(named[0].length));
-      return { src: text.slice(named[0].length), solve: named[1] || r.vars.has('y') ? 'z' : 'y', f: r.f, vars: r.vars, bare: true };
+      return { src: text.slice(named[0].length), solve: named[1] || r.vars.has('y') ? 'z' : 'y', f: three3(r.f), vars: r.vars, bare: true };
     }
-    const sides = splitEq(text);
-    if (sides.length === 1) {
-      const r = read(text);
+    const ts = tokens(text);
+    const { sides, rels } = relations(ts);
+    const reads = sides.map(([a, b]) => readTokens(ts, a, b));
+    const src = (k: number) => splitEq(text)[k] ?? text;
+    if (!rels.length) {
+      const r = reads[0];
       if (r.vars.has('z')) throw new Error('with z in it, write it as an equation (… = 0)');
-      return { src: text, solve: r.vars.has('y') ? 'z' : 'y', f: r.f, vars: r.vars, bare: true };
+      return { src: text, solve: r.vars.has('y') ? 'z' : 'y', f: three3(r.f), vars: r.vars, bare: true };
     }
-    const [l, r] = sides.map(read);
-    const lone = (src: string) => (/^\s*[xyz]\s*$/.test(src) ? (src.trim() as Axis) : null);
-    // a variable alone on one side, not on the other: given by it
-    for (const [v, other, src] of [[lone(sides[0]), r, sides[1]], [lone(sides[1]), l, sides[0]]] as const) {
-      if (v && !other.vars.has(v)) return { src, solve: v, f: other.f, vars: new Set([v, ...other.vars]) };
-    }
-    const vars = new Set([...l.vars, ...r.vars]);
+    const vars = new Set(reads.flatMap((r) => [...r.vars]));
     if (!vars.size) throw new Error('nothing in it to plot');
-    return { src: text, solve: null, f: (x, y, z) => l.f(x, y, z) - r.f(x, y, z), vars };
+    /** A variable alone on one side (x, y or z), not on the other. */
+    const lone = (k: number, other: number): Axis | null => {
+      const [a, b] = sides[k], t = ts[a];
+      return b - a === 1 && t.t === 'id' && 'xyz'.includes(t.v) && !reads[other].vars.has(t.v as Axis) ? (t.v as Axis) : null;
+    };
+    if (rels.includes('≠')) throw new Error('≠ isn’t drawn: = or an inequality');
+    if (rels.length === 1 && rels[0] === '=') {
+      // a variable alone on one side, not on the other: given by it
+      for (const [k, other] of [[0, 1], [1, 0]]) {
+        const v = lone(k, other);
+        if (v) return { src: src(other), solve: v, f: three3(reads[other].f), vars };
+      }
+      const [l, r] = reads;
+      return { src: text, solve: null, f: (x, y, z) => l.f({ x, y, z }) - r.f({ x, y, z }), vars };
+    }
+    if (rels.includes('=')) throw new Error('one = a line, or inequalities');
+    // inequalities: where they all hold, as where one function of them is below 0
+    const parts = rels.map((rel, k) => {
+      const [l, r] = [reads[k], reads[k + 1]];
+      return rel === '<' || rel === '≤' ? (s: Scope) => l.f(s) - r.f(s) : (s: Scope) => r.f(s) - l.f(s);
+    });
+    const g: Ev = parts.length === 1 ? parts[0] : (s) => Math.max(...parts.map((p) => p(s)));
+    let edge: Region['edge'];
+    if (rels.length === 1)
+      for (const [k, other] of [[0, 1], [1, 0]]) {
+        const v = lone(k, other);
+        if (v) edge = { solve: v, f: three3(reads[other].f) };
+      }
+    return { src: text, solve: null, f: three3(g), vars, region: { strict: rels.every((r) => r === '<' || r === '>'), edge } };
   };
   const reads = lines.map(({ text }) => {
     try {
@@ -380,10 +727,14 @@ export function parsePlot(src: string): PlotSpec {
     if (r instanceof Error) return { src: text, line: raw, f: null, err: r.message };
     const f = r.f;
     // (in 3D, an expression in x alone is a surface too: z = it)
-    return { src: r.src, line: raw, solve: three && r.bare ? 'z' : r.solve, f: (x, y = 0, z = 0) => f(x, y, z) };
+    return { src: r.src, line: raw, solve: three && r.bare ? 'z' : r.solve, f: (x, y = 0, z = 0) => f(x, y, z), ...(r.region ? { region: r.region } : {}) };
   });
   return three ? { fns, xr, yr: yr ?? xr, piTicks, three, zr, ranged } : { fns, xr, yr, piTicks, ranged };
 }
+
+/** A function of x, y and z from an expression read. */
+type Fn3 = (x: number, y: number, z: number) => number;
+const three3 = (f: Ev): Fn3 => (x, y, z) => f({ x, y, z });
 
 /** Ticks at a round step (1, 2 or 5 times a power of ten; with π, multiples of π/2 or π…) across a range. */
 export function ticks(a: number, b: number, want: number, pi = false): { v: number; label: string }[] {
@@ -418,8 +769,10 @@ function piLabel(v: number): string {
 }
 
 export type PlotGeom = {
-  /** Each function's curve (a path in box coordinates), in its order. */
-  curves: { d: string; i: number }[];
+  /** Each function's curve (a path in box coordinates), in its order (`dash`: an edge not in its region: < or >). */
+  curves: { d: string; i: number; dash?: boolean }[];
+  /** Each inequality's region, shaded (a path in box coordinates). */
+  fills: { d: string; i: number }[];
   /** The axes (where 0 is, else the edge), and the box's frame. */
   axes: { x1: number; y1: number; x2: number; y2: number }[];
   grid: { x1: number; y1: number; x2: number; y2: number }[];
@@ -433,13 +786,51 @@ export type PlotGeom = {
   at: (x: number, y: number) => { x: number; y: number };
 };
 
-/** Points along a curve as a path: `v` against `t`, broken where it isn't defined or jumps across `lo..hi` (an asymptote). */
-function sampled(n: number, t: (k: number) => number, v: (k: number) => number, lo: number, hi: number, at: (t: number, v: number) => { x: number; y: number }): string {
+/**
+ * Where along an edge (0 to 1) a function crosses 0, from its values at the ends (`a` < 0 or
+ * `b` < 0, not both): narrowed down by halves. At a zero it's soon nearly 0; across a pole or
+ * a jump (1/x, floor) it stays as large as at the ends, and there's no crossing (null).
+ */
+function crossing(g: (t: number) => number, a: number, b: number): number | null {
+  let lo = 0, hi = 1, fl = a;
+  for (let k = 0; k < 10; k++) {
+    const mid = (lo + hi) / 2, fm = g(mid);
+    if (Number.isNaN(fm)) return null;
+    if (fm < 0 === fl < 0) (lo = mid), (fl = fm);
+    else hi = mid;
+  }
+  const t = (lo + hi) / 2, f = g(t);
+  return Math.abs(f) <= Math.max(Math.abs(a), Math.abs(b)) * 0.05 ? t : null;
+}
+
+/**
+ * Is there a break between two points of a curve, values `a` and `b` (a jump, as floor makes, or
+ * an asymptote)? Narrowed down by halves, the gap stays as wide however close it's looked at;
+ * on a steep curve that goes on, it soon shrinks.
+ */
+function breaks(g: (t: number) => number, a: number, b: number): boolean {
+  let lo = 0, hi = 1, fl = a, fh = b;
+  const gap = Math.abs(b - a);
+  for (let k = 0; k < 12; k++) {
+    const mid = (lo + hi) / 2, fm = g(mid);
+    if (!Number.isFinite(fm)) return true;
+    // (the half that changes more)
+    if (Math.abs(fm - fl) >= Math.abs(fh - fm)) (hi = mid), (fh = fm);
+    else (lo = mid), (fl = fm);
+  }
+  return Math.abs(fh - fl) > gap * 0.5;
+}
+
+/**
+ * Points along a curve as a path: `v` against `t` (`fn`: its value anywhere), broken where it
+ * isn't defined, or where it jumps (an asymptote, floor's steps) rather than just rising steeply.
+ */
+function sampled(n: number, t: (k: number) => number, v: (k: number) => number, lo: number, hi: number, at: (t: number, v: number) => { x: number; y: number }, fn: (t: number) => number): string {
   let d = '', pen = false, prev = NaN;
-  const span = hi - lo, mid = (lo + hi) / 2;
+  const span = hi - lo;
   for (let k = 0; k <= n; k++) {
     const y = v(k);
-    const jump = !Number.isNaN(prev) && !Number.isNaN(y) && Math.abs(y - prev) > span * 0.9 && Math.sign(y - mid) !== Math.sign(prev - mid);
+    const jump = !Number.isNaN(prev) && !Number.isNaN(y) && Math.abs(y - prev) > span * 0.02 && breaks((u) => fn(t(k - 1) + (t(k) - t(k - 1)) * u), prev, y);
     prev = y;
     if (Number.isNaN(y) || jump) {
       pen = false;
@@ -473,11 +864,9 @@ export function contour(F: (x: number, y: number) => number, [x0, x1]: [number, 
       const a = val(i1, j1), b = val(i2, j2);
       let p: [number, number] | null = null;
       if (!Number.isNaN(a) && !Number.isNaN(b) && a < 0 !== b < 0) {
-        const t = a / (a - b);
-        const q: [number, number] = [X(i1) + (X(i2) - X(i1)) * t, Y(j1) + (Y(j2) - Y(j1)) * t];
-        const m = F(q[0], q[1]);
-        // (at a zero, F there is small next to its values either side; across a pole it isn't)
-        if (Number.isFinite(m) && Math.abs(m) <= Math.max(Math.abs(a), Math.abs(b)) * 0.5) p = q;
+        const along = (t: number): [number, number] => [X(i1) + (X(i2) - X(i1)) * t, Y(j1) + (Y(j2) - Y(j1)) * t];
+        const t = crossing((u) => F(...along(u)), a, b);
+        if (t !== null) p = along(t);
       }
       pts.set(key, p);
     }
@@ -517,6 +906,47 @@ export function contour(F: (x: number, y: number) => number, [x0, x1]: [number, 
   return lines;
 }
 
+/**
+ * Where F is below 0, over a grid of nx × ny cells: the part of each cell inside, as a polygon
+ * (its corners inside, and where its edges cross 0, found as `contour` finds them, so the
+ * shading meets the edge drawn). Cells wholly inside, side by side in a row, are one rectangle.
+ */
+export function regionCells(F: (x: number, y: number) => number, [x0, x1]: [number, number], [y0, y1]: [number, number], nx: number, ny: number): [number, number][][] {
+  const X = (i: number) => x0 + ((x1 - x0) * i) / nx, Y = (j: number) => y0 + ((y1 - y0) * j) / ny;
+  const v = new Float64Array((nx + 1) * (ny + 1));
+  for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) {
+    const f = F(X(i), Y(j));
+    v[j * (nx + 1) + i] = Number.isFinite(f) ? f : NaN;
+  }
+  const val = (i: number, j: number) => v[j * (nx + 1) + i];
+  const inside = (q: number) => q < 0;
+  const out: [number, number][][] = [];
+  for (let j = 0; j < ny; j++) {
+    let run = -1;
+    for (let i = 0; i <= nx; i++) {
+      const cs: [number, number][] = [[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]];
+      const vs = i < nx ? cs.map(([a, b]) => val(a, b)) : [];
+      if (i < nx && vs.every(inside)) {
+        if (run < 0) run = i;
+        continue;
+      }
+      if (run >= 0) out.push([[X(run), Y(j)], [X(i), Y(j)], [X(i), Y(j + 1)], [X(run), Y(j + 1)]]), (run = -1);
+      if (i === nx || !vs.some(inside)) continue;
+      const poly: [number, number][] = [];
+      for (let k = 0; k < 4; k++) {
+        const [a, b] = [vs[k], vs[(k + 1) % 4]], [c, d] = [cs[k], cs[(k + 1) % 4]];
+        if (inside(a)) poly.push([X(c[0]), Y(c[1])]);
+        if (!Number.isNaN(a) && !Number.isNaN(b) && inside(a) !== inside(b)) {
+          const along = (t: number): [number, number] => [X(c[0] + (d[0] - c[0]) * t), Y(c[1] + (d[1] - c[1]) * t)];
+          poly.push(along(crossing((u) => F(...along(u)), a, b) ?? 0.5));
+        }
+      }
+      if (poly.length >= 3) out.push(poly);
+    }
+  }
+  return out;
+}
+
 /** Equations alone, with no range written: the ranges that frame what they draw (null: as they are). */
 function framed(lines: [number, number][][], xr: [number, number], yr: [number, number], aspect: number): { xr: [number, number]; yr: [number, number] } | null {
   const ps = lines.flat();
@@ -538,14 +968,26 @@ export function plotGeometry(spec: PlotSpec, b: Box, samples = Math.max(120, Mat
   const area: Box = { x: b.x + pad.l, y: b.y + pad.t, w: Math.max(10, b.w - pad.l - pad.r), h: Math.max(10, b.h - pad.t - pad.b) };
   let [x0, x1] = spec.xr;
   const fs = spec.fns.filter((f) => f.f);
-  const ofX = fs.filter((f) => f.solve !== 'x' && f.solve !== null), ofY = fs.filter((f) => f.solve === 'x'), traced = fs.filter((f) => f.solve === null);
+  // what each line draws: a curve y = … or x = … (an inequality's edge too, when it's given by
+  // one variable), or one traced where it's 0; an inequality's region is shaded besides
+  type Curve = { i: number; f: (a: number) => number; dash: boolean };
+  const ofX: Curve[] = [], ofY: Curve[] = [], traced: { i: number; f: (x: number, y: number) => number; dash: boolean }[] = [];
+  for (const fn of fs) {
+    const i = spec.fns.indexOf(fn), r = fn.region, dash = !!r?.strict;
+    const solve = r ? (r.edge?.solve ?? null) : fn.solve;
+    const g = r?.edge ? r.edge.f : (x: number, y: number, z: number) => fn.f!(x, y, z);
+    if (solve === 'x') ofY.push({ i, f: (y) => g(0, y, 0), dash });
+    else if (solve === null) traced.push({ i, f: (x, y) => fn.f!(x, y), dash });
+    else ofX.push({ i, f: (x) => g(x, 0, 0), dash });
+  }
+  const regions = fs.filter((f) => f.region);
   const aspect = area.h / area.w;
   const gridFor = (w: number) => Math.max(40, Math.min(240, Math.round(w / 2.5)));
   // the values of y = … curves, then the y range: as set, or what they cover (not their far
   // reaches near an asymptote: the middle 96% of what they reach), with a little room; with
   // none, the same scale as x (so a circle is round)
-  const vals = ofX.map((fn) => Array.from({ length: samples + 1 }, (_, k) => {
-    const y = fn.f!(x0 + ((x1 - x0) * k) / samples);
+  const vals = ofX.map((c) => Array.from({ length: samples + 1 }, (_, k) => {
+    const y = c.f(x0 + ((x1 - x0) * k) / samples);
     return Number.isFinite(y) ? y : NaN;
   }));
   let yr = spec.yr;
@@ -563,26 +1005,30 @@ export function plotGeometry(spec: PlotSpec, b: Box, samples = Math.max(120, Mat
   }
   if (!yr) yr = [(-(x1 - x0) * aspect) / 2, ((x1 - x0) * aspect) / 2];
   // equations alone, no range written: framed on what they draw (a small circle not lost in the box)
-  const trace = (fn: Fn, xr: [number, number], yr: [number, number], nx: number, ny: number) => contour((x, y) => fn.f!(x, y), xr, yr, nx, ny);
-  if (traced.length && traced.length === fs.length && !spec.ranged) {
-    const fit = framed(traced.flatMap((fn) => trace(fn, [x0, x1], yr!, 60, Math.max(20, Math.round(60 * aspect)))), [x0, x1], yr, aspect);
+  const trace = (t: (typeof traced)[number], xr: [number, number], yr: [number, number], nx: number, ny: number) => contour(t.f, xr, yr, nx, ny);
+  if (traced.length && traced.length === fs.length && !regions.length && !spec.ranged) {
+    const fit = framed(traced.flatMap((t) => trace(t, [x0, x1], yr!, 60, Math.max(20, Math.round(60 * aspect)))), [x0, x1], yr, aspect);
     if (fit) ([x0, x1] = fit.xr), (yr = fit.yr);
   }
   const [y0, y1] = yr;
   const at = (x: number, y: number) => ({ x: area.x + ((x - x0) / (x1 - x0)) * area.w, y: area.y + area.h - ((y - y0) / (y1 - y0)) * area.h });
   const ny = Math.max(120, Math.round(area.h * 1.5));
+  const path = (ps: [number, number][], close = false) => ps.map((p, k) => `${k ? 'L' : 'M'}${at(p[0], p[1]).x.toFixed(1)},${at(p[0], p[1]).y.toFixed(1)}`).join('') + (close ? 'Z' : '');
   const curves = [
-    ...ofX.map((fn, k) => ({ d: sampled(samples, (q) => x0 + ((x1 - x0) * q) / samples, (q) => vals[k][q], y0, y1, at), i: spec.fns.indexOf(fn) })),
+    ...ofX.map((c, k) => ({ d: sampled(samples, (q) => x0 + ((x1 - x0) * q) / samples, (q) => vals[k][q], y0, y1, at, c.f), i: c.i, dash: c.dash })),
     // x = …: x against y
-    ...ofY.map((fn) => ({
-      d: sampled(ny, (q) => y0 + ((y1 - y0) * q) / ny, (q) => { const x = fn.f!(0, y0 + ((y1 - y0) * q) / ny); return Number.isFinite(x) ? x : NaN; }, x0, x1, (y, x) => at(x, y)),
-      i: spec.fns.indexOf(fn),
+    ...ofY.map((c) => ({
+      d: sampled(ny, (q) => y0 + ((y1 - y0) * q) / ny, (q) => { const x = c.f(y0 + ((y1 - y0) * q) / ny); return Number.isFinite(x) ? x : NaN; }, x0, x1, (y, x) => at(x, y), c.f),
+      i: c.i,
+      dash: c.dash,
     })),
-    ...traced.map((fn) => ({
-      d: trace(fn, [x0, x1], [y0, y1], gridFor(area.w), gridFor(area.h)).map((l) => l.map((p, k) => `${k ? 'L' : 'M'}${at(p[0], p[1]).x.toFixed(1)},${at(p[0], p[1]).y.toFixed(1)}`).join('')).join(''),
-      i: spec.fns.indexOf(fn),
-    })),
+    ...traced.map((t) => ({ d: trace(t, [x0, x1], [y0, y1], gridFor(area.w), gridFor(area.h)).map((l) => path(l)).join(''), i: t.i, dash: t.dash })),
   ].sort((p, q) => p.i - q.i);
+  // (one path for each region: its cells drawn together, so no seams show between them)
+  const fills = regions.map((fn) => ({
+    d: regionCells((x, y) => fn.f!(x, y), [x0, x1], [y0, y1], gridFor(area.w), gridFor(area.h)).map((poly) => path(poly, true)).join(''),
+    i: spec.fns.indexOf(fn),
+  }));
   // the axes where 0 is (else along the edge)
   const ax = y0 <= 0 && y1 >= 0 ? at(x0, 0).y : area.y + area.h;
   const ay = x0 <= 0 && x1 >= 0 ? at(0, y0).x : area.x;
@@ -598,7 +1044,7 @@ export function plotGeometry(spec: PlotSpec, b: Box, samples = Math.max(120, Mat
   // tick labels by the axes (not at 0, where the axes cross)
   const xticks = tx.filter((t) => Math.abs(t.v) > 1e-9 || ay === area.x).map((t) => ({ x: at(t.v, 0).x, y: Math.min(area.y + area.h - 2, ax + 12), label: t.label }));
   const yticks = ty.filter((t) => Math.abs(t.v) > 1e-9 || ax === area.y + area.h).map((t) => ({ x: Math.max(area.x + 2, ay - 4), y: at(0, t.v).y + 4, label: t.label }));
-  return { curves, axes, grid, xticks, yticks, errors: spec.fns.filter((f) => f.err).map((f) => `${f.src}: ${f.err}`), area, at };
+  return { curves, fills, axes, grid, xticks, yticks, errors: spec.fns.filter((f) => f.err).map((f) => `${f.src}: ${f.err}`), area, at };
 }
 
 // ── 3D ──
@@ -608,8 +1054,11 @@ export type View = [number, number];
 export const VIEW: View = [-55, 28];
 
 type Range = [number, number];
-/** A patch of a surface in the graph's own coordinates (`mesh`: one of a grid, its edges shown). */
-type Patch3 = { p: number[][]; i: number; mesh: boolean };
+/**
+ * A patch of a surface in the graph's own coordinates (`mesh`: one of a grid, its edges shown;
+ * `wall`: where a region meets a side of the box, which side: its axis × 2, + 1 at its top end).
+ */
+type Patch3 = { p: number[][]; i: number; mesh: boolean; wall?: number };
 /** A 3D graph's surfaces, and the box they're in: kept while what it plots is the same (turning it only draws them again). */
 type Solid = {
   patches: Patch3[];
@@ -675,12 +1124,11 @@ function isosurface(F: (x: number, y: number, z: number) => number, rs: [Range, 
     const cut = (a: number, b: number) => {
       const key = a < b ? a * 8 + b : b * 8 + a;
       if (!pts.has(key)) {
-        const t = vs[a] / (vs[a] - vs[b]);
-        const q = [0, 1, 2].map((d) => at(d, cs[a][d] + (cs[b][d] - cs[a][d]) * t));
-        const f = F(q[0], q[1], q[2]);
-        // (a pole, not a zero: F there is large)
-        if (!(Math.abs(f) <= Math.max(Math.abs(vs[a]), Math.abs(vs[b])) * 0.5)) ok = false;
-        pts.set(key, q);
+        const along = (t: number) => [0, 1, 2].map((d) => at(d, cs[a][d] + (cs[b][d] - cs[a][d]) * t));
+        // (a pole, not a zero: no surface here)
+        const t = crossing((u) => { const q = along(u); return F(q[0], q[1], q[2]); }, vs[a], vs[b]);
+        if (t === null) ok = false;
+        pts.set(key, along(t ?? 0.5));
       }
       return key;
     };
@@ -741,13 +1189,19 @@ function solidOf(spec: PlotSpec, n: number): Solid {
 function buildSolid(spec: PlotSpec, n: number): Solid {
   const fs = spec.fns.filter((f) => f.f);
   const xr = spec.xr, yr = spec.yr ?? spec.xr;
-  const heights = fs.filter((f) => f.solve === 'z');
+  // each surface: given by one variable, or traced where it's 0 (an inequality's edge, so)
+  type Surface = { i: number; solve: Axis | null; f: (x: number, y: number, z: number) => number };
+  const surfaces: Surface[] = fs.map((fn) => {
+    const i = spec.fns.indexOf(fn), edge = fn.region?.edge;
+    return edge ? { i, solve: edge.solve, f: edge.f } : { i, solve: fn.solve ?? null, f: (x, y, z) => fn.f!(x, y, z) };
+  });
+  const heights = surfaces.filter((f) => f.solve === 'z');
   // a surface z = … over an n × n grid of x and y
-  const grid = (fn: Fn, a: number, b: number, ra: Range, rb: Range) => Array.from({ length: (n + 1) * (n + 1) }, (_, k) => {
+  const grid = (fn: Surface, a: number, b: number, ra: Range, rb: Range) => Array.from({ length: (n + 1) * (n + 1) }, (_, k) => {
     const q = [0, 0, 0];
     q[a] = ra[0] + ((ra[1] - ra[0]) * (k % (n + 1))) / n;
     q[b] = rb[0] + ((rb[1] - rb[0]) * Math.floor(k / (n + 1))) / n;
-    const w = fn.f!(q[0], q[1], q[2]);
+    const w = fn.f(q[0], q[1], q[2]);
     return Number.isFinite(w) ? w : NaN;
   });
   const zgrids = heights.map((fn) => grid(fn, 0, 1, xr, yr));
@@ -766,12 +1220,12 @@ function buildSolid(spec: PlotSpec, n: number): Solid {
     }
   }
   let ranges: [Range, Range, Range] = [xr, yr, zr ?? yr];
-  const traced = fs.filter((f) => f.solve === null);
+  const traced = surfaces.filter((f) => f.solve === null);
   // (a traced surface: a little coarser than one given by a variable, as it makes many more patches)
   const m = Math.round(n * 0.7);
   // equations alone, no range written: the box framed on what they draw (a small sphere not lost in it)
-  if (traced.length === fs.length && traced.length && !spec.ranged) {
-    const ps = traced.flatMap((fn) => isosurface((x, y, z) => fn.f!(x, y, z), ranges, 14, 0)).flatMap((q) => q.p);
+  if (traced.length === fs.length && traced.length && !fs.some((f) => f.region) && !spec.ranged) {
+    const ps = traced.flatMap((fn) => isosurface(fn.f, ranges, 14, 0)).flatMap((q) => q.p);
     if (ps.length) {
       const lo = [0, 1, 2].map((a) => Math.min(...ps.map((q) => q[a]))), hi = [0, 1, 2].map((a) => Math.max(...ps.map((q) => q[a])));
       const span = Math.max(...[0, 1, 2].map((a) => hi[a] - lo[a]));
@@ -783,9 +1237,9 @@ function buildSolid(spec: PlotSpec, n: number): Solid {
   }
   const lo = ranges.map((r) => r[0]), hi = ranges.map((r) => r[1]);
   const patches: Patch3[] = [];
-  fs.forEach((fn) => {
-    const i = spec.fns.indexOf(fn);
-    if (fn.solve === null) return void patches.push(...isosurface((x, y, z) => fn.f!(x, y, z), ranges, m, i));
+  surfaces.forEach((fn) => {
+    const i = fn.i;
+    if (fn.solve === null) return void patches.push(...isosurface(fn.f, ranges, m, i));
     // given by one variable: a grid over the other two, each patch cut cleanly where it leaves the box
     const v = fn.solve === 'x' ? 0 : fn.solve === 'y' ? 1 : 2;
     const [a, b] = [0, 1, 2].filter((q) => q !== v);
@@ -808,6 +1262,22 @@ function buildSolid(spec: PlotSpec, n: number): Solid {
       if (cut.length >= 3) patches.push({ p: cut, i, mesh: true });
     }
   });
+  // a region: where it meets each side of the box, so it shows as a solid (its edge, above, and these)
+  for (const fn of fs.filter((f) => f.region)) {
+    const i = spec.fns.indexOf(fn);
+    for (let a = 0; a < 3; a++) for (const top of [0, 1]) {
+      const [b, c] = [0, 1, 2].filter((q) => q !== a);
+      const at = (u: number, v: number) => {
+        const q = [0, 0, 0];
+        q[a] = top ? hi[a] : lo[a];
+        q[b] = u;
+        q[c] = v;
+        return q;
+      };
+      for (const cell of regionCells((u, v) => { const q = at(u, v); return fn.f!(q[0], q[1], q[2]); }, ranges[b], ranges[c], n, n))
+        patches.push({ p: cell.map(([u, v]) => at(u, v)), i, mesh: false, wall: a * 2 + top });
+    }
+  }
   // the box's shape: heights fitted to it, a little flatter than wide; else each side as long as
   // its range (a sphere round), none too thin to see
   const spans = ranges.map((r) => r[1] - r[0]), most = Math.max(...spans);
@@ -907,7 +1377,21 @@ export function plot3dGeometry(spec: PlotSpec, b: Box, view: View = VIEW, n = 32
     if (!raw) for (let c = 0; c < pts.length; c += 2) d += `${c ? 'L' : 'M'}${pts[c].toFixed(1)},${pts[c + 1].toFixed(1)}`;
     return { d: raw ? '' : d + 'Z', pts: raw ? pts : undefined, i: q.i, lit, mesh: q.mesh, near: near / (from[k + 1] - from[k]) };
   });
-  patches.sort((p, q) => p.near - q.near);
+  // a region's sides on the box: those facing away are behind it (not drawn), those facing the
+  // viewer are in front of all else in the box (drawn last)
+  const facing = (w: number) => {
+    const c = [0, 0, 0];
+    c[w >> 1] = (w & 1 ? 1 : -1) * [sx, sy, sz][w >> 1];
+    return screen(c[0], c[1], c[2]).near > screen(0, 0, 0).near;
+  };
+  const shown = patches.filter((q, k) => {
+    const w = solid.patches[k].wall;
+    if (w === undefined) return true;
+    if (!facing(w)) return false;
+    q.near = Infinity;
+    return true;
+  });
+  shown.sort((p, q) => p.near - q.near);
 
   // the box: the three faces at the back (away from the viewer), with grid lines at the ticks
   const tx = ticks(x0, x1, 4, spec.piTicks), ty = ticks(y0, y1, 4, false), tz = ticks(z0, z1, 3, false);
@@ -964,7 +1448,7 @@ export function plot3dGeometry(spec: PlotSpec, b: Box, view: View = VIEW, n = 32
   const zTop = at(X(left.u), Y(left.v), z1);
   names.push({ x: zTop.x, y: zTop.y - 8, label: 'z' });
   return {
-    patches: patches.map(({ near: _, ...q }) => q),
+    patches: shown.map(({ near: _, ...q }) => q),
     back,
     grid,
     ticks: placed,

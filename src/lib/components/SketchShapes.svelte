@@ -195,7 +195,9 @@
         {#each g.axes as l, i (i)}<line class="paxis" x1={l.x1} y1={l.y1} x2={l.x2} y2={l.y2} />{/each}
         <clipPath id="plot-{s.id}"><rect x={g.area.x} y={g.area.y} width={g.area.w} height={g.area.h} /></clipPath>
         <g clip-path="url(#plot-{s.id})">
-          {#each g.curves as c (c.i)}<path class="pcurve" class:dash={s.dash} d={c.d} stroke={curveColor(c.i, s.color)} stroke-width={w} />{/each}
+          <!-- (an inequality's region shaded under the curves; its edge dashed when it's not in it: < or >) -->
+          {#each g.fills as f (f.i)}<path class="pfill" d={f.d} fill={curveColor(f.i, s.color)} />{/each}
+          {#each g.curves as c (c.i)}<path class="pcurve" class:dash={s.dash || c.dash} d={c.d} stroke={curveColor(c.i, s.color)} stroke-width={w} />{/each}
         </g>
         {#each g.xticks as t, i (i)}<text class="ptick" x={t.x} y={t.y} text-anchor="middle">{t.label}</text>{/each}
         {#each g.yticks as t, i (i)}<text class="ptick" x={t.x} y={t.y} text-anchor="end">{t.label}</text>{/each}
@@ -323,6 +325,10 @@
     fill: none;
     stroke-linecap: round;
     stroke-linejoin: round;
+  }
+  .pfill {
+    fill-opacity: 0.18;
+    stroke: none;
   }
   .pcurve.dash {
     stroke-dasharray: 6 5;

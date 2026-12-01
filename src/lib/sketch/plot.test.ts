@@ -259,3 +259,105 @@ describe('turning a 3D graph', () => {
     expect(at(-45)).toBeGreaterThan(at(-55));
   });
 });
+
+describe('a graph reads what typed math writes', () => {
+  const R = String.raw;
+  it.each([
+    [R`\sin^{-1}x`, 0.5, Math.asin(0.5)],
+    [R`\cos^{-1}x`, 0.5, Math.acos(0.5)],
+    [R`\log_{2}x`, 8, 3],
+    [R`\log_2 x`, 8, 3],
+    ['x!', 4, 24],
+    ['x!', 0.5, Math.sqrt(Math.PI) / 2],
+    [R`\left(x+1\right)!`, 3, 24],
+    [R`\lfloor x\rfloor`, 2.5, 2],
+    [R`\left\lfloor x\right\rfloor`, -2.5, -3],
+    [R`\lceil x\rceil`, 2.1, 3],
+    [R`\lvert x\rvert`, -3, 3],
+    [R`\binom{x}{2}`, 5, 10],
+    [R`\binom{5}{x}`, 2, 10],
+    [R`\Gamma(x)`, 5, 24],
+    [R`\sum_{n=1}^{5}n`, 0, 15],
+    [R`\sum_{n=1}^{x}n^{2}`, 3, 14],
+    [R`\sum_{n=0}^{\infty}\frac{x^{n}}{n!}`, 1, Math.E],
+    [R`\sum_{n=1}^{3}\frac{\sin(nx)}{n}`, 1, Math.sin(1) + Math.sin(2) / 2 + Math.sin(3) / 3],
+    [R`\prod_{k=1}^{x}k`, 5, 120],
+    [R`\int_{0}^{x}t\,dt`, 2, 2],
+    [R`\int_0^1 x\,dx`, 7, 0.5],
+    [R`\int_{0}^{\pi}\sin t\,dt`, 0, 2],
+    [R`\int_{0}^{x}e^{-t^{2}}dt`, 3, Math.sqrt(Math.PI) / 2],
+    [R`\frac{d}{dx}x^{3}`, 2, 12],
+    [R`\frac{dx^{3}}{dx}`, 2, 12],
+    [R`\frac{d}{dx}\left(\sin x\right)`, 0, 1],
+    [R`\frac{d^{2}}{dx^{2}}x^{3}`, 2, 12],
+    [R`\frac{\partial}{\partial x}x^{2}`, 3, 6],
+  ])('%s at %s is %s', (src, x, want) => {
+    expect(compile(src)(x)).toBeCloseTo(want, 4);
+  });
+  it.each([
+    [R`\lim_{x\to 0}x`, /aren’t drawn/],
+    [R`\sum n`, /both its limits/],
+    [R`\sum_{1}^{5}n`, /its letter/],
+    [R`\int x`, /both its limits/],
+    [R`\int_0^1 x`, /its d/],
+    [R`\frac{d}{dt}t`, /what's “t”/],
+  ])('%s says what is wrong', (src, err) => {
+    expect(() => compile(src)).toThrow(err);
+  });
+  it('a sum’s letter, an integral’s or a derivative’s, is its own: not one the graph is plotted in', () => {
+    expect(parsePlot(R`y=\int_{0}^{1}x\,dx`).fns[0]).toMatchObject({ solve: 'y' });
+    expect(parsePlot(R`\sum_{n=1}^{3}n x`).three).toBeFalsy();
+  });
+});
+
+describe('inequalities in a graph', () => {
+  const R = String.raw;
+  it('are regions: where they hold, their edge dashed for < and >; ≠ is not drawn', () => {
+    expect(parsePlot('y < x^2').fns[0].region).toMatchObject({ strict: true, edge: { solve: 'y' } });
+    expect(parsePlot(R`x^{2}+y^{2}\le 1`).fns[0].region).toMatchObject({ strict: false });
+    expect(parsePlot(R`x^{2}+y^{2}\le 1`).fns[0].region!.edge).toBeUndefined();
+    expect(parsePlot('y <= x').fns[0].region).toMatchObject({ strict: false });
+    expect(parsePlot(R`z\ge x^{2}+y^{2}`)).toMatchObject({ three: true, fns: [{ region: { edge: { solve: 'z' } } }] });
+    expect(parsePlot('y != x').fns[0].err).toMatch(/isn’t drawn/);
+    expect(parsePlot('y = x < 2').fns[0].err).toMatch(/one =/);
+    // a chain: where all of it holds
+    const f = parsePlot('-1 < x < 1').fns[0].f!;
+    expect(f(0, 0) < 0 && f(2, 0) > 0 && f(-2, 0) > 0).toBe(true);
+  });
+  it('are shaded where they hold, the shading meeting the edge drawn', () => {
+    const g = plotGeometry(parsePlot(R`x^{2}+y^{2}\le 1` + '\nx: -2..2\ny: -2..2'), { x: 0, y: 0, w: 206, h: 206 });
+    expect(g.fills).toHaveLength(1);
+    expect(g.curves[0].dash).toBe(false);
+    // the shaded cells add up to the disc’s area (π: the box 4 wide, 194 px inside its padding)
+    const area = g.fills[0].d.split('M').filter(Boolean).reduce((sum, cell) => {
+      const ps = cell.replace('Z', '').split('L').map((q) => q.split(',').map(Number));
+      let a = 0;
+      for (let k = 0; k < ps.length; k++) a += ps[k][0] * ps[(k + 1) % ps.length][1] - ps[(k + 1) % ps.length][0] * ps[k][1];
+      return sum + Math.abs(a) / 2;
+    }, 0);
+    expect(area / (48.5 * 48.5)).toBeCloseTo(Math.PI, 1);
+    expect(plotGeometry(parsePlot('y < x'), { x: 0, y: 0, w: 200, h: 100 }).curves[0].dash).toBe(true);
+  });
+  it('in 3D: the region’s edge, and where it meets the sides of the box facing the viewer', async () => {
+    const { plot3dGeometry } = await import('./plot');
+    const g = plot3dGeometry(parsePlot(R`z\ge x^{2}+y^{2}` + '\nx: -2..2\nz: 0..6'), { x: 0, y: 0, w: 300, h: 240 }, [-55, 28], 16);
+    expect(g.patches.some((q) => q.mesh)).toBe(true);
+    // (the sides, drawn over the rest: last)
+    expect(g.patches.at(-1)!.mesh).toBe(false);
+    expect(g.errors).toHaveLength(0);
+  });
+});
+
+describe('drawing a curve clearly', () => {
+  it('floor’s steps are not joined by risers; a steep curve still is', () => {
+    const g = plotGeometry(parsePlot(String.raw`\lfloor x\rfloor` + '\nx: -2.5..2.5\ny: -3..3'), { x: 0, y: 0, w: 200, h: 100 });
+    // −3, −2, −1, 0, 1, 2: six steps, each its own line
+    expect(g.curves[0].d.match(/M/g)).toHaveLength(6);
+    expect(plotGeometry(parsePlot('tanh(50x)\nx: -1..1'), { x: 0, y: 0, w: 200, h: 100 }).curves[0].d.match(/M/g)).toHaveLength(1);
+  });
+  it('a traced curve’s points lie on it, even on a coarse grid', async () => {
+    const { contour } = await import('./plot');
+    const [line] = contour((x, y) => x * x + y * y - 1, [-1.5, 1.5], [-1.5, 1.5], 22, 22);
+    for (const [x, y] of line) expect(Math.hypot(x, y)).toBeCloseTo(1, 3);
+  });
+});
