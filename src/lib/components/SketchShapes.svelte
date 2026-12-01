@@ -19,7 +19,7 @@
   // lines with their heads, boxes, ellipses, diamonds and their labels; the selection and its
   // handles; the shape being drawn and the selection rectangle; graphs of functions.
   import type { Id } from '$lib/model';
-  import { compile, curveColor, parsePlot, solidReady, type PlotSpec, type View, sliderName, sliderValue, plot3dGeometry, plotGeometry, VIEW, type Plot3dGeom, type PlotGeom, type Slider } from '$lib/sketch/plot';
+  import { compile, curveColor, parsePlot, solidReady, type PlotSpec, type Table, type View, sliderName, sliderValue, plot3dGeometry, plotGeometry, VIEW, type Plot3dGeom, type PlotGeom, type Slider } from '$lib/sketch/plot';
   import type { Defs } from '$lib/math/read';
   import { onMount } from 'svelte';
   import { cssRgb, GL_N, OPACITY, QUICK_N, gl3d, hold, makeFine, onLook, paint3d, ratio, render3d, type Look3d } from '$lib/sketch/render3d';
@@ -105,10 +105,10 @@
   const fine = fineDrawn as Map<string, Laid>;
   /** The definitions the graphs kept were drawn with (others: drawn afresh). */
   let drawnWith: Defs | null = null;
-  function plotOf(s: Shape & { x: number; y: number; w: number; h: number; label?: string; view?: [number, number]; params?: Record<string, number>; colors?: (string | null)[]; opacity?: number; hidden?: boolean[] }, turned = false): Laid {
-    const read = () => parsePlot(s.label ?? '', { defs, values: s.params, hidden: s.hidden });
+  function plotOf(s: Shape & { x: number; y: number; w: number; h: number; label?: string; view?: [number, number]; params?: Record<string, number>; colors?: (string | null)[]; opacity?: number; hidden?: boolean[]; tables?: Table[] }, turned = false): Laid {
+    const read = () => parsePlot(s.label ?? '', { defs, values: s.params, hidden: s.hidden, tables: s.tables });
     const box = { x: s.x, y: s.y, w: s.w, h: s.h }, view = s.view ?? VIEW;
-    const key = `${s.label ?? ''}|${s.x},${s.y},${s.w},${s.h}|${s.view ?? ''}|${s.params ? JSON.stringify(s.params) : ''}|${s.color ?? ''}|${s.colors ?? ''}|${s.opacity ?? ''}|${s.hidden ?? ''}|${themed}`;
+    const key = `${s.label ?? ''}|${s.x},${s.y},${s.w},${s.h}|${s.view ?? ''}|${s.params ? JSON.stringify(s.params) : ''}|${s.color ?? ''}|${s.colors ?? ''}|${s.opacity ?? ''}|${s.hidden ?? ''}|${s.tables ? JSON.stringify(s.tables) : ''}|${themed}`;
     /** How a 3D graph is drawn: its functions' colours as the theme has them, and how see-through it is. */
     const look: Look3d = { rgb: (i) => cssRgb(curveColor(i, s.color, s.colors)), opacity: s.opacity ?? OPACITY };
     /**
@@ -137,7 +137,7 @@
             try {
               // (drawn in the worker where it can be; else here)
               const rgb = spec.fns.map((_, i) => look.rgb(i));
-              const picture = (await makeFine(spec, s.label ?? '', s.params, defs, s.hidden, { box, view, pr: ratio(box), rgb, opacity: look.opacity })) ?? render3d(spec, box, view, look, GL_N);
+              const picture = (await makeFine(spec, s.label ?? '', s.params, defs, s.hidden, s.tables, { box, view, pr: ratio(box), rgb, opacity: look.opacity })) ?? render3d(spec, box, view, look, GL_N);
               if (!picture) return;
               // (decoded first, so the picture shows at once in the canvas's place)
               const im = new Image();

@@ -5,7 +5,7 @@
 import { shapeText } from '../labels';
 import * as M from '../math/edit';
 import { ch, math, type Id, type Item } from '../model';
-import { niceRange, parsePlot, rangeLine, type PlotSpec } from '../sketch/plot';
+import { niceRange, parsePlot, rangeLine, type PlotSpec, type Table } from '../sketch/plot';
 import type { BoxShape } from '../sketch/shapes';
 import type { Editor } from '../editor.svelte';
 
@@ -14,6 +14,7 @@ export type GraphState = {
   ranges: string[];
   colors: Record<Id, string>;
   hidden: Record<Id, true>;
+  tables: Table[];
   shape: { params?: Record<string, number>; opacity?: number; view?: [number, number] };
 };
 
@@ -51,6 +52,8 @@ export class GraphEditing {
   colors = $state<Record<Id, string>>({});
   /** The rows whose curves aren't drawn, as `colors` has them (by each row's first item's id). */
   hidden = $state<Record<Id, true>>({});
+  /** Its tables of points (each x and y, a row with a cell left empty not yet a point). */
+  tables = $state<Table[]>([]);
 
   /** The graph's shape. */
   get shape(): BoxShape | null {
@@ -86,6 +89,7 @@ export class GraphEditing {
     });
     this.colors = colors;
     this.hidden = hidden;
+    this.tables = JSON.parse(JSON.stringify(s.tables ?? [])) as Table[];
   }
 
   /** Keep what's typed and close the window. */
@@ -102,7 +106,7 @@ export class GraphEditing {
   /** What's set in the window besides what's typed, as it is now (for an undo step). */
   state(): GraphState {
     const s = this.shape;
-    return $state.snapshot({ ranges: this.ranges, colors: this.colors, hidden: this.hidden, shape: { params: s?.params, opacity: s?.opacity, view: s?.view } }) as GraphState;
+    return $state.snapshot({ ranges: this.ranges, colors: this.colors, hidden: this.hidden, tables: this.tables, shape: { params: s?.params, opacity: s?.opacity, view: s?.view } }) as GraphState;
   }
 
   /** Set the window back as it was (an undo or redo in it). */
@@ -110,6 +114,7 @@ export class GraphEditing {
     this.ranges = st.ranges;
     this.colors = st.colors;
     this.hidden = st.hidden;
+    this.tables = st.tables;
     if (this.id) this.ed.sketch.setGraph(this.id, st.shape);
   }
 
@@ -122,7 +127,39 @@ export class GraphEditing {
   spec(): PlotSpec | null {
     const n = this.ed.noteEd.note, s = this.shape;
     if (!n || !s) return null;
-    return parsePlot(this.label(n.blk.items), { defs: this.ed.plotDefs, values: s.params });
+    return parsePlot(this.label(n.blk.items), { defs: this.ed.plotDefs, values: s.params, tables: this.tables });
+  }
+
+  // ── tables ──
+
+  /** The tables as the graph keeps them (none: undefined). */
+  tablesFor(): Table[] | undefined {
+    return this.tables.length ? ($state.snapshot(this.tables) as Table[]) : undefined;
+  }
+
+  /** A new table, empty (its columns x_k and y_k), to type points in. */
+  addTable() {
+    this.ed.checkpoint('table');
+    this.tables = [...this.tables, { x: [], y: [] }];
+  }
+
+  /** Take table `t` away. */
+  deleteTable(t: number) {
+    this.ed.checkpoint('table');
+    this.tables = this.tables.filter((_, k) => k !== t);
+  }
+
+  /** A cell of table `t` set (row `r`, x or y; null: emptied); empty rows at its end let go of. */
+  setCell(t: number, r: number, col: 'x' | 'y', v: number | null) {
+    const tb = this.tables[t];
+    if (!tb || (tb[col][r] ?? null) === v) return;
+    this.ed.checkpoint('table');
+    const next = { x: [...tb.x], y: [...tb.y] };
+    while (next.x.length <= r) next.x.push(null);
+    while (next.y.length <= r) next.y.push(null);
+    next[col][r] = v;
+    while (next.x.length && next.x[next.x.length - 1] == null && next.y[next.y.length - 1] == null) next.x.pop(), next.y.pop();
+    this.tables = this.tables.map((q, k) => (k === t ? next : q));
   }
 
   // ── colours ──

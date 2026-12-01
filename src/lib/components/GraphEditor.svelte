@@ -28,7 +28,7 @@
   const items = $derived(note?.blk.items ?? []);
   const rows = $derived(rowsOf(items));
   const label = $derived(note ? g.label(note.blk.items) : '');
-  const spec = $derived(shape ? parsePlot(label, { defs: ed.plotDefs, values: shape.params }) : null);
+  const spec = $derived(shape ? parsePlot(label, { defs: ed.plotDefs, values: shape.params, tables: g.tables }) : null);
   const cur = $derived(note ? g.row() : -1);
 
   /** Each row's function in what the graph reads (-1: none, as a = 2, which only gives a letter a value). */
@@ -78,7 +78,7 @@
   let turnView = $state<[number, number] | null>(null);
   /** Its box (taller than the pane by its sliders' rows: they're beside it here, so out of sight below). */
   const box = $derived({ x: 0, y: 0, w: W, h: H + (spec?.sliders?.length ?? 0) * SLIDER_ROW });
-  const big = $derived(shape ? ({ ...shape, id: BIG, ...box, label, colors, hidden, view: turnView ?? shape.view } as Shape) : null);
+  const big = $derived(shape ? ({ ...shape, id: BIG, ...box, label, colors, hidden, tables: g.tables, view: turnView ?? shape.view } as Shape) : null);
   /** The 2D graph as laid out in its pane: its ranges and plotting area. */
   const laid = () => (drawnSpec && !drawnSpec.three ? plotGeometry(drawnSpec, box, 60) : null);
   /**
@@ -319,6 +319,30 @@
     if (v === null || v <= 0) return void (el.value = zoomText(level));
     zoomBy(2 ** (level - Math.log2(v)));
   }
+  // ── tables ──
+
+  /** A subscript, as a table's columns have it (x₁). */
+  const sub = (n: number) => String(n).replace(/\d/g, (d) => '₀₁₂₃₄₅₆₇₈₉'[+d]);
+  /** A fitted value as shown: to four figures. */
+  const fitValue = (v: number) => (Math.abs(v) >= 1e4 || (v !== 0 && Math.abs(v) < 1e-3) ? v.toPrecision(4) : String(+v.toFixed(4))).replace('-', '−');
+  /** A cell typed: a number (or an expression, 2pi), or emptied. */
+  function setCell(t: number, r: number, col: 'x' | 'y', el: HTMLInputElement) {
+    const v = el.value.trim() ? typed(el.value) : null;
+    if (el.value.trim() && v === null) return void (el.value = String(g.tables[t]?.[col][r] ?? ''));
+    run(() => g.setCell(t, r, col, v));
+  }
+  /** Enter in a cell: the one below (a new row at the end); Esc: back to the rows. */
+  function cellKey(e: KeyboardEvent) {
+    const el = e.currentTarget as HTMLInputElement;
+    if (e.key === 'Escape') return el.blur();
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    const [t, r, col] = el.dataset.cell!.split(',');
+    el.blur();
+    // (once it's kept and the table has grown, the cell below)
+    requestAnimationFrame(() => document.querySelector<HTMLInputElement>(`.graph-ed [data-cell="${t},${+r + 1},${col}"]`)?.focus());
+  }
+
   /** A range's two fields changed: the range they say (one empty: as it is now; both: the graph's own). */
   function setRange(name: string, e: Event) {
     const fields = [...((e.currentTarget as HTMLElement).closest('.range')?.querySelectorAll('input') ?? [])];
@@ -401,10 +425,37 @@
                 <div class="field" class:empty={emptyRow(s, e)} data-hint={r === 0 ? 'y = sin x' : 'another formula, or a = 2'}><span class="line">{#each items.slice(s, e) as it, k (it.id)}{#if it.t === 'c'}<span class="ch" class:lsel={ed.isSelected(NOTE_B, s + k)} data-nx={it.id}>{it.ch}</span>{:else}<MathView item={it} cursor={ed.drawings.inFormula && ed.o === s + k ? ed.mc : null} sel={ed.drawings.inFormula && ed.o === s + k ? ed.mathSelRange : null} selected={ed.isSelected(NOTE_B, s + k)} />{/if}{/each}{#if e < items.length}<span class="ch nl" data-nx={items[e].id}>&#8203;</span>{:else}<span class="eol">&#8203;</span>{/if}</span></div>
                 <button class="del" aria-label="remove row {r + 1}" data-tip="remove" onmousedown={(ev) => ev.stopPropagation()} onclick={() => run(() => g.deleteRow(r))}>×</button>
                 {#if fn?.err}<div class="err">{fn.err}</div>{/if}
+                {#if fn?.fit}
+                  <!-- (a fit: the values found, and how well it fits) -->
+                  <div class="fitinfo">{#each Object.entries(fn.fit.values) as [k, v] (k)}<span><i>{sliderName(k)}</i> = {fitValue(v)}</span>{/each}<span>R² = {fitValue(fn.fit.r2)}</span></div>
+                {/if}
               </div>
             {/each}
           </div>
-          <button class="add" onclick={() => run(() => g.addRow())}>+ add a row{#if ed.input === 'keys'} <kbd>enter</kbd>{/if}</button>
+          <div class="adds">
+            <button class="add" onclick={() => run(() => g.addRow())}>+ add a row{#if ed.input === 'keys'} <kbd>enter</kbd>{/if}</button>
+            <button class="add" onclick={() => run(() => g.addTable())}>+ add a table</button>
+          </div>
+
+          {#each g.tables as tb, t (t)}
+            {@const i = spec?.fns.findIndex((f) => f.line === `table ${t + 1}`) ?? -1}
+            <section class="table">
+              <h3>
+                <span class="swatch" style:background={i >= 0 && shape ? curveColor(i, shape.color, colors) : undefined}></span>
+                table {t + 1}
+                <span class="hint">fit with y{sub(t + 1)} ~ a x{sub(t + 1)} + b</span>
+                <button class="del" aria-label="remove table {t + 1}" data-tip="remove" onclick={() => run(() => g.deleteTable(t))}>×</button>
+              </h3>
+              <div class="cells" role="grid" aria-label="table {t + 1}">
+                <span class="colname"><i>x</i>{sub(t + 1)}</span><span class="colname"><i>y</i>{sub(t + 1)}</span>
+                {#each Array.from({ length: Math.max(tb.x.length, tb.y.length) + 1 }) as _, r (r)}
+                  {#each ['x', 'y'] as const as col (col)}
+                    <input class="cell" data-cell="{t},{r},{col}" aria-label="{col}{sub(t + 1)}, row {r + 1}" value={tb[col][r] ?? ''} onkeydown={cellKey} onchange={(e) => setCell(t, r, col, e.currentTarget)} />
+                  {/each}
+                {/each}
+              </div>
+            </section>
+          {/each}
 
           {#if spec?.sliders?.length}
             <section>
@@ -741,10 +792,65 @@
     color: var(--danger);
     font-size: 11.5px;
   }
-  .add {
+  .adds {
+    display: flex;
+    gap: 8px;
     margin: 10px 12px 4px;
+  }
+  .add {
     border-style: dashed;
     color: var(--muted);
+  }
+  /* a fit's values, under its row */
+  .fitinfo {
+    grid-column: 3 / 5;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+    color: var(--muted);
+    font-size: 11.5px;
+  }
+  .fitinfo i {
+    font-family: var(--prose);
+    font-size: 13px;
+  }
+  /* a table: its columns' names, then its cells, a row a point (one empty at the end, to type in) */
+  .table h3 {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .table h3 .hint {
+    flex: 1;
+    font-size: 11px;
+    opacity: 0.8;
+  }
+  .table h3 .del {
+    opacity: 1;
+  }
+  .cells {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 2px;
+  }
+  .colname {
+    padding: 2px 6px;
+    color: var(--fg);
+    font-family: var(--prose);
+    font-size: 15px;
+  }
+  .cell {
+    min-width: 0;
+    padding: 3px 6px;
+    font: inherit;
+    color: var(--fg);
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 3px;
+  }
+  .cell:focus {
+    outline: none;
+    border-color: var(--accent);
   }
   section {
     margin: 16px 12px 0;

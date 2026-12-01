@@ -472,7 +472,7 @@ test('a row’s × takes it away, “add a row” adds one, and what’s wrong w
   await graph(page);
   await page.keyboard.type('y = x +');
   await expect(page.locator('.graph-ed .row .err')).toHaveCount(1);
-  await page.locator('.graph-ed .add').click();
+  await page.locator('.graph-ed .adds').getByText('add a row').click();
   await expect(rowCount(page)).toHaveCount(2);
   expect(await mode(page)).toBe('math');
   await page.keyboard.type('y = x^2');
@@ -876,4 +876,32 @@ test('in the graph window, the pointer traces the nearest curve with its coordin
   // away from every curve: only the kept one
   await page.mouse.move(pane.x + 5, pane.y + 5);
   await expect(tags).toHaveText(['(0, −1)']);
+});
+
+test('a graph’s table of points: typed in the window, drawn as dots, fitted with y_1 ~ a x_1 + b, kept with the graph', async ({ page }) => {
+  await graph(page);
+  await page.locator('.graph-ed .adds').getByText('add a table').click();
+  const points = [[0, 1], [1, 3.1], [2, 4.9], [3, 7]];
+  for (const [r, [x, y]] of points.entries()) {
+    await page.getByLabel(`x₁, row ${r + 1}`).fill(String(x));
+    await page.getByLabel(`y₁, row ${r + 1}`).fill(String(y));
+    await page.getByLabel(`y₁, row ${r + 1}`).press('Enter');
+  }
+  await expect(page.locator('.graph-ed .pane .pdot')).toHaveCount(4);
+  // the fit, typed as a row
+  await page.locator('.graph-ed .row .field').first().click();
+  await page.keyboard.type('y_1');
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.type(' ~ a x_1');
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.type(' + b');
+  await expect(page.locator('.graph-ed .fitinfo')).toContainText('a = 1.98');
+  await expect(page.locator('.graph-ed .fitinfo')).toContainText('b = 1.03');
+  await expect(page.locator('.graph-ed .pane .pcurve')).toHaveCount(1);
+  await page.keyboard.press('Escape');
+  expect((await shapes(page))[0].tables).toEqual([{ x: [0, 1, 2, 3], y: [1, 3.1, 4.9, 7] }]);
+  await expect(page.locator('svg.canvas .pdot')).toHaveCount(4);
+  // open again: the table's there to change
+  await page.keyboard.press('Enter');
+  await expect(page.getByLabel('y₁, row 2')).toHaveValue('3.1');
 });

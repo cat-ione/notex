@@ -650,3 +650,35 @@ describe('a letter before a function’s name', () => {
     expect(parsePlot('y = arcsin x').fns[0].f!(1)).toBeCloseTo(Math.PI / 2);
   });
 });
+
+describe('tables and fits', () => {
+  const tables = [{ x: [0, 1, 2, 3, null], y: [1, 3.1, 4.9, 7.0, null] }];
+  it('draws a table’s points as dots, after what’s typed', () => {
+    const spec = parsePlot('y = x', { tables });
+    expect(spec.fns.map((f) => f.line)).toEqual(['y = x', 'table 1']);
+    const g = plotGeometry(spec, { x: 0, y: 0, w: 400, h: 300 });
+    expect(g.dots.filter((d) => d.i === 1)).toHaveLength(4);
+  });
+  it('fits y_1 ~ a x_1 + b to them, least squares, and draws it', () => {
+    const spec = parsePlot(String.raw`$y_{1}\sim ax_{1}+b$`, { tables });
+    const fn = spec.fns[0];
+    expect(fn.err).toBeUndefined();
+    expect(fn.fit!.values.a).toBeCloseTo(1.98, 6);
+    expect(fn.fit!.values.b).toBeCloseTo(1.03, 6);
+    expect(fn.fit!.r2).toBeGreaterThan(0.99);
+    expect(fn.f!(10)).toBeCloseTo(1.98 * 10 + 1.03, 6);
+    // (its letters are found, not sliders)
+    expect(spec.sliders).toBeUndefined();
+  });
+  it('fits a curve that isn’t a line: y_1 ~ a e^{b x_1}', () => {
+    const t = [{ x: [0, 1, 2, 3], y: [2, 2 * Math.E ** 0.5, 2 * Math.E, 2 * Math.E ** 1.5] }];
+    const fn = parsePlot(String.raw`y_{1}\sim ae^{bx_{1}}`, { tables: t }).fns[0];
+    expect(fn.fit!.values.a).toBeCloseTo(2, 4);
+    expect(fn.fit!.values.b).toBeCloseTo(0.5, 4);
+  });
+  it('says what’s wrong with a fit', () => {
+    expect(parsePlot('y_1 ~ a x', { tables }).fns[0].err).toBeUndefined();
+    expect(parsePlot('y ~ a x').fns[0].err).toMatch(/table/);
+    expect(parsePlot(String.raw`y_{1}\sim ax_{1}^{2}+bx_{1}+c+d+e+f`, { tables: [{ x: [1, 2], y: [1, 2] }] }).fns[0].err).toMatch(/points at least/);
+  });
+});

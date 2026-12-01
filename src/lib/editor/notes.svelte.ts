@@ -101,7 +101,7 @@ export class NoteTyping {
     const inGraph = graph.id === n.id;
     const text = inGraph ? graph.label(n.blk.items) : shapeText(n.blk.items);
     // (a graph's curves' own colours, by function)
-    const extra = inGraph ? { colors: graph.colorsFor(n.blk.items), hidden: graph.hiddenFor(n.blk.items) } : undefined;
+    const extra = inGraph ? { colors: graph.colorsFor(n.blk.items), hidden: graph.hiddenFor(n.blk.items), tables: graph.tablesFor() } : undefined;
     if (inGraph) graph.id = null;
     this.endNote();
     const sk = this.ed.sketch;

@@ -43,11 +43,17 @@ export type Fn = {
   field?: (x: number, y: number) => number[];
   /** Not drawn (hidden in the graph's window); it still gives the others what it defines. */
   hidden?: boolean;
+  /** A table's points, (x, y) each: drawn as dots. */
+  points?: number[][];
+  /** A fit to a table (y_1 ~ a x_1 + b): the values found for its letters, and how well it fits (R², 1 exactly). */
+  fit?: { values: Record<string, number>; r2: number };
 };
+/** A graph's table: its points' x and y (a row with one left empty isn't a point); table k's columns are x_k and y_k. */
+export type Table = { x: (number | null)[]; y: (number | null)[] };
 /** A graph's slider: a letter it doesn't know (y = a sin x), its value, and how far the slider goes. */
 export type Slider = { name: string; value: number; lo: number; hi: number };
 /** What a graph is read with: the note's definitions (a = 2, f(x) = …), its sliders' values and the functions not drawn (kept on the shape). */
-export type PlotCtx = { defs?: Defs | null; values?: Record<string, number>; hidden?: (boolean | null)[] };
+export type PlotCtx = { defs?: Defs | null; values?: Record<string, number>; hidden?: (boolean | null)[]; tables?: Table[] };
 /**
  * An inequality's region: where its `f` is below 0 (`strict`: < or >, its edge drawn dashed, as
  * not in it). `edge`: its edge given by one variable, when it is (y < x^2: y = x^2), to draw as
@@ -122,6 +128,57 @@ function rangeNum(s: string): number {
   const v = compile(s)(0);
   if (!Number.isFinite(v)) throw new Error(`“${s}” isn't a number`);
   return v;
+}
+
+/**
+ * The values of p that make `res`'s residuals least, their squares summed (Levenberg–Marquardt,
+ * from `p0`; its Jacobian worked out numerically): for fitting a formula to a table's points.
+ */
+export function levenberg(res: (p: number[]) => number[], p0: number[], steps = 200): number[] {
+  let p = p0.slice(), r = res(p), sse = r.reduce((t, v) => t + v * v, 0), lambda = 1e-3;
+  const m = p.length;
+  for (let it = 0; it < steps && Number.isFinite(sse); it++) {
+    // the Jacobian, column by column
+    const J = p.map((pj, j) => {
+      const h = 1e-6 * Math.max(1, Math.abs(pj)), q = p.slice();
+      q[j] = pj + h;
+      return res(q).map((v, i) => (v - r[i]) / h);
+    });
+    // (JᵀJ + λ diag) δ = −Jᵀr
+    const A = Array.from({ length: m }, (_, a) => Array.from({ length: m }, (_, b) => J[a].reduce((t, v, i) => t + v * J[b][i], 0)));
+    const g = Array.from({ length: m }, (_, a) => -J[a].reduce((t, v, i) => t + v * r[i], 0));
+    let better = false;
+    for (let tries = 0; tries < 12 && !better; tries++) {
+      const M = A.map((row, a) => row.map((v, b) => (a === b ? v + lambda * (v || 1) : v)));
+      const d = solveLinear(M, g);
+      if (!d) { lambda *= 10; continue; }
+      const q = p.map((v, j) => v + d[j]), rq = res(q), sq = rq.reduce((t, v) => t + v * v, 0);
+      if (Number.isFinite(sq) && sq <= sse) {
+        const done = Math.abs(sse - sq) <= 1e-14 * Math.max(1, sse) && d.every((v, j) => Math.abs(v) <= 1e-10 * Math.max(1, Math.abs(p[j])));
+        (p = q), (r = rq), (sse = sq), (lambda = Math.max(1e-12, lambda / 3)), (better = true);
+        if (done) return p;
+      } else lambda *= 4;
+    }
+    if (!better) break;
+  }
+  return p;
+}
+
+/** The solution of A x = b (Gaussian elimination, the largest pivot first), or null if A is singular. */
+function solveLinear(A: number[][], b: number[]): number[] | null {
+  const n = b.length, M = A.map((row, i) => [...row, b[i]]);
+  for (let c = 0; c < n; c++) {
+    let piv = c;
+    for (let r = c + 1; r < n; r++) if (Math.abs(M[r][c]) > Math.abs(M[piv][c])) piv = r;
+    if (Math.abs(M[piv][c]) < 1e-300) return null;
+    [M[c], M[piv]] = [M[piv], M[c]];
+    for (let r = 0; r < n; r++) {
+      if (r === c) continue;
+      const f = M[r][c] / M[c][c];
+      for (let k = c; k <= n; k++) M[r][k] -= f * M[c][k];
+    }
+  }
+  return M.map((row, i) => row[n] / row[i]);
 }
 
 /** A line of a graph's label as it's read (a line typed as math is saved as $LaTeX$: its range written as LaTeX writes it). */
@@ -199,8 +256,55 @@ export function parsePlot(src: string, ctx: PlotCtx = {}): PlotSpec {
   };
   // each line: an expression, a variable given by one (y = …, f(x) = …, x = y^2, x^2 = y), an
   // equation, an inequality (a region), or a curve by a parameter: (…, …) of t, or r = … of θ
-  type Line = { src: string; solve: Axis | null; f: Fn3; vars: Set<Var>; bare?: boolean; region?: Region; curve?: Param; point?: () => number[]; field?: (x: number, y: number) => number[] };
+  type Line = { src: string; solve: Axis | null; f: Fn3; vars: Set<Var>; bare?: boolean; region?: Region; curve?: Param; point?: () => number[]; field?: (x: number, y: number) => number[]; fit?: Fn['fit'] };
+  // the tables' columns, by name: x_1, y_1, x_2…
+  const cols = new Map<string, number[]>();
+  (ctx.tables ?? []).forEach((t, k) => {
+    const n = Math.max(t.x.length, t.y.length);
+    cols.set(`x_${k + 1}`, Array.from({ length: n }, (_, r) => t.x[r] ?? NaN));
+    cols.set(`y_${k + 1}`, Array.from({ length: n }, (_, r) => t.y[r] ?? NaN));
+  });
+  /**
+   * A fit, y_1 ~ a x_1 + b: the letters that aren't a table's columns found so its two sides
+   * differ least over the table's rows (least squares), and drawn as y = its right side, x for
+   * the table's x (when it's y_k ~ something of x_k).
+   */
+  const fitLine = (lhs: string, rhs: string, text: string): Line => {
+    const lt = tokens(lhs), rt = tokens(rhs);
+    const L = readTokens(lt, 0, lt.length, opts), R = readTokens(rt, 0, rt.length, opts);
+    const used = [...new Set([...L.params, ...R.params])];
+    const named = used.filter((q) => cols.has(q));
+    if (!named.length) throw new Error('a fit (~) goes by a table’s columns, as y_1 ~ a x_1 + b');
+    const k = named[0].slice(2);
+    if (named.some((q) => q.slice(2) !== k)) throw new Error('a fit goes by one table’s columns');
+    const ps = used.filter((q) => !cols.has(q));
+    if (!ps.length) throw new Error('nothing in it to fit: a letter to find, as a in y_1 ~ a x_1');
+    const n = cols.get(named[0])!.length;
+    const rows = Array.from({ length: n }, (_, r) => r).filter((r) => named.every((q) => Number.isFinite(cols.get(q)![r])));
+    if (rows.length < ps.length) throw new Error(`${ps.length} letters to find need ${ps.length} points at least`);
+    const s: Scope = {};
+    const residual = (p: number[], r: number) => {
+      for (const q of named) s[q] = cols.get(q)![r];
+      ps.forEach((q, j) => (s[q] = p[j]));
+      return L.f(s) - R.f(s);
+    };
+    const p = levenberg((q) => rows.map((r) => residual(q, r)), ps.map(() => 1));
+    const sse = rows.reduce((t, r) => t + residual(p, r) ** 2, 0);
+    const ls = rows.map((r) => (named.forEach((q) => (s[q] = cols.get(q)![r])), ps.forEach((q, j) => (s[q] = p[j])), L.f(s)));
+    const mean = ls.reduce((t, v) => t + v, 0) / ls.length;
+    const sst = ls.reduce((t, v) => t + (v - mean) ** 2, 0);
+    const values = Object.fromEntries(ps.map((q, j) => [q, p[j]]));
+    const fit = { values, r2: sst > 0 ? 1 - sse / sst : sse < 1e-12 ? 1 : 0 };
+    // (drawn: y_k against x_k)
+    const drawn = lhs.replace(/[\s{}]/g, '') === `y_${k}` && [...R.params].every((q) => q === `x_${k}` || !cols.has(q));
+    const g: Scope = { ...values };
+    const f: Fn3 = drawn ? (x) => ((g[`x_${k}`] = x), R.f(g)) : () => NaN;
+    return { src: text, solve: 'y', f, vars: new Set<Var>(['x']), fit };
+  };
   const readLine = (text: string): Line => {
+    // (a fit to a table: two sides joined by ~)
+    const tilde = /\\sim(?![a-zA-Z])|~/.exec(text);
+    if (tilde) return fitLine(text.slice(0, tilde.index), text.slice(tilde.index + tilde[0].length), text);
     // (f(x) = …, f(x, y) = …: what it gives is y, or z)
     const named = /^\s*[a-zA-Z]\s*\(\s*x\s*(,\s*y\s*)?\)\s*=\s*/.exec(text);
     if (named) {
@@ -319,7 +423,13 @@ export function parsePlot(src: string, ctx: PlotCtx = {}): PlotSpec {
     return {
       src: r.src, line: raw, solve: three && r.bare ? 'z' : r.solve, f: (x, y = 0, z = 0) => f(x, y, z),
       ...(region ? { region } : {}), ...(curve ? { curve } : {}), ...(r.point ? { point: r.point } : {}), ...(r.field ? { field: r.field } : {}),
+      ...(r.fit ? { fit: r.fit } : {}),
     };
+  });
+  // the tables, after what's typed: each its points, as dots (in 2D)
+  (ctx.tables ?? []).forEach((t, k) => {
+    const pts = t.x.flatMap((x, r) => (x !== null && t.y[r] != null && Number.isFinite(x) && Number.isFinite(t.y[r]!) ? [[x, t.y[r]!]] : []));
+    fns.push({ src: `table ${k + 1}`, line: `table ${k + 1}`, f: () => NaN, points: pts });
   });
   const key = `${ctx.defs ? defsId(ctx.defs) : 0}|${sliders.map((q) => q.value).join(',')}`;
   const more = { tr, thr, ranged, key, ...(sliders.length ? { sliders } : {}) };
@@ -649,10 +759,18 @@ export function plotGeometry(spec: PlotSpec, b: Box, samples = Math.max(120, Mat
   const ofX: Curve[] = [], ofY: Curve[] = [], traced: { i: number; f: (x: number, y: number) => number; dash: boolean }[] = [];
   const params: { i: number; c: Param; dash: boolean; pts: number[][]; tr: Range }[] = [];
   const points: { i: number; p: number[] }[] = [], fields: { i: number; f: (x: number, y: number) => number[] }[] = [];
+  /** (the functions that are points, one or a table's: what's drawn as dots) */
+  let pointFns = 0;
   for (const fn of fs) {
     const i = spec.fns.indexOf(fn), r = fn.region, dash = !!r?.strict;
     if (fn.point) {
       points.push({ i, p: fn.point() });
+      pointFns++;
+      continue;
+    }
+    if (fn.points) {
+      for (const p of fn.points) points.push({ i, p });
+      pointFns++;
       continue;
     }
     if (fn.field) {
@@ -674,6 +792,13 @@ export function plotGeometry(spec: PlotSpec, b: Box, samples = Math.max(120, Mat
   }
   const regions = fs.filter((f) => f.region);
   const aspect = area.h / area.w;
+  // (no range written: a table's points all in view, x widened to take them)
+  const tablePts = fs.some((f) => f.points) ? points.filter((q) => q.p.every(Number.isFinite)).map((q) => q.p) : [];
+  if (!spec.ranged && tablePts.length && ofX.length) {
+    const xs = tablePts.map((q) => q[0]), lo = Math.min(...xs), hi = Math.max(...xs), m = (hi - lo || 1) * 0.1;
+    if (lo - m < x0) x0 = lo - m;
+    if (hi + m > x1) x1 = hi + m;
+  }
   const gridFor = (w: number) => Math.max(40, Math.min(240, Math.round(w / 2.5)));
   // the values of y = … curves, then the y range: as set, or what they cover (not their far
   // reaches near an asymptote: the middle 96% of what they reach), with a little room; with
@@ -684,7 +809,7 @@ export function plotGeometry(spec: PlotSpec, b: Box, samples = Math.max(120, Mat
   }));
   let yr = spec.yr;
   if (!yr && ofX.length) {
-    const all = vals.flat().filter((v) => !Number.isNaN(v)).sort((p, q) => p - q);
+    const all = [...vals.flat(), ...tablePts.map((q) => q[1])].filter((v) => !Number.isNaN(v)).sort((p, q) => p - q);
     if (!all.length) yr = [-1, 1];
     else {
       const lo = all[Math.floor(all.length * 0.02)], hi = all[Math.min(all.length - 1, Math.ceil(all.length * 0.98) - 1)];
@@ -698,7 +823,7 @@ export function plotGeometry(spec: PlotSpec, b: Box, samples = Math.max(120, Mat
   if (!yr) yr = [(-(x1 - x0) * aspect) / 2, ((x1 - x0) * aspect) / 2];
   // equations alone, no range written: framed on what they draw (a small circle not lost in the box)
   const trace = (t: (typeof traced)[number], xr: [number, number], yr: [number, number], nx: number, ny: number) => contour(t.f, xr, yr, nx, ny);
-  if (traced.length + params.length + points.length === fs.length && fs.length && !regions.length && !spec.ranged) {
+  if (traced.length + params.length + pointFns === fs.length && fs.length && !regions.length && !spec.ranged) {
     const lines = traced.flatMap((t) => trace(t, [x0, x1], yr!, 60, Math.max(20, Math.round(60 * aspect))));
     const fit = framed(lines, [...params.flatMap((p) => p.pts), ...points.map((p) => p.p)], [x0, x1], yr, aspect);
     if (fit) ([x0, x1] = fit.xr), (yr = fit.yr);
@@ -1056,7 +1181,7 @@ function buildSolid(spec: PlotSpec, n: number): Solid {
   // each surface: given by one variable, or traced where it's 0 (an inequality's edge, so)
   type Surface = { i: number; solve: Axis | null; f: (x: number, y: number, z: number) => number };
   const points = fs.filter((f) => f.point).map((fn) => ({ i: spec.fns.indexOf(fn), p: fn.point!() })).filter((q) => q.p.every(Number.isFinite));
-  const surfaces: Surface[] = fs.filter((f) => !f.curve && !f.point && !f.field).map((fn) => {
+  const surfaces: Surface[] = fs.filter((f) => !f.curve && !f.point && !f.field && !f.points).map((fn) => {
     const i = spec.fns.indexOf(fn), edge = fn.region?.edge;
     return edge ? { i, solve: edge.solve, f: edge.f } : { i, solve: fn.solve ?? null, f: (x, y, z) => fn.f!(x, y, z) };
   });

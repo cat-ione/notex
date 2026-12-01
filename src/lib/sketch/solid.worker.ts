@@ -5,7 +5,7 @@
 // sent); the triangles go back without being copied, when the page needs them.
 
 import { definitions } from '../math/evaluate';
-import { parsePlot, solidOf, type Solid, type View } from './plot';
+import { parsePlot, solidOf, type Solid, type Table, type View } from './plot';
 import { buildMesh, type Mesh } from './mesh3d';
 import { drawGraph, makeContext, type Ctx } from './gl3d';
 import type { Defs } from '../math/read';
@@ -20,6 +20,7 @@ export type FineJob = {
   label: string;
   values?: Record<string, number>;
   hidden?: boolean[];
+  tables?: Table[];
   defs: string[] | null;
   n: number;
   draw?: { box: Box; view: View; pr: number; rgb: number[][]; opacity: number };
@@ -49,11 +50,11 @@ const context = () => {
 const post = (d: FineDone, moved: Transferable[] = []) => (self as unknown as Worker).postMessage(d, moved);
 
 self.onmessage = async (e: MessageEvent<FineJob>) => {
-  const { id, label, values, hidden, defs, n, draw, mesh: wants } = e.data;
+  const { id, label, values, hidden, tables, defs, n, draw, mesh: wants } = e.data;
   try {
     const key = defs?.join('\n') ?? '';
     if (defs && made?.key !== key) made = { key, defs: definitions(defs) };
-    const spec = parsePlot(label, { defs: defs ? made!.defs : null, values, hidden });
+    const spec = parsePlot(label, { defs: defs ? made!.defs : null, values, hidden, tables });
     const solid = solidOf(spec, n);
     const mesh = meshes.get(solid) ?? buildMesh(solid);
     let picture: Blob | undefined;
