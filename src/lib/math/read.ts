@@ -136,7 +136,7 @@ export function tokens(src: string): Tok[] {
       i++;
       continue;
     }
-    throw new Error(`what's “${c}”?`);
+    throw new Error(`unknown symbol “${c}”`);
   }
   return out;
 }
@@ -229,7 +229,7 @@ function inverse(a: Mat): Mat {
 }
 function mpow(a: Mat, p: number): Mat {
   if (a.length !== a[0].length) throw new Error(`a ${dims(a)} matrix has no powers: it isn’t square`);
-  if (!Number.isInteger(p)) throw new Error('a matrix’s power is a whole number');
+  if (!Number.isInteger(p)) throw new Error('a matrix can only be raised to a whole-number power');
   let base = p < 0 ? inverse(a) : a, out = identity(a.length);
   for (let k = Math.abs(p); k > 0; k >>= 1) {
     if (k & 1) out = mmul(out, base);
@@ -312,7 +312,7 @@ export function readTokens(ts: Tok[], a: number, b: number, opts: ReadOpts = {})
   const isOp = (v: string, k = 0) => { const t = peek(k); return t?.t === 'op' && t.v === v; };
   const isCmd = (v: string, k = 0) => { const t = peek(k); return t?.t === 'cmd' && t.v === v; };
   const expectOp = (v: string) => {
-    if (!isOp(v)) throw new Error(`a “${v}” missing`);
+    if (!isOp(v)) throw new Error(`missing “${v}”`);
     i++;
   };
   /** Where what opens at `from` closes (`open` and `close`: how to know each), or an error. */
@@ -322,7 +322,7 @@ export function readTokens(ts: Tok[], a: number, b: number, opts: ReadOpts = {})
       if (open(ts[k]) && (k === from || !close(ts[k]))) depth++;
       else if (close(ts[k]) && !--depth) return k;
     }
-    throw new Error(`a “${what}” missing`);
+    throw new Error(`missing “${what}”`);
   };
   const op = (v: string) => (t: Tok) => t.t === 'op' && t.v === v;
   const cmdIs = (v: string) => (t: Tok) => t.t === 'cmd' && t.v === v;
@@ -332,7 +332,7 @@ export function readTokens(ts: Tok[], a: number, b: number, opts: ReadOpts = {})
     i = from;
     end = to;
     const r = read();
-    if (i < end) throw new Error(`a “${tokText(ts[i])}” out of place`);
+    if (i < end) throw new Error(`unexpected “${tokText(ts[i])}”`);
     i = to + skip;
     end = outer;
     return r;
@@ -503,7 +503,7 @@ export function readTokens(ts: Tok[], a: number, b: number, opts: ReadOpts = {})
     }
     if (opts.free && !opts.eval) return params.add(v), { f: (s) => s[v], tex };
     if (opts.eval) throw new Error(`${v.replace(/^\\/, '')} has no value yet: give it one first (${v.replace(/^\\/, '')} = 2)`);
-    throw new Error(`what's “${v}”? (plot in x, y, z, t, r or θ)`);
+    throw new Error(`unknown letter “${v}” (graphs use x, y, z, t, r and θ)`);
   }
   /** A name's subscript after `_` (a_1, a_{12}, x_n), read as part of the name; null (nothing read) if it isn't one. */
   function subName(): string | null {
@@ -618,7 +618,7 @@ export function readTokens(ts: Tok[], a: number, b: number, opts: ReadOpts = {})
         i++;
         const t = peek(1), eq = peek(2);
         if (!isOp('{') || t?.t !== 'id' || t.v.length !== 1 || !(eq?.t === 'op' && eq.v === '='))
-          throw new Error(`a ${what} needs its letter and where it starts, as _{n=1}`);
+          throw new Error(`a ${what} needs a variable and a starting value, like _{n=1}`);
         v = t.v;
         lo = within(i + 3, closing(i, op('{'), op('}'), '}'), sum);
       } else if (isOp('^')) {
@@ -630,7 +630,7 @@ export function readTokens(ts: Tok[], a: number, b: number, opts: ReadOpts = {})
         } else hi = limit();
       }
     }
-    if (!lo || hi === undefined) throw new Error(`a ${what} needs both its limits, as _{n=1}^{10}`);
+    if (!lo || hi === undefined) throw new Error(`a ${what} needs both limits, like _{n=1}^{10}`);
     return { v, lo, hi };
   }
   /** ∑ or ∏ of what follows, over its letter. */
@@ -663,7 +663,7 @@ export function readTokens(ts: Tok[], a: number, b: number, opts: ReadOpts = {})
       if (isOp('_')) i++, (lo = limit());
       else if (isOp('^')) i++, (hi = limit());
     }
-    if (!lo || !hi) throw new Error('an integral needs both its limits, as \\int_0^1');
+    if (!lo || !hi) throw new Error('an integral needs both limits, like \\int_0^1');
     // its d (dx, dt…): the end of what it integrates
     let depth = 0, k = i;
     for (; k < end - 1; k++) {
@@ -672,7 +672,7 @@ export function readTokens(ts: Tok[], a: number, b: number, opts: ReadOpts = {})
       else if (t.t === 'op' && ')]}'.includes(t.v)) depth--;
       else if (!depth && t.t === 'id' && t.v === 'd' && ts[k + 1].t === 'id' && (ts[k + 1] as { v: string }).v.length === 1) break;
     }
-    if (k >= end - 1) throw new Error('an integral needs its d at the end (dx, dt…)');
+    if (k >= end - 1) throw new Error('an integral needs dx, dt or similar at the end');
     const v = (ts[k + 1] as { v: string }).v;
     bound.push(v);
     const body = num(within(i, k, sum, 2), 'an integral');
@@ -714,10 +714,10 @@ export function readTokens(ts: Tok[], a: number, b: number, opts: ReadOpts = {})
     if (!bound.includes(v)) {
       if (opts.eval) {
         const p = defs?.vals.get(v);
-        if (typeof p !== 'number') throw new Error(`d/d${v} is worked out at ${v}’s value: give it one first (${v} = 2)`);
+        if (typeof p !== 'number') throw new Error(`d/d${v} needs a value for ${v} first, like ${v} = 2`);
         at0 = p;
       } else if (v === 'x' || v === 'y' || v === 'z' || v === 't' || v === 'r') vars.add(v);
-      else throw new Error(`what's “${v}”? (plot in x, y, z, t, r or θ)`);
+      else throw new Error(`unknown letter “${v}” (graphs use x, y, z, t, r and θ)`);
     }
     // what's differentiated: in the top (\frac{d x^2}{dx}), else what follows
     const resume = i;
@@ -789,7 +789,7 @@ export function readTokens(ts: Tok[], a: number, b: number, opts: ReadOpts = {})
       const m = (s: Scope) => cells.map((r) => Array.from({ length: cols }, (_, c) => (r[c] ? r[c].f(s) : 0)));
       const tex = `\\begin{${env}}${cells.map((r) => r.map((c) => c.tex).join(' & ')).join(' \\\\ ')}\\end{${env}}`;
       out = env === 'vmatrix' ? { f: (s) => det(m(s)), tex } : env === 'Vmatrix' ? { f: (s) => Math.hypot(...entries(m(s))), tex } : { f: none, m, tex };
-    } else throw new Error(`what's \\begin{${env}}?`);
+    } else throw new Error(`unknown environment \\begin{${env}}`);
     i = j + 1;
     return out;
   }
@@ -822,7 +822,7 @@ export function readTokens(ts: Tok[], a: number, b: number, opts: ReadOpts = {})
       else if (!depth && relOf(t)) sides.push([from, k]), rels.push(relOf(t)!), (from = k + 1);
     }
     sides.push([from, q]);
-    if (!rels.length) throw new Error('a case’s condition compares, as x < 0');
+    if (!rels.length) throw new Error('each case needs a condition, like x < 0');
     const vals = sides.map((sd) => num(within(sd[0], sd[1], sum, 0), 'a condition'));
     const holds = (rel: string, a: number, b: number) => (rel === '<' ? a < b : rel === '>' ? a > b : rel === '≤' ? a <= b : rel === '≥' ? a >= b : rel === '=' ? Math.abs(a - b) < 1e-12 : a !== b);
     return (s) => {
@@ -842,7 +842,7 @@ export function readTokens(ts: Tok[], a: number, b: number, opts: ReadOpts = {})
    * on each side (two steps, so most of the error cancels); none where the sides differ.
    */
   function lim(): Expr {
-    const bad = () => new Error('a limit needs where it goes, as \\lim_{x \\to 0}');
+    const bad = () => new Error('a limit needs a target, like \\lim_{x \\to 0}');
     if (!isOp('_') || !isOp('{', 1)) throw bad();
     i++;
     const j = closing(i, op('{'), op('}'), '}');
@@ -888,7 +888,7 @@ export function readTokens(ts: Tok[], a: number, b: number, opts: ReadOpts = {})
   }
   function atom(): Expr {
     const t = peek();
-    if (!t) throw new Error('it ends too soon');
+    if (!t) throw new Error('the formula is incomplete');
     if (t.t === 'num') {
       i++;
       const v = t.v;
@@ -902,7 +902,7 @@ export function readTokens(ts: Tok[], a: number, b: number, opts: ReadOpts = {})
     // brackets: (…), […], {…}, \{…\}, |…|, \lfloor…\rfloor, \left( … \right)…
     if (t.t === 'cmd' && t.v === 'left') {
       const kind = bracketKind(peek(1)) ?? (peek(1)?.t === 'op' && (peek(1) as { v: string }).v === '.' ? 'group' : null);
-      if (!kind) throw new Error(`what's “\\left${tokText(peek(1))}”?`);
+      if (!kind) throw new Error(`unknown bracket “\\left${tokText(peek(1))}”`);
       const j = closing(i, cmdIs('left'), cmdIs('right'), '\\right');
       return wrapped(kind, within(i + 2, j, sum, 2));
     }
@@ -972,14 +972,14 @@ export function readTokens(ts: Tok[], a: number, b: number, opts: ReadOpts = {})
         case 'prod': return series(true);
         case 'int': return integral();
         case 'lim': return lim();
-        case 'infty': throw new Error('∞ only goes at the top of a sum, or where a limit goes');
+        case 'infty': throw new Error('∞ can only be the top of a sum or a limit’s target');
       }
-      throw new Error(`what's “\\${t.v}”?`);
+      throw new Error(`unknown command “\\${t.v}”`);
     }
-    throw new Error(`a “${tokText(t)}” out of place`);
+    throw new Error(`unexpected “${tokText(t)}”`);
   }
   const e = sum();
-  if (i < end) throw new Error(`a “${tokText(ts[i])}” out of place`);
+  if (i < end) throw new Error(`unexpected “${tokText(ts[i])}”`);
   return { ...e, vars, params };
 }
 

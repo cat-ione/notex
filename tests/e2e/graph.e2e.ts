@@ -1,4 +1,4 @@
-// Graphs of functions: \graph, or the g tool in a diagram; what to plot typed as its label, a
+// Graphs of functions: \graph, or the g tool in a diagram; its formulas typed as its label, a
 // formula a line, typed and clicked in as math on the page is.
 import { test, expect, open, fresh, type, ed, saved } from './helpers';
 import type { Page } from '@playwright/test';
@@ -20,7 +20,7 @@ async function graph(page: Page) {
   await expect(page.locator('.graph-ed .win')).toBeVisible();
 }
 
-test('\\graph puts in a graph, what to plot typed as math; the curve shows as it is typed', async ({ page }) => {
+test('\\graph puts in a graph whose formulas are typed as math; the curve shows as you type', async ({ page }) => {
   await graph(page);
   // (straight into a formula)
   expect(await mode(page)).toBe('math');
@@ -402,7 +402,7 @@ test('a selected graph marks where its curve crosses the axes and turns, each wi
   await expect(page.locator('svg.canvas .pmark')).toHaveCount(0);
 });
 
-test('a drag inside a selected 2D graph moves what it shows; the wheel over it zooms; each one undo step', async ({ page }) => {
+test('a drag inside a selected 2D graph pans it; the wheel over it zooms; each is one undo step', async ({ page }) => {
   await graph(page);
   await page.keyboard.type('y = x');
   await page.keyboard.press('Escape');
@@ -417,7 +417,7 @@ test('a drag inside a selected 2D graph moves what it shows; the wheel over it z
   await page.mouse.up();
   const label = (await plots(page))[0];
   const xr = /\$x:(-?[\d.]+)\.\.(-?[\d.]+)\$/.exec(label)!;
-  // (moved left: what it shows went right)
+  // (moved left: the view went right)
   expect(+xr[1]).toBeGreaterThan(-5);
   expect(+xr[2] - +xr[1]).toBeCloseTo(10, 1);
   // the graph itself stayed where it was
@@ -488,7 +488,7 @@ test('the range’s fields set what the graph shows; dragging the big graph move
   await page.keyboard.type('+1');
   await page.keyboard.press('Escape');
   expect(await plots(page)).toEqual([`$y=x+1$\n$x:-1..2${B}pi$`]);
-  // open again: a drag in the big graph moves what it shows, left to right
+  // open again: a drag in the big graph pans it
   await page.keyboard.press('Enter');
   const p = (await page.locator('.graph-ed .pane').boundingBox())!;
   await page.mouse.move(p.x + p.width / 2, p.y + p.height / 2);

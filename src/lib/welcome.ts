@@ -75,7 +75,7 @@ export function welcomeDoc(): Doc {
   const eq = square.root.findIndex((x) => x.k === 'sym' && x.v === '=');
   marks.push(mark('strike', square.root.slice(eq).map((x) => x.id), { color: 'red', label: '+2ab' }));
 
-  const how = P('Hold Alt and drag from one thing to another to draw an arrow; Alt+Shift+drag draws a shape (a box at first, then the shape you drew most recently). Click a drawing (a highlight by its edge) to change it, and drag its ends to cover more or less: C colour, D dashes, L a note. Drawings stay on what they point at while you edit.');
+  const how = P('Hold Alt and drag from one thing to another to draw an arrow; Alt+Shift+drag draws a shape (a box at first, then the shape you drew most recently). Click a drawing (a highlight by its edge) to change it, and drag its ends to cover more or less. C changes the colour, D adds dashes, and L adds a note. Drawings stay on what they point at while you edit.');
   marks.push(mark('highlight', word(how, 'stay on what they point at'), { color: 'blue' }));
 
   // ── a diagram ──
@@ -97,12 +97,12 @@ export function welcomeDoc(): Doc {
     inkShape(curve, true, { color: 'blue' }),
     boxShape('text', { x: 604, y: 150, w: 24, h: 22 }, { label: '$f$', color: 'blue' }),
   ];
-  const diagram = Object.assign(block(chars('A diagram: drawn with the mouse, the keys or a pen'), 'diagram'), { w: 680, h: 300, shapes });
+  const diagram = Object.assign(block(chars('A diagram, drawn with the mouse, the keyboard or a pen'), 'diagram'), { w: 680, h: 300, shapes });
 
   // ── lines joined where they meet ──
   const P1 = { x: 230, y: 130 }, P2 = { x: 450, y: 130 }, P3 = { x: 300, y: 24 };
   const base = lineShape({ ...P1 }, { ...P2 }, 'none');
-  const joined = Object.assign(block(chars('Lines snap together: drag a corner of the triangle and both its sides follow; the height stays on the base'), 'diagram'), {
+  const joined = Object.assign(block(chars('Lines snap together. Drag a corner of the triangle and both sides follow, and the height stays on the base'), 'diagram'), {
     w: 680,
     h: 160,
     shapes: [
@@ -116,12 +116,12 @@ export function welcomeDoc(): Doc {
   });
 
   // ── a graph ──
-  const graph = Object.assign(block(chars('\\graph: functions or equations, typed as math in a window of its own (double-click it to open it)'), 'diagram'), {
+  const graph = Object.assign(block(chars('\\graph: plots functions and equations. Double-click a graph to edit it'), 'diagram'), {
     w: 680,
     h: 230,
     shapes: [boxShape('plot', { x: 80, y: 12, w: 520, h: 206 }, { label: '$y=\\sin x$\n$y=\\sin x+\\frac{\\sin 3x}{3}+\\frac{\\sin 5x}{5}$\n$x:-2\\pi ..2\\pi $' })],
   });
-  const graph3d = Object.assign(block(chars('With z in it, a graph is drawn in 3D: select it, then drag inside it to turn it'), 'diagram'), {
+  const graph3d = Object.assign(block(chars('With z in it, a graph is 3D. Select it, then drag inside it to turn it'), 'diagram'), {
     w: 680,
     h: 300,
     shapes: [
@@ -129,7 +129,7 @@ export function welcomeDoc(): Doc {
       boxShape('plot', { x: 386, y: 12, w: 280, h: 276 }, { label: '$x^{2}+y^{2}+z^{2}=1$', view: [-50, 24] }),
     ],
   });
-  const graphMore = Object.assign(block(chars('An inequality shades where it holds; sums, integrals and derivatives are worked out'), 'diagram'), {
+  const graphMore = Object.assign(block(chars('Inequalities are shaded, and sums, integrals and derivatives are calculated'), 'diagram'), {
     w: 680,
     h: 230,
     shapes: [
@@ -139,7 +139,7 @@ export function welcomeDoc(): Doc {
     ],
   });
 
-  const graphCurves = Object.assign(block(chars('A curve can go by t, as (sin 3t, sin 2t), or be polar, as r = cos 3θ'), 'diagram'), {
+  const graphCurves = Object.assign(block(chars('Parametric curves like (sin 3t, sin 2t), and polar curves like r = cos 3θ'), 'diagram'), {
     w: 680,
     h: 230,
     shapes: [
@@ -148,7 +148,7 @@ export function welcomeDoc(): Doc {
     ],
   });
 
-  const graphLetters = Object.assign(block(chars('A letter a graph doesn’t know gets a slider; (1, a) is a point and (y, -x) a vector field'), 'diagram'), {
+  const graphLetters = Object.assign(block(chars('An unknown letter gets a slider; (1, a) is a point and (y, -x) is a vector field'), 'diagram'), {
     w: 680,
     h: 252,
     shapes: [
@@ -190,15 +190,15 @@ export function welcomeDoc(): Doc {
       P('\\diagram makes one: boxes, ellipses and diamonds with $math$ in their labels, arrows between them, and the pen. Ctrl+arrow on a box adds a connected box.'),
       diagram,
       joined,
-      P('A line’s end snaps onto another line’s end, onto a line, or onto a box, and a box you move snaps to the corners of others. Lines that meet stay joined: drag the point where they meet, or one of the lines, and the others follow. Hold Ctrl while dragging to put something exactly where you want it, or press S (on a tablet: snap to shapes in the ring menu) to turn snapping off.'),
-      P('Ctrl+Shift+D draws in a diagram, or anywhere on the note: the drawing stays with the line under it. A pen just draws, and its eraser end erases; once a pen has been used, a finger scrolls instead.'),
-      P('On a tablet: tap the pen’s side button, or hold a finger still, for a ring of tools round it (on a selection: what to do with it); drag with the side button to lasso. Two fingers tapped undo, three redo, and a pinch zooms. A tap on the text brings up the touch keyboard.'),
+      P('A line’s end snaps onto another line’s end, onto a line, or onto a box, and a box you move snaps to the corners of others. Lines that meet stay joined: drag the point where they meet, or one of the lines, and the others follow. Hold Ctrl while dragging to put something exactly where you want it, or press S to turn snapping off (on a tablet, use snap to shapes in the ring menu).'),
+      P('Ctrl+Shift+D draws in a diagram, or anywhere on the note, and the drawing stays with the line under it. A pen just draws, and its eraser end erases; once a pen has been used, a finger scrolls instead.'),
+      P('On a tablet, tap the pen’s side button or hold a finger still to open a ring of tools (on a selection, it shows actions for it). Drag with the side button to lasso. Tap with two fingers to undo and three to redo, and pinch to zoom. Tap the text to bring up the touch keyboard.'),
       graph,
       graph3d,
       graphMore,
       graphCurves,
       graphLetters,
-      P('Select a graph to mark where its curves cross the axes and turn; drag inside it to move what it shows, and the wheel zooms. A graph uses what the note defines, as a = 2 in a formula.'),
+      P('Select a graph to mark where its curves cross the axes and where they turn. Drag inside it to pan, and scroll to zoom. A graph can use values the note defines, like a = 2.'),
 
       P('Theorems, proofs and lists to tick', 'h2'),
       ...inBox('definition', T(['The Fourier coefficients of ', M('f'), ' are ', M('\\hat f(n)=\\frac{1}{2\\pi}\\int_{-\\pi}^{\\pi} f(x)e^{-inx}\\,dx'), '.'])),
@@ -219,10 +219,10 @@ export function welcomeDoc(): Doc {
       T(['`\\dsum`, `\\dint`, `\\dlim`… make an operator big in a sentence, limits under and over: ', M('\\displaystyle\\sum_{k=0}^{n}\\binom{n}{k}=2^n')], 'li'),
       T(['Matrices: `\\pmatrix` (or any size, as `\\pmatrix2x3`), then & for a new column and Enter for a new row: ', M('\\begin{pmatrix}a & b\\\\ c & d\\end{pmatrix}')], 'li'),
       P('Click into any cell; \\addrow, \\deleterow, \\addcolumn, \\deletecolumn or a right-click change its rows and columns, and Backspace in an empty row or column takes it away. \\transpose swaps rows and columns, and \\brackets, \\bars… change its brackets.', 'li', 1),
-      T(['Ctrl+Enter works a formula out, with what the note defines before it: after ', M('a=3'), ' and ', M('f(x)=x^2+a'), ', it gives ', M('f(2)=7'), '. Matrices too: inverses, determinants, products.'], 'li'),
-      P('The \\ commands find what you mean too: \\union finds ∪, and \\integral finds ∫.', 'li'),
-      P('Space or Tab moves on to the next box. Brackets close themselves, a ( typed before a ) on its own pairs with it, and backspace or delete takes away one bracket at a time.', 'li'),
-      P('In a sentence, typing x^2 or a_n turns into math by itself, with no $ needed.', 'li'),
+      T(['Ctrl+Enter calculates a formula using values defined earlier in the note: after ', M('a=3'), ' and ', M('f(x)=x^2+a'), ', it gives ', M('f(2)=7'), '. Matrices too: inverses, determinants, products.'], 'li'),
+      P('The \\ commands also find symbols by meaning: \\union finds ∪, and \\integral finds ∫.', 'li'),
+      P('Space or Tab moves to the next box. Brackets close themselves, typing ( before an unmatched ) pairs them, and backspace or delete removes one bracket at a time.', 'li'),
+      P('In a sentence, x^2 or a_n turns into math automatically, with no $ needed.', 'li'),
 
       P('Write notes, not markup', 'h2'),
       P('Markdown works as in Obsidian: **bold**, *italic* and `code`, with Ctrl+B, Ctrl+I and Ctrl+E too. The markers hide once the caret moves on, and come back when it’s next to them.'),
@@ -230,8 +230,8 @@ export function welcomeDoc(): Doc {
       P('Tab indents an item, Shift+Tab brings it back', 'ol'),
       P('like this', 'li', 1),
       P('and this', 'li', 2),
-      { ...P('a) (a) a. i. (i) at a line’s start letter or number it in Roman numerals, for a problem’s parts', 'ol', 1), marker: 'a)' },
-      { ...P('Enter goes on with b), (ii) and so on', 'ol', 1), marker: 'a)' },
+      { ...P('Start a line with a) (a) a. i. or (i) for a lettered or Roman-numeral list, handy for a problem’s parts', 'ol', 1), marker: 'a)' },
+      { ...P('Enter continues with b), (ii) and so on', 'ol', 1), marker: 'a)' },
       P('- starts a bullet list, # a heading, ``` a code block, coloured by its language:', 'ol'),
       { ...P('def mean(xs):', 'code'), lang: 'py' },
       P('    return sum(xs) / len(xs)', 'code'),
@@ -250,7 +250,7 @@ export function welcomeDoc(): Doc {
       P('Ctrl+D opens the draw menu. Paste or drop an image to put it in the note.', 'li'),
 
       P('Make it yours', 'h2'),
-      P('Ctrl+, opens settings: themes (midnight, phosphor, paper), text size, page width, and which substitutions happen as you type. Tab goes round its three tabs: the app (bars, pen, substitutions), all notes, and this note’s own, where a setting goes with the note and Delete puts it back to what all notes have.', 'li'),
+      P('Ctrl+, opens settings: themes (midnight, phosphor, paper), text size, page width, and which substitutions happen as you type. Tab switches between its three tabs: the app (bars, pen, substitutions), all notes, and this note, whose settings are saved with it (Delete resets one to match all notes).', 'li'),
       P('All of it is in a config file you can edit, with your own themes, snippets and CSS.', 'li'),
 
       P('Keep it and share it', 'h2'),

@@ -626,7 +626,7 @@
         <button
           class="selmore"
           style="left: {b.x + b.w + 6}px; top: {b.y - 34}px"
-          aria-label="what to do with it"
+          aria-label="more actions"
           onpointerdown={(e) => {
             e.preventDefault();
             e.stopPropagation();

@@ -255,7 +255,7 @@ export class Editor {
       const one = sel.length === 1 ? sel[0] : null;
       title = sel.length === 1 ? 'this' : `these ${sel.length}`;
       items = [
-        ...(one && labelled(one) ? [{ label: one.k === 'plot' ? 'what to plot' : one.k === 'text' ? 'edit text' : 'label', icon: 'Aa', run: () => sk.editLabel(one.id) }] : []),
+        ...(one && labelled(one) ? [{ label: one.k === 'plot' ? 'edit graph' : one.k === 'text' ? 'edit text' : 'label', icon: 'Aa', run: () => sk.editLabel(one.id) }] : []),
         { label: 'duplicate', icon: '⧉', run: () => void sk.key('C-d') },
         { label: 'to front', icon: '⤒', run: () => sk.restack(1) },
         { label: 'to back', icon: '⤓', run: () => sk.restack(-1) },
@@ -698,7 +698,7 @@ export class Editor {
   load(doc: Doc, file: NoteFile, handle: FileSystemFileHandle | null = null) {
     // (a file read in, LaTeX: what it left out said once it's open)
     const { dropped, ...rest } = doc as Doc & { dropped?: string[] };
-    if (dropped?.length) setTimeout(() => this.flash(`opened without its ${dropped.join(' and ')}: a note can't hold them`));
+    if (dropped?.length) setTimeout(() => this.flash(`opened without its ${dropped.join(' and ')} (notes can't hold them)`));
     this.doc = rest;
     this.derive(0, Infinity);
     this.file = file;
@@ -1165,7 +1165,7 @@ export class Editor {
     const { text, lost } = docToMarkdown($state.snapshot(this.doc) as Doc, this.numbering);
     try {
       const where = await F.saveMarkdown(this.file.name, text);
-      if (where) this.flash(`saved ${F.baseName(where)}.md${lost ? ` (without ${lost} drawing${lost === 1 ? '' : 's'}: markdown has none)` : ''}`);
+      if (where) this.flash(`saved ${F.baseName(where)}.md${lost ? ` (without its ${lost === 1 ? 'drawing' : `${lost} drawings`}, which markdown can't hold)` : ''}`);
     } catch (e) {
       this.flash(`couldn't save: ${e}`);
     }
@@ -3272,14 +3272,14 @@ export class Editor {
   toggleNumbering() {
     const within = this.config.numbering !== 'heading';
     this.switchNoteSetting('numbering', within ? 'heading' : 'through');
-    this.flash(within ? 'numbered within headings: (2.5), Theorem 2.3' : 'numbered through the note: (1), Theorem 1');
+    this.flash(within ? 'numbering restarts at each heading, like (2.5) and Theorem 2.3' : 'numbering runs through the whole note, like (1) and Theorem 1');
   }
 
   /** Number this note's headings, 2 and 2.1 ({-} at a heading's end leaves it out), or not. */
   toggleHeadingNumbers() {
     const on = !this.config.headings;
     this.switchNoteSetting('headings', on);
-    this.flash(on ? 'headings numbered: 1, 1.1 ({-} at the end of one leaves it out)' : 'headings not numbered');
+    this.flash(on ? 'headings numbered 1, 1.1, … (add {-} to a heading to skip it)' : 'headings not numbered');
   }
 
   /** References show what they point at now (a renumbering, or a target gone: ?). */
@@ -3409,7 +3409,7 @@ export class Editor {
     const tex = toLatex(root.slice(from, to));
     const r = evaluate(tex, this.definitionsBefore(item));
     // (a = 2 itself: what it defines is for the formulas after it)
-    if ('error' in r && onEq && eqs.length === 1 && define(toLatex(root), noDefs())) return this.flash('this formula gives a value a name: formulas after it can use it');
+    if ('error' in r && onEq && eqs.length === 1 && define(toLatex(root), noDefs())) return this.flash('this formula defines a value that later formulas can use');
     if ('error' in r) return this.flash(r.error);
     this.checkpoint();
     this.msel = null;

@@ -313,12 +313,12 @@ describe('a graph reads what typed math writes', () => {
     expect(g.curves[0].d.match(/M/g)).toHaveLength(2);
   });
   it.each([
-    [R`\sum n`, /both its limits/],
-    [R`\sum n`, /both its limits/],
-    [R`\sum_{1}^{5}n`, /its letter/],
-    [R`\int x`, /both its limits/],
-    [R`\int_0^1 x`, /its d/],
-    [R`\frac{d}{dq}q`, /what's “q”/],
+    [R`\sum n`, /both limits/],
+    [R`\sum n`, /both limits/],
+    [R`\sum_{1}^{5}n`, /a variable and a starting value/],
+    [R`\int x`, /both limits/],
+    [R`\int_0^1 x`, /dx, dt or similar/],
+    [R`\frac{d}{dq}q`, /unknown letter “q”/],
   ])('%s says what is wrong', (src, err) => {
     expect(() => compile(src)).toThrow(err);
   });
@@ -336,7 +336,7 @@ describe('inequalities in a graph', () => {
     expect(parsePlot(R`x^{2}+y^{2}\le 1`).fns[0].region!.edge).toBeUndefined();
     expect(parsePlot('y <= x').fns[0].region).toMatchObject({ strict: false });
     expect(parsePlot(R`z\ge x^{2}+y^{2}`)).toMatchObject({ three: true, fns: [{ region: { edge: { solve: 'z' } } }] });
-    expect(parsePlot('y != x').fns[0].err).toMatch(/isn’t drawn/);
+    expect(parsePlot('y != x').fns[0].err).toMatch(/can’t be plotted/);
     expect(parsePlot('y = x < 2').fns[0].err).toMatch(/one =/);
     // a chain: where all of it holds
     const f = parsePlot('-1 < x < 1').fns[0].f!;
@@ -473,9 +473,9 @@ describe('curves by a parameter, and polar ones', () => {
   });
   it('says what’s wrong: t outside a curve, x in one, a point, r alone', () => {
     const err = (s: string) => parsePlot(s).fns[0].err;
-    expect(err('y = t')).toMatch(/t goes in a curve/);
-    expect(err('(x, t)')).toMatch(/each of t/);
-    expect(err('(x, t)')).toMatch(/each of t/);
+    expect(err('y = t')).toMatch(/use t in a parametric curve/);
+    expect(err('(x, t)')).toMatch(/must use t/);
+    expect(err('(x, t)')).toMatch(/must use t/);
     expect(err('r^2')).toMatch(/r = /);
     expect(err('(t, t, t, t)')).toMatch(/\(x, y\) or \(x, y, z\)/);
   });

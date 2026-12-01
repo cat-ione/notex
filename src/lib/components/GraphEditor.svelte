@@ -210,7 +210,7 @@
           {/if}
 
           <section>
-            <h3>what it shows</h3>
+            <h3>ranges</h3>
             {#each rangeRows as q (q.name)}
               {@const r = g.range(q.name)}
               <div class="range" oninput={() => (edited = q.name)} onfocusout={(e) => left(q.name, e)}>
@@ -220,7 +220,7 @@
                 <input aria-label="{q.name} to" value={r ? shownEnd(r.hi) : ''} placeholder={q.auto[1]} onkeydown={fieldKey} />
               </div>
             {/each}
-            <button class="fit" onclick={() => run(() => g.resetView())}>fit to what it plots</button>
+            <button class="fit" onclick={() => run(() => g.resetView())}>zoom to fit</button>
           </section>
         </aside>
         <!-- svelte-ignore a11y_no_static_element_interactions -->

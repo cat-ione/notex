@@ -207,9 +207,9 @@ export function parsePlot(src: string, ctx: PlotCtx = {}): PlotSpec {
     if (tuple) return curveOf(tuple.map(([a, b]) => rd(ts, a, b)), text);
     const { sides, rels } = relations(ts);
     const reads = sides.map(([a, b]) => rd(ts, a, b));
-    if (reads.some((r) => r.m)) throw new Error('a matrix isn’t drawn');
+    if (reads.some((r) => r.m)) throw new Error('matrices can’t be plotted');
     const src = (k: number) => splitEq(text)[k] ?? text;
-    if (reads.some((r) => r.vars.has('t'))) throw new Error('t goes in a curve, as (\\cos t, \\sin t)');
+    if (reads.some((r) => r.vars.has('t'))) throw new Error('use t in a parametric curve, like (\\cos t, \\sin t)');
     if (!rels.length) {
       const r = reads[0];
       if (r.vars.has('z')) throw new Error('with z in it, write it as an equation (… = 0)');
@@ -217,7 +217,7 @@ export function parsePlot(src: string, ctx: PlotCtx = {}): PlotSpec {
       return { src: text, solve: r.vars.has('y') ? 'z' : 'y', f: three3(r.f, r.vars, pv), vars: r.vars, bare: true };
     }
     const vars = new Set(reads.flatMap((r) => [...r.vars]));
-    if (!vars.size) throw new Error(reads.some((r) => r.params.size) ? 'nothing in it to plot (to give a letter a value: a = 2)' : 'nothing in it to plot');
+    if (!vars.size) throw new Error(reads.some((r) => r.params.size) ? 'nothing to plot (to give a letter a value, write a = 2)' : 'nothing to plot');
     /** A variable alone on one side (x, y or z), not on the other (nor x or y, by r or θ, unless it's z). */
     const lone = (k: number, other: number): Axis | null => {
       const [a, b] = sides[k], t = ts[a], o = reads[other].vars;
@@ -231,7 +231,7 @@ export function parsePlot(src: string, ctx: PlotCtx = {}): PlotSpec {
       const s: Scope = Object.create(pv);
       return { at: (th) => { s.theta = th; const r = g.f(s); return [r * Math.cos(th), r * Math.sin(th)]; }, polar: true };
     };
-    if (rels.includes('≠')) throw new Error('≠ isn’t drawn: = or an inequality');
+    if (rels.includes('≠')) throw new Error('≠ can’t be plotted; use = or an inequality');
     if (rels.length === 1 && rels[0] === '=') {
       // a variable alone on one side, not on the other: given by it
       for (const [k, other] of [[0, 1], [1, 0]]) {
@@ -247,7 +247,7 @@ export function parsePlot(src: string, ctx: PlotCtx = {}): PlotSpec {
       }
       return { src: text, solve: null, f, vars };
     }
-    if (rels.includes('=')) throw new Error('one = a line, or inequalities');
+    if (rels.includes('=')) throw new Error('use one = per row, or only inequalities');
     // inequalities: where they all hold, as where one function of them is below 0
     const parts = rels.map((rel, k) => {
       const [l, r] = [reads[k], reads[k + 1]];
@@ -270,16 +270,16 @@ export function parsePlot(src: string, ctx: PlotCtx = {}): PlotSpec {
    */
   const curveOf = (parts: Read[], text: string): Line => {
     const vars = new Set(parts.flatMap((p) => [...p.vars]));
-    if (parts.some((p) => p.m)) throw new Error('a matrix isn’t drawn');
-    if (parts.length > 3) throw new Error('a curve is (x, y) or (x, y, z), each of t');
+    if (parts.some((p) => p.m)) throw new Error('matrices can’t be plotted');
+    if (parts.length > 3) throw new Error('a curve is (x, y) or (x, y, z), each in terms of t');
     const s: Scope = Object.create(pv);
     const of3 = (): number[] => (parts.length === 3 ? parts.map((p) => p.f(s)) : [parts[0].f(s), parts[1].f(s), 0]);
     const dims = new Set<Var>(parts.length === 3 ? ['z'] : []);
     if (!vars.size) return { src: text, solve: null, f: () => NaN, vars: dims, point: of3 };
     if (parts.length === 2 && [...vars].every((v) => v === 'x' || v === 'y'))
       return { src: text, solve: null, f: () => NaN, vars: new Set(), field: (x, y) => ((s.x = x), (s.y = y), [parts[0].f(s), parts[1].f(s)]) };
-    if ([...vars].some((v) => v !== 't' && v !== 'theta')) throw new Error('a curve’s points are each of t, as (\\cos t, \\sin t)');
-    if (vars.has('t') && vars.has('theta')) throw new Error('a curve goes by t or by θ, not both');
+    if ([...vars].some((v) => v !== 't' && v !== 'theta')) throw new Error('a curve’s coordinates must use t, like (\\cos t, \\sin t)');
+    if (vars.has('t') && vars.has('theta')) throw new Error('a curve can use t or θ, not both');
     const polar = vars.has('theta');
     const at = (v: number) => ((s.t = v), (s.theta = v), of3());
     // (three parts: a curve in 3D, so the graph is)

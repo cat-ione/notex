@@ -21,7 +21,7 @@ import type { Editor, PaletteEntry, PaletteCtx, PaletteItem } from '../editor.sv
 import { MATH_COMMON, MATH_WRAP, TABLE_ACTIONS, gridActions, SIZED, plainText, keyLabel, describeInserter, TAGS, BOX_DESC, MARK_DESC } from '../editor.svelte';
 
 /** Working a formula out, in the math palette. */
-const WORK_OUT = { desc: 'work it out: = its value  ctrl+enter', words: 'calculate compute evaluate value equals answer result' };
+const WORK_OUT = { desc: 'calculate its value  ctrl+enter', words: 'calculate compute evaluate value equals answer result' };
 
 export class Palette {
   constructor(private ed: Editor) {}
@@ -163,7 +163,7 @@ export class Palette {
         ns = ns.filter((n) => from.has(n.id));
         if (!ns.length) {
           if (this.ed.palette?.ctx === 'note') this.closePalette();
-          return this.ed.flash(`no note links here yet: [[${here.name}]] in one would`);
+          return this.ed.flash(`no notes link here yet (add [[${here.name}]] to a note to link it)`);
         }
       }
       // (the palette may have been closed, or another opened, meanwhile)
@@ -285,7 +285,7 @@ export class Palette {
       const ts = this.ed.refTargets();
       const t = ts.find((t) => t.name === q) ?? ts.find((t) => t.name === name);
       if (t) this.ed.insertRef(t.id);
-      else this.ed.flash(ts.length ? `nothing called ${q} to refer to` : 'nothing to refer to yet: number a display formula, or make a theorem');
+      else this.ed.flash(ts.length ? `nothing called ${q} to refer to` : 'nothing to refer to yet (number a display formula or add a theorem first)');
       return;
     }
     if (p.ctx === 'style') {
@@ -399,19 +399,19 @@ export class Palette {
       { name: 'bold', desc: 'bold  ctrl+b', run: () => this.ed.toggleStyle('b'), keep: true },
       { name: 'italic', desc: 'italic  ctrl+i', run: () => this.ed.toggleStyle('i'), keep: true },
       { name: 'code', desc: 'code block  ```', run: setKind('code'), keep: true },
-      { name: 'table', desc: 'insert a table (tab: next cell, enter: new row)', run: () => this.ed.tables.insertTable() },
+      { name: 'table', desc: 'insert a table (tab moves to the next cell, enter adds a row)', run: () => this.ed.tables.insertTable() },
       // (characters that typed would make something else)
       { name: 'dollar', desc: 'type a $ (not a formula)', run: () => this.ed.typeText('$') },
       { name: 'backslash', desc: 'type a \\ (not the palette)', run: () => this.ed.typeText('\\') },
       { name: 'diagram', desc: 'insert a diagram: boxes, arrows, pen (ctrl+shift+d draws in it)', run: () => this.ed.sketch.insertDiagram() },
-      { name: 'graph', desc: 'insert a graph: a function or equation per line, like y = sin x, x^2 + y^2 = 1 or z = x y (g in a diagram)', run: () => this.ed.sketch.insertGraph() },
+      { name: 'graph', desc: 'insert a graph of functions or equations, like y = sin x or x^2 + y^2 = 1 (g in a diagram)', run: () => this.ed.sketch.insertGraph() },
       { name: 'sketch', desc: `${this.ed.sketch.on?.kind === 'free' ? 'stop drawing' : 'draw'} on the note (a pen always can)  ctrl+shift+d`, run: () => this.ed.sketch.toggleFree() },
       ...(this.ed.tables.tableRow() ? TABLE_ACTIONS.map(([what, name, desc]) => ({ name, desc, run: () => this.ed.tables.tableCommand(what), tags: 'table' })) : []),
       { name: 'image', desc: 'insert an image (or paste / drop one)', run: () => void this.ed.chooseImages() },
       { name: 'inlinecode', desc: 'inline code  ctrl+e', run: () => this.ed.toggleStyle('c'), keep: true },
       { name: 'strikethrough', desc: 'strike text out ~~…~~  ctrl+shift+x', run: () => this.ed.toggleStyle('s'), keep: true },
       { name: 'texthighlight', desc: 'highlight text ==…==  ctrl+shift+h', run: () => this.ed.toggleStyle('h'), keep: true },
-      { name: 'todo', desc: 'checkbox: [ ] at the start of a line  ctrl+enter ticks it', run: () => this.ed.toggleTasks(), keep: true },
+      { name: 'todo', desc: 'checkbox: [ ] at the start of a line (ctrl+enter ticks it)', run: () => this.ed.toggleTasks(), keep: true },
       ...BOX_KINDS.map((k): PaletteEntry => ({ name: k, desc: BOX_DESC[k], run: () => this.ed.setBox(k), keep: true, tags: 'box environment structure' })),
       { name: 'number', desc: 'number the display formula here: (1), (2)…', run: () => this.ed.toggleEqNumber() },
       { name: 'ref', desc: 'refer to a numbered formula or theorem: (3), Theorem 2', run: () => this.openPalette('ref') },
@@ -427,8 +427,8 @@ export class Palette {
         run: () => this.ed.toggleHeadingNumbers(),
         tags: 'numbering setting section',
       },
-      { name: 'link', desc: 'link to a note: [[its name]]; a web address links by itself', run: () => (this.ed.typeText('[[]]', 2), this.ed.config.suggestNotes && this.openNotes(false)) },
-      ...(F.isDesktop() ? [] : [{ name: 'backlinks', desc: 'the notes that link here: pick one to open it', run: () => this.openNotes(true, 'backlinks'), tags: 'link' }]),
+      { name: 'link', desc: 'link to a note with [[note name]] (web addresses become links on their own)', run: () => (this.ed.typeText('[[]]', 2), this.ed.config.suggestNotes && this.openNotes(false)) },
+      ...(F.isDesktop() ? [] : [{ name: 'backlinks', desc: 'notes that link to this one (pick one to open it)', run: () => this.openNotes(true, 'backlinks'), tags: 'link' }]),
       { name: 'fold', desc: 'fold or unfold the section under this heading  ctrl+.', run: () => this.ed.toggleFold() },
       { name: 'foldall', desc: 'fold every section', run: () => this.ed.foldAll(true) },
       { name: 'unfoldall', desc: 'unfold every section', run: () => this.ed.foldAll(false) },

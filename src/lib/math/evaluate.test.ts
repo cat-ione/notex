@@ -40,7 +40,7 @@ describe('working a formula out', () => {
 
   it('a derivative at the value its letter has', () => {
     expect(worked(R`\frac{d}{dx}x^{3}`, ['x=2'])).toBe('12');
-    expect(worked(R`\frac{d}{dx}x^{3}`)).toMatch(/give it one first/);
+    expect(worked(R`\frac{d}{dx}x^{3}`)).toMatch(/needs a value for x first/);
   });
 
   it('matrices: sums, products, powers, the inverse, transposed, determinant, trace, rank', () => {

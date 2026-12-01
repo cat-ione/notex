@@ -24,10 +24,10 @@
   const SETTINGS: Setting[] = [
     {
       key: 'numbering',
-      tip: 'Through the note: numbers run through the whole note, (12) and Theorem 7. Within headings: each # heading starts them again, (2.5) and Theorem 2.3 (\\numberwithin switches it for a note).',
+      tip: 'Through the note: one sequence for the whole note, like (12) and Theorem 7. Within headings: numbering restarts at each # heading, like (2.5) and Theorem 2.3 (\\numberwithin changes it for one note).',
       step: (v) => (v === 'heading' ? 'through' : 'heading'),
     },
-    toggle('headings', 'On: headings are numbered 1, 1.1, 1.1.1, kept up to date as you add or remove sections. {-} at the end of a heading leaves that one out (\\numberheadings switches it for a note).'),
+    toggle('headings', 'On: headings are numbered 1, 1.1, 1.1.1, kept up to date as you add or remove sections. {-} at the end of a heading leaves that one out (\\numberheadings changes it for one note).'),
     { key: 'theme', tip: 'Colour scheme: midnight, phosphor or paper. Define your own under "themes" in the config file.', step: (v, d) => cycle(allThemes(ed.globalConfig), v, d) },
     { key: 'fontSize', tip: 'Font size of the note, in pixels.', step: (v, d) => clamp(v + d, 11, 28) },
     { key: 'pageWidth', tip: 'Maximum width of the page, in pixels. Wider pages fit more on a line.', step: (v, d) => clamp(v + d * 40, 480, 1600) },
@@ -36,8 +36,8 @@
     toggle('typing.pairBrackets', 'Typing ( [ { or " adds the closing one after the caret. Typing the closing one steps over it, and Backspace between an empty pair removes both. With text selected, the brackets go around it.'),
     toggle('typing.pairMarkdown', 'Typing ` adds the closing backtick. Typing *, _, ` or ~ with text selected puts the marker on both sides of it, so selecting a word and typing ** makes it bold.'),
     toggle('highlightCode', 'Colour code blocks by their language: ```py, ```js, ```cpp, ```julia, ```r, ```matlab and more. A theme sets the colours (--code-kw, --code-str, …).'),
-    toggle('sketch.snap', 'On: shapes in a diagram go to a grid, and a line ending on a box meets its edge. Off: they go where you put them (a line ending on a box still moves with it). Alt while drawing: the other way.'),
-    toggle('sketch.join', 'On: a line\'s end snaps to another line\'s end, onto a line or onto a box, and a shape you move snaps to the corners and ends of others. Lines that meet at a point stay joined: drag the point and they all follow. Off, or ctrl held while dragging: everything goes exactly where you put it. s while drawing, or the ring menu, switches it.'),
+    toggle('sketch.snap', 'On: shapes in a diagram go to a grid, and a line ending on a box meets its edge. Off: they go where you put them (a line ending on a box still moves with it). Hold Alt while drawing to do the opposite.'),
+    toggle('sketch.join', 'On: a line\'s end snaps to another line\'s end, onto a line or onto a box, and a shape you move snaps to the corners and ends of others. Lines that meet at a point stay joined: drag the point and they all follow. Off, or with ctrl held while dragging, everything goes exactly where you put it. Press s while drawing, or use the ring menu, to switch it.'),
     { key: 'pdf.theme', tip: 'The colour theme used for PDFs (\\pdf, ctrl+p). Paper suits a PDF to print; any theme works.', step: (v, d) => cycle(allThemes(ed.globalConfig), v, d) },
     { key: 'pdf.paper', tip: 'The paper size for PDFs and printing.', step: (v) => (v === 'A4' ? 'Letter' : 'A4') },
   ];
@@ -54,7 +54,7 @@
   const appRows: Row[] = [
     {
       label: 'toolbar',
-      tip: 'The bar along the top with notes, saving, math, drawing, find and PDF. Hidden, everything is still on its keys (F1) and in the \\ commands.',
+      tip: 'The bar along the top with notes, saving, math, drawing, find and PDF. When it’s hidden, everything is still available from the keyboard (F1) and the \\ commands.',
       value: () => (ed.globalConfig.ui.toolbar ? 'shown' : 'hidden'),
       change: () => ed.toggleBar('toolbar'),
     },
@@ -66,31 +66,31 @@
     },
     {
       label: 'status bar',
-      tip: 'The bar along the bottom: the mode, the keys for it, the note and its counts. Hidden, messages show for a moment in the corner.',
+      tip: 'The bar along the bottom, showing the mode, its keys, and the note with its word counts. When it’s hidden, messages show briefly in the corner.',
       value: () => (ed.globalConfig.ui.statusBar ? 'shown' : 'hidden'),
       change: () => ed.toggleBar('statusBar'),
     },
     {
       label: 'pen on the note',
-      tip: 'Draws: a pen put on the note draws on it at once (typing goes back to the text). Off: a pen draws only while drawing (ctrl+shift+d, the toolbar pen), otherwise it works like a mouse.',
+      tip: 'Draws: putting a pen on the note starts drawing right away, and typing goes back to the text. Off: the pen only draws in drawing mode (ctrl+shift+d or the toolbar pen) and otherwise works like a mouse.',
       value: () => (ed.globalConfig.sketch.penDraws ? 'draws' : 'off'),
       change: () => ed.updateConfig({ sketch: { ...ed.globalConfig.sketch, penDraws: !ed.globalConfig.sketch.penDraws } }),
     },
     {
       label: 'fingers while drawing',
-      tip: 'Auto: a finger draws until a pen has been used here, then it scrolls (a palm resting on the screen does nothing). Draw or scroll: always that.',
+      tip: 'Auto: a finger draws until you use a pen, then it scrolls (and a resting palm is ignored). Draw and scroll always do that.',
       value: () => ed.globalConfig.sketch.touch,
       change: (d) => ed.updateConfig({ sketch: { ...ed.globalConfig.sketch, touch: cycle(['auto', 'draw', 'scroll'] as const, ed.globalConfig.sketch.touch, d) } }),
     },
     {
       label: 'remember commands',
-      tip: 'The \\ palette lists your most-used and recent commands first. \\forget clears what it remembers.',
+      tip: 'The \\ palette lists your most-used and recent commands first. \\forget clears this history.',
       value: () => (ed.globalConfig.rememberCommands ? 'on' : 'off'),
       change: () => ed.updateConfig({ rememberCommands: !ed.globalConfig.rememberCommands }),
     },
     {
       label: 'suggest notes',
-      tip: 'Typing [[ in text lists your notes, to link to one: keep typing to narrow them down, enter picks one. A name that is no note yet links to a new one.',
+      tip: 'Typing [[ in text lists your notes so you can link to one: keep typing to filter, and press enter to pick. A name with no note yet links to a new note.',
       value: () => (ed.globalConfig.suggestNotes ? 'on' : 'off'),
       change: () => ed.updateConfig({ suggestNotes: !ed.globalConfig.suggestNotes }),
     },
@@ -324,7 +324,7 @@
         <button
           class="kind toggle"
           tabindex="-1"
-          data-tip={form.kind === 'math' ? 'math: replacement is LaTeX, # marks the cursor' : 'text: plain text replacement'}
+          data-tip={form.kind === 'math' ? 'math: the replacement is LaTeX, and # marks where the cursor goes' : 'text: plain text replacement'}
           onclick={() => (form.kind = form.kind === 'math' ? 'text' : 'math')}>{form.kind}</button
         >
         <input class="trigger" bind:this={triggerEl} bind:value={form.trigger} placeholder="trigger" data-tip="What you type to trigger it, without spaces" spellcheck="false" onfocus={() => (subSel = subCount - 1)} />
@@ -354,7 +354,7 @@
           <span class="label">{r.label}</span>
           {#if r.value}
             <span class="value" class:inherited={r.own && !r.own()}>
-              {#if r.own?.()}<button class="reset" tabindex="-1" data-tip="back to what all notes have" onclick={(e) => { e.stopPropagation(); r.reset?.(); }}>↺</button>{/if}
+              {#if r.own?.()}<button class="reset" tabindex="-1" data-tip="use the setting for all notes" onclick={(e) => { e.stopPropagation(); r.reset?.(); }}>↺</button>{/if}
               <button tabindex="-1" onclick={(e) => { e.stopPropagation(); r.change?.(-1); }}>‹</button>
               {r.value()}
               <button tabindex="-1" onclick={(e) => { e.stopPropagation(); r.change?.(1); }}>›</button>

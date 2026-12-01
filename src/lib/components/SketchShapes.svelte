@@ -320,7 +320,7 @@
           {/each}
         {/if}
         {#each bare ? [] : g.errors as err, i (i)}<text class="perr" x={s.x + 8} y={s.y + s.h - 10 - i * 13}>{err}</text>{/each}
-        {#if !label?.trim() && editing !== s.id && !bare}<text class="phint" x={s.x + s.w / 2} y={s.y + s.h / 2} text-anchor="middle">a graph: what to plot? (enter)</text>{/if}
+        {#if !label?.trim() && editing !== s.id && !bare}<text class="phint" x={s.x + s.w / 2} y={s.y + s.h / 2} text-anchor="middle">empty graph: press enter to add a formula</text>{/if}
       </g>
     {:else}
       {#if s.k === 'rect'}

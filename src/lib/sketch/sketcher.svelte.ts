@@ -34,7 +34,7 @@ export const TOOLS: { tool: Tool; key: string; num: string; desc: string }[] = [
   { tool: 'ellipse', key: 'o', num: '4', desc: 'ellipse' },
   { tool: 'diamond', key: 'd', num: '3', desc: 'diamond' },
   { tool: 'text', key: 't', num: '8', desc: 'text ($math$ too)' },
-  { tool: 'plot', key: 'g', num: '', desc: 'graph: draw a box, then type functions, one per line' },
+  { tool: 'plot', key: 'g', num: '', desc: 'graph: drag out a box, then type the formulas' },
   { tool: 'eraser', key: 'e', num: '0', desc: 'eraser' },
 ];
 const BOX_TOOLS: Tool[] = ['rect', 'ellipse', 'diamond', 'text', 'plot'];
@@ -314,7 +314,7 @@ export class Sketcher {
     // (a note that sets it for itself: there)
     if (getPath(this.ed.doc.settings, 'sketch.join') !== undefined) this.ed.setNoteSetting('sketch.join', join);
     else this.ed.updateConfig({ sketch: { ...this.ed.globalConfig.sketch, join } });
-    this.ed.flash(join ? 'snapping to shapes on' : 'snapping to shapes off: everything goes exactly where you put it');
+    this.ed.flash(join ? 'snapping to shapes on' : 'snapping to shapes off');
   }
   /**
    * A line's end put at p: on another line's end or along a line near it, else on a box there,
