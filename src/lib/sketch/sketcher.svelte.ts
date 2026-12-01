@@ -65,7 +65,10 @@ type Gesture =
   | { k: 'pinch'; id: number; other: number; d0: number; c0: Pt; k1: number }
   | { k: 'resize'; id: number; y: number; h: number }
   /** A 3D graph being turned (how it was turned at the start). */
-  | { k: 'turn'; id: number; from: Pt; sid: Id; view: [number, number]; done: boolean };
+  | { k: 'turn'; id: number; from: Pt; sid: Id; view: [number, number]; done: boolean; last?: [number, number] };
+
+/** A way to turn a 3D graph in whole degrees, round from -180 to 180, looking from no further than straight above or below. */
+const turned = (view: [number, number]): [number, number] => [Math.round((((view[0] % 360) + 540) % 360) - 180), Math.round(Math.max(-90, Math.min(90, view[1])))];
 
 export class Sketcher {
   /** What's being drawn on (null: not sketching). */
@@ -73,6 +76,9 @@ export class Sketcher {
   /** Started by putting a pen on the note: keys go back to typing. */
   auto = $state(false);
   tool = $state<Tool>('pen');
+  /** A 3D graph being turned: how it's turned so far (kept with the note once it's let go). */
+  turning = $state<{ id: Id; view: [number, number] } | null>(null);
+  private turnFrame = 0;
   color = $state('');
   width = $state<Width>(2);
   dash = $state(false);
@@ -538,11 +544,16 @@ export class Sketcher {
         this.dragHandle(g, this.snap(p, e), e);
         break;
       case 'turn': {
-        // (across: round its upright axis; up and down: looking from higher or lower)
+        // (as if held: across turns it round its upright axis, its front following the pointer;
+        // up and down tip it, looking from higher or lower)
         if (!g.done && Math.hypot(p.x - g.from.x, p.y - g.from.y) < 2) return;
-        if (!g.done) this.ed.checkpoint('style'), (g.done = true);
+        g.done = true;
         const z = this.ed.zoom;
-        this.turnTo(g.sid, [g.view[0] - ((p.x - g.from.x) * z) / 2, g.view[1] + ((p.y - g.from.y) * z) / 2]);
+        const view = turned([g.view[0] + ((p.x - g.from.x) * z) / 2, g.view[1] + ((p.y - g.from.y) * z) / 2]);
+        // shown once a frame, however fast the pointer's events come (the note itself changes when it's let go)
+        g.last = view;
+        cancelAnimationFrame(this.turnFrame);
+        this.turnFrame = requestAnimationFrame(() => (this.turning = { id: g.sid, view }));
         break;
       }
       case 'marquee': {
@@ -587,6 +598,8 @@ export class Sketcher {
   /** What a pointer was doing, dropped (a long press became the ring menu). */
   cancelGesture() {
     clearTimeout(this.holdTimer);
+    cancelAnimationFrame(this.turnFrame);
+    this.turning = null;
     if (this.g?.k === 'draw') clearTimeout(this.g.still);
     this.g = null;
     this.draft = null;
@@ -654,6 +667,12 @@ export class Sketcher {
       case 'marquee':
         this.marquee = null;
         break;
+      case 'turn': {
+        cancelAnimationFrame(this.turnFrame);
+        this.turning = null;
+        if (g.done && g.last) this.ed.checkpoint('style'), this.turnTo(g.sid, g.last);
+        break;
+      }
       case 'lasso':
         this.lasso = null;
         break;
@@ -856,9 +875,9 @@ export class Sketcher {
     this.write(list.map((s) => by.get(s.id) ?? s), new Set(by.keys()));
   }
 
-  /** Turn a 3D graph (looking from no further than straight above or below). */
+  /** Turn a 3D graph. */
   private turnTo(id: Id, view: [number, number]) {
-    const v: [number, number] = [Math.round((((view[0] % 360) + 540) % 360) - 180), Math.round(Math.max(-90, Math.min(90, view[1])))];
+    const v = turned(view);
     this.write(this.shapes().map((s) => (s.id === id ? { ...s, view: v } : s)), new Set([id]));
   }
 
@@ -1016,7 +1035,7 @@ export class Sketcher {
         if (!g) return true;
         const [az, el] = g.view ?? VIEW, d = k.slice(2);
         this.ed.checkpoint();
-        return this.turnTo(g.id, [az + (d === 'Left' ? 15 : d === 'Right' ? -15 : 0), el + (d === 'Up' ? -10 : d === 'Down' ? 10 : 0)]), true;
+        return this.turnTo(g.id, [az + (d === 'Left' ? -15 : d === 'Right' ? 15 : 0), el + (d === 'Up' ? -10 : d === 'Down' ? 10 : 0)]), true;
       }
       case 'Tab': case 'S-Tab': {
         const list = this.shapes();

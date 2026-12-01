@@ -248,3 +248,14 @@ describe('equations in a graph', () => {
     expect(w).toBeGreaterThan(120);
   });
 });
+
+describe('turning a 3D graph', () => {
+  it('turned further round, its front moves right (as a drag to the right turns it)', async () => {
+    const { plot3dGeometry } = await import('./plot');
+    const spec = parsePlot('z = x y');
+    const box = { x: 0, y: 0, w: 300, h: 240 };
+    // the x axis's name sits by the box's front edge
+    const at = (az: number) => plot3dGeometry(spec, box, [az, 28]).names.find((n) => n.label === 'x')!.x;
+    expect(at(-45)).toBeGreaterThan(at(-55));
+  });
+});

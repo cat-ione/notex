@@ -20,6 +20,7 @@
     selBox = null,
     editing = null,
     live = null,
+    turning = null,
     scale = 1,
     big = false,
   }: {
@@ -33,6 +34,8 @@
     editing?: Id | null;
     /** What's typed so far in the label being typed (a graph is drawn from it as it's typed). */
     live?: string | null;
+    /** A 3D graph being turned, and how so far (drawn on a canvas meanwhile: its patches are too many to move as svg each frame). */
+    turning?: { id: Id; view: [number, number] } | null;
     /** Screen pixels per unit (handles and outlines keep their size on screen). */
     scale?: number;
     /** Bigger handles, for a pen or a finger. */
@@ -58,7 +61,13 @@
   /** A graph laid out (kept while its label and box are the same: a curve is hundreds of points). */
   type Laid = ({ three?: false } & PlotGeom | { three: true } & Plot3dGeom) & { legend: string[] };
   const plots = new Map<string, Laid>();
-  function plotOf(s: Shape & { x: number; y: number; w: number; h: number; label?: string; view?: [number, number] }): Laid {
+  function plotOf(s: Shape & { x: number; y: number; w: number; h: number; label?: string; view?: [number, number] }, turned = false): Laid {
+    if (turned) {
+      // (a new way each frame: not kept, and its patches as points for the canvas)
+      const spec = parsePlot(s.label ?? '');
+      const legend = spec.fns.map((f) => f.line);
+      return spec.three ? { three: true, ...plot3dGeometry(spec, s, s.view ?? VIEW, 32, true), legend } : { ...plotGeometry(spec, s), legend };
+    }
     const key = `${s.label ?? ''}|${s.x},${s.y},${s.w},${s.h}|${s.view ?? ''}`;
     let g = plots.get(key);
     if (!g) {
@@ -74,6 +83,48 @@
   const patchFill = (i: number, c: string | undefined, lit: number) => `color-mix(in srgb, ${curveColor(i, c)} ${Math.round(25 + lit * 75)}%, #000)`;
   /** Each function's colour: the graph's own first (else the accent), then the inks. */
   const curveColor = (i: number, c: string | undefined) => [c ? ink(c) : 'var(--accent)', 'var(--ink-red)', 'var(--ink-green)', 'var(--ink-purple)', 'var(--ink-blue)'][i % 5];
+
+  /** A 3D graph's patches drawn on a canvas, while it's being turned (as the svg draws them, back to front). */
+  function paint(canvas: HTMLCanvasElement, p: { g: Plot3dGeom; color?: string }) {
+    const draw = ({ g, color }: { g: Plot3dGeom; color?: string }) => {
+      const r = canvas.getBoundingClientRect();
+      const k = ((r.width || g.area.w) / g.area.w) * (window.devicePixelRatio || 1);
+      const w = Math.max(1, Math.round(g.area.w * k)), h = Math.max(1, Math.round(g.area.h * k));
+      if (canvas.width !== w) canvas.width = w;
+      if (canvas.height !== h) canvas.height = h;
+      const c = canvas.getContext('2d');
+      if (!c) return;
+      c.setTransform(1, 0, 0, 1, 0, 0);
+      c.clearRect(0, 0, w, h);
+      c.setTransform(k, 0, 0, k, -g.area.x * k, -g.area.y * k);
+      c.lineJoin = 'round';
+      // each surface's colour as the theme has it (a canvas can't read the page's variables itself)
+      const rgb = new Map<number, number[]>();
+      const base = (i: number) => {
+        if (!rgb.has(i)) {
+          canvas.style.color = curveColor(i, color);
+          rgb.set(i, (getComputedStyle(canvas).color.match(/[\d.]+/g) ?? ['0', '0', '0']).map(Number));
+        }
+        return rgb.get(i)!;
+      };
+      for (const q of g.patches) {
+        const [r0, g0, b0] = base(q.i), t = (25 + q.lit * 75) / 100;
+        const fill = `rgb(${Math.round(r0 * t)},${Math.round(g0 * t)},${Math.round(b0 * t)})`;
+        const pts = q.pts!;
+        c.beginPath();
+        c.moveTo(pts[0], pts[1]);
+        for (let j = 2; j < pts.length; j += 2) c.lineTo(pts[j], pts[j + 1]);
+        c.closePath();
+        c.fillStyle = fill;
+        c.fill();
+        c.strokeStyle = q.mesh ? 'rgba(0,0,0,0.22)' : fill;
+        c.lineWidth = q.mesh ? 0.5 : 0.6;
+        c.stroke();
+      }
+    };
+    draw(p);
+    return { update: draw };
+  }
 
   /** The line stops short of a head's point (so it doesn't poke through it). */
   function short(a: Pt, b: Pt, by: number): Pt {
@@ -118,7 +169,8 @@
       {/if}
     {:else if s.k === 'plot'}
       {@const label = editing === s.id && live !== null ? live : s.label}
-      {@const g = plotOf({ ...s, label })}
+      {@const turnView = turning?.id === s.id ? turning.view : null}
+      {@const g = plotOf({ ...s, label, view: turnView ?? s.view }, !!turnView)}
       {@const fns = g.legend}
       <g class="plot" class:three={g.three}>
         <rect class="pframe" x={s.x} y={s.y} width={Math.max(1, s.w)} height={Math.max(1, s.h)} rx="3" />
@@ -127,10 +179,15 @@
           {#each g.grid as l, i (i)}<line class="pgrid" x1={l.x1} y1={l.y1} x2={l.x2} y2={l.y2} />{/each}
           {#each g.back as l, i (i)}<line class="pbox" x1={l.x1} y1={l.y1} x2={l.x2} y2={l.y2} />{/each}
           <clipPath id="plot-{s.id}"><rect x={g.area.x} y={g.area.y} width={g.area.w} height={g.area.h} /></clipPath>
+          {#if turnView}
+            <foreignObject class="pturn" x={g.area.x} y={g.area.y} width={g.area.w} height={g.area.h}><canvas use:paint={{ g, color: s.color }}></canvas></foreignObject>
+          {:else}
           <g clip-path="url(#plot-{s.id})">
             <!-- (a traced surface's patches are small triangles: their edges in their own colour, so no seams show) -->
-            {#each g.patches as q, i (i)}{@const fill = patchFill(q.i, s.color, q.lit)}<path class="psurf" class:mesh={q.mesh} d={q.d} {fill} stroke={q.mesh ? undefined : fill} />{/each}
+            <!-- (thousands of them: written out at once, much faster than each as its own element) -->
+            {@html g.patches.map((q) => { const fill = patchFill(q.i, s.color, q.lit); return `<path class="psurf${q.mesh ? ' mesh' : ''}" d="${q.d}" fill="${fill}"${q.mesh ? '' : ` stroke="${fill}"`}/>`; }).join('')}
           </g>
+          {/if}
           {#each g.ticks as t, i (i)}<text class="ptick" x={t.x} y={t.y} text-anchor={t.anchor}>{t.label}</text>{/each}
           {#each g.names as t, i (i)}<text class="pname" x={t.x} y={t.y} text-anchor="middle">{t.label}</text>{/each}
         {:else}
@@ -233,14 +290,24 @@
     stroke: color-mix(in srgb, var(--fg) 12%, transparent);
   }
   /* (each patch's edge a little darker: the mesh shows) */
-  .psurf {
+  /* (written as html: not scoped to this component) */
+  :global(.psurf) {
     stroke-width: 0.6;
     stroke-linejoin: round;
   }
-  .psurf.mesh {
+  :global(.psurf.mesh) {
     stroke: color-mix(in srgb, #000 22%, transparent);
     stroke-width: 0.5;
     stroke-linejoin: round;
+  }
+  .pturn,
+  .pturn canvas {
+    pointer-events: none;
+  }
+  .pturn canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
   }
   .pname {
     font-family: var(--mono);

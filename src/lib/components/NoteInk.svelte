@@ -17,7 +17,7 @@
   <svg class="note-ink" aria-hidden="true">
     <g transform={ed.zoom === 1 ? undefined : `scale(${ed.zoom})`}>
       {#if on}
-        <SketchShapes {shapes} sel={sk.sel} draft={sk.draft} marquee={sk.marquee} lasso={sk.lasso} handles={sk.handles()} selBox={sk.selBox} editing={sk.editing} live={sk.editing && ed.noteEd.liveLabel(sk.editing)} big={ed.pointer !== 'mouse'} />
+        <SketchShapes {shapes} sel={sk.sel} draft={sk.draft} marquee={sk.marquee} lasso={sk.lasso} handles={sk.handles()} selBox={sk.selBox} editing={sk.editing} live={sk.editing && ed.noteEd.liveLabel(sk.editing)} turning={sk.turning} big={ed.pointer !== 'mouse'} />
       {:else}
         <SketchShapes {shapes} />
       {/if}

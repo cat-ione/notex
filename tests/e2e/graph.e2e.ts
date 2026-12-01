@@ -174,7 +174,7 @@ test('a drag inside a selected 3D graph turns it, its edge still moves it; alt+a
   await page.mouse.up();
   const [v] = await views(page);
   expect(v).not.toBeNull();
-  expect(v[0]).toBe(-85);
+  expect(v[0]).toBe(-25);
   expect(v[1]).toBe(38);
   expect((await page.locator('svg.canvas .pframe').boundingBox())!.x).toBeCloseTo(g.x, 0);
   // by its edge: it moves
@@ -186,7 +186,7 @@ test('a drag inside a selected 3D graph turns it, its edge still moves it; alt+a
   expect((await page.locator('svg.canvas .pframe').boundingBox())!.x).toBeCloseTo(g.x + 40, 0);
   expect((await views(page))[0]).toEqual(v);
   await page.keyboard.press('Alt+ArrowLeft');
-  expect((await views(page))[0]).toEqual([v[0] + 15, v[1]]);
+  expect((await views(page))[0]).toEqual([v[0] - 15, v[1]]);
   await page.keyboard.press('Control+z');
   expect((await views(page))[0]).toEqual(v);
 });
@@ -198,7 +198,7 @@ test('how a 3D graph is turned is kept with the note', async ({ page }) => {
   await page.keyboard.press('Alt+ArrowRight');
   await page.keyboard.press('Alt+ArrowUp');
   const was = await views(page);
-  expect(was[0]).toEqual([-70, 18]);
+  expect(was[0]).toEqual([-40, 18]);
   await page.keyboard.press('Escape');
   await saved(page);
   await page.reload();

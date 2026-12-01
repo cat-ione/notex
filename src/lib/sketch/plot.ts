@@ -611,7 +611,18 @@ type Range = [number, number];
 /** A patch of a surface in the graph's own coordinates (`mesh`: one of a grid, its edges shown). */
 type Patch3 = { p: number[][]; i: number; mesh: boolean };
 /** A 3D graph's surfaces, and the box they're in: kept while what it plots is the same (turning it only draws them again). */
-type Solid = { patches: Patch3[]; ranges: [Range, Range, Range]; scale: number[] };
+type Solid = {
+  patches: Patch3[];
+  ranges: [Range, Range, Range];
+  scale: number[];
+  /**
+   * The patches ready to turn (which way a patch faces doesn't change as it turns): their
+   * corners in the -1..1 box, flat (`from`: where each patch's start), and each one's normal.
+   */
+  units: Float64Array;
+  from: Int32Array;
+  normals: Float64Array;
+};
 const solids = new Map<string, Solid>();
 
 /** A polygon cut to the box (the part inside it): each side of the box in turn. */
@@ -639,7 +650,11 @@ function clipToBox(p: number[][], lo: number[], hi: number[]): number[][] {
 /** The six tetrahedra a cube is cut into (round its long diagonal, corner 0 to 7; corner bits: x, y, z). */
 const TETS = [[0, 1, 3, 7], [0, 3, 2, 7], [0, 2, 6, 7], [0, 6, 4, 7], [0, 4, 5, 7], [0, 5, 1, 7]];
 
-/** Where F(x, y, z) is 0 in the box (marching tetrahedra): small triangles and quads. */
+/**
+ * Where F(x, y, z) is 0 in the box (marching tetrahedra): in each cell of an m × m × m grid, the
+ * pieces its six tetrahedra cut joined into one polygon, so far fewer patches are drawn. The
+ * cuts on a face between two cells are the same either side, so no cracks show between them.
+ */
 function isosurface(F: (x: number, y: number, z: number) => number, rs: [Range, Range, Range], m: number, i: number): Patch3[] {
   const at = (a: number, k: number) => rs[a][0] + ((rs[a][1] - rs[a][0]) * k) / m;
   const v = new Float64Array((m + 1) ** 3);
@@ -654,24 +669,58 @@ function isosurface(F: (x: number, y: number, z: number) => number, rs: [Range, 
     const vs = cs.map(([a, b, c]) => v[idx(a, b, c)]);
     if (vs.some(Number.isNaN)) continue;
     if (vs.every((q) => q < 0) || vs.every((q) => q >= 0)) continue;
-    for (const t of TETS) {
-      const ins = t.filter((c) => vs[c] < 0), outs = t.filter((c) => vs[c] >= 0);
-      if (!ins.length || !outs.length) continue;
-      let ok = true;
-      const cut = (a: number, b: number) => {
-        const s = vs[a] / (vs[a] - vs[b]);
-        const q = [0, 1, 2].map((d) => at(d, cs[a][d] + (cs[b][d] - cs[a][d]) * s));
+    // each cut point by the two corners it lies between (shared by the tetrahedra round that edge)
+    const pts = new Map<number, number[]>();
+    let ok = true;
+    const cut = (a: number, b: number) => {
+      const key = a < b ? a * 8 + b : b * 8 + a;
+      if (!pts.has(key)) {
+        const t = vs[a] / (vs[a] - vs[b]);
+        const q = [0, 1, 2].map((d) => at(d, cs[a][d] + (cs[b][d] - cs[a][d]) * t));
         const f = F(q[0], q[1], q[2]);
         // (a pole, not a zero: F there is large)
         if (!(Math.abs(f) <= Math.max(Math.abs(vs[a]), Math.abs(vs[b])) * 0.5)) ok = false;
-        return q;
-      };
-      let p: number[][];
+        pts.set(key, q);
+      }
+      return key;
+    };
+    const pieces: number[][] = [];
+    for (const t of TETS) {
+      const ins = t.filter((c) => vs[c] < 0), outs = t.filter((c) => vs[c] >= 0);
+      if (!ins.length || !outs.length) continue;
       if (ins.length === 1 || outs.length === 1) {
         const [lone, rest] = ins.length === 1 ? [ins[0], outs] : [outs[0], ins];
-        p = rest.map((r) => cut(lone, r));
-      } else p = [cut(ins[0], outs[0]), cut(ins[1], outs[0]), cut(ins[1], outs[1]), cut(ins[0], outs[1])];
-      if (ok) out.push({ p, i, mesh: false });
+        pieces.push(rest.map((r) => cut(lone, r)));
+      } else pieces.push([cut(ins[0], outs[0]), cut(ins[1], outs[0]), cut(ins[1], outs[1]), cut(ins[0], outs[1])]);
+    }
+    if (!ok) continue;
+    // joined: an edge two pieces share is inside the polygon; the ones left go round it
+    const count = new Map<string, number>();
+    const ekey = (a: number, b: number) => (a < b ? `${a},${b}` : `${b},${a}`);
+    for (const pc of pieces) pc.forEach((a, k) => count.set(ekey(a, pc[(k + 1) % pc.length]), (count.get(ekey(a, pc[(k + 1) % pc.length])) ?? 0) + 1));
+    const next = new Map<number, number[]>();
+    for (const [e, c] of count) {
+      if (c !== 1) continue;
+      const [a, b] = e.split(',').map(Number);
+      next.set(a, [...(next.get(a) ?? []), b]);
+      next.set(b, [...(next.get(b) ?? []), a]);
+    }
+    // (not a simple ring somewhere: the pieces as they are)
+    if (![...next.values()].every((n) => n.length === 2)) {
+      for (const pc of pieces) out.push({ p: pc.map((k) => pts.get(k)!), i, mesh: false });
+      continue;
+    }
+    const seen = new Set<number>();
+    for (const start of next.keys()) {
+      if (seen.has(start)) continue;
+      const ring: number[] = [];
+      for (let cur = start, prev = -1; !seen.has(cur); ) {
+        seen.add(cur);
+        ring.push(cur);
+        const [a, b] = next.get(cur)!;
+        [prev, cur] = [cur, a === prev ? b : a];
+      }
+      if (ring.length >= 3) out.push({ p: ring.map((k) => pts.get(k)!), i, mesh: false });
     }
   }
   return out;
@@ -718,7 +767,8 @@ function buildSolid(spec: PlotSpec, n: number): Solid {
   }
   let ranges: [Range, Range, Range] = [xr, yr, zr ?? yr];
   const traced = fs.filter((f) => f.solve === null);
-  const m = 22;
+  // (a traced surface: a little coarser than one given by a variable, as it makes many more patches)
+  const m = Math.round(n * 0.7);
   // equations alone, no range written: the box framed on what they draw (a small sphere not lost in it)
   if (traced.length === fs.length && traced.length && !spec.ranged) {
     const ps = traced.flatMap((fn) => isosurface((x, y, z) => fn.f!(x, y, z), ranges, 14, 0)).flatMap((q) => q.p);
@@ -762,12 +812,36 @@ function buildSolid(spec: PlotSpec, n: number): Solid {
   // its range (a sphere round), none too thin to see
   const spans = ranges.map((r) => r[1] - r[0]), most = Math.max(...spans);
   const scale = heights.length ? [1, 1, 0.75] : spans.map((s) => Math.max(0.3, s / most));
-  return { patches, ranges, scale };
+  // ready to turn: each corner in the -1..1 box, and each patch's normal (Newell's: any polygon)
+  const from = new Int32Array(patches.length + 1);
+  patches.forEach((q, k) => (from[k + 1] = from[k] + q.p.length));
+  const units = new Float64Array(from[patches.length] * 3), normals = new Float64Array(patches.length * 3);
+  patches.forEach((q, k) => {
+    q.p.forEach(([x, y, z], c) => {
+      const o = (from[k] + c) * 3;
+      units[o] = ((x - lo[0]) / (hi[0] - lo[0]) * 2 - 1) * scale[0];
+      units[o + 1] = ((y - lo[1]) / (hi[1] - lo[1]) * 2 - 1) * scale[1];
+      units[o + 2] = ((z - lo[2]) / (hi[2] - lo[2]) * 2 - 1) * scale[2];
+    });
+    let nx = 0, ny = 0, nz = 0;
+    for (let c = from[k]; c < from[k + 1]; c++) {
+      const a = c * 3, b = (c + 1 < from[k + 1] ? c + 1 : from[k]) * 3;
+      nx += (units[a + 1] - units[b + 1]) * (units[a + 2] + units[b + 2]);
+      ny += (units[a + 2] - units[b + 2]) * (units[a] + units[b]);
+      nz += (units[a] - units[b]) * (units[a + 1] + units[b + 1]);
+    }
+    const l = Math.hypot(nx, ny, nz) || 1;
+    normals.set([nx / l, ny / l, nz / l], k * 3);
+  });
+  return { patches, ranges, scale, units, from, normals };
 }
 
 export type Plot3dGeom = {
-  /** The surfaces' patches, back to front: a path, its function, how lit it is (0–1), and whether its edges show. */
-  patches: { d: string; i: number; lit: number; mesh: boolean }[];
+  /**
+   * The surfaces' patches, back to front: a path, its function, how lit it is (0–1), and whether
+   * its edges show (`pts`: its corners as x, y pairs, for drawing on a canvas instead).
+   */
+  patches: { d: string; i: number; lit: number; mesh: boolean; pts?: number[] }[];
   /** The box's edges behind the surfaces, and their grid lines. */
   back: { x1: number; y1: number; x2: number; y2: number }[];
   grid: { x1: number; y1: number; x2: number; y2: number }[];
@@ -778,8 +852,11 @@ export type Plot3dGeom = {
   area: Box;
 };
 
-/** A 3D graph laid out in box `b`, turned as `view` says (`n`: patches along each side of a surface). */
-export function plot3dGeometry(spec: PlotSpec, b: Box, view: View = VIEW, n = 32): Plot3dGeom {
+/**
+ * A 3D graph laid out in box `b`, turned as `view` says (`n`: patches along each side of a
+ * surface; `raw`: each patch's corners as numbers, not a path, for a canvas while it's turned).
+ */
+export function plot3dGeometry(spec: PlotSpec, b: Box, view: View = VIEW, n = 32, raw = false): Plot3dGeom {
   const area: Box = { x: b.x + 6, y: b.y + 6, w: Math.max(10, b.w - 12), h: Math.max(10, b.h - 12) };
   const solid = solidOf(spec, n);
   const [[x0, x1], [y0, y1], [z0, z1]] = solid.ranges;
@@ -800,33 +877,35 @@ export function plot3dGeometry(spec: PlotSpec, b: Box, view: View = VIEW, n = 32
   const minA = Math.min(...tc.map((c) => c.across)), maxA = Math.max(...tc.map((c) => c.across));
   const minU = Math.min(...tc.map((c) => c.up)), maxU = Math.max(...tc.map((c) => c.up));
   // (room round it for the tick labels)
-  const k = Math.min((area.w - 40) / (maxA - minA), (area.h - 34) / (maxU - minU));
-  const cx = area.x + area.w / 2 - ((minA + maxA) / 2) * k, cy = area.y + area.h / 2 + ((minU + maxU) / 2) * k;
+  const k3 = Math.min((area.w - 40) / (maxA - minA), (area.h - 34) / (maxU - minU));
+  const cx = area.x + area.w / 2 - ((minA + maxA) / 2) * k3, cy = area.y + area.h / 2 + ((minU + maxU) / 2) * k3;
   const screen = (u: number, v: number, w: number) => {
     const t = turn(u, v, w);
-    return { x: cx + t.across * k, y: cy - t.up * k, near: t.near };
+    return { x: cx + t.across * k3, y: cy - t.up * k3, near: t.near };
   };
   const at = (x: number, y: number, z: number) => screen(...(unit(x, y, z) as [number, number, number]));
-  const f1 = (q: { x: number; y: number }) => `${q.x.toFixed(1)},${q.y.toFixed(1)}`;
 
   // the patches: lit from the viewer's upper left (more from the side than the front, so slopes show)
   const toViewer = [-sa * ce, -ca * ce, se];
   const light = [toViewer[0] * 0.45 - ca * 0.9, toViewer[1] * 0.45 + sa * 0.9, toViewer[2] * 0.45 + 0.35];
   const ll = Math.hypot(...light);
-  const patches = solid.patches.map((q) => {
-    const us = q.p.map(([x, y, z]) => unit(x, y, z));
-    const pts = us.map(([u, v, w]) => screen(u, v, w));
-    // its normal (Newell's: any polygon), and how much it faces the light, either side
-    const nv = [0, 0, 0];
-    for (let c = 0; c < us.length; c++) {
-      const [p, r] = [us[c], us[(c + 1) % us.length]];
-      nv[0] += (p[1] - r[1]) * (p[2] + r[2]);
-      nv[1] += (p[2] - r[2]) * (p[0] + r[0]);
-      nv[2] += (p[0] - r[0]) * (p[1] + r[1]);
+  // each patch turned and onto the page (from the corners ready in the -1..1 box), and how much it
+  // faces the light, either side
+  const { units, from, normals } = solid;
+  const [lx, ly, lz] = light.map((c) => c / ll);
+  const patches = solid.patches.map((q, k) => {
+    const pts: number[] = [];
+    let near = 0;
+    for (let c = from[k]; c < from[k + 1]; c++) {
+      const u = units[c * 3], v = units[c * 3 + 1], w = units[c * 3 + 2];
+      const across = u * ca - v * sa, away = u * sa + v * ca;
+      pts.push(cx + across * k3, cy - (w * ce + away * se) * k3);
+      near += -away * ce + w * se;
     }
-    const nl = Math.hypot(...nv) || 1;
-    const lit = Math.min(1, Math.abs(nv[0] * light[0] + nv[1] * light[1] + nv[2] * light[2]) / nl / ll);
-    return { d: `M${pts.map(f1).join('L')}Z`, i: q.i, lit, mesh: q.mesh, near: pts.reduce((a, p) => a + p.near, 0) / pts.length };
+    const lit = Math.min(1, Math.abs(normals[k * 3] * lx + normals[k * 3 + 1] * ly + normals[k * 3 + 2] * lz));
+    let d = '';
+    if (!raw) for (let c = 0; c < pts.length; c += 2) d += `${c ? 'L' : 'M'}${pts[c].toFixed(1)},${pts[c + 1].toFixed(1)}`;
+    return { d: raw ? '' : d + 'Z', pts: raw ? pts : undefined, i: q.i, lit, mesh: q.mesh, near: near / (from[k + 1] - from[k]) };
   });
   patches.sort((p, q) => p.near - q.near);
 
@@ -885,7 +964,7 @@ export function plot3dGeometry(spec: PlotSpec, b: Box, view: View = VIEW, n = 32
   const zTop = at(X(left.u), Y(left.v), z1);
   names.push({ x: zTop.x, y: zTop.y - 8, label: 'z' });
   return {
-    patches: patches.map(({ d, i, lit, mesh }) => ({ d, i, lit, mesh })),
+    patches: patches.map(({ near: _, ...q }) => q),
     back,
     grid,
     ticks: placed,
