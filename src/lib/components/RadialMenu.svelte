@@ -53,13 +53,16 @@
 
   onMount(() => {
     opener = m.pointer ?? null;
+    // (closed, it's still there a moment as it fades: the page has the pointer and keys back at once)
     const move = (e: PointerEvent) => {
+      if (!ed.radial) return;
       hover = itemAt(e.clientX, e.clientY);
       // (a press already down when the ring came, its own down unseen (a long press, the
       // browser's right-click): it's the one that opened it, its lift on an item chooses)
       if (e.buttons && opener === null && !pressed && hover !== null) opener = e.pointerId;
     };
     const down = (e: PointerEvent) => {
+      if (!ed.radial) return;
       const i = itemAt(e.clientX, e.clientY);
       e.preventDefault();
       e.stopPropagation();
@@ -68,6 +71,7 @@
       hover = i;
     };
     const up = (e: PointerEvent) => {
+      if (!ed.radial) return;
       const i = itemAt(e.clientX, e.clientY);
       // the press that opened it, lifted in the middle (or nowhere): stay, to be tapped
       if (e.pointerId === opener) {
@@ -80,7 +84,7 @@
       pick(i);
     };
     const key = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') (e.preventDefault(), e.stopPropagation(), ed.closeRadial());
+      if (ed.radial && e.key === 'Escape') (e.preventDefault(), e.stopPropagation(), ed.closeRadial());
     };
     // (before the page sees them: the ring is on top of everything)
     const o = { capture: true, passive: false };
