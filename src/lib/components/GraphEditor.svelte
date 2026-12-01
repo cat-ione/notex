@@ -76,7 +76,50 @@
   const big = $derived(shape ? ({ ...shape, id: BIG, ...box, label, colors, view: turnView ?? shape.view } as Shape) : null);
   /** The 2D graph as laid out in its pane: its ranges and plotting area. */
   const laid = () => (spec && !spec.three ? plotGeometry(spec, box, 60) : null);
-  const shown = $derived(spec && !spec.three ? laid()?.ranges : null);
+  /**
+   * The 2D graph's ranges and plotting area: as its label sets them, when it sets both (as it does
+   * once it's panned or zoomed), without laying it out again; else as it's laid out.
+   */
+  const view2d = (): { ranges: { x: [number, number]; y: [number, number] }; area: { x: number; y: number; w: number; h: number } } | null => {
+    if (!spec || spec.three) return null;
+    if (spec.yr && g.range('x') && g.range('y')) {
+      const rows = spec.sliders?.length ?? 0;
+      return { ranges: { x: spec.xr, y: spec.yr }, area: { x: box.x + 6, y: box.y + 6, w: Math.max(10, box.w - 12), h: Math.max(10, box.h - 12 - rows * SLIDER_ROW) } };
+    }
+    return laid();
+  };
+  const shown = $derived(spec && !spec.three ? view2d()?.ranges : null);
+
+  // ── zooming ──
+
+  /** How far it's zoomed in, as a power of two: 0 shows x from -5 to 5, each step twice as close. */
+  const level = $derived.by(() => {
+    const xr = spec?.three ? spec.xr : shown?.x;
+    return xr && xr[1] > xr[0] ? Math.log2(10 / (xr[1] - xr[0])) : 0;
+  });
+  /** Zoom in (k < 1) or out round the middle of what it shows. */
+  function zoomBy(k: number) {
+    if (!spec || !(k > 0)) return;
+    if (spec.three) {
+      const r = zoom3d(spec, k);
+      return g.showRanges(r.xr, r.yr, r.zr);
+    }
+    const v = view2d();
+    if (!v) return;
+    const z = ([a, b]: [number, number]): [number, number] => [(a + b) / 2 - ((b - a) / 2) * k, (a + b) / 2 + ((b - a) / 2) * k];
+    g.showRanges(z(v.ranges.x), z(v.ranges.y));
+  }
+  /** The zoom slider moved: to that level. */
+  const zoomTo = (to: number) => soon(() => zoomBy(2 ** (level - to)));
+  /** A zoom as said beside the slider: 1× at -5 to 5. */
+  const zoomText = (l: number) => { const f = 2 ** l; return `${f >= 10 ? Math.round(f) : f >= 1 ? f.toFixed(1) : f.toPrecision(2)}×`; };
+
+  /** One change of what it shows a frame, however fast the pointer's events come (the last one). */
+  let pending: (() => void) | null = null;
+  function soon(f: () => void) {
+    if (!pending) requestAnimationFrame(() => { const p = pending; pending = null; p?.(); });
+    pending = f;
+  }
 
   /** A drag on the graph: turning a 3D one (`view`), panning a 3D one (`floor`) or a 2D one (its ranges and area). */
   let drag: { x: number; y: number; xr?: [number, number]; yr?: [number, number]; w?: number; h?: number; view?: [number, number]; floor?: { frame: Frame3d; view: [number, number] } } | null = null;
@@ -108,11 +151,12 @@
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => (turnView = v));
     } else if (d.floor) {
-      const r = pan3d(d.floor.frame, d.floor.view, dx, dy);
-      g.showRanges(r.xr, r.yr);
+      const { frame: f, view } = d.floor;
+      soon(() => { const r = pan3d(f, view, dx, dy); g.showRanges(r.xr, r.yr); });
     } else if (d.xr && d.yr && d.w && d.h) {
       const ux = (dx / d.w) * (d.xr[1] - d.xr[0]), uy = (dy / d.h) * (d.yr[1] - d.yr[0]);
-      g.showRanges([d.xr[0] - ux, d.xr[1] - ux], [d.yr[0] + uy, d.yr[1] + uy]);
+      const [xr, yr] = [d.xr, d.yr];
+      soon(() => g.showRanges([xr[0] - ux, xr[1] - ux], [yr[0] + uy, yr[1] + uy]));
     }
   }
   function paneUp() {
@@ -121,22 +165,24 @@
     turnView = null;
     drag = null;
   }
-  /** The wheel zooms in or out round the pointer (a 3D graph: round its middle). */
+  /** The wheel zooms in or out round the pointer (a 3D graph: round its middle); the wheel's turns in a frame, together. */
+  let wheelK = 1;
   function paneWheel(e: WheelEvent) {
     e.preventDefault();
-    if (spec?.three) {
-      const r = zoom3d(spec, Math.exp(Math.max(-60, Math.min(60, e.deltaY)) * 0.004));
-      return g.showRanges(r.xr, r.yr, r.zr);
-    }
-    const v = laid();
-    if (!v) return;
+    wheelK *= Math.exp(Math.max(-60, Math.min(60, e.deltaY)) * 0.004);
     const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
     const px = e.clientX - r.left, py = e.clientY - r.top;
-    const k = Math.exp(Math.max(-60, Math.min(60, e.deltaY)) * 0.004);
-    const cx = v.ranges.x[0] + ((px - v.area.x) / v.area.w) * (v.ranges.x[1] - v.ranges.x[0]);
-    const cy = v.ranges.y[1] - ((py - v.area.y) / v.area.h) * (v.ranges.y[1] - v.ranges.y[0]);
-    const z = ([a, b]: [number, number], c: number): [number, number] => [c + (a - c) * k, c + (b - c) * k];
-    g.showRanges(z(v.ranges.x, cx), z(v.ranges.y, cy));
+    soon(() => {
+      const k = wheelK;
+      wheelK = 1;
+      if (spec?.three) return zoomBy(k);
+      const v = view2d();
+      if (!v) return;
+      const cx = v.ranges.x[0] + ((px - v.area.x) / v.area.w) * (v.ranges.x[1] - v.ranges.x[0]);
+      const cy = v.ranges.y[1] - ((py - v.area.y) / v.area.h) * (v.ranges.y[1] - v.ranges.y[0]);
+      const z = ([a, b]: [number, number], c: number): [number, number] => [c + (a - c) * k, c + (b - c) * k];
+      g.showRanges(z(v.ranges.x, cx), z(v.ranges.y, cy));
+    });
   }
 
   // ── the rows ──
@@ -270,6 +316,11 @@
 
           <section>
             <h3>ranges</h3>
+            <div class="zoom">
+              <span class="rname">zoom</span>
+              <input type="range" aria-label="zoom" min="-8" max="8" step="0.02" value={level} oninput={(e) => zoomTo(+e.currentTarget.value)} />
+              <span class="zval">{zoomText(level)}</span>
+            </div>
             {#each rangeRows as q (q.name)}
               {@const r = g.range(q.name)}
               <div class="range" oninput={() => (edited = q.name)} onfocusout={(e) => left(q.name, e)}>
@@ -577,6 +628,26 @@
   }
   .fit {
     margin-top: 4px;
+  }
+  .zoom {
+    display: grid;
+    grid-template-columns: 28px 1fr 3.5em;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 8px;
+  }
+  .zoom .rname {
+    font-family: var(--mono);
+    font-style: normal;
+    font-size: 11.5px;
+    color: var(--muted);
+  }
+  .zoom input {
+    min-width: 0;
+    accent-color: var(--accent);
+  }
+  .zval {
+    text-align: right;
   }
   .pane {
     position: relative;

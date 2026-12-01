@@ -87,8 +87,13 @@ export function define(tex: string, defs: Defs): boolean {
 export function definitions(formulas: string[]): Defs {
   const defs = noDefs();
   for (const tex of formulas) define(tex, defs);
+  sources.set(defs, formulas);
   return defs;
 }
+
+/** The formulas each set of definitions was made from (to make them again elsewhere, as in a worker). */
+const sources = new WeakMap<Defs, string[]>();
+export const definedFrom = (defs: Defs | null | undefined): string[] | null => (defs && sources.get(defs)) ?? null;
 
 /** An expression worked out with the note's definitions: its value, or what's wrong. */
 export function evaluate(tex: string, defs: Defs): { value: Value } | { error: string } {

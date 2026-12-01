@@ -115,8 +115,9 @@ export class NoteTyping {
   /** The label being typed for a shape, as it would be saved (a graph shows what's typed as it's typed). */
   liveLabel(id: Id): string | null {
     const n = this.note;
-    if (!n?.shape || n.id !== id) return null;
-    return this.ed.graphEd.id === id ? this.ed.graphEd.label(n.blk.items) : shapeText(n.blk.items);
+    // (a graph in its window: drawn there as it's typed; the one in the note, under the window, as it was till it's done)
+    if (!n?.shape || n.id !== id || this.ed.graphEd.id === id) return null;
+    return shapeText(n.blk.items);
   }
 
   /** Drop what was typed in the note, back to its drawing. */

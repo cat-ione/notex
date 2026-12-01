@@ -498,26 +498,26 @@ export function contour(F: (x: number, y: number) => number, [x0, x1]: [number, 
     v[j * (nx + 1) + i] = Number.isFinite(f) ? f : NaN;
   }
   const val = (i: number, j: number) => v[j * (nx + 1) + i];
-  // where an edge crosses 0 (none: it doesn't, or F changes sign across a pole there, not a zero)
-  const pts = new Map<string, [number, number] | null>();
-  const edge = (i1: number, j1: number, i2: number, j2: number): string | null => {
-    const key = `${i1},${j1},${i2},${j2}`;
+  // where an edge crosses 0 (none: it doesn't, or F changes sign across a pole there, not a zero);
+  // an edge by number, from its first corner: across (even) or up (odd). Only an edge whose ends
+  // differ in sign is looked at: most don't, and a fine grid has a great many.
+  const pts = new Map<number, [number, number] | null>();
+  const edge = (i1: number, j1: number, i2: number, j2: number): number | null => {
+    const a = val(i1, j1), b = val(i2, j2);
+    if (!(a < 0 !== b < 0) || a !== a || b !== b) return null;
+    const key = (j1 * (nx + 1) + i1) * 2 + (j2 > j1 ? 1 : 0);
     if (!pts.has(key)) {
-      const a = val(i1, j1), b = val(i2, j2);
-      let p: [number, number] | null = null;
-      if (!Number.isNaN(a) && !Number.isNaN(b) && a < 0 !== b < 0) {
-        const along = (t: number): [number, number] => [X(i1) + (X(i2) - X(i1)) * t, Y(j1) + (Y(j2) - Y(j1)) * t];
-        const t = crossing((u) => F(...along(u)), a, b);
-        if (t !== null) p = along(t);
-      }
-      pts.set(key, p);
+      const along = (t: number): [number, number] => [X(i1) + (X(i2) - X(i1)) * t, Y(j1) + (Y(j2) - Y(j1)) * t];
+      const t = crossing((u) => F(...along(u)), a, b);
+      pts.set(key, t === null ? null : along(t));
     }
     return pts.get(key) ? key : null;
   };
-  const segs: [string, string][] = [];
+  const segs: [number, number][] = [];
   for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
     const bottom = edge(i, j, i + 1, j), right = edge(i + 1, j, i + 1, j + 1), top = edge(i, j + 1, i + 1, j + 1), left = edge(i, j, i, j + 1);
-    const on = [bottom, right, top, left].filter((e): e is string => !!e);
+    if (bottom === null && right === null && top === null && left === null) continue;
+    const on = [bottom, right, top, left].filter((e): e is number => e !== null);
     if (on.length === 2) segs.push([on[0], on[1]]);
     else if (on.length === 4) {
       // a saddle: which corners the middle joins (by the value there)
@@ -527,16 +527,19 @@ export function contour(F: (x: number, y: number) => number, [x0, x1]: [number, 
     }
   }
   // joined: each crossing is shared by the two cells either side of its edge
-  const next = new Map<string, string[]>();
+  const next = new Map<number, number[]>();
   for (const [a, b] of segs) next.set(a, [...(next.get(a) ?? []), b]), next.set(b, [...(next.get(b) ?? []), a]);
-  const used = new Set<string>();
+  // (a segment by its two crossings, as one number)
+  const E = (nx + 1) * (ny + 1) * 2;
+  const pair = (p: number, q: number) => (p < q ? p * E + q : q * E + p);
+  const used = new Set<number>();
   const lines: [number, number][][] = [];
-  const walk = (from: string) => {
+  const walk = (from: number) => {
     const line = [pts.get(from)!];
     for (let cur = from; ; ) {
-      const to = (next.get(cur) ?? []).find((n) => !used.has(cur < n ? `${cur}|${n}` : `${n}|${cur}`));
-      if (!to) break;
-      used.add(cur < to ? `${cur}|${to}` : `${to}|${cur}`);
+      const to = (next.get(cur) ?? []).find((n) => !used.has(pair(cur, n)));
+      if (to === undefined) break;
+      used.add(pair(cur, to));
       line.push(pts.get(to)!);
       cur = to;
     }
@@ -1006,15 +1009,31 @@ function isosurface(F: (x: number, y: number, z: number) => number, rs: [Range, 
 }
 
 /** What a 3D graph plots, as patches in its box (see Solid). */
+const solidKey = (spec: PlotSpec, n: number) => `${n}|${spec.fns.map((f) => f.line).join('\n')}|${spec.xr}|${spec.yr}|${spec.zr}|${spec.key ?? ''}`;
+
 /** A 3D graph's surfaces in their box, with `n` patches along each side of a surface (kept while it plots the same). */
 export function solidOf(spec: PlotSpec, n: number): Solid {
-  const key = `${n}|${spec.fns.map((f) => f.line).join('\n')}|${spec.xr}|${spec.yr}|${spec.zr}|${spec.key ?? ''}`;
+  const key = solidKey(spec, n);
   let s = solids.get(key);
   if (!s) {
     if (solids.size > 12) solids.clear();
     s = buildSolid(spec, n);
     solids.set(key, s);
   }
+  return s;
+}
+
+/** Whether a graph's surfaces are ready at `n` (made, or made by the worker). */
+export const solidReady = (spec: PlotSpec, n: number) => solids.has(solidKey(spec, n));
+
+/**
+ * Surfaces made elsewhere (by the worker): their box, kept as this graph's at `n` (their patches
+ * stay there; the graphics card has them, see render3d). The solid, to keep their mesh with.
+ */
+export function adoptSolid(spec: PlotSpec, n: number, box: { ranges: [Range, Range, Range]; scale: number[] }): Solid {
+  if (solids.size > 12) solids.clear();
+  const s: Solid = { patches: [], ranges: box.ranges, scale: box.scale, units: new Float64Array(0), from: new Int32Array(1), normals: new Float64Array(0) };
+  solids.set(solidKey(spec, n), s);
   return s;
 }
 
@@ -1060,8 +1079,8 @@ function buildSolid(spec: PlotSpec, n: number): Solid {
   let ranges: [Range, Range, Range] = [xr, yr, zr ?? yr];
   const traced = surfaces.filter((f) => f.solve === null);
   // (a traced surface: a little coarser than one given by a variable, as it makes many more patches;
-  // its samples grow as the cube of it, so never too fine)
-  const m = Math.min(Math.round(n * 0.7), n > 64 ? 36 : 22);
+  // its samples grow as the cube of it, so never too fine, and coarser still drawn as it changes)
+  const m = Math.min(Math.round(n * 0.7), n > 64 ? 36 : n > 40 ? 18 : 22);
   // equations and curves alone, no range written: the box framed on what they draw (a small
   // sphere not lost in it; a curve whole, as it isn't cut off at the box)
   if (traced.length + curves.length + points.length === fs.length && fs.length && !fs.some((f) => f.region) && !spec.ranged) {

@@ -3,9 +3,9 @@
   // lines with their heads, boxes, ellipses, diamonds and their labels; the selection and its
   // handles; the shape being drawn and the selection rectangle; graphs of functions.
   import type { Id } from '$lib/model';
-  import { curveColor, parsePlot, type PlotSpec, type View, sliderName, sliderValue, plot3dGeometry, plotGeometry, VIEW, type Plot3dGeom, type PlotGeom, type Slider } from '$lib/sketch/plot';
+  import { curveColor, parsePlot, solidReady, type PlotSpec, type View, sliderName, sliderValue, plot3dGeometry, plotGeometry, VIEW, type Plot3dGeom, type PlotGeom, type Slider } from '$lib/sketch/plot';
   import type { Defs } from '$lib/math/read';
-  import { GL_N, QUICK_N, gl3d, paint3d, render3d } from '$lib/sketch/render3d';
+  import { GL_N, QUICK_N, gl3d, makeFine, paint3d, render3d } from '$lib/sketch/render3d';
   import { plotLineTex, renderLabel } from '$lib/labels';
   import {
     diamondPath, HL_PX, inkPoints, isBox, lineEnds, lineLabelBox, lookupIn, penOutline, smoothPath, strokePx,
@@ -77,7 +77,7 @@
    * (a 3D graph drawn by the graphics card, see render3d: `layers`, each function's picture, and
    * `gl`, what to draw it again from as it's turned)
    */
-  type Laid = ({ three?: false } & PlotGeom | { three: true; layers?: { i: number; href: string }[] | null; gl?: { spec: PlotSpec; view: View; box: Box } } & Plot3dGeom) & { legend: string[]; sliders: Slider[] };
+  type Laid = ({ three?: false } & PlotGeom | { three: true; layers?: { i: number; href: string }[] | null; gl?: { spec: PlotSpec; view: View; box: Box; n: number } } & Plot3dGeom) & { legend: string[]; sliders: Slider[] };
   const plots = new Map<string, Laid>();
   /**
    * 3D graphs drawn finely (by key): a graph is drawn coarsely at once as it changes (a slider
@@ -93,28 +93,32 @@
     const read = () => parsePlot(s.label ?? '', { defs, values: s.params });
     const box = { x: s.x, y: s.y, w: s.w, h: s.h }, view = s.view ?? VIEW;
     const key = `${s.label ?? ''}|${s.x},${s.y},${s.w},${s.h}|${s.view ?? ''}|${s.params ? JSON.stringify(s.params) : ''}`;
-    /** A 3D graph: by the graphics card if it can be (`turned`: no pictures, it's drawn on a canvas each frame). */
+    /**
+     * A 3D graph, by the graphics card if it can be: painted straight onto a canvas as it changes
+     * or turns (finely if its fine surfaces are made, else coarsely: no picture to make and show,
+     * so nothing blinks); once it's been still a moment, its fine surfaces are made in the worker
+     * and it's drawn as pictures (see render3d), shown once they're ready to.
+     */
     const three = (spec: PlotSpec, turned: boolean): Laid => {
       const legend = spec.fns.map((f) => f.line), sliders = spec.sliders ?? [];
       const drawn = (n: number, layers: { i: number; href: string }[] | null): Laid =>
-        ({ three: true, ...plot3dGeometry(spec, box, view, n, false, true), layers, gl: { spec, view, box }, legend, sliders });
-      if (gl3d()) {
-        if (turned) return drawn(GL_N, null);
-        const quick = render3d(spec, box, view, QUICK_N);
-        if (quick) {
-          clearTimeout(due.get(s.id));
-          due.set(s.id, setTimeout(() => {
-            due.delete(s.id);
-            const layers = render3d(spec, box, view, GL_N);
-            if (!layers) return;
-            if (fine.size > 16) fine.clear();
-            fine.set(key, drawn(GL_N, layers));
-            ready++;
-          }, 250));
-          return drawn(QUICK_N, quick);
-        }
+        ({ three: true, ...plot3dGeometry(spec, box, view, n, false, true), layers, gl: { spec, view, box, n }, legend, sliders });
+      if (!gl3d()) return { three: true, ...plot3dGeometry(spec, s, view, 32, turned), legend, sliders };
+      if (!turned) {
+        clearTimeout(due.get(s.id));
+        due.set(s.id, setTimeout(async () => {
+          due.delete(s.id);
+          await makeFine(spec, s.label ?? '', s.params, defs);
+          const layers = render3d(spec, box, view, GL_N);
+          if (!layers) return;
+          // (decoded first, so the pictures show at once in the canvas's place)
+          await Promise.all(layers.map((l) => { const im = new Image(); im.src = l.href; return im.decode().catch(() => {}); }));
+          if (fine.size > 16) fine.clear();
+          fine.set(key, drawn(GL_N, layers));
+          ready++;
+        }, 120));
       }
-      return { three: true, ...plot3dGeometry(spec, s, view, 32, turned), legend, sliders };
+      return drawn(solidReady(spec, GL_N) ? GL_N : QUICK_N, null);
     };
     if (turned) {
       // (a new way each frame: not kept, and its patches as points for the canvas)
@@ -132,7 +136,8 @@
       const spec = read();
       const legend = spec.fns.map((f) => f.line), sliders = spec.sliders ?? [];
       g = spec.three ? three(spec, false) : { ...plotGeometry(spec, s), legend, sliders };
-      plots.set(key, g);
+      // (one painted as it changes isn't kept: drawn again, it's drawn finely in a moment)
+      if (!g.three || !g.gl) plots.set(key, g);
     }
     return g;
   }
@@ -188,7 +193,7 @@
           }
           return rgb.get(i)!;
         };
-        if (paint3d(canvas, g.gl.spec, g.gl.box, g.gl.view, of)) return;
+        if (paint3d(canvas, g.gl.spec, g.gl.box, g.gl.view, of, g.gl.n)) return;
       }
       const r = canvas.getBoundingClientRect();
       const k = ((r.width || g.area.w) / g.area.w) * (window.devicePixelRatio || 1);
@@ -302,7 +307,7 @@
           {#each g.grid as l, i (i)}<line class="pgrid" x1={l.x1} y1={l.y1} x2={l.x2} y2={l.y2} />{/each}
           {#each g.back as l, i (i)}<line class="pbox" x1={l.x1} y1={l.y1} x2={l.x2} y2={l.y2} />{/each}
           <clipPath id="plot-{s.id}"><rect x={g.area.x} y={g.area.y} width={g.area.w} height={g.area.h} /></clipPath>
-          {#if turnView}
+          {#if turnView || (g.gl && !g.layers)}
             <foreignObject class="pturn" x={g.area.x} y={g.area.y} width={g.area.w} height={g.area.h}><canvas use:paint={{ g, color: s.color, colors: s.colors }}></canvas></foreignObject>
           {:else if g.layers}
             <!-- (drawn by the graphics card: each function's picture, its shade in grey, colours it as

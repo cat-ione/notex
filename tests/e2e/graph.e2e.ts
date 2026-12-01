@@ -26,7 +26,9 @@ test('\\graph puts in a graph whose formulas are typed as math; the curve shows 
   expect(await mode(page)).toBe('math');
   await page.keyboard.type('y = x^2');
   await expect(page.locator('.graph-ed .rows .math')).toHaveCount(1);
-  await expect(page.locator('svg.canvas .pcurve')).toHaveCount(1);
+  // (in the window as it's typed; the one in the note, under it, once it's done)
+  await expect(page.locator('.graph-ed .pane .pcurve')).toHaveCount(1);
+  await expect(page.locator('svg.canvas .pcurve')).toHaveCount(0);
   await page.keyboard.press('Shift+Enter');
   // the next line: a formula of its own
   await expect(page.locator('.graph-ed .rows .math')).toHaveCount(2);
@@ -660,4 +662,38 @@ test('a selected 3D graph in the note zooms with the wheel, one undo step', asyn
   expect(+xr[2] - +xr[1]).toBeLessThan(10);
   await page.keyboard.press('Control+z');
   expect((await plots(page))[0]).toBe('$z=xy$');
+});
+
+test('the graph window’s zoom slider zooms in and out round the middle, smoothly', async ({ page }) => {
+  await graph(page);
+  await page.keyboard.type('y = x');
+  const zoom = page.getByLabel('zoom', { exact: true });
+  await expect(page.locator('.graph-ed .zval')).toHaveText('1.0×');
+  await zoom.fill('1');
+  await expect(page.getByLabel('x from')).toHaveValue('-2.5');
+  await expect(page.getByLabel('x to')).toHaveValue('2.5');
+  await expect(page.locator('.graph-ed .zval')).toHaveText('2.0×');
+  // (between the steps too)
+  await zoom.fill('-0.5');
+  const [a, b] = [+(await page.getByLabel('x from').inputValue()), +(await page.getByLabel('x to').inputValue())];
+  expect(Math.abs(b - a - 10 * Math.SQRT2)).toBeLessThan(0.2);
+  expect(a + b).toBeCloseTo(0, 1);
+});
+
+test('a 3D graph changing is drawn at once on a canvas, and finely (made in a worker) once it’s still', async ({ page }) => {
+  await graph(page);
+  await page.keyboard.type('z = ' + B + 'sin x ' + B + 'cos y');
+  // (while it's typed, in the window: the canvas; then its pictures)
+  await expect(page.locator('.graph-ed .pane .plot.three image')).toHaveCount(1, { timeout: 10000 });
+  await expect(page.locator('.graph-ed .pane canvas')).toHaveCount(0);
+  // dragged with the right button, it pans: the canvas while it moves, never a blank
+  const p = (await page.locator('.graph-ed .pane').boundingBox())!;
+  await page.mouse.move(p.x + p.width / 2, p.y + p.height / 2);
+  await page.mouse.down({ button: 'right' });
+  for (let k = 1; k <= 6; k++) {
+    await page.mouse.move(p.x + p.width / 2 + k * 12, p.y + p.height / 2);
+    await expect(page.locator('.graph-ed .pane canvas, .graph-ed .pane .plot.three image')).not.toHaveCount(0);
+  }
+  await page.mouse.up({ button: 'right' });
+  await expect(page.locator('.graph-ed .pane .plot.three image')).toHaveCount(1, { timeout: 10000 });
 });
