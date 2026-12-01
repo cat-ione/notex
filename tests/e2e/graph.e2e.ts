@@ -150,12 +150,12 @@ test('a click in a graph’s formula puts the caret there; a drag selects in it,
 });
 
 /**
- * The pictures a 3D graph in the note is drawn as (by the graphics card, one a function): how much
- * each holds (its PNG's length: a blank one is a few hundred characters).
+ * The picture a 3D graph in the note is drawn as (by the graphics card, once it's still): how much
+ * it holds (its PNG's length: a blank one is a few hundred characters).
  */
-const pictures = (page: Page) => page.locator('svg.canvas .plot.three defs image').evaluateAll((els) => els.map((e) => e.getAttribute('href')?.length ?? 0));
-const drawn3d = async (page: Page, fns = 1) => {
-  await expect.poll(() => pictures(page).then((p) => p.length)).toBe(fns);
+const pictures = (page: Page) => page.locator('svg.canvas .plot.three image.p3d').evaluateAll((els) => els.map((e) => e.getAttribute('href')?.length ?? 0));
+const drawn3d = async (page: Page) => {
+  await expect.poll(() => pictures(page).then((p) => p.length), { timeout: 10000 }).toBe(1);
   for (const n of await pictures(page)) expect(n).toBeGreaterThan(4000);
 };
 
@@ -759,4 +759,28 @@ test('a slider’s value under a graph in the note can be typed: a click on it, 
   await page.keyboard.press('Control+z');
   expect((await shapes(page))[0].params).toEqual({ k: 3 });
   expect((await plots(page))[0]).toBe('$y=kx$');
+});
+
+test('3D surfaces are see-through: how much is set in the graph window (a slider, or typed), kept with the graph', async ({ page }) => {
+  await graph(page);
+  await page.keyboard.type('z = x y');
+  const field = page.getByLabel('opacity value');
+  await expect(field).toHaveValue('75%');
+  await field.fill('40');
+  await field.press('Enter');
+  expect((await shapes(page))[0].opacity).toBe(0.4);
+  await page.getByLabel('opacity', { exact: true }).fill('1');
+  expect((await shapes(page))[0].opacity).toBe(1);
+  await page.locator('.graph-ed .done').click();
+  await drawn3d(page);
+});
+
+test('a 3D graph is drawn again in the new theme’s colours when the theme changes', async ({ page }) => {
+  await graph(page);
+  await page.keyboard.type('z = x y');
+  await page.keyboard.press('Escape');
+  await drawn3d(page);
+  const before = await page.locator('svg.canvas image.p3d').getAttribute('href');
+  await ed(page, (e) => e.updateConfig({ theme: 'paper' }));
+  await expect.poll(() => page.locator('svg.canvas image.p3d').getAttribute('href'), { timeout: 10000 }).not.toBe(before);
 });

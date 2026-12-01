@@ -1056,6 +1056,16 @@ export class Sketcher {
     this.turnTo(id, view);
   }
 
+  /** How see-through a 3D graph's surfaces are (`first`: the start of a drag, one undo step for all of it). */
+  setOpacity(id: Id, opacity: number, first: boolean) {
+    const blk = this.ed.doc.blocks.find((b) => b.shapes?.some((s) => s.id === id));
+    const t: Target = blk ? { kind: 'block', id: blk.id } : { kind: 'free' };
+    if (first) this.ed.checkpoint('style');
+    const v = Math.round(Math.max(0.05, Math.min(1, opacity)) * 100) / 100;
+    this.write(this.shapes(t).map((s) => (s.id === id && s.k === 'plot' ? { ...s, opacity: v } : s)), new Set([id]), t);
+    this.ed.touch();
+  }
+
   /**
    * A graph's slider's value typed (wherever the graph is, drawing or not): kept on the graph, and
    * its range (`range`) written into its label if that's wider than the slider's was. One undo step.

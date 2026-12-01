@@ -12,6 +12,7 @@
   import { INKS } from '$lib/marks';
   import { compile, curveColor, niceRange, pan3d, parsePlot, plot3dGeometry, plotGeometry, zoom3d, type Frame3d, SLIDER_ROW, sliderName, sliderValue, VIEW, type Slider } from '$lib/sketch/plot';
   import { turned } from '$lib/sketch/sketcher.svelte';
+  import { OPACITY } from '$lib/sketch/render3d';
   import type { Shape } from '$lib/sketch/shapes';
   import MathView from './MathView.svelte';
   import SketchShapes from './SketchShapes.svelte';
@@ -243,6 +244,25 @@
     ed.sketch.slide(shape.id, sl.name, v, true);
     el.value = sliderValue(v);
   }
+  /** How much a 3D graph's surfaces hide (1: solid), and as said beside its slider. */
+  const opacity = $derived(shape?.opacity ?? OPACITY);
+  const percent = (v: number) => `${Math.round(v * 100)}%`;
+  /** (a drag of the opacity slider: one undo step) */
+  let fading = false;
+  function setOpacity(v: number) {
+    if (!shape) return;
+    ed.sketch.setOpacity(shape.id, v, !fading);
+    fading = true;
+  }
+  /** An opacity typed: 60, 60% or 0.6. */
+  function typeOpacity(el: HTMLInputElement) {
+    const t = el.value.trim().replace(/%$/, '');
+    const v = typed(t);
+    if (v === null || !shape) return void (el.value = percent(opacity));
+    const to = /%/.test(el.value) || v > 1 ? v / 100 : v;
+    ed.sketch.setOpacity(shape.id, to, true);
+    el.value = percent(Math.max(0.05, Math.min(1, to)));
+  }
   /** A zoom typed (4, 4×, 0.25): to that, round the middle. */
   function setZoom(el: HTMLInputElement) {
     const v = typed(el.value);
@@ -345,6 +365,18 @@
                   </div>
                 </div>
               {/each}
+            </section>
+          {/if}
+
+          {#if spec?.three}
+            <!-- (a 3D graph: how much its surfaces hide what's behind them) -->
+            <section>
+              <h3>surfaces</h3>
+              <div class="zoom">
+                <span class="rname">opacity</span>
+                <input type="range" aria-label="opacity" min="0.05" max="1" step="0.01" value={opacity} oninput={(e) => setOpacity(+e.currentTarget.value)} onchange={() => (fading = false)} />
+                <input class="val" aria-label="opacity value" value={percent(opacity)} onfocus={(e) => e.currentTarget.select()} onkeydown={valueKey} onchange={(e) => typeOpacity(e.currentTarget)} />
+              </div>
             </section>
           {/if}
 
@@ -683,12 +715,13 @@
   }
   .zoom {
     display: grid;
-    grid-template-columns: 28px 1fr 4.5em;
+    grid-template-columns: 52px 1fr 4.5em;
     align-items: center;
     gap: 8px;
     margin-bottom: 8px;
   }
   .zoom .rname {
+    width: auto;
     font-family: var(--mono);
     font-style: normal;
     font-size: 11.5px;

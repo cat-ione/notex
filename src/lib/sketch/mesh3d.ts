@@ -4,12 +4,12 @@
 import type { Solid } from './plot';
 
 export type Mesh = {
-  /** Every vertex: its place in the -1..1 box, normal, place along its grid (-1: none), the other end of its line, where round its line or dot it is, and what it is (0 a surface, 1 a line, 2 a dot). */
+  /** Every vertex: its place in the -1..1 box, normal, place along its grid (-1: none), the other end of its line, where round its line or dot it is, what it is (0 a surface, 1 a line, 2 a dot), and its function. */
   data: Float32Array;
   /** Each function's vertices: where they start in `data`, and how many. */
   fns: Map<number, [number, number]>;
 };
-export const STRIDE = 3 + 3 + 2 + 3 + 2 + 1;
+export const STRIDE = 3 + 3 + 2 + 3 + 2 + 1 + 1;
 
 /**
  * A solid's patches as triangles, each corner's normal the average of the patches round it that
@@ -35,18 +35,18 @@ export function buildMesh(solid: Solid): Mesh {
     if (!l) byFn.set(i, (l = []));
     l.push(...v);
   };
-  const vert = (p: number[], nrm: number[], grid: number[], other: number[], off: number[], kind: number) => [...p, ...nrm, ...grid, ...other, ...off, kind];
+  const vert = (p: number[], nrm: number[], grid: number[], other: number[], off: number[], kind: number, i: number) => [...p, ...nrm, ...grid, ...other, ...off, kind, i];
   const corner = (c: number) => [units[c * 3], units[c * 3 + 1], units[c * 3 + 2]];
   patches.forEach((q, k) => {
     const n0 = [normals[k * 3], normals[k * 3 + 1], normals[k * 3 + 2]];
     if (q.dot) {
       const p = corner(from[k]);
-      for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]]) put(q.i, vert(p, n0, [-1, -1], p, [x, y], 2));
+      for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]]) put(q.i, vert(p, n0, [-1, -1], p, [x, y], 2, q.i));
       return;
     }
     if (q.line) {
       const a = corner(from[k]), b = corner(from[k] + 1);
-      for (const [end, side] of [[0, -1], [0, 1], [1, 1], [0, -1], [1, 1], [1, -1]]) put(q.i, vert(end ? b : a, n0, [-1, -1], end ? a : b, [side, end], 1));
+      for (const [end, side] of [[0, -1], [0, 1], [1, 1], [0, -1], [1, 1], [1, -1]]) put(q.i, vert(end ? b : a, n0, [-1, -1], end ? a : b, [side, end], 1, q.i));
       return;
     }
     const corners: number[][] = [];
@@ -64,7 +64,7 @@ export function buildMesh(solid: Solid): Mesh {
       const p = corner(c);
       // (along its grid: 0..1 across each of the two axes it's given over)
       const grid = q.axes ? q.axes.map((a) => (p[a] / scale[a] + 1) / 2) : [-1, -1];
-      corners.push(vert(p, [nn[0] / l, nn[1] / l, nn[2] / l], grid, p, [0, 0], 0));
+      corners.push(vert(p, [nn[0] / l, nn[1] / l, nn[2] / l], grid, p, [0, 0], 0, q.i));
     }
     // (a fan: every patch is convex, a cell cut to the box or a piece of a tetrahedron)
     for (let c = 1; c + 1 < corners.length; c++) put(q.i, [...corners[0], ...corners[c], ...corners[c + 1]]);

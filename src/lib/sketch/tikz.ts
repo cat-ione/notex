@@ -87,7 +87,8 @@ export function diagramTikz(shapes: Shape[], w: number, color: (c: string) => st
             const ps = q.d.slice(1, -1).split('L').map((c) => c.split(',').map(Number));
             // (as on the page: a grid's edges show, a traced surface's are its own colour)
             const fill = `${col}!${Math.round(25 + q.lit * 75)}!black`;
-            out.push(`  \\filldraw[draw=${q.mesh ? 'black!25' : fill}, very thin, fill=${fill}] ${ps.map(([x, y]) => pt(x, y)).join(' -- ')} -- cycle;`);
+            // (see-through as on the page)
+            out.push(`  \\filldraw[draw=${q.mesh ? 'black!25' : fill}, very thin, fill=${fill}${(s.opacity ?? 0.75) < 1 ? `, fill opacity=${s.opacity ?? 0.75}, draw opacity=${s.opacity ?? 0.75}` : ''}] ${ps.map(([x, y]) => pt(x, y)).join(' -- ')} -- cycle;`);
           }
           const anchor = { start: ', anchor=west', end: ', anchor=east', middle: '' };
           for (const t of g.ticks) out.push(`  \\node[font=\\tiny, gray${anchor[t.anchor]}] at ${pt(t.x, t.y - 3)} {${tickTex(t.label)}};`);
