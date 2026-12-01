@@ -44,13 +44,14 @@ test('a note’s own setting is undone as an edit, and opening another note foll
   await page.keyboard.press('Tab');
   await row(page, 'text size').locator('.value button').last().click();
   await page.keyboard.press('Escape');
-  expect(await fontSize(page)).toBe('17px');
+  // (each as it settles: the page's style follows a moment after, slower when the machine's busy)
+  await expect.poll(() => fontSize(page)).toBe('17px');
   await page.keyboard.press('Control+z');
-  expect(await fontSize(page)).toBe('16px');
+  await expect.poll(() => fontSize(page)).toBe('16px');
   await page.keyboard.press('Control+y');
-  expect(await fontSize(page)).toBe('17px');
+  await expect.poll(() => fontSize(page)).toBe('17px');
   await fresh(page);
-  expect(await fontSize(page)).toBe('16px');
+  await expect.poll(() => fontSize(page)).toBe('16px');
 });
 
 test('three tabs: the app, all notes, this note; tab goes round them, shift+tab back', async ({ page }) => {

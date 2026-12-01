@@ -205,9 +205,11 @@ test('while the PDF is made, its sheets show as they are made: each one’s pict
   await expect(page.locator('.making')).toBeVisible();
   // a panel, as settings is, in the screen's theme (midnight: dark), not the PDF's (paper: light)
   const panel = page.locator('.making .panel');
-  const bg = await panel.evaluate((el) => getComputedStyle(el).backgroundColor.match(/[\d.]+/g)!.slice(0, 3).map(Number));
+  await expect(panel).toBeVisible();
+  // (its colour and width read together, in the page: no moment between for it to change)
+  const { bg, width } = await panel.evaluate((el) => ({ bg: getComputedStyle(el).backgroundColor.match(/[\d.]+/g)!.slice(0, 3).map(Number), width: el.getBoundingClientRect().width }));
   expect(bg[0] + bg[1] + bg[2]).toBeLessThan(200);
-  expect((await panel.boundingBox())!.width).toBeLessThan(page.viewportSize()!.width / 2);
+  expect(width).toBeLessThan(page.viewportSize()!.width / 2);
   expect(await page.evaluate(() => document.documentElement.dataset.theme)).toBe('paper');
   // every sheet there from the start, filling in
   await expect.poll(() => page.locator('.making .sheet').count(), { timeout: 60_000 }).toBeGreaterThan(2);
