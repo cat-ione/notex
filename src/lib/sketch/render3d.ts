@@ -184,7 +184,7 @@ function fineWorker(): Worker | null {
  * the worker draws its picture too (where it can have WebGL): resolves to it, else to null (the
  * page draws it).
  */
-export function makeFine(spec: PlotSpec, label: string, values: Record<string, number> | undefined, defs: Defs | null | undefined, hidden?: boolean[], tables?: Table[], draw?: FineJob['draw']): Promise<string | null> {
+export function makeFine(spec: PlotSpec, label: string, values: Record<string, number> | undefined, defs: Defs | null | undefined, hidden?: boolean[], tables?: Table[], draw?: FineJob['draw'], meets?: boolean): Promise<string | null> {
   const ready = solidReady(spec, GL_N);
   if (ready && !draw) return Promise.resolve(null);
   const w = fineWorker();
@@ -205,8 +205,8 @@ export function makeFine(spec: PlotSpec, label: string, values: Record<string, n
     });
     // (plain copies: what's sent to a worker is copied, and the page's live state can't be)
     const job: FineJob = {
-      id, label, values: values ? { ...values } : undefined, hidden: hidden ? [...hidden] : undefined, tables: tables && (JSON.parse(JSON.stringify(tables)) as Table[]), defs: definedFrom(defs), n: GL_N, mesh: !ready,
-      draw: draw && { box: { x: draw.box.x, y: draw.box.y, w: draw.box.w, h: draw.box.h }, view: [draw.view[0], draw.view[1]], pr: draw.pr, rgb: draw.rgb.map((c) => [c[0], c[1], c[2]]), opacity: draw.opacity },
+      id, label, values: values ? { ...values } : undefined, hidden: hidden ? [...hidden] : undefined, tables: tables && (JSON.parse(JSON.stringify(tables)) as Table[]), meets, defs: definedFrom(defs), n: GL_N, mesh: !ready,
+      draw: draw && { box: { x: draw.box.x, y: draw.box.y, w: draw.box.w, h: draw.box.h }, view: [draw.view[0], draw.view[1]], pr: draw.pr, rgb: draw.rgb.map((c) => [c[0], c[1], c[2]]), fg: [draw.fg[0], draw.fg[1], draw.fg[2]], opacity: draw.opacity, contours: draw.contours },
     };
     try {
       w.postMessage(job);

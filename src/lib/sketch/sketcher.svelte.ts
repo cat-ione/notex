@@ -987,7 +987,7 @@ export class Sketcher {
   /** A 2D graph as it's laid out (its ranges and plotting area), or null for a 3D one. */
   private graphView(s: Shape) {
     if (s.k !== 'plot') return null;
-    const spec = parsePlot(s.label ?? '', { defs: this.ed.plotDefs, values: s.params, hidden: s.hidden, tables: s.tables });
+    const spec = parsePlot(s.label ?? '', { defs: this.ed.plotDefs, values: s.params, hidden: s.hidden, tables: s.tables, meets: s.meets });
     return spec.three ? null : plotGeometry(spec, s, 60);
   }
 
@@ -1006,7 +1006,7 @@ export class Sketcher {
     const s = this.selected[0];
     if (s?.k !== 'plot' || !s.label?.trim()) return false;
     // (a 3D graph: round its middle)
-    const spec = parsePlot(s.label, { defs: this.ed.plotDefs, values: s.params, hidden: s.hidden, tables: s.tables });
+    const spec = parsePlot(s.label, { defs: this.ed.plotDefs, values: s.params, hidden: s.hidden, tables: s.tables, meets: s.meets });
     if (spec.three) {
       const p = this.toSurface(e);
       if (p.x < s.x || p.x > s.x + s.w || p.y < s.y || p.y > s.y + s.h) return false;
@@ -1057,15 +1057,31 @@ export class Sketcher {
   }
 
   /** A graph's sliders' values, how see-through and how turned it is, set back as they were (an undo in its window). */
-  setGraph(id: Id, set: { params?: Record<string, number>; opacity?: number; view?: [number, number] }) {
+  setGraph(id: Id, set: { params?: Record<string, number>; opacity?: number; view?: [number, number]; contours?: boolean; meets?: boolean }) {
     const blk = this.ed.doc.blocks.find((b) => b.shapes?.some((s) => s.id === id));
     const t: Target = blk ? { kind: 'block', id: blk.id } : { kind: 'free' };
     this.write(this.shapes(t).map((s) => {
       if (s.id !== id || s.k !== 'plot') return s;
       const next = { ...s, ...set };
-      for (const k of ['params', 'opacity', 'view'] as const) if (next[k] === undefined) delete next[k];
+      for (const k of ['params', 'opacity', 'view', 'contours', 'meets'] as const) if (next[k] === undefined) delete next[k];
       return next;
     }), new Set([id]), t);
+  }
+
+  /** A 3D graph's contour lines on or off, or where its surfaces meet drawn or not (one undo step). */
+  setGraphLines(id: Id, set: { contours?: boolean; meets?: boolean }) {
+    const blk = this.ed.doc.blocks.find((b) => b.shapes?.some((s) => s.id === id));
+    const t: Target = blk ? { kind: 'block', id: blk.id } : { kind: 'free' };
+    this.ed.checkpoint('style');
+    this.write(this.shapes(t).map((s) => {
+      if (s.id !== id || s.k !== 'plot') return s;
+      const next = { ...s, ...set };
+      // (as they are unless set: no contours, meeting lines drawn)
+      if (!next.contours) delete next.contours;
+      if (next.meets !== false) delete next.meets;
+      return next;
+    }), new Set([id]), t);
+    this.ed.touch();
   }
 
   /** How see-through a 3D graph's surfaces are (`first`: the start of a drag, one undo step for all of it). */

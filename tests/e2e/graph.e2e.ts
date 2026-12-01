@@ -905,3 +905,17 @@ test('a graph’s table of points: typed in the window, drawn as dots, fitted wi
   await page.keyboard.press('Enter');
   await expect(page.getByLabel('y₁, row 2')).toHaveValue('3.1');
 });
+
+test('a 3D graph’s contour lines and where its surfaces meet are switched in its window, kept with it', async ({ page }) => {
+  await graph(page);
+  await page.keyboard.type('z = x y');
+  await page.locator('.graph-ed .switch', { hasText: 'contour lines' }).click();
+  expect((await shapes(page))[0].contours).toBe(true);
+  await page.locator('.graph-ed .switch', { hasText: 'where surfaces meet' }).click();
+  expect((await shapes(page))[0].meets).toBe(false);
+  await expect(page.locator('.graph-ed .switch', { hasText: 'where surfaces meet' })).toHaveAttribute('aria-pressed', 'false');
+  await page.locator('.graph-ed .switch', { hasText: 'where surfaces meet' }).click();
+  expect((await shapes(page))[0].meets).toBeUndefined();
+  await page.locator('.graph-ed .done').click();
+  await drawn3d(page);
+});

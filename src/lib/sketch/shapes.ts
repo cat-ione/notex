@@ -47,10 +47,11 @@ export type LineShape = Base & { k: 'line'; a: End; b: End; head: Head; label?: 
  * `colors`: each function's own ink colour, in the order the graph reads them ('' the text
  * colour; null or past the end: the graph's own colours, see curveColor); `opacity`: how much a
  * 3D one's surfaces hide what's behind them (1 solid; absent, see render3d's OPACITY); `hidden`:
- * the functions not drawn, as `colors` has them; `tables`: its tables of points (see plot.ts).
+ * the functions not drawn, as `colors` has them; `tables`: its tables of points (see plot.ts);
+ * `contours`: a 3D one's surfaces with contour lines; `meets`: false, where they meet not drawn.
  */
 export type BoxKind = 'rect' | 'ellipse' | 'diamond' | 'text' | 'plot';
-export type BoxShape = Base & Box & { k: BoxKind; label?: string; fill?: boolean; view?: [number, number]; params?: Record<string, number>; colors?: (string | null)[]; opacity?: number; hidden?: boolean[]; tables?: Table[] };
+export type BoxShape = Base & Box & { k: BoxKind; label?: string; fill?: boolean; view?: [number, number]; params?: Record<string, number>; colors?: (string | null)[]; opacity?: number; hidden?: boolean[]; tables?: Table[]; contours?: boolean; meets?: boolean };
 export type Shape = InkShape | LineShape | BoxShape;
 export type ShapeKind = Shape['k'];
 

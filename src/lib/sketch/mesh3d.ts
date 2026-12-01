@@ -35,7 +35,8 @@ export function buildMesh(solid: Solid): Mesh {
     if (!l) byFn.set(i, (l = []));
     l.push(...v);
   };
-  const vert = (p: number[], nrm: number[], grid: number[], other: number[], off: number[], kind: number, i: number) => [...p, ...nrm, ...grid, ...other, ...off, kind, i];
+  // (its function's place in the colours: 15 is where surfaces meet, -1)
+  const vert = (p: number[], nrm: number[], grid: number[], other: number[], off: number[], kind: number, i: number) => [...p, ...nrm, ...grid, ...other, ...off, kind, i < 0 ? 15 : i % 15];
   const corner = (c: number) => [units[c * 3], units[c * 3 + 1], units[c * 3 + 2]];
   patches.forEach((q, k) => {
     const n0 = [normals[k * 3], normals[k * 3 + 1], normals[k * 3 + 2]];

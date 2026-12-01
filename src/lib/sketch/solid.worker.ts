@@ -23,7 +23,8 @@ export type FineJob = {
   tables?: Table[];
   defs: string[] | null;
   n: number;
-  draw?: { box: Box; view: View; pr: number; rgb: number[][]; opacity: number };
+  draw?: { box: Box; view: View; pr: number; rgb: number[][]; fg: number[]; opacity: number; contours: number };
+  meets?: boolean;
   mesh: boolean;
 };
 export type FineDone =
@@ -50,17 +51,17 @@ const context = () => {
 const post = (d: FineDone, moved: Transferable[] = []) => (self as unknown as Worker).postMessage(d, moved);
 
 self.onmessage = async (e: MessageEvent<FineJob>) => {
-  const { id, label, values, hidden, tables, defs, n, draw, mesh: wants } = e.data;
+  const { id, label, values, hidden, tables, meets, defs, n, draw, mesh: wants } = e.data;
   try {
     const key = defs?.join('\n') ?? '';
     if (defs && made?.key !== key) made = { key, defs: definitions(defs) };
-    const spec = parsePlot(label, { defs: defs ? made!.defs : null, values, hidden, tables });
+    const spec = parsePlot(label, { defs: defs ? made!.defs : null, values, hidden, tables, meets });
     const solid = solidOf(spec, n);
     const mesh = meshes.get(solid) ?? buildMesh(solid);
     let picture: Blob | undefined;
     const c = draw && context();
     if (draw && c) {
-      drawGraph(c, spec, draw.box, draw.view, draw.pr, n, { rgb: (i) => draw.rgb[i] ?? [128, 128, 128], opacity: draw.opacity }, mesh);
+      drawGraph(c, spec, draw.box, draw.view, draw.pr, n, { rgb: (i) => (i < 0 ? draw.fg : (draw.rgb[i] ?? [128, 128, 128])), opacity: draw.opacity, contours: draw.contours }, mesh);
       picture = await (c.canvas as OffscreenCanvas).convertToBlob({ type: 'image/png' });
     }
     if (!wants) {

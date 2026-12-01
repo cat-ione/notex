@@ -40,7 +40,8 @@ function backToFront(mesh: Mesh, view: View): Uint32Array {
 const VS = `#version 300 es
 in vec3 aPos; in vec3 aNormal; in vec2 aGrid; in vec3 aOther; in vec2 aOff; in float aKind; in float aFn;
 uniform vec4 uRot; uniform float uK; uniform vec2 uC; uniform vec2 uSize; uniform float uLineW; uniform float uDotR;
-out vec3 vN; out vec2 vGrid; out vec2 vOff; flat out float vKind; flat out float vFn;
+uniform float uZScale;
+out vec3 vN; out vec2 vGrid; out vec2 vOff; flat out float vKind; flat out float vFn; out float vZ;
 vec3 toScreen(vec3 p) {
   float across = p.x * uRot.x - p.y * uRot.y, away = p.x * uRot.y + p.y * uRot.x;
   return vec3(uC.x + across * uK, uC.y - (p.z * uRot.z + away * uRot.w) * uK, -away * uRot.z + p.z * uRot.w);
@@ -57,13 +58,15 @@ void main() {
     xy += vec2(-d.y, d.x) * aOff.x * uLineW * 0.5;
   } else if (aKind > 1.5) xy += aOff * uDotR;
   vN = aNormal; vGrid = aGrid; vOff = aOff; vKind = aKind; vFn = aFn;
+  // (its height, 0 at the box's floor to 1 at its top: for contour lines)
+  vZ = (aPos.z / uZScale + 1.0) * 0.5;
   gl_Position = vec4(xy.x / uSize.x * 2.0 - 1.0, 1.0 - xy.y / uSize.y * 2.0, -s.z * 0.2 - (aKind > 0.5 ? 0.003 : 0.0), 1.0);
 }`;
 
 const FS = `#version 300 es
 precision highp float;
-in vec3 vN; in vec2 vGrid; in vec2 vOff; flat in float vKind; flat in float vFn;
-uniform vec3 uLight; uniform float uLines; uniform vec3 uPal[16]; uniform float uAlpha;
+in vec3 vN; in vec2 vGrid; in vec2 vOff; flat in float vKind; flat in float vFn; in float vZ;
+uniform vec3 uLight; uniform float uLines; uniform vec3 uPal[16]; uniform float uAlpha; uniform float uContours;
 out vec4 o;
 void main() {
   float v = 1.0, a = 1.0;
@@ -76,6 +79,12 @@ void main() {
       // (each line as strong as it is thin: lines closer than a few pixels fade out, not a moire)
       vec2 line = (1.0 - min(f, vec2(1.0))) * (1.0 - smoothstep(0.12, 0.35, w));
       v *= 1.0 - 0.3 * max(line.x, line.y);
+    }
+    // contour lines: where its height is a whole step of the box's
+    if (uContours > 0.0) {
+      float g = vZ * uContours, w = fwidth(g);
+      float c = (1.0 - min(abs(fract(g - 0.5) - 0.5) / max(w, 1e-5), 1.0)) * (1.0 - smoothstep(0.12, 0.35, w));
+      v *= 1.0 - 0.5 * c;
     }
     a = uAlpha;
   } else if (vKind > 1.5 && dot(vOff, vOff) > 1.0) discard;
@@ -116,14 +125,17 @@ export function makeContext(canvas: HTMLCanvasElement | OffscreenCanvas): Ctx | 
     off += size;
   }
   const u: Ctx['u'] = {};
-  for (const n of ['uRot', 'uK', 'uC', 'uSize', 'uLineW', 'uDotR', 'uLight', 'uLines', 'uPal', 'uAlpha']) u[n] = gl.getUniformLocation(prog, n);
+  for (const n of ['uRot', 'uK', 'uC', 'uSize', 'uLineW', 'uDotR', 'uLight', 'uLines', 'uPal', 'uAlpha', 'uContours', 'uZScale']) u[n] = gl.getUniformLocation(prog, n);
   // (premultiplied: each triangle's colour already its share)
   gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
   return { gl, canvas, prog, buf, idx, u, loaded: null };
 }
 
-/** How it's drawn: each function's colour (0–255 each), and how much its surfaces hide (1: not see-through). */
-export type Look3d = { rgb: (i: number) => number[]; opacity: number };
+/**
+ * How it's drawn: each function's colour (0–255 each; -1, where surfaces meet), how much its
+ * surfaces hide (1: not see-through), and how many contour lines up its height (0: none).
+ */
+export type Look3d = { rgb: (i: number) => number[]; opacity: number; contours?: number };
 
 /** Draw a graph (its surfaces made at `n`, as `mesh`) onto the context's canvas, `pr` canvas pixels to a unit. */
 export function drawGraph(c: Ctx, spec: PlotSpec, b: Box, view: View, pr: number, n: number, look: Look3d, mesh: Mesh) {
@@ -146,8 +158,10 @@ export function drawGraph(c: Ctx, spec: PlotSpec, b: Box, view: View, pr: number
   gl.uniform1f(u.uDotR, 3.5);
   gl.uniform3f(u.uLight, g.camera.light[0], g.camera.light[1], g.camera.light[2]);
   gl.uniform1f(u.uLines, 16);
+  gl.uniform1f(u.uContours, look.contours ?? 0);
+  gl.uniform1f(u.uZScale, g.frame.scale[2] || 1);
   const pal = new Float32Array(48);
-  for (const i of mesh.fns.keys()) pal.set(look.rgb(i).map((v) => v / 255), (i % 16) * 3);
+  for (const i of mesh.fns.keys()) pal.set(look.rgb(i).map((v) => v / 255), (i < 0 ? 15 : i % 15) * 3);
   gl.uniform3fv(u.uPal, pal);
   const see = look.opacity < 0.999;
   gl.uniform1f(u.uAlpha, see ? Math.max(0.05, look.opacity) : 1);

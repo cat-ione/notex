@@ -682,3 +682,27 @@ describe('tables and fits', () => {
     expect(parsePlot(String.raw`y_{1}\sim ax_{1}^{2}+bx_{1}+c+d+e+f`, { tables: [{ x: [1, 2], y: [1, 2] }] }).fns[0].err).toMatch(/points at least/);
   });
 });
+
+describe('more in 3D', () => {
+  it('a surface by u and v: three things of them in brackets, its ranges u: and v:', () => {
+    const torus = String.raw`$\left((2+\cos v)\cos u,(2+\cos v)\sin u,\sin v\right)$`;
+    const spec = parsePlot(torus);
+    expect(spec.three).toBe(true);
+    expect(spec.fns[0].err).toBeUndefined();
+    expect(spec.fns[0].surface!(0, 0)).toEqual([3, 0, 0]);
+    expect(spec.sliders).toBeUndefined();
+    const sol = solidOf(spec, 32);
+    expect(sol.patches.length).toBeGreaterThan(500);
+    // (framed on it: the torus reaches 3 across)
+    expect(sol.ranges[0][1]).toBeGreaterThan(3);
+    expect(parsePlot(torus + '\nu: 0..pi').ur).toEqual([0, Math.PI]);
+  });
+  it('draws where two surfaces z = … meet, unless told not to', () => {
+    const meet = (m?: boolean) => solidOf(parsePlot('z = x^2 + y^2\nz = 2\nx: -2..2\ny: -2..2\nz: 0..4', { meets: m }), 32).patches.filter((q) => q.i === -1 && q.line);
+    const segs = meet();
+    expect(segs.length).toBeGreaterThan(20);
+    // (on the circle x² + y² = 2, at z = 2)
+    for (const q of segs) for (const p of q.p) (expect(p[0] ** 2 + p[1] ** 2).toBeCloseTo(2, 1), expect(p[2]).toBeCloseTo(2, 1));
+    expect(meet(false)).toHaveLength(0);
+  });
+});

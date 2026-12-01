@@ -28,7 +28,7 @@
   const items = $derived(note?.blk.items ?? []);
   const rows = $derived(rowsOf(items));
   const label = $derived(note ? g.label(note.blk.items) : '');
-  const spec = $derived(shape ? parsePlot(label, { defs: ed.plotDefs, values: shape.params, tables: g.tables }) : null);
+  const spec = $derived(shape ? parsePlot(label, { defs: ed.plotDefs, values: shape.params, tables: g.tables, meets: shape.meets }) : null);
   const cur = $derived(note ? g.row() : -1);
 
   /** Each row's function in what the graph reads (-1: none, as a = 2, which only gives a letter a value). */
@@ -485,6 +485,10 @@
                 <input type="range" aria-label="opacity" min="0.05" max="1" step="0.01" value={opacity} oninput={(e) => setOpacity(+e.currentTarget.value)} onchange={() => (fading = false)} />
                 <input class="val" aria-label="opacity value" value={percent(opacity)} onfocus={(e) => e.currentTarget.select()} onkeydown={valueKey} onchange={(e) => typeOpacity(e.currentTarget)} />
               </div>
+              <div class="switches">
+                <button class="switch" aria-pressed={!!shape?.contours} onclick={() => shape && ed.sketch.setGraphLines(shape.id, { contours: !shape.contours })}>contour lines</button>
+                <button class="switch" aria-pressed={shape?.meets !== false} onclick={() => shape && ed.sketch.setGraphLines(shape.id, { meets: shape.meets === false })}>where surfaces meet</button>
+              </div>
             </section>
           {/if}
 
@@ -872,6 +876,19 @@
     font-family: var(--prose);
     font-style: italic;
     font-size: 15px;
+  }
+  .switches {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .switch {
+    font-size: 11.5px;
+    color: var(--muted);
+  }
+  .switch[aria-pressed='true'] {
+    color: var(--accent);
+    border-color: var(--accent);
   }
   /* a slider's value: as plain as the text beside it, a field once pointed at, to type a value in */
   .val {

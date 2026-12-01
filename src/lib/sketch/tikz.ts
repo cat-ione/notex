@@ -22,6 +22,7 @@ export function diagramTikz(shapes: Shape[], w: number, color: (c: string) => st
   const find = lookupIn(shapes);
   /** A graph's function's colour, as curveColor has it on the page: its own, else the graph's first, then the others. */
   const curve = (s: { color?: string; colors?: (string | null)[] }, i: number) => {
+    if (i < 0) return 'black';
     const own = s.colors?.[i];
     if (own != null) return own ? color(own) : 'black';
     return i === 0 && s.color ? color(s.color) : CURVES[i % CURVES.length];
@@ -66,7 +67,7 @@ export function diagramTikz(shapes: Shape[], w: number, color: (c: string) => st
         break;
       }
       case 'plot': {
-        const spec = parsePlot(s.label ?? '', { defs, values: s.params, hidden: s.hidden, tables: s.tables });
+        const spec = parsePlot(s.label ?? '', { defs, values: s.params, hidden: s.hidden, tables: s.tables, meets: s.meets });
         if (spec.three) {
           // a 3D graph as on the page: the box's back, each patch shaded, back to front
           const g = plot3dGeometry(spec, s, s.view ?? VIEW, 18);

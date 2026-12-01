@@ -105,12 +105,12 @@
   const fine = fineDrawn as Map<string, Laid>;
   /** The definitions the graphs kept were drawn with (others: drawn afresh). */
   let drawnWith: Defs | null = null;
-  function plotOf(s: Shape & { x: number; y: number; w: number; h: number; label?: string; view?: [number, number]; params?: Record<string, number>; colors?: (string | null)[]; opacity?: number; hidden?: boolean[]; tables?: Table[] }, turned = false): Laid {
-    const read = () => parsePlot(s.label ?? '', { defs, values: s.params, hidden: s.hidden, tables: s.tables });
+  function plotOf(s: Shape & { x: number; y: number; w: number; h: number; label?: string; view?: [number, number]; params?: Record<string, number>; colors?: (string | null)[]; opacity?: number; hidden?: boolean[]; tables?: Table[]; contours?: boolean; meets?: boolean }, turned = false): Laid {
+    const read = () => parsePlot(s.label ?? '', { defs, values: s.params, hidden: s.hidden, tables: s.tables, meets: s.meets });
     const box = { x: s.x, y: s.y, w: s.w, h: s.h }, view = s.view ?? VIEW;
-    const key = `${s.label ?? ''}|${s.x},${s.y},${s.w},${s.h}|${s.view ?? ''}|${s.params ? JSON.stringify(s.params) : ''}|${s.color ?? ''}|${s.colors ?? ''}|${s.opacity ?? ''}|${s.hidden ?? ''}|${s.tables ? JSON.stringify(s.tables) : ''}|${themed}`;
+    const key = `${s.label ?? ''}|${s.x},${s.y},${s.w},${s.h}|${s.view ?? ''}|${s.params ? JSON.stringify(s.params) : ''}|${s.color ?? ''}|${s.colors ?? ''}|${s.opacity ?? ''}|${s.hidden ?? ''}|${s.tables ? JSON.stringify(s.tables) : ''}|${s.contours ?? ''}|${s.meets ?? ''}|${themed}`;
     /** How a 3D graph is drawn: its functions' colours as the theme has them, and how see-through it is. */
-    const look: Look3d = { rgb: (i) => cssRgb(curveColor(i, s.color, s.colors)), opacity: s.opacity ?? OPACITY };
+    const look: Look3d = { rgb: (i) => cssRgb(curveColor(i, s.color, s.colors)), opacity: s.opacity ?? OPACITY, contours: s.contours ? 12 : 0 };
     /**
      * A 3D graph, by the graphics card if it can be: painted straight onto a canvas as it changes
      * or turns (finely if its fine surfaces are made, else coarsely: no picture to make and show,
@@ -137,7 +137,7 @@
             try {
               // (drawn in the worker where it can be; else here)
               const rgb = spec.fns.map((_, i) => look.rgb(i));
-              const picture = (await makeFine(spec, s.label ?? '', s.params, defs, s.hidden, s.tables, { box, view, pr: ratio(box), rgb, opacity: look.opacity })) ?? render3d(spec, box, view, look, GL_N);
+              const picture = (await makeFine(spec, s.label ?? '', s.params, defs, s.hidden, s.tables, { box, view, pr: ratio(box), rgb, fg: look.rgb(-1), opacity: look.opacity, contours: look.contours ?? 0 }, s.meets)) ?? render3d(spec, box, view, look, GL_N);
               if (!picture) return;
               // (decoded first, so the picture shows at once in the canvas's place)
               const im = new Image();
