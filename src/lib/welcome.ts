@@ -99,6 +99,22 @@ export function welcomeDoc(): Doc {
   ];
   const diagram = Object.assign(block(chars('A diagram: drawn with the mouse, the keys or a pen'), 'diagram'), { w: 680, h: 300, shapes });
 
+  // ── lines joined where they meet ──
+  const P1 = { x: 230, y: 130 }, P2 = { x: 450, y: 130 }, P3 = { x: 300, y: 24 };
+  const base = lineShape({ ...P1 }, { ...P2 }, 'none');
+  const joined = Object.assign(block(chars('Lines snap together: drag a corner of the triangle and both its sides follow; the height stays on the base'), 'diagram'), {
+    w: 680,
+    h: 160,
+    shapes: [
+      base,
+      lineShape({ ...P2 }, { ...P3 }, 'none'),
+      lineShape({ ...P3 }, { ...P1 }, 'none'),
+      // (its foot on the base, wherever the base goes)
+      lineShape({ ...P3 }, { x: P3.x, y: P1.y, to: base.id, t: (P3.x - P1.x) / (P2.x - P1.x) }, 'none', { dash: true, color: 'blue' }),
+      boxShape('text', { x: P3.x + 6, y: 82, w: 20, h: 22 }, { label: '$h$', color: 'blue' }),
+    ] as Shape[],
+  });
+
   // ── a graph ──
   const graph = Object.assign(block(chars('\\graph: functions or equations, typed as math (double-click it to edit, click in a formula)'), 'diagram'), {
     w: 680,
@@ -171,8 +187,10 @@ export function welcomeDoc(): Doc {
       how,
 
       P('Diagrams, and the pen', 'h2'),
-      P('\\diagram makes one: boxes, ellipses and diamonds with $math$ in their labels, arrows that stay attached to the boxes they join, and the pen. Ctrl+arrow on a box adds a connected box.'),
+      P('\\diagram makes one: boxes, ellipses and diamonds with $math$ in their labels, arrows between them, and the pen. Ctrl+arrow on a box adds a connected box.'),
       diagram,
+      joined,
+      P('A line’s end snaps onto another line’s end, onto a line, or onto a box, and a box you move snaps to the corners of others. Lines that meet stay joined: drag the point where they meet, or one of the lines, and the others follow. Hold Ctrl while dragging to put something exactly where you want it, or press S (on a tablet: snap to shapes in the ring menu) to turn snapping off.'),
       P('Ctrl+Shift+D draws in a diagram, or anywhere on the note: the drawing stays with the line under it. A pen just draws, and its eraser end erases; once a pen has been used, a finger scrolls instead.'),
       P('On a tablet: tap the pen’s side button, or hold a finger still, for a ring of tools round it (on a selection: what to do with it); drag with the side button to lasso. Two fingers tapped undo, three redo, and a pinch zooms. A tap on the text brings up the touch keyboard.'),
       graph,

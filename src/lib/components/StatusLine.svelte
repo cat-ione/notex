@@ -17,7 +17,7 @@
     label: 'enter save · esc cancel',
     shape: '$ math · enter or esc done · shift+enter new line · ctrl+→ add a connected box',
     plot: 'enter done · shift+enter new function · x: -pi..pi sets the range',
-    sketch: 'v select · p pen · h highlighter · a arrow · r box · o ellipse · d diamond · t text · e eraser · enter new box · esc done',
+    sketch: 'v select · p pen · h highlighter · a arrow · r box · o ellipse · d diamond · t text · e eraser · s snapping · enter new box · esc done',
   };
   // drawing, with something selected
   const SKETCH_SEL = 'enter label · ctrl+→ add a connected box · ←→↑↓ move · del delete · c colour · w width · - dashes · f fill · ] [ bring forward / send back · ctrl+d copy · esc done';
@@ -31,7 +31,7 @@
     pick: 'click what it starts at, then where it ends · esc cancel',
     palette: 'click one to choose · type to filter',
     style: 'drag its dots to reshape it · scroll over it to change its shape · click elsewhere when done',
-    sketch: 'drag to draw · tap with a shape tool to place one · double-click to label · right-click for more · esc done',
+    sketch: 'drag to draw · ctrl+drag: no snapping · tap with a shape tool to place one · double-click to label · right-click for more · esc done',
   };
   // typing a note: NOTE, a label in a diagram: LABEL (in its math: MATH, as on the page)
   const name = $derived(ed.noteEd.note && ed.mode === 'text' ? (ed.noteEd.note.shape ? 'LABEL' : 'NOTE') : ed.mode === 'sketch' && ed.sketch.on?.kind === 'block' ? 'DIAGRAM' : LABEL[ed.mode]);

@@ -36,7 +36,8 @@
     toggle('typing.pairBrackets', 'Typing ( [ { or " adds the closing one after the caret. Typing the closing one steps over it, and Backspace between an empty pair removes both. With text selected, the brackets go around it.'),
     toggle('typing.pairMarkdown', 'Typing ` adds the closing backtick. Typing *, _, ` or ~ with text selected puts the marker on both sides of it, so selecting a word and typing ** makes it bold.'),
     toggle('highlightCode', 'Colour code blocks by their language: ```py, ```js, ```cpp, ```julia, ```r, ```matlab and more. A theme sets the colours (--code-kw, --code-str, …).'),
-    toggle('sketch.snap', 'On: shapes go to a grid, and a line ending on a box meets its edge. Off: everything goes where you put it (a line ending on a box still moves with it). Alt while drawing: the other way.'),
+    toggle('sketch.snap', 'On: shapes in a diagram go to a grid, and a line ending on a box meets its edge. Off: they go where you put them (a line ending on a box still moves with it). Alt while drawing: the other way.'),
+    toggle('sketch.join', 'On: a line\'s end snaps to another line\'s end, onto a line or onto a box, and a shape you move snaps to the corners and ends of others. Lines that meet at a point stay joined: drag the point and they all follow. Off, or ctrl held while dragging: everything goes exactly where you put it. s while drawing, or the ring menu, switches it.'),
     { key: 'pdf.theme', tip: 'The colour theme used for PDFs (\\pdf, ctrl+p). Paper suits a PDF to print; any theme works.', step: (v, d) => cycle(allThemes(ed.globalConfig), v, d) },
     { key: 'pdf.paper', tip: 'The paper size for PDFs and printing.', step: (v) => (v === 'A4' ? 'Letter' : 'A4') },
   ];

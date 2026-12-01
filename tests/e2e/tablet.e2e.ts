@@ -45,7 +45,7 @@ test('the pen’s side button tapped: the tools round the pen; tapping one takes
   const c = await diagram(page);
   await pointer(page, 'pen', [[c.x + 300, c.y + 140]], { barrel: true });
   await expect(page.locator('.radial .middle')).toBeVisible();
-  await expect(page.locator('.radial .item')).toHaveCount(12);
+  await expect(page.locator('.radial .item')).toHaveCount(13);
   const at = await ringItem(page, 'arrow');
   await pointer(page, 'touch', [at]);
   await expect(page.locator('.radial')).toHaveCount(0);
@@ -163,4 +163,22 @@ test('a mouse’s long press stays a menu (only a still mouse is not a slide)', 
   await page.mouse.click(400, 120, { button: 'right' });
   await expect(page.locator('.dmenu')).toBeVisible();
   await expect(page.locator('.radial')).toHaveCount(0);
+});
+
+test('a pen has no ctrl to hold: the ring switches snapping to shapes off, and a line then ends where the pen put it', async ({ page }) => {
+  const c = await diagram(page);
+  await page.keyboard.press('l');
+  await page.mouse.move(c.x + 40, c.y + 40);
+  await page.mouse.down();
+  await page.mouse.move(c.x + 200, c.y + 40, { steps: 6 });
+  await page.mouse.up();
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('l');
+  await pointer(page, 'pen', [[c.x + 300, c.y + 140]], { barrel: true });
+  await pointer(page, 'pen', [await ringItem(page, 'snap to shapes')]);
+  expect(await ed(page, (e) => e.config.sketch.join)).toBe(false);
+  // (at once, as the ring fades: the pen draws, the ring has let go)
+  await pointer(page, 'pen', [[c.x + 203, c.y + 43], [c.x + 250, c.y + 100], [c.x + 300, c.y + 160]]);
+  const l2 = (await shapes(page))[1];
+  expect([l2.a.x, l2.a.y]).toEqual([203, 43]);
 });

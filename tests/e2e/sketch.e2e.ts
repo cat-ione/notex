@@ -902,3 +902,121 @@ test('a pen stroke made dashed shows dashed', async ({ page }) => {
   const dashes = await page.evaluate(() => getComputedStyle(document.querySelector('svg.canvas .k-ink .stroke')!).strokeDasharray);
   expect(dashes).not.toBe('none');
 });
+
+// ── snapping to shapes, and joints ──
+
+/** Two lines drawn with the mouse: the second starting a little off the first's end. */
+async function corner(page: Page, c: Awaited<ReturnType<typeof diagram>>, mods: string[] = []) {
+  await page.keyboard.press('l');
+  await drag(page, c.at(40, 40), c.at(200, 40));
+  await page.keyboard.press('l');
+  await drag(page, c.at(203, 43), c.at(200, 160), mods);
+  return shapes(page);
+}
+
+test('a line started near another line’s end starts exactly there; dragging that point moves both ends', async ({ page }) => {
+  const c = await diagram(page);
+  const [l1, l2] = await corner(page, c);
+  expect([l2.a.x, l2.a.y]).toEqual([l1.b.x, l1.b.y]);
+  // the joint taken hold of (nothing selected first): both lines go with it
+  await page.keyboard.press('Escape');
+  await drag(page, c.at(200, 40), c.at(260, 90));
+  const [m1, m2] = await shapes(page);
+  expect([m1.b.x, m1.b.y]).toEqual([260, 90]);
+  expect([m2.a.x, m2.a.y]).toEqual([260, 90]);
+  expect([m1.a.x, m2.b.y]).toEqual([40, 160]);
+  // one undo step
+  await page.keyboard.press('Control+z');
+  expect((await shapes(page))[1].a).toMatchObject({ x: l1.b.x, y: l1.b.y });
+});
+
+test('a line moved takes the ends joined to it along; ctrl held, it comes away from them', async ({ page }) => {
+  const c = await diagram(page);
+  const [l1, l2] = await corner(page, c);
+  await page.keyboard.press('Escape');
+  await drag(page, c.at(100, 40), c.at(100, 70));
+  let [m1, m2] = await shapes(page);
+  expect(m1.a.y).toBe(70);
+  expect([m2.a.x, m2.a.y]).toEqual([m1.b.x, m1.b.y]);
+  expect(m2.b).toEqual(l2.b);
+  await drag(page, c.at(100, 70), c.at(100, 100), ['Control']);
+  [m1, m2] = await shapes(page);
+  expect(m1.a.y).toBe(100);
+  expect(m2.a.y).toBe(70);
+  expect(l1.k).toBe('line');
+});
+
+test('a line ending on another line’s middle stays on it as that line moves', async ({ page }) => {
+  const c = await diagram(page);
+  await page.keyboard.press('l');
+  await drag(page, c.at(40, 40), c.at(240, 40));
+  await page.keyboard.press('l');
+  await drag(page, c.at(140, 160), c.at(141, 44));
+  const [l1, l2] = await shapes(page);
+  expect(l2.b).toMatchObject({ to: l1.id, y: 40 });
+  await page.keyboard.press('Escape');
+  await drag(page, c.at(80, 40), c.at(80, 90));
+  const tip = await page.evaluate(() => {
+    const l = document.querySelectorAll('svg.canvas .k-line line')[1];
+    return [+l.getAttribute('x2')!, +l.getAttribute('y2')!];
+  });
+  expect(Math.abs(tip[1] - 90)).toBeLessThan(1);
+});
+
+test('ctrl held while drawing, or snapping switched off with s, a line ends exactly where it is put', async ({ page }) => {
+  const c = await diagram(page);
+  const [l1, l2] = await corner(page, c, ['Control']);
+  expect([l2.a.x, l2.a.y]).toEqual([203, 43]);
+  expect(l1.b.x).toBe(200);
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('s');
+  expect(await ed(page, (e) => [e.config.sketch.join, e.message])).toEqual([false, expect.stringContaining('snapping to shapes off')]);
+  await page.keyboard.press('l');
+  await drag(page, c.at(203, 163), c.at(300, 200));
+  const l3 = (await shapes(page))[2];
+  expect([l3.a.x, l3.a.y]).toEqual([203, 163]);
+  await page.keyboard.press('s');
+  expect(await ed(page, (e) => e.config.sketch.join)).toBe(true);
+});
+
+test('from the keyboard: arrows move a line with the ends joined to it; with snapping off, alone', async ({ page }) => {
+  const c = await diagram(page);
+  await corner(page, c);
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Tab');
+  for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowDown');
+  let [m1, m2] = await shapes(page);
+  expect(m1.b.y).toBe(43);
+  expect([m2.a.x, m2.a.y]).toEqual([m1.b.x, m1.b.y]);
+  await page.keyboard.press('s');
+  await page.keyboard.press('Shift+ArrowDown');
+  [m1, m2] = await shapes(page);
+  expect(m1.b.y).toBe(53);
+  expect(m2.a.y).toBe(43);
+});
+
+test('a box moved near another snaps its corner to the other’s', async ({ page }) => {
+  const c = await diagram(page);
+  await drag(page, c.at(40, 40), c.at(140, 100));
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('r');
+  await drag(page, c.at(300, 40), c.at(400, 100));
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  // its left side brought to 3 px from the first box's right
+  await drag(page, c.at(350, 70), c.at(193, 72));
+  const [a, b] = await shapes(page);
+  expect([b.x, b.y]).toEqual([a.x + a.w, a.y]);
+});
+
+test('a pen’s straightened line snaps to another line’s end', async ({ page }) => {
+  const c = await diagram(page);
+  await page.keyboard.press('l');
+  await drag(page, c.at(40, 40), c.at(200, 40));
+  await page.keyboard.press('p');
+  await held(page, line(c.x + 204, c.y + 44, c.x + 300, c.y + 160, 20));
+  const [l1, l2] = await shapes(page);
+  expect(l2.k).toBe('line');
+  expect([l2.a.x, l2.a.y]).toEqual([l1.b.x, l1.b.y]);
+});

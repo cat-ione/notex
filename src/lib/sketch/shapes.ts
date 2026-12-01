@@ -31,11 +31,12 @@ export type InkShape = Base & { k: 'ink'; pts: number[]; pen?: true; hl?: true }
 export const HL_PX = 16;
 /** A line's end: where it is, and the shape it's attached to (if any). */
 /**
- * A line's end: where it is, or on a box (`to`) — at its spot on the box (`at`, as fractions
+ * A line's end: where it is, or on another line (`to`, `t`: how far along it, 0 at its first
+ * end and 1 at its other: it stays there as that line moves), or on a box (`to`) — at its spot on the box (`at`, as fractions
  * of its width and height: it goes where the box goes), or with no spot, where the line
  * meets the box's edge.
  */
-export type End = Pt & { to?: Id; at?: Pt };
+export type End = Pt & { to?: Id; at?: Pt; t?: number };
 export type Head = 'none' | 'end' | 'both';
 /** A line, with an optional label at its middle. */
 export type LineShape = Base & { k: 'line'; a: End; b: End; head: Head; label?: string };
@@ -117,17 +118,22 @@ export function outlinePoint(s: BoxShape, to: Pt, gap = GAP): Pt {
  * A line's two ends, as drawn: an end attached to a shape meets its outline, facing the other
  * end (or the other shape's middle).
  */
-export function lineEnds(s: LineShape, find: Lookup): [Pt, Pt] {
+export function lineEnds(s: LineShape, find: Lookup, depth = 0): [Pt, Pt] {
   const ta = s.a.to ? find(s.a.to) : undefined, tb = s.b.to ? find(s.b.to) : undefined;
   const A = ta && isBox(ta) ? ta : undefined, B = tb && isBox(tb) ? tb : undefined;
   // (an end at its spot on a box: there, wherever the box is now)
   const spot = (box: BoxShape | undefined, e: End) => (box && e.at ? { x: box.x + e.at.x * box.w, y: box.y + e.at.y * box.h } : null);
-  const xa = spot(A, s.a), xb = spot(B, s.b);
+  // (an end on a line: at its place along it; lines on lines on lines... only so deep, so a loop of them ends)
+  const along = (t: Shape | undefined, e: End) => (t?.k === 'line' && depth < 4 ? pointAlong(lineEnds(t, find, depth + 1), e.t ?? 0.5) : null);
+  const xa = spot(A, s.a) ?? along(ta, s.a), xb = spot(B, s.b) ?? along(tb, s.b);
   const pa = xa ?? (A ? outlinePoint(A, xb ?? (B ? centre(B) : { x: s.b.x, y: s.b.y })) : { x: s.a.x, y: s.a.y });
   const pb = xb ?? (B ? outlinePoint(B, xa ?? (A ? centre(A) : pa)) : { x: s.b.x, y: s.b.y });
   // (re-aim the first end at where the second really is)
   return [A && !B && !xa ? outlinePoint(A, pb) : pa, pb];
 }
+
+/** The point a fraction t of the way from a to b. */
+export const pointAlong = ([a, b]: [Pt, Pt], t: number): Pt => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
 
 /** An end at p on box `b`: at its spot there (as fractions of the box). */
 export const endOn = (p: Pt, b: Box & { id: Id }): End => ({
@@ -161,11 +167,16 @@ export function boundsOf(list: Shape[], find: Lookup = lookupIn(list)): Box | nu
   return { x, y, w: Math.max(...bs.map((b) => b.x + b.w)) - x, h: Math.max(...bs.map((b) => b.y + b.h)) - y };
 }
 
+/** How far along the segment a–b (0 to 1) the point nearest p is. */
+function segT(p: Pt, a: Pt, b: Pt): number {
+  const dx = b.x - a.x, dy = b.y - a.y, l = dx * dx + dy * dy;
+  return l ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / l)) : 0;
+}
+
 /** Distance from p to the segment a–b. */
 export function segDist(p: Pt, a: Pt, b: Pt): number {
-  const dx = b.x - a.x, dy = b.y - a.y, l = dx * dx + dy * dy;
-  const t = l ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / l)) : 0;
-  return Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy));
+  const q = pointAlong([a, b], segT(p, a, b));
+  return Math.hypot(p.x - q.x, p.y - q.y);
 }
 
 const polyDist = (p: Pt, ps: Pt[]) => (ps.length === 1 ? Math.hypot(p.x - ps[0].x, p.y - ps[0].y) : Math.min(...ps.slice(1).map((q, i) => segDist(p, ps[i], q))));
@@ -290,6 +301,130 @@ export function attachTarget(list: Shape[], p: Pt, tol: number, not?: Id): BoxSh
     if (isBox(s) && s.id !== not && hits(s, p, tol)) return s;
   }
   return null;
+}
+
+// ── snapping and joints ──
+//
+// Lines whose ends are at the same point are joined there (a joint): dragging that point moves
+// all their ends, and moving one of the lines takes the others' ends along. Nothing records the
+// joint but the ends being in the same place, which snapping makes exact.
+
+/** Two points the same (two ends at a joint). */
+export const samePt = (a: Pt, b: Pt) => Math.abs(a.x - b.x) < 0.05 && Math.abs(a.y - b.y) < 0.05;
+
+/** One end of a line. */
+export type EndRef = { id: Id; end: 'a' | 'b' };
+
+/** The line ends drawn at p (a joint), but those of the lines in `not`. */
+export function endsAt(list: Shape[], p: Pt, not: Set<Id> = new Set(), find: Lookup = lookupIn(list)): EndRef[] {
+  const out: EndRef[] = [];
+  for (const s of list) {
+    if (s.k !== 'line' || not.has(s.id)) continue;
+    const [a, b] = lineEnds(s, find);
+    if (samePt(a, p)) out.push({ id: s.id, end: 'a' });
+    if (samePt(b, p)) out.push({ id: s.id, end: 'b' });
+  }
+  return out;
+}
+
+/** Whether a line rests on any of `ids` (an end on one of them, or on a line that does). */
+function restsOn(s: Shape, ids: Set<Id>, find: Lookup, depth = 0): boolean {
+  if (s.k !== 'line' || depth > 4) return false;
+  return [s.a.to, s.b.to].some((to) => !!to && (ids.has(to) || restsOn(find(to) ?? s, ids, find, depth + 1)));
+}
+
+/**
+ * Where a line's end put at p snaps to (within `tol`): another line's end (they're joined there),
+ * else a place along a line (it stays on it as that line moves). null: no line near. `not`: the
+ * lines not to snap to (the line itself, and the others at its joint).
+ */
+export function snapEnd(list: Shape[], p: Pt, tol: number, not: Set<Id>, find: Lookup = lookupIn(list)): { p: Pt; end: End } | null {
+  // (not onto a line that rests on these: it would rest on itself)
+  const lines = list.filter((s): s is LineShape => s.k === 'line' && !not.has(s.id) && !restsOn(s, not, find));
+  let best: Pt | null = null, d = tol;
+  for (const s of lines) {
+    for (const q of lineEnds(s, find)) {
+      const dq = Math.hypot(q.x - p.x, q.y - p.y);
+      if (dq <= d) (d = dq), (best = q);
+    }
+  }
+  if (best) return { p: best, end: { x: best.x, y: best.y } };
+  let on: { id: Id; t: number; q: Pt } | null = null;
+  d = tol;
+  for (const s of lines) {
+    const ends = lineEnds(s, find), t = Math.round(segT(p, ...ends) * 1000) / 1000, q = pointAlong(ends, t);
+    const dq = Math.hypot(q.x - p.x, q.y - p.y);
+    if (dq <= d) (d = dq), (on = { id: s.id, t, q });
+  }
+  return on && { p: on.q, end: { x: Math.round(on.q.x * 10) / 10, y: Math.round(on.q.y * 10) / 10, to: on.id, t: on.t } };
+}
+
+/** The points of a shape that snap to others': a line's ends, a box's corners, the middles of its sides, its middle. */
+function snapPoints(s: Shape, find: Lookup, own = false): Pt[] {
+  if (s.k === 'line') {
+    // (moving a line: only its free ends go where it goes)
+    const [a, b] = lineEnds(s, find);
+    return own ? [s.a.to ? null : a, s.b.to ? null : b].filter((p): p is Pt => !!p) : [a, b];
+  }
+  if (!isBox(s)) return [];
+  const c = centre(s);
+  return [
+    { x: s.x, y: s.y }, { x: s.x + s.w, y: s.y }, { x: s.x, y: s.y + s.h }, { x: s.x + s.w, y: s.y + s.h },
+    { x: c.x, y: s.y }, { x: c.x, y: s.y + s.h }, { x: s.x, y: c.y }, { x: s.x + s.w, y: c.y }, c,
+  ];
+}
+
+/**
+ * Shapes being moved by d: the move that puts one of their points on one of the others' (the
+ * nearest, within `tol`), and that point; d as it is when none is near. (A point already where
+ * one of the moved shapes' points was, at a joint, doesn't count: it would hold the move back.)
+ */
+export function snapMove(moving: Shape[], others: Shape[], d: Pt, tol: number, find: Lookup): { d: Pt; at: Pt | null } {
+  const mine = moving.flatMap((s) => snapPoints(s, find, true));
+  const theirs = others.flatMap((s) => snapPoints(s, find)).filter((q) => !mine.some((p) => samePt(p, q)));
+  let best: { d: Pt; at: Pt } | null = null, dist = tol;
+  for (const p of mine) {
+    for (const q of theirs) {
+      const dq = Math.hypot(p.x + d.x - q.x, p.y + d.y - q.y);
+      if (dq <= dist) (dist = dq), (best = { d: { x: q.x - p.x, y: q.y - p.y }, at: q });
+    }
+  }
+  return best ?? { d, at: null };
+}
+
+/**
+ * After some lines moved (`ids`, from `before` to `after`): the free ends of the other lines that
+ * were joined to a moved line's free end go where it went, so the drawing stays joined. The list
+ * with them moved, and which lines those were.
+ */
+export function keepJoined(before: Shape[], after: Shape[], ids: Set<Id>): [Shape[], Set<Id>] {
+  const fb = lookupIn(before), fa = lookupIn(after);
+  // each moved free end: where it was, and where it is now
+  const went: [Pt, Pt][] = [];
+  for (const s of before) {
+    const n = fa(s.id);
+    if (!ids.has(s.id) || s.k !== 'line' || n?.k !== 'line') continue;
+    const was = lineEnds(s, fb), now = lineEnds(n, fa);
+    if (!s.a.to && !n.a.to) went.push([was[0], now[0]]);
+    if (!s.b.to && !n.b.to) went.push([was[1], now[1]]);
+  }
+  const changed = new Set<Id>();
+  if (!went.length) return [after, changed];
+  const out = after.map((s) => {
+    if (s.k !== 'line' || ids.has(s.id)) return s;
+    const o = fb(s.id);
+    if (o?.k !== 'line') return s;
+    const [pa, pb] = lineEnds(o, fb);
+    const follow = (e: End, p: Pt): End => {
+      const w = e.to ? undefined : went.find(([from]) => samePt(from, p));
+      return w ? { x: w[1].x, y: w[1].y } : e;
+    };
+    const a = follow(s.a, pa), b = follow(s.b, pb);
+    if (a === s.a && b === s.b) return s;
+    changed.add(s.id);
+    return { ...s, a, b };
+  });
+  return [out, changed];
 }
 
 // ── strokes ──

@@ -52,8 +52,11 @@ export type Config = {
    * Drawing: a pen put on the note draws on it (else only while drawing, ctrl+shift+d);
    * a finger draws (`draw`), scrolls (`scroll`), or draws until a pen has been used (`auto`).
    */
-  /** `snap`: in diagrams, to the grid, and a line's end to a box's edge (alt: the other way). */
-  sketch: { penDraws: boolean; touch: 'auto' | 'draw' | 'scroll'; snap: boolean };
+  /**
+   * `snap`: in diagrams, to the grid, and a line's end to a box's edge (alt: the other way).
+   * `join`: lines and shapes snap to other shapes, and lines meeting at a point move together there (ctrl: not).
+   */
+  sketch: { penDraws: boolean; touch: 'auto' | 'draw' | 'scroll'; snap: boolean; join: boolean };
   /**
    * Numbers: formulas and numbered boxes counted `through` the note or again within each #
    * heading (`heading`: (2.5), Theorem 2.3); `headings`: headings numbered, 1 and 1.1.
@@ -96,7 +99,7 @@ export const DEFAULT_CONFIG: Config = {
   highlightCode: true,
   rememberCommands: true,
   suggestNotes: true,
-  sketch: { penDraws: true, touch: 'auto', snap: false },
+  sketch: { penDraws: true, touch: 'auto', snap: false, join: true },
   numbering: 'through',
   headings: false,
 };
@@ -198,7 +201,7 @@ export const allThemes = (c: Config) => [...BUILTIN_THEMES, ...Object.keys(c.the
 /** The settings a note can set for itself (dotted paths into Config). */
 export const NOTE_KEYS = [
   'numbering', 'headings', 'theme', 'fontSize', 'pageWidth', 'typing.latexScripts', 'typing.autoMath',
-  'typing.pairBrackets', 'typing.pairMarkdown', 'highlightCode', 'sketch.snap', 'pdf.theme', 'pdf.paper',
+  'typing.pairBrackets', 'typing.pairMarkdown', 'highlightCode', 'sketch.snap', 'sketch.join', 'pdf.theme', 'pdf.paper',
 ] as const;
 export type NoteKey = (typeof NOTE_KEYS)[number];
 
@@ -235,7 +238,7 @@ export function forNote(c: Config, note: object | undefined): Config {
 export const NOTE_LABEL: Record<NoteKey, string> = {
   numbering: 'numbering', headings: 'heading numbers', theme: 'theme', fontSize: 'text size', pageWidth: 'page width',
   'typing.latexScripts': 'superscripts & subscripts', 'typing.autoMath': 'detect math in text', 'typing.pairBrackets': 'close brackets',
-  'typing.pairMarkdown': 'close markdown', highlightCode: 'code colours', 'sketch.snap': 'snap in diagrams', 'pdf.theme': 'PDF theme', 'pdf.paper': 'PDF paper',
+  'typing.pairMarkdown': 'close markdown', highlightCode: 'code colours', 'sketch.snap': 'snap to the grid', 'sketch.join': 'snap to shapes', 'pdf.theme': 'PDF theme', 'pdf.paper': 'PDF paper',
 };
 
 /** A setting's value in words: on, 17px, within headings… (undefined: a note following all notes). */

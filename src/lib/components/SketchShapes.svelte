@@ -17,6 +17,7 @@
     draft = null,
     marquee = null,
     lasso = null,
+    snapAt = null,
     handles = [],
     selBox = null,
     editing = null,
@@ -32,6 +33,8 @@
     draft?: Shape | null;
     marquee?: Box | null;
     lasso?: Pt[] | null;
+    /** Where what's being drawn or moved has snapped to. */
+    snapAt?: Pt | null;
     handles?: { h: string; p: Pt }[];
     selBox?: Box | null;
     editing?: Id | null;
@@ -353,6 +356,9 @@
 {#if lasso && lasso.length > 1}
   <path class="marquee lasso" d={'M' + lasso.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join('L') + 'Z'} stroke-width={1 / scale} />
 {/if}
+{#if snapAt}
+  <circle class="snapat" cx={snapAt.x} cy={snapAt.y} r={(big ? 10 : 6) / scale} stroke-width={1.5 / scale} />
+{/if}
 {#if marquee}
   <rect class="marquee" x={marquee.x} y={marquee.y} width={marquee.w} height={marquee.h} stroke-width={1 / scale} />
 {/if}
@@ -582,6 +588,11 @@
   }
   .handle {
     fill: var(--bg);
+    stroke: var(--accent);
+    pointer-events: none;
+  }
+  .snapat {
+    fill: none;
     stroke: var(--accent);
     pointer-events: none;
   }

@@ -243,6 +243,8 @@ export class Editor {
       INKS.map((c) => ({ label: c || 'text colour', icon: '', color: c ? `var(--ink-${c})` : 'var(--fg)', on: sk.color === c, run: () => sk.restyle({ color: c }) }));
     const common: RadialItem[] = [
       { label: 'colour', icon: '●', sub: colours },
+      // (a pen or finger has no ctrl to hold: snapping to shapes is switched off here instead)
+      ...(sk.active ? [{ label: 'snap to shapes', icon: '⌖', on: sk.joining(), run: () => sk.toggleJoin() }] : []),
       { label: 'undo', icon: '↶', run: () => this.undo() },
       { label: 'redo', icon: '↷', run: () => this.redo() },
     ];

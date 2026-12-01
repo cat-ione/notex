@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   attachTarget, boundsOf, bounds, boxOf, boxShape, cloneShapes, detach, erased, hits, inkShape, lineEnds, lineShape, lookupIn,
-  inPolygon, labelled, lineLabelBox, moved, outlinePoint, penOutline, scaled, shapeAt, shapesIn, shapesInLasso, simplify, smoothPath, type BoxShape, type LineShape,
+  endsAt, keepJoined, snapEnd, snapMove, inPolygon, labelled, lineLabelBox, moved, outlinePoint, penOutline, scaled, shapeAt, shapesIn, shapesInLasso, simplify, smoothPath, type BoxShape, type LineShape,
 } from './shapes';
 
 const rect = (x: number, y: number, w = 100, h = 50, k: BoxShape['k'] = 'rect') => boxShape(k, { x, y, w, h });
@@ -161,5 +161,52 @@ describe('a lasso', () => {
     const ln = lineShape({ x: 10, y: 90 }, { x: 90, y: 95 }, 'none');
     expect(shapesInLasso([inside, half, stroke, ln], sq).map((s) => s.id)).toEqual([inside.id, stroke.id, ln.id]);
     expect(shapesInLasso([inside], sq.slice(0, 2))).toEqual([]);
+  });
+});
+
+describe('snapping and joints', () => {
+  const l1 = lineShape({ x: 0, y: 0 }, { x: 100, y: 0 }, 'none');
+  const l2 = lineShape({ x: 100, y: 0 }, { x: 100, y: 80 }, 'none');
+  it('an end near another line\'s end goes onto it', () => {
+    expect(snapEnd([l1], { x: 104, y: 3 }, 6, new Set())).toEqual({ p: { x: 100, y: 0 }, end: { x: 100, y: 0 } });
+  });
+  it('an end near the middle of a line goes onto it, and stays there as the line moves', () => {
+    const s = snapEnd([l1], { x: 40, y: 4 }, 6, new Set())!;
+    expect(s.end).toMatchObject({ x: 40, y: 0, to: l1.id, t: 0.4 });
+    const l3 = lineShape(s.end, { x: 40, y: 60 }, 'none');
+    const [a] = lineEnds(l3, lookupIn([moved(l1, 0, 20), l3]));
+    expect(a).toEqual({ x: 40, y: 20 });
+  });
+  it('nothing near, or only the lines left out: no snap', () => {
+    expect(snapEnd([l1], { x: 50, y: 30 }, 6, new Set())).toBeNull();
+    expect(snapEnd([l1], { x: 100, y: 2 }, 6, new Set([l1.id]))).toBeNull();
+  });
+  it('lines meeting at a point are found there', () => {
+    expect(endsAt([l1, l2], { x: 100, y: 0 })).toEqual([{ id: l1.id, end: 'b' }, { id: l2.id, end: 'a' }]);
+  });
+  it('a line moved takes the ends joined to it along, but not ends elsewhere', () => {
+    const l4 = lineShape({ x: 300, y: 0 }, { x: 0, y: 0.5 }, 'none');
+    const before = [l1, l2, l4];
+    const after = before.map((s) => (s.id === l1.id ? moved(s, 0, 10) : s));
+    const [out, changed] = keepJoined(before, after, new Set([l1.id]));
+    expect((out[1] as LineShape).a).toEqual({ x: 100, y: 10 });
+    expect((out[1] as LineShape).b).toEqual({ x: 100, y: 80 });
+    expect(out[2]).toBe(l4);
+    expect([...changed]).toEqual([l2.id]);
+  });
+  it('a moved shape snaps a corner to another\'s, not to where its own points were', () => {
+    const a = rect(0, 0, 50, 50), b = rect(100, 0, 50, 50);
+    expect(snapMove([a], [b], { x: 47, y: 2 }, 6, lookupIn([a, b])).d).toEqual({ x: 50, y: 0 });
+    expect(snapMove([a], [b], { x: 20, y: 2 }, 6, lookupIn([a, b])).at).toBeNull();
+    // (a line joined at its end: the joint isn't something to snap back to)
+    expect(snapMove([l1], [l2], { x: 3, y: 0 }, 6, lookupIn([l1, l2])).d).toEqual({ x: 3, y: 0 });
+  });
+  it('a loop of lines resting on each other still has ends', () => {
+    const p = lineShape({ x: 0, y: 0 }, { x: 10, y: 0 }, 'none'), q = lineShape({ x: 5, y: 0, to: p.id, t: 0.5 }, { x: 5, y: 10 }, 'none');
+    p.a = { x: 0, y: 0, to: q.id, t: 1 };
+    const [a] = lineEnds(p, lookupIn([p, q]));
+    expect(Number.isFinite(a.x)).toBe(true);
+    // (and nothing snaps onto a line that rests on the one being dragged)
+    expect(snapEnd([q], { x: 5, y: 3 }, 6, new Set([p.id]))).toBeNull();
   });
 });

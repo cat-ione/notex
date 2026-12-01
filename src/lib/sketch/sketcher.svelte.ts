@@ -9,13 +9,14 @@
 import type { DrawingAction, Editor } from '../editor.svelte';
 import { block, type Block, type Id } from '../model';
 import { INKS } from '../marks';
+import { getPath } from '../config';
 import { renderLabel } from '../labels';
 import { recognize } from './recognize';
 import { isPlot3d, parsePlot, plotGeometry, VIEW, withRanges } from './plot';
 import {
   attachTarget, boundsOf, boxOf, boxShape, centre, cloneShapes, detach, erased, inkShape, isBox, labelled, lineShape, lookupIn,
-  endOn, lineEnds, moved, scaled, shapeAt, shapesIn, shapesInLasso, simplify, WIDTHS, bounds,
-  type Box, type BoxKind, type BoxShape, type End, type LineShape, type Placed, type Pt, type Shape, type Width,
+  endOn, lineEnds, moved, scaled, shapeAt, shapesIn, shapesInLasso, simplify, WIDTHS, bounds, endsAt, keepJoined, snapEnd, snapMove,
+  type Box, type BoxKind, type BoxShape, type End, type EndRef, type LineShape, type Placed, type Pt, type Shape, type Width,
 } from './shapes';
 
 export type Tool = 'select' | 'pen' | 'marker' | 'line' | 'arrow' | 'rect' | 'ellipse' | 'diamond' | 'text' | 'plot' | 'eraser';
@@ -28,7 +29,7 @@ export const TOOLS: { tool: Tool; key: string; num: string; desc: string }[] = [
   { tool: 'pen', key: 'p', num: '7', desc: 'pen (hold still at the end to straighten)' },
   { tool: 'marker', key: 'h', num: '9', desc: 'highlighter' },
   { tool: 'line', key: 'l', num: '6', desc: 'line' },
-  { tool: 'arrow', key: 'a', num: '5', desc: 'arrow (stays attached to boxes)' },
+  { tool: 'arrow', key: 'a', num: '5', desc: 'arrow' },
   { tool: 'rect', key: 'r', num: '2', desc: 'box' },
   { tool: 'ellipse', key: 'o', num: '4', desc: 'ellipse' },
   { tool: 'diamond', key: 'd', num: '3', desc: 'diamond' },
@@ -53,10 +54,13 @@ const GRID = 8;
 type Handle = 'nw' | 'ne' | 'sw' | 'se' | 'a' | 'b';
 type Gesture =
   | { k: 'draw'; id: number; pen: boolean; pts: number[]; hl?: boolean; snapped?: Shape; still?: ReturnType<typeof setTimeout> }
-  | { k: 'shape'; id: number; from: Pt; raw: Pt; tool: Tool; attach?: Id; moved: boolean }
+  /** A shape being drawn (a line's: its first end, as it goes). */
+  | { k: 'shape'; id: number; from: Pt; raw: Pt; tool: Tool; a?: End; moved: boolean }
   | { k: 'erase'; id: number; last: Pt; hit: boolean }
-  | { k: 'move'; id: number; from: Pt; orig: Shape[]; done: boolean }
-  | { k: 'handle'; id: number; h: Handle; from: Pt; orig: Shape[]; box: Box; done: boolean }
+  /** (`start`: all the shapes as they were, for the lines joined to those moved) */
+  | { k: 'move'; id: number; from: Pt; orig: Shape[]; start: Shape[]; done: boolean }
+  /** (a line's end: `joint`, the other lines' ends joined to it there) */
+  | { k: 'handle'; id: number; h: Handle; from: Pt; orig: Shape[]; box: Box; done: boolean; joint: EndRef[] }
   | { k: 'marquee'; id: number; from: Pt; add: Id[] }
   /** A pen drawing round what to select. */
   | { k: 'lasso'; id: number; pts: Pt[]; add: Id[] }
@@ -88,6 +92,8 @@ export class Sketcher {
   sel = $state<Id[]>([]);
   /** The shape being drawn, in the target's coordinates. */
   draft = $state.raw<Shape | null>(null);
+  /** Where what's being drawn or moved has snapped to (shown as a ring there). */
+  snapAt = $state.raw<Pt | null>(null);
   /** The selection rectangle being dragged. */
   marquee = $state.raw<Box | null>(null);
   /** The loop a pen is drawing round what to select. */
@@ -283,27 +289,54 @@ export class Sketcher {
     return { x: p.x - o.left, y: p.y - o.top, w: b.w * m.a, h: b.h * m.d };
   }
 
-  /** In a diagram, a point on its grid (alt held: where it is). */
-  /** Snapping (to the grid, a line's end to a box's edge): in a diagram, as set, alt the other way. */
-  private snapping(e: { altKey?: boolean }): boolean {
-    return this.on?.kind === 'block' && this.ed.config.sketch.snap !== !!e.altKey;
+  /** Snapping to the grid (and a line's end to a box's edge): in a diagram, as set, alt the other way; ctrl held, none. */
+  private snapping(e: Mods): boolean {
+    return this.on?.kind === 'block' && this.ed.config.sketch.snap !== !!e.altKey && !e.ctrlKey && !e.metaKey;
   }
-  private snap(p: Pt, e: { altKey?: boolean }): Pt {
+  /** In a diagram, a point on its grid (see snapping). */
+  private snap(p: Pt, e: Mods): Pt {
     if (!this.snapping(e)) return p;
     return { x: Math.round(p.x / GRID) * GRID, y: Math.round(p.y / GRID) * GRID };
   }
-  private snapBy(d: number, e: { altKey?: boolean }): number {
+  private snapBy(d: number, e: Mods): number {
     return this.snapping(e) ? Math.round(d / GRID) * GRID : d;
+  }
+  /**
+   * Snapping to other shapes, and lines joined where they meet: as set (s, the bar's magnet, the
+   * ring); ctrl held while dragging: not.
+   */
+  joining(e: Mods = {}): boolean {
+    return this.ed.config.sketch.join && !e.ctrlKey && !e.metaKey;
+  }
+  /** Snapping to other shapes, on or off (for good: it's the setting). */
+  toggleJoin() {
+    const join = !this.ed.config.sketch.join;
+    // (a note that sets it for itself: there)
+    if (getPath(this.ed.doc.settings, 'sketch.join') !== undefined) this.ed.setNoteSetting('sketch.join', join);
+    else this.ed.updateConfig({ sketch: { ...this.ed.globalConfig.sketch, join } });
+    this.ed.flash(join ? 'snapping to shapes on' : 'snapping to shapes off: everything goes exactly where you put it');
+  }
+  /**
+   * A line's end put at p: on another line's end or along a line near it, else on a box there,
+   * else free (on the grid, if snapping). `not`: lines it mustn't go on; `notBox`: a box it
+   * mustn't (the one its other end is on).
+   */
+  private endFor(p: Pt, type: string, e: Mods, not: Set<Id> = new Set(), notBox?: Id): End {
+    this.snapAt = null;
+    if (!this.joining(e)) return roundPt(p);
+    const s = snapEnd(this.shapes(), p, this.tol(type), not);
+    if (s) return (this.snapAt = s.p), s.end;
+    return this.endAt(this.snap(p, e), this.endTarget(p, type, e, notBox), e);
   }
   /**
    * The box a line's end at p goes on: snapping, one it's on or near (it meets the edge);
    * else only one it's inside (it stays where it is on it).
    */
-  private endTarget(p: Pt, type: string, e: { altKey?: boolean }, not?: Id): BoxShape | null {
+  private endTarget(p: Pt, type: string, e: Mods, not?: Id): BoxShape | null {
     return attachTarget(this.shapes(), p, this.snapping(e) ? this.tol(type) : 0, not);
   }
   /** A line's end at p: on a box there (see endTarget), or free. */
-  private endAt(p: Pt, box: BoxShape | null | undefined, e: { altKey?: boolean }): End {
+  private endAt(p: Pt, box: BoxShape | null | undefined, e: Mods): End {
     if (!box) return roundPt(p);
     return this.snapping(e) ? { ...roundPt(p), to: box.id } : endOn(p, box);
   }
@@ -476,11 +509,15 @@ export class Sketcher {
       if (hit) return this.select([hit.id]), this.editLabel(hit.id), true;
       const q = this.snap(p, e);
       this.addBox('text', { x: q.x, y: q.y - 12, w: 40, h: 24 });
+    } else if (tool === 'line' || tool === 'arrow') {
+      const a = this.endFor(p, type, e);
+      const from = { x: a.x, y: a.y };
+      this.g = { k: 'shape', id, from, raw: p, tool, a, moved: false };
+      this.draft = lineShape(a, { ...from }, tool === 'arrow' ? 'end' : 'none', this.style());
     } else {
-      const attach = tool === 'line' || tool === 'arrow' ? this.endTarget(p, type, e)?.id : undefined;
       const from = this.snap(p, e);
-      this.g = { k: 'shape', id, from, raw: p, tool, attach, moved: false };
-      this.draft = this.shapeFor(tool, from, from, attach, undefined, e.shiftKey, e);
+      this.g = { k: 'shape', id, from, raw: p, tool, moved: false };
+      this.draft = this.shapeFor(tool, from, from, e.shiftKey);
     }
     this.ed.touch();
     return true;
@@ -527,19 +564,40 @@ export class Sketcher {
       }
       case 'shape': {
         g.moved ||= Math.hypot(p.x - g.raw.x, p.y - g.raw.y) > 3;
-        const to = g.tool === 'line' || g.tool === 'arrow' ? this.endTarget(p, e.pointerType, e, g.attach)?.id : undefined;
-        this.draft = this.shapeFor(g.tool, g.from, this.snap(p, e), g.attach, to, e.shiftKey, e);
+        if (g.a) {
+          // (shift: at a multiple of 15°)
+          let b = p;
+          if (e.shiftKey) {
+            const ang = Math.round(Math.atan2(b.y - g.from.y, b.x - g.from.x) / (Math.PI / 12)) * (Math.PI / 12), len = Math.hypot(b.x - g.from.x, b.y - g.from.y);
+            b = { x: g.from.x + Math.cos(ang) * len, y: g.from.y + Math.sin(ang) * len };
+          }
+          this.draft = lineShape(g.a, this.endFor(b, e.pointerType, e, new Set(), g.a.to), g.tool === 'arrow' ? 'end' : 'none', this.style());
+        } else this.draft = this.shapeFor(g.tool, g.from, this.snap(p, e), e.shiftKey);
         break;
       }
       case 'erase':
         this.eraseTo(p, e.pointerType);
         break;
       case 'move': {
-        const dx = this.snapBy(p.x - g.from.x, e), dy = this.snapBy(p.y - g.from.y, e);
+        let dx = this.snapBy(p.x - g.from.x, e), dy = this.snapBy(p.y - g.from.y, e);
         if (!g.done && Math.hypot(p.x - g.from.x, p.y - g.from.y) < 2) return;
         if (!g.done) this.ed.checkpoint('style'), (g.done = true);
+        const ids = new Set(g.orig.map((s) => s.id));
+        const join = this.joining(e);
+        this.snapAt = null;
+        if (join) {
+          // (one of its points onto one of another shape's, when near)
+          const sn = snapMove(g.orig, g.start.filter((s) => !ids.has(s.id)), { x: dx, y: dy }, this.tol(e.pointerType), lookupIn(g.start));
+          (dx = sn.d.x), (dy = sn.d.y), (this.snapAt = sn.at);
+        }
         const by = new Map(g.orig.map((s) => [s.id, moved(s, dx, dy)]));
-        this.write(this.shapes().map((s) => by.get(s.id) ?? s), new Set(by.keys()));
+        let list = g.start.map((s) => by.get(s.id) ?? s), changed = ids;
+        // (the lines joined to what moved: their ends go with it; ctrl held, it comes away from them)
+        if (join) {
+          const [kept, more] = keepJoined(g.start, list, ids);
+          (list = kept), (changed = new Set([...ids, ...more]));
+        }
+        this.write(list, changed);
         break;
       }
       case 'handle':
@@ -615,6 +673,7 @@ export class Sketcher {
     this.draft = null;
     this.marquee = null;
     this.lasso = null;
+    this.snapAt = null;
   }
 
   /** When the pen's side button last went down (the right-click the browser makes of it is swallowed). */
@@ -648,6 +707,7 @@ export class Sketcher {
     const g = this.g;
     if (!g || e.pointerId !== g.id) return;
     this.g = null;
+    this.snapAt = null;
     switch (g.k) {
       case 'draw': {
         clearTimeout(g.still);
@@ -710,6 +770,7 @@ export class Sketcher {
     this.g = null;
     this.draft = null;
     this.marquee = null;
+    this.snapAt = null;
     this.ed.touch();
   }
 
@@ -720,9 +781,10 @@ export class Sketcher {
     if (!r) return;
     const st = this.style();
     if (r.k === 'line') {
-      // (in a diagram, an end on a box attaches to it)
-      const ta = this.endTarget(r.a, 'pen', {}), tb = this.endTarget(r.b, 'pen', {}, ta?.id);
-      g.snapped = lineShape(this.endAt(r.a, ta, {}), this.endAt(r.b, tb, {}), 'none', st);
+      // (its ends snap to the lines and boxes they're on or near)
+      const a = this.endFor(r.a, 'pen', {});
+      g.snapped = lineShape(a, this.endFor(r.b, 'pen', {}, new Set(), a.to), 'none', st);
+      this.snapAt = null;
     } else g.snapped = boxShape(r.k, roundBox(r.box), st);
     this.draft = g.snapped;
   }
@@ -735,17 +797,8 @@ export class Sketcher {
     return { ...(this.color ? { color: this.color } : {}), ...(this.width !== 2 ? { width: this.width } : {}), ...(this.dash ? { dash: true } : {}) };
   }
 
-  /** The shape a tool makes from a to b (shift: square, or a line at a multiple of 15°). */
-  private shapeFor(tool: Tool, a: Pt, b: Pt, from?: Id, to?: Id, shift = false, e: { altKey?: boolean } = {}): Shape {
-    if (tool === 'line' || tool === 'arrow') {
-      if (shift) {
-        const ang = Math.round(Math.atan2(b.y - a.y, b.x - a.x) / (Math.PI / 12)) * (Math.PI / 12), len = Math.hypot(b.x - a.x, b.y - a.y);
-        b = { x: a.x + Math.cos(ang) * len, y: a.y + Math.sin(ang) * len };
-      }
-      const box = (id?: Id) => (id ? (this.shapes().find((s) => s.id === id && isBox(s)) as BoxShape | undefined) : undefined);
-      const ea = this.endAt(a, box(from), e), eb = this.endAt(b, box(to), e);
-      return lineShape(ea, eb, tool === 'arrow' ? 'end' : 'none', this.style());
-    }
+  /** The box a tool makes from a to b (shift: square). */
+  private shapeFor(tool: Tool, a: Pt, b: Pt, shift = false): Shape {
     if (shift) {
       const s = Math.max(Math.abs(b.x - a.x), Math.abs(b.y - a.y));
       b = { x: a.x + Math.sign(b.x - a.x || 1) * s, y: a.y + Math.sign(b.y - a.y || 1) * s };
@@ -831,12 +884,35 @@ export class Sketcher {
     return this.handles().find((h) => Math.hypot(h.p.x - p.x, h.p.y - p.y) <= tol + (type === 'mouse' ? 3 : 6));
   }
 
+  /**
+   * A joint near p (where two or more lines' ends meet): the line drawn last there selected, and
+   * its end there as the handle to drag.
+   */
+  private jointAt(p: Pt, type: string): { h: Handle; p: Pt } | undefined {
+    const tol = this.tol(type) + (type === 'mouse' ? 1 : 4);
+    const list = this.shapes(), find = lookupIn(list);
+    for (let i = list.length - 1; i >= 0; i--) {
+      const s = list[i];
+      if (s.k !== 'line') continue;
+      const ends = lineEnds(s, find);
+      for (const [h, q] of [['a', ends[0]], ['b', ends[1]]] as const) {
+        if (Math.hypot(q.x - p.x, q.y - p.y) > tol || !endsAt(list, q, new Set([s.id]), find).length) continue;
+        this.sel = [s.id];
+        return { h, p: q };
+      }
+    }
+    return undefined;
+  }
+
   private selectDown(e: PointerEvent, p: Pt) {
     const tol = this.tol(e.pointerType);
     const id = e.pointerId;
-    const handle = this.handleAt(p, e.pointerType);
+    // (a joint, selected or not, is taken hold of where lines meet)
+    const handle = this.handleAt(p, e.pointerType) ?? (this.joining(e) && !e.shiftKey ? this.jointAt(p, e.pointerType) : undefined);
     if (handle) {
-      this.g = { k: 'handle', id, h: handle.h, from: p, orig: this.selected.map((s) => structuredClone($state.snapshot(s) as Shape)), box: this.selBox!, done: false };
+      // (a line's end: the other lines' ends there go with it)
+      const joint = (handle.h === 'a' || handle.h === 'b') && this.selected[0] ? endsAt(this.shapes(), handle.p, new Set([this.selected[0].id])) : [];
+      this.g = { k: 'handle', id, h: handle.h, from: p, orig: this.selected.map((s) => structuredClone($state.snapshot(s) as Shape)), box: this.selBox!, done: false, joint };
       return;
     }
     const hit = shapeAt(this.shapes(), p, tol);
@@ -861,7 +937,7 @@ export class Sketcher {
     if (hit) {
       if (e.shiftKey) this.sel = this.sel.includes(hit.id) ? this.sel.filter((x) => x !== hit.id) : [...this.sel, hit.id];
       else if (!this.sel.includes(hit.id)) this.sel = [hit.id];
-      this.g = { k: 'move', id, from: p, orig: this.selected.map((s) => structuredClone($state.snapshot(s) as Shape)), done: false };
+      this.g = { k: 'move', id, from: p, orig: this.selected.map((s) => structuredClone($state.snapshot(s) as Shape)), start: $state.snapshot(this.shapes()) as Shape[], done: false };
       return;
     }
     // (a pen draws round what it selects; a mouse or finger drags a rectangle)
@@ -876,9 +952,20 @@ export class Sketcher {
     const list = this.shapes();
     if (g.h === 'a' || g.h === 'b') {
       const l = g.orig[0] as LineShape;
-      const end = this.endAt(p, this.endTarget(p, e.pointerType, e, l[g.h === 'a' ? 'b' : 'a'].to), e);
-      const nl = { ...l, [g.h]: end } as LineShape;
-      this.write(list.map((s) => (s.id === l.id ? nl : s)), new Set([l.id]));
+      // (the lines at its joint go with it, and it doesn't snap to them; ctrl held, it comes away from them)
+      const joint = this.joining(e) ? g.joint : [];
+      const at = new Set([l.id, ...joint.map((j) => j.id)]);
+      const end = this.endFor(p, e.pointerType, e, at, l[g.h === 'a' ? 'b' : 'a'].to);
+      const ends = new Map<Id, EndRef[]>();
+      for (const j of [{ id: l.id, end: g.h } as EndRef, ...joint]) ends.set(j.id, [...(ends.get(j.id) ?? []), j]);
+      const next = list.map((s) => {
+        const js = ends.get(s.id);
+        if (!js || s.k !== 'line') return s;
+        const n = { ...s };
+        for (const j of js) n[j.end] = { ...end };
+        return n;
+      });
+      this.write(next, at);
       return;
     }
     const b = g.box;
@@ -1133,6 +1220,8 @@ export class Sketcher {
         return this.restyle({ dash: !this.dash }), true;
       case 'f':
         return this.restyle({ fill: !this.fill }), true;
+      case 's':
+        return this.toggleJoin(), true;
       case 'C-z': this.ed.undo(); return true;
       case 'C-y': case 'C-S-z': this.ed.redo(); return true;
     }
@@ -1203,6 +1292,7 @@ export class Sketcher {
         ];
     return [
       ...acts,
+      { name: 'snap', desc: this.joining() ? 'stop snapping to shapes' : 'snap to shapes', keys: ['s'], run: run('s'), more: 'or hold ctrl while dragging', sep: true },
       { name: 'undo', desc: 'undo', keys: ['C-z'], run: () => this.ed.undo(), sep: true },
       { name: 'redo', desc: 'redo', keys: ['C-y'], run: () => this.ed.redo() },
       { name: 'done', desc: 'back to the text', keys: ['Escape'], run: () => this.exit() },
@@ -1232,7 +1322,12 @@ export class Sketcher {
     const ids = new Set(this.sel);
     if (!ids.size) return;
     this.ed.checkpoint('nudge');
-    this.write(this.shapes().map((s) => (ids.has(s.id) ? moved(s, dx, dy) : s)), ids);
+    const list = this.shapes();
+    const next = list.map((s) => (ids.has(s.id) ? moved(s, dx, dy) : s));
+    // (snapping on: the lines joined to what moved keep to it)
+    if (!this.joining()) return this.write(next, ids);
+    const [kept, more] = keepJoined(list, next, ids);
+    this.write(kept, new Set([...ids, ...more]));
   }
 
   duplicate() {
@@ -1347,6 +1442,9 @@ export class Sketcher {
     });
   }
 }
+
+/** The keys held with a pointer (or none, from the keyboard). */
+type Mods = { altKey?: boolean; ctrlKey?: boolean; metaKey?: boolean };
 
 const r10 = (v: number) => Math.round(v * 10) / 10;
 const roundPt = (p: Pt): Pt => ({ x: r10(p.x), y: r10(p.y) });
