@@ -181,16 +181,34 @@ export async function openConfigExternally(): Promise<string | null> {
 }
 
 /** Apply the visual parts of a config to the document. */
-export function applyConfig(c: Config, extraCss = '') {
-  const root = document.documentElement;
+/** A theme's built-in base (a custom one's own), and the variables these settings set. */
+export function themeVars(c: Config): { base: string; vars: [string, string][] } {
   const custom = c.themes[c.theme];
   const base = BUILTIN_THEMES.includes(c.theme) ? c.theme : (custom?.base ?? 'midnight');
-  root.dataset.theme = base;
+  const vars: [string, string][] = [['--font-size', `${c.fontSize}px`], ['--page-width', `${c.pageWidth}px`]];
+  if (c.fonts.prose) vars.push(['--prose', c.fonts.prose]);
+  if (c.fonts.mono) vars.push(['--mono', c.fonts.mono]);
+  for (const [k, v] of Object.entries(custom?.colors ?? {})) vars.push([`--${k.replace(/^--/, '')}`, v]);
+  return { base, vars };
+}
 
-  const vars: string[] = [`--font-size: ${c.fontSize}px;`, `--page-width: ${c.pageWidth}px;`];
-  if (c.fonts.prose) vars.push(`--prose: ${c.fonts.prose};`);
-  if (c.fonts.mono) vars.push(`--mono: ${c.fonts.mono};`);
-  for (const [k, v] of Object.entries(custom?.colors ?? {})) vars.push(`--${k.replace(/^--/, '')}: ${v};`);
+/**
+ * A pane's own look, from its note's settings (theme, text size, page width), over the
+ * window's: set on the pane's element. Null: as the window's (laid out for paper, say).
+ */
+export function applyPaneConfig(el: HTMLElement, c: Config | null) {
+  for (const name of [...el.style].filter((p) => p.startsWith('--') && p !== '--zoom')) el.style.removeProperty(name);
+  if (!c) return void delete el.dataset.theme;
+  const { base, vars } = themeVars(c);
+  el.dataset.theme = base;
+  for (const [k, v] of vars) el.style.setProperty(k, v);
+}
+
+export function applyConfig(c: Config, extraCss = '') {
+  const root = document.documentElement;
+  const { base, vars: pairs } = themeVars(c);
+  root.dataset.theme = base;
+  const vars = pairs.map(([k, v]) => `${k}: ${v};`);
 
   let el = document.getElementById('nx-user-style') as HTMLStyleElement | null;
   if (!el) {

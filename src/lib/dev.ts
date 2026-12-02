@@ -5,6 +5,7 @@
 // moved, leader lengths and crossings, order, and how much room was added.
 
 import type { Editor } from './editor.svelte';
+import type { Workspace } from './workspace.svelte';
 import { inkRects, type Rect } from './geom';
 import { parseLatex } from './math/parse';
 import { rowAt } from './math/edit';
@@ -164,9 +165,20 @@ export function bigDoc({ paras = 200, chars = 400, mathEvery = 3, displayEvery =
 }
 const chars_ = chars;
 
-export function install(ed: Editor) {
+export function install(ws: Workspace) {
+  // (the active pane's editor, whichever that is when asked)
+  const ed = new Proxy({} as Editor, {
+    get: (_, k) => {
+      const v = Reflect.get(ws.ed, k);
+      return typeof v === 'function' ? v.bind(ws.ed) : v;
+    },
+    set: (_, k, v) => Reflect.set(ws.ed, k, v),
+  });
   (window as any).__nx = {
-    ed,
+    ws,
+    get ed() {
+      return ws.ed;
+    },
     loadText: (text: string, name = 'note') => ed.load(deserialize(text), { path: null, name }),
     loadBig: (opts?: Parameters<typeof bigDoc>[0]) => ed.load(withMarkdown(bigDoc(opts)), { path: null, name: 'big' }),
     load: (scs: Scenario[]) => ed.load(withMarkdown(buildDoc(scs)), { path: null, name: 'lab' }),

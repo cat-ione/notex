@@ -1,5 +1,5 @@
 // Lecture slides to write on: a PDF's pages, each a diagram with the page as its picture behind
-// (see Editor.svelte), so the pen, the highlighter, shapes and text all draw on it, with a line
+// (see NotePane.svelte), so the pen, the highlighter, shapes and text all draw on it, with a line
 // after each for notes. Read by pdf.js, loaded only when a PDF is opened.
 
 import { block, type Block, type Doc } from './model';

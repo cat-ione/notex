@@ -50,7 +50,7 @@
 {/snippet}
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
-<div class="sbar" class:low={!ed.config.ui.toolbar} onpointerdown={down} onmousedown={down} transition:fly={{ y: -6, duration: 140, easing: cubicOut }}>
+<div class="sbar" onpointerdown={down} onmousedown={down} transition:fly={{ y: -6, duration: 140, easing: cubicOut }}>
   <span class="where">{where}</span>
   <div class="group">
     {#each TOOLS as t (t.tool)}
@@ -93,9 +93,10 @@
 
 <style>
   /* (centred; on a narrow window, on as many rows as it takes: none of it out of sight) */
+  /* (at the top of its pane) */
   .sbar {
     position: absolute;
-    top: 38px;
+    top: 8px;
     left: 8px;
     right: 8px;
     margin: 0 auto;
@@ -116,9 +117,6 @@
     white-space: nowrap;
     user-select: none;
     touch-action: none;
-  }
-  .sbar.low {
-    top: 8px;
   }
   .where {
     padding: 0 8px 0 6px;

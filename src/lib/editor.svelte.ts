@@ -32,6 +32,7 @@ import { CMDS, MATH_PALETTE, MATRICES } from './math/defs';
 import { definitions } from './math/evaluate';
 import { type MCursor, type MSelRange, type Step } from './math/latex';
 import { Sketcher, type Tool } from './sketch/sketcher.svelte';
+import type { Workspace } from './workspace.svelte';
 import { Palette } from './editor/palette.svelte';
 import { Paper } from './editor/paper.svelte';
 import { NoteFiles } from './editor/files.svelte';
@@ -206,9 +207,6 @@ export class Editor {
   /** The label being typed for the selected drawing: caret offset and selection anchor. */
   label = $state<{ text: string; at: number; anchor: number | null } | null>(null);
   message = $state('');
-  showHelp = $state(false);
-  /** The settings for all notes (what's saved in the config). */
-  globalConfig = $state<C.Config>(C.DEFAULT_CONFIG);
   /** The settings in use: those for all notes, with what this note sets for itself over them. */
   config = $derived.by(() => {
     const c = C.forNote(this.globalConfig, this.doc?.settings);
@@ -225,28 +223,12 @@ export class Editor {
       citationNumbers(this.doc.blocks.filter((b) => b.kind !== 'code' && b.kind !== 'fence' && b.items.some((it) => it.t === 'c' && it.cn)).map((b) => plainText(b.items))),
     );
   });
-  /** Focus mode (ctrl+shift+f, \focus): the bars hidden, and (ui.focusFade) all but the caret's paragraph faded. */
-  focus = $state(false);
-  showSettings = $state(false);
-  settingsEditing = $state(false);
-  /** Which page of the settings panel: the main list, or the substitutions. */
-  settingsView = $state<'main' | 'subs'>('main');
-  /** Which settings the panel shows: the app's, those for all notes, or this note's own. */
-  settingsTab = $state<'app' | 'all' | 'note'>('all');
 
   /** The note's file (path is null for unsaved notes or in the browser). */
   /** The note: its file (desktop), or its place among the notes kept in the browser (`id`). */
   file = $state<NoteFile>({ path: null, name: 'untitled' });
   /** Browser: the file on disk the note also saves to (picked with ctrl+s or opened). */
   handle = $state.raw<FileSystemFileHandle | null>(null);
-  /** Browser: the list of notes is open (ctrl+o). */
-  showNotes = $state(false);
-  /** What the list of notes opens filtered by (a tag clicked: #calculus), once. */
-  notesQuery = $state('');
-  /** What was used last, keys or the mouse: hints show the way that fits (keys, or what to click). */
-  input = $state<'keys' | 'mouse'>('keys');
-  /** What the last press was made with: a mouse, a pen, a finger (a pen or finger gets bigger handles, the ⋯ on a selection). */
-  pointer = $state<'mouse' | 'pen' | 'touch'>('mouse');
 
   // ── the ring menu: round the pen or finger, what can be done there ──
 
@@ -399,7 +381,44 @@ export class Editor {
   private msgTimer: ReturnType<typeof setTimeout> | undefined;
   dragging = false;
 
-  constructor() {
+  // ── what all panes share: kept by the workspace (see workspace.svelte.ts) ──
+
+  get globalConfig() { return this.ws.globalConfig; }
+  set globalConfig(c: C.Config) { this.ws.globalConfig = c; }
+  get showHelp() { return this.ws.showHelp; }
+  set showHelp(v: boolean) { this.ws.showHelp = v; }
+  get showSettings() { return this.ws.showSettings; }
+  set showSettings(v: boolean) { this.ws.showSettings = v; }
+  get settingsEditing() { return this.ws.settingsEditing; }
+  set settingsEditing(v: boolean) { this.ws.settingsEditing = v; }
+  get settingsView() { return this.ws.settingsView; }
+  set settingsView(v: 'main' | 'subs') { this.ws.settingsView = v; }
+  get settingsTab() { return this.ws.settingsTab; }
+  set settingsTab(v: 'app' | 'all' | 'note') { this.ws.settingsTab = v; }
+  get showNotes() { return this.ws.showNotes; }
+  set showNotes(v: boolean) { this.ws.showNotes = v; }
+  get notesQuery() { return this.ws.notesQuery; }
+  set notesQuery(v: string) { this.ws.notesQuery = v; }
+  get focus() { return this.ws.focus; }
+  set focus(v: boolean) { this.ws.focus = v; }
+  get input() { return this.ws.input; }
+  set input(v: 'keys' | 'mouse') { this.ws.input = v; }
+  get pointer() { return this.ws.pointer; }
+  set pointer(v: 'mouse' | 'pen' | 'touch') { this.ws.pointer = v; }
+
+  /**
+   * An editor for a pane of the workspace. `restore`: with the note it had open last time (the
+   * first pane, as the app starts), else an empty one.
+   */
+  constructor(
+    readonly ws: Workspace,
+    opts: { restore?: boolean } = {},
+  ) {
+    if (!opts.restore) {
+      this.file = { path: null, name: 'untitled', ...(F.isDesktop() ? {} : { id: uid() }) };
+      this.derive(0, Infinity);
+      return;
+    }
     try {
       const saved = localStorage.getItem(STORAGE_KEY);
       if (saved) this.doc = withMarkdown({ marks: [], ...JSON.parse(saved) });
@@ -1234,7 +1253,7 @@ export class Editor {
     // a click leaves the anchor on the caret: that's no selection (an edit would make it one)
     if (this.anchor && this.anchor.b === this.b && this.anchor.o === this.o) this.anchor = null;
     // Text fields (settings, config editor) handle their own keys (not the one that takes a
-    // touch keyboard's typing for the page: see Editor.svelte, the keyboard's field)
+    // touch keyboard's typing for the page: see NotePane.svelte, the keyboard's field)
     if ((e.target instanceof HTMLTextAreaElement && !e.target.dataset.sink) || e.target instanceof HTMLInputElement) return;
     const k = keyName(e);
     if (!k) return;
@@ -2410,26 +2429,32 @@ export class Editor {
   // ── config ──
 
   /** (Re)load the config from disk and apply it. */
-  async loadConfig() {
-    const { config, error } = await C.loadConfig();
-    this.useConfig(config);
-    if (error) this.flash(error);
+  /** The settings read again (the config file changed): every pane's. */
+  loadConfig() {
+    return this.ws.loadConfig();
   }
 
   private useConfig(c: C.Config) {
     this.globalConfig = c;
-    this.applyConfig();
+    for (const ed of this.ws.editors) ed.configChanged();
   }
 
-  /** Put the settings in use into effect (the page calls this whenever they change: another note too). */
-  applyConfig() {
+  /** The settings in use changed (the page calls this whenever they do: another note too). */
+  configChanged() {
+    if (this.ws.ed === this) {
+      C.applyConfig(this.config);
+      this.applyTyping();
+    }
+    this.pageLayout.geoEpoch++; // sizes may have changed
+    this.touch();
+  }
+
+  /** This note's typing settings in effect (the math editor's are shared by every pane: the active one's). */
+  applyTyping() {
     const c = this.config;
-    C.applyConfig(c);
     M.setMathSnippets(c.snippets.math);
     M.setLatexScripts(c.typing.latexScripts);
     M.setSubstitutions(c.typing.substitutions);
-    this.pageLayout.geoEpoch++; // sizes may have changed
-    this.touch();
   }
 
   /** Change some settings for all notes, apply them right away and persist. */

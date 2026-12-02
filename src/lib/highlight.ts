@@ -44,7 +44,7 @@ export function whenReady(f: () => void): () => void {
 /** Load the highlighter now, if it isn't (as the page waits for nothing else). */
 export const preload = (): Promise<void> => load();
 
-/** The kinds of token that get a colour (see Editor.svelte, `.ch[data-tk]`). */
+/** The kinds of token that get a colour (see NotePane.svelte, `.ch[data-tk]`). */
 export type Tk = 'kw' | 'str' | 'com' | 'num' | 'fn' | 'type' | 'op' | 'pun';
 
 /** A code block's language as written after ``` → Prism's name for it. */

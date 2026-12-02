@@ -2,7 +2,8 @@
   import { onMount, untrack } from 'svelte';
   import { fly, scale, fade } from 'svelte/transition';
   import { cubicOut, backOut } from 'svelte/easing';
-  import { Editor, plainText } from '$lib/editor.svelte';
+  import { type Editor, plainText } from '$lib/editor.svelte';
+  import * as C from '$lib/config';
   import { marked } from '$lib/match';
   import { mouseMoved } from '$lib/geom';
   import { headingOf, pageBreakBlock, refDefBlock, ruleBlock } from '$lib/markdown';
@@ -14,27 +15,26 @@
   import DrawingBar from './DrawingBar.svelte';
   import FindBar from './FindBar.svelte';
   import Outline from './Outline.svelte';
-  import Tooltip from './Tooltip.svelte';
-  import StatusLine from './StatusLine.svelte';
-  import Toolbar from './Toolbar.svelte';
-  import PdfProgress from './PdfProgress.svelte';
   import SketchShapes from './SketchShapes.svelte';
   import NoteInk from './NoteInk.svelte';
   import SketchBar from './SketchBar.svelte';
   import LabelEditor from './LabelEditor.svelte';
   import RadialMenu from './RadialMenu.svelte';
-  import { isDesktop, setWindowTitle } from '$lib/files';
-  import { base } from '$app/paths';
   import { BOX_NAME, isFigure, type Block, type Char, type Item } from '$lib/model';
   import { listLabels } from '$lib/numbering';
-  import Help from './Help.svelte';
-  import Settings from './Settings.svelte';
-  import NotesPanel from './NotesPanel.svelte';
   import { highlight, preload, whenReady, type Tk } from '$lib/highlight';
   import { cellSpans, findTables } from '$lib/tables';
 
-  const ed = new Editor();
+  // One pane's note (see App.svelte for the window round the panes): its page, what's drawn on
+  // it and its menus. The pointer's gestures that start in it are its own; keys come from the
+  // window (to the active pane: see App.svelte).
+  let { ed }: { ed: Editor } = $props();
   let page: HTMLElement;
+  /** The pane's element: its own look (its note's theme, text size, zoom) is set on it. */
+  let root = $state<HTMLElement>();
+  /** A gesture (a press, then moves, then letting go) started in this pane: the moves are its too. */
+  let mine = false;
+  const inPane = (e: Event) => mine || (e.target instanceof Node && root?.contains(e.target));
 
   /** A name in runs of matched and unmatched letters, for the palette to mark what was typed. */
   function matched(name: string, q: string): [string, boolean][] {
@@ -133,8 +133,12 @@
   let applied: string | undefined;
   $effect(() => {
     const now = JSON.stringify(ed.config);
-    if (applied !== undefined && now !== applied) untrack(() => ed.applyConfig());
+    if (applied !== undefined && now !== applied) untrack(() => ed.configChanged());
     applied = now;
+  });
+  // its note's look on the pane (on paper: the window's, which the paper's layout sets)
+  $effect(() => {
+    if (root) C.applyPaneConfig(root, ed.paper.printing ? null : ed.config);
   });
 
   // The caret stays solid while it moves (typing, arrows, clicks) and blinks once it rests.
@@ -158,7 +162,6 @@
    */
   const panels = {
     GraphEditor: () => import('./GraphEditor.svelte'),
-    HistoryPanel: () => import('./HistoryPanel.svelte'),
   };
   onMount(() => {
     // (a few seconds in, and then once nothing else is happening: loading them takes the page a
@@ -173,61 +176,56 @@
 
   onMount(() => {
     ed.page = page;
-    // layout experiments: window.__nx (see $lib/dev)
-    if (import.meta.env.DEV || location.search.includes('lab')) import('$lib/dev').then((d) => d.install(ed));
     // (not passive: the wheel over a selected drawing changes it instead of scrolling)
     const on = <K extends keyof WindowEventMap>(type: K, f: (e: WindowEventMap[K]) => void) => {
       window.addEventListener(type, f, { passive: false });
       return () => window.removeEventListener(type, f);
     };
+    // (a gesture's end: after this pane has had it)
+    const ended = () => setTimeout(() => (mine = false));
+    // a press in the pane: the gesture is its, and the pane the active one (heard first, on the
+    // way down: drawing stops a press it takes before it reaches the window)
+    const press = (e: Event) => {
+      if (!(e.target instanceof Node && root?.contains(e.target))) return;
+      mine = true;
+      ed.ws.activate(ed.ws.paneOf(ed)?.id ?? '');
+    };
+    window.addEventListener('pointerdown', press, true);
+    window.addEventListener('mousedown', press, true);
     const offs = [
-      // keys or the mouse, whichever was used last (bare modifiers, as for alt+drag, aren't typing)
-      on('keydown', (e) => {
-        if (!['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) ed.input = 'keys';
-        ed.key(e);
-      }),
-      on('pointerdown', (e) => {
-        ed.input = 'mouse';
-        ed.pointer = e.pointerType === 'pen' || e.pointerType === 'touch' ? e.pointerType : 'mouse';
-        fingerTaps(e);
-      }),
+      () => (window.removeEventListener('pointerdown', press, true), window.removeEventListener('mousedown', press, true)),
+      on('pointerdown', (e) => e.target instanceof Node && root?.contains(e.target) && fingerTaps(e)),
       on('pointerup', (e) => {
+        if (!inPane(e)) return;
         fingerTaps(e);
         // (after the tap has put the caret: the keyboard for typing there)
         setTimeout(() => keyboardAfterTap(e));
       }),
-      on('pointercancel', fingerTaps),
+      on('pointercancel', (e) => inPane(e) && fingerTaps(e)),
       // drawing: the pointer's way across the page, and a pen hovering near it
       on('pointermove', (e) => {
+        if (!inPane(e)) return;
         if (e.pointerType === 'touch') fingerTaps(e);
         if (e.pointerType === 'pen' && !e.buttons) ed.sketch.penHover(e, true);
         ed.sketch.pointerMove(e);
       }),
-      on('pointerup', (e) => ed.sketch.pointerUp(e)),
-      on('pointercancel', (e) => ed.sketch.pointerCancel(e)),
-      on('pointerout', (e) => e.pointerType === 'pen' && !e.relatedTarget && ed.sketch.penHover(e, false)),
-      on('copy', (e) => ed.clipboard.copy(e, false)),
-      on('cut', (e) => ed.clipboard.copy(e, true)),
-      on('paste', (e) => ed.clipboard.paste(e)),
-      on('mousemove', (e) => ed.mouse.mouseMove(e)),
-      on('mouseup', () => ed.mouse.mouseUp()),
-      on('wheel', (e) => ed.mouse.wheel(e)),
-      // no browser menu (Back, Reload, Inspect…): the page and drawings have their own;
-      // text fields keep theirs, for spelling and the like
-      on('contextmenu', (e) => {
-        if (!(e.target as Element | null)?.closest?.('input, textarea, [contenteditable="true"]')) e.preventDefault();
+      on('pointerup', (e) => {
+        if (inPane(e)) ed.sketch.pointerUp(e);
+        ended();
       }),
-      // Pick up config edits made in an external editor.
-      on('focus', () => isDesktop() && ed.loadConfig()),
+      on('pointercancel', (e) => {
+        if (inPane(e)) ed.sketch.pointerCancel(e);
+        ended();
+      }),
+      // (a pen gone from the screen: gone from every pane)
+      on('pointerout', (e) => e.pointerType === 'pen' && !e.relatedTarget && ed.sketch.penHover(e, false)),
+      on('mousemove', (e) => inPane(e) && ed.mouse.mouseMove(e)),
+      on('mouseup', (e) => {
+        if (inPane(e)) ed.mouse.mouseUp();
+        ended();
+      }),
+      on('wheel', (e) => e.target instanceof Node && root?.contains(e.target) && ed.mouse.wheel(e)),
     ];
-    // put away (another tab, the window closed): saved, and a version kept for its history
-    const away = () => document.visibilityState === 'hidden' && void ed.files.persist().then(() => ed.history.keep(false));
-    document.addEventListener('visibilitychange', away);
-    offs.push(() => document.removeEventListener('visibilitychange', away));
-    ed.loadConfig();
-    ed.files.initLibrary();
-    // offline (see src/service-worker.ts): the built site in a browser, not the desktop app
-    if (!import.meta.env.DEV && !isDesktop() && 'serviceWorker' in navigator) navigator.serviceWorker.register(`${base}/service-worker.js`).catch(() => {});
     // A change of width (window, settings) needs everything laid out afresh. Height changes
     // mostly come from edits, which lay out after rendering anyway; but a paragraph drawn only
     // once it nears the screen (content-visibility) stands in at a guessed height until then,
@@ -256,7 +254,7 @@
   let zoomed = 1, relayout = false;
   $effect(() => {
     const z = ed.zoom;
-    document.documentElement.style.setProperty('--zoom', String(z));
+    root?.style.setProperty('--zoom', String(z));
     if (z === zoomed) return;
     zoomed = z;
     // (once a frame, however many steps a pinch on a trackpad takes)
@@ -281,11 +279,6 @@
       ed.files.persist();
     }, 600);
   });
-
-  $effect(() => {
-    setWindowTitle(`${ed.dirty ? '● ' : ''}${ed.file.name} — notex`);
-  });
-
 
   const editingMath = (b: number, o: number) => ed.drawings.inFormula && ed.b === b && ed.o === o;
   // the markdown shown at the caret: markers of the spans it's at, a heading's #s, code fences
@@ -557,8 +550,9 @@
         {@const qs = ed.commands.querySel}
         <!-- (below the caret, or above when there's more room there; its list shrinks to fit between the bars) -->
         {@const y = (ed.page?.getBoundingClientRect().top ?? 0) + at.y}
-        {@const below = window.innerHeight - (ed.config.ui.statusBar ? 30 : 8) - (y + at.h + 6)}
-        {@const above = y - 6 - (ed.config.ui.toolbar ? 38 : 8)}
+        {@const pane = root?.getBoundingClientRect()}
+        {@const below = (pane?.bottom ?? window.innerHeight) - 8 - (y + at.h + 6)}
+        {@const above = y - 6 - (pane?.top ?? 0) - 8}
         {@const up = below < 300 && above > below}
         {@const room = Math.max(44, Math.min(264, (up ? above : below) - 40))}
         <!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
@@ -586,7 +580,7 @@
       {/if}
 {/snippet}
 
-<div class="shell">
+<div class="pane-note" class:active={ed.ws.ed === ed} bind:this={root}>
   <DrawingMenu {ed} />
   <FindBar {ed} />
   {#if ed.radial}
@@ -615,16 +609,12 @@
   {#if ed.sketch.active}
     <SketchBar {ed} />
   {/if}
-  <Tooltip {ed} />
   {#if ed.graphEd.id}
     <!-- (a graph being edited: in a window of its own, see GraphEditing) -->
     {#await panels.GraphEditor() then P}<P.default {ed} />{/await}
     <!-- (the commands for its formulas: over it, where the page's would be) -->
     {@const pr = ed.page?.getBoundingClientRect()}
     <div class="over-win" style:left="{pr?.left ?? 0}px" style:top="{pr?.top ?? 0}px">{@render paletteBox_()}</div>
-  {/if}
-  {#if ed.config.ui.toolbar}
-    <Toolbar {ed} />
   {/if}
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div
@@ -750,7 +740,7 @@
 
   <!-- what an undo or redo just did, when it may not show on the page -->
   {#if ed.undoNote}
-    <div class="undonote-at" style:bottom="{ed.config.ui.statusBar ? 34 : 12}px">
+    <div class="undonote-at">
       {#key ed.undoNote.n}
         <div class="undonote" role="status" in:fly={{ y: 6, duration: 160 }} out:fade={{ duration: 150 }}>
           <span class="did">{ed.undoNote.redo ? '↷ redone' : '↶ undone'}</span>
@@ -761,44 +751,13 @@
     </div>
   {/if}
 
-  <!-- (what the status bar says, said to a screen reader as it changes) -->
-  <div class="sr-only" aria-live="polite" role="status">{ed.message}</div>
-  {#if ed.config.ui.statusBar}
-    <StatusLine {ed} />
-  {:else if ed.message}
-    <!-- (no status bar: what it would say, for a moment) -->
-    <div class="toast" transition:fade={{ duration: 150 }}>{ed.message}</div>
-  {/if}
-
-  {#if ed.showNotes}
-    <NotesPanel {ed} />
-  {/if}
-
-  {#if ed.showSettings}
-    <Settings {ed} />
-  {/if}
-
-  {#if ed.history.open}
-    {#await panels.HistoryPanel() then P}<P.default {ed} />{/await}
-  {/if}
-
-  {#if ed.paper.pdfMaking}
-    <PdfProgress {ed} />
-  {:else if ed.paper.printing}
-    <div class="veil"><span>saving PDF…</span></div>
-  {/if}
-
-  {#if ed.showHelp}
-    <!-- svelte-ignore a11y_no_static_element_interactions -->
-    <div class="help-wrap" transition:fade={{ duration: 120 }} onmousedown={(e) => e.target === e.currentTarget && (ed.showHelp = false)}>
-      <Help {ed} />
-    </div>
-  {/if}
 </div>
 
 <style>
-  .shell {
-    height: 100vh;
+  .pane-note {
+    position: relative;
+    flex: 1;
+    min-width: 0;
     display: flex;
     flex-direction: column;
     background: var(--bg);
@@ -806,6 +765,7 @@
   }
   .scroller {
     flex: 1;
+    min-width: 0;
     cursor: text;
     overflow-y: auto;
     overflow-x: hidden;
@@ -1691,14 +1651,6 @@
     margin: 3px 0;
     background: var(--border);
   }
-  .help-wrap {
-    position: fixed;
-    inset: 0;
-    display: grid;
-    place-items: center;
-    background: var(--scrim);
-    z-index: 20;
-  }
   /* laid out for paper (Editor.beginPrint): the page alone, nothing of the editing */
   :global(html.nx-print) .page {
     padding: 0;
@@ -1825,8 +1777,10 @@
   .ch[data-tk='pun'] { color: var(--code-pun, var(--muted)); }
   /* an undo's or a redo's note: in the middle at the bottom, over the page */
   /* (one cell: a note still fading out stays where it was, under the new one, not beside it) */
+  /* (at the bottom of its pane) */
   .undonote-at {
-    position: fixed;
+    position: absolute;
+    bottom: 12px;
     left: 0;
     right: 0;
     z-index: 21;
@@ -1874,41 +1828,6 @@
     font-size: 11px;
     white-space: nowrap;
   }
-  /* there for a screen reader only */
-  .sr-only {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
-  .toast {
-    position: fixed;
-    right: 14px;
-    bottom: 12px;
-    z-index: 20;
-    max-width: min(60ch, 80vw);
-    padding: 5px 10px;
-    border: 1px solid var(--border);
-    border-radius: 5px;
-    background: var(--panel);
-    color: var(--fg);
-    font-family: var(--mono);
-    font-size: 12px;
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
-    pointer-events: none;
-  }
-  .veil {
-    position: fixed;
-    inset: 0;
-    z-index: 50;
-    display: grid;
-    place-items: center;
-    background: var(--bg);
-    color: var(--muted);
-    font-family: var(--mono);
-  }
   @media print {
     :global(html),
     :global(body) {
@@ -1917,12 +1836,8 @@
       print-color-adjust: exact;
       -webkit-print-color-adjust: exact;
     }
-    .shell {
+    .pane-note {
       display: block;
-      height: auto;
-    }
-    .shell > :global(:not(.scroller)) {
-      display: none !important;
     }
     .scroller {
       overflow: visible;

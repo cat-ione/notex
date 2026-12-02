@@ -32,7 +32,7 @@ export class PageLayout {
       this.laidHeight = this.ed.page.offsetHeight;
     }
   }
-  /** The page's height when it was last laid out (a change since: see Editor.svelte's ResizeObserver). */
+  /** The page's height when it was last laid out (a change since: see NotePane.svelte's ResizeObserver). */
   laidHeight = 0;
 
   private layoutFrame() {
@@ -668,7 +668,7 @@ export class PageLayout {
       range.setEndAfter(z);
       rects.push(...range.getClientRects());
     };
-    // (whole cells selected show as cells: see Editor.svelte; table rows are never drawn over)
+    // (whole cells selected show as cells: see NotePane.svelte; table rows are never drawn over)
     const cells = !!this.ed.tables.cellSelection;
     for (let b = r.s.b; b <= r.e.b; b++) {
       const items = this.ed.doc.blocks[b].items;

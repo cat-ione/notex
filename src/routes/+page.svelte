@@ -1,7 +1,7 @@
 <script lang="ts">
   import 'katex/dist/katex.min.css';
   import '../app.css';
-  import Editor from '$lib/components/Editor.svelte';
+  import App from '$lib/components/App.svelte';
 </script>
 
-<Editor />
+<App />

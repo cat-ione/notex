@@ -35,7 +35,7 @@
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-<nav class="outline" class:low={ed.config.ui.toolbar} transition:fly={{ x: -8, duration: 140, easing: cubicOut }} onmousedown={(e) => e.stopPropagation()} aria-label="outline">
+<nav class="outline" transition:fly={{ x: -8, duration: 140, easing: cubicOut }} onmousedown={(e) => e.stopPropagation()} aria-label="outline">
   <div class="top">
     <span class="sigil">≡</span> outline
     <button class="close" data-tip="close" aria-label="close the outline" data-tip-key="ctrl+shift+o" onclick={() => ed.sections.toggleOutline()}>✕</button>
@@ -58,11 +58,12 @@
 </nav>
 
 <style>
+  /* (at the left of its pane) */
   .outline {
-    position: fixed;
+    position: absolute;
     left: 12px;
     top: 12px;
-    bottom: 40px;
+    bottom: 12px;
     z-index: 20;
     width: 236px;
     display: flex;
@@ -74,9 +75,6 @@
     border-radius: 6px;
     box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
     backdrop-filter: blur(6px);
-  }
-  .outline.low {
-    top: 52px;
   }
   .top {
     display: flex;
