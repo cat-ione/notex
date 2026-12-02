@@ -32,6 +32,8 @@ with a lecture, and you can draw arrows, boxes and notes directly on parts of an
 - **Export and import.** Save a note as a PDF, copy it as LaTeX (drawings included), or save it as
   markdown. Open markdown and LaTeX files as notes.
 - **Make it yours.** Themes, fonts, text size, your own snippets and custom CSS.
+- **Screen readers.** Alt+Shift+Z turns on screen reader support: the caret's letter, word or line
+  is read as you move, formulas in words, and every button and panel has a name.
 
 ## Getting started
 

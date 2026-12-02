@@ -50,6 +50,7 @@ import { Sections } from './editor/sections.svelte';
 import { Clipboard } from './editor/clipboard.svelte';
 import { References } from './editor/refs.svelte';
 import { Tables } from './editor/tables.svelte';
+import { ScreenReader } from './editor/reader.svelte';
 import { labelled } from './sketch/shapes';
 import { block, ch, chars, cmd, isFigure, isListKind, isRefItem, MAX_INDENT, math, plainCopy, OWN_COUNT, sym, uid, type BoxKind, type Attach, type Char, type Block, type Mark, type MarkKind, type BlockKind, type Doc, type Id, type Item, type MathItem, type MCmd, type MRow } from './model';
 import { GIVEN, headingNumbers, numberLabels, parseMarker, type Numbering } from './numbering';
@@ -241,6 +242,7 @@ export class Editor {
   files = new NoteFiles(this);
   paper = new Paper(this);
   commands = new Palette(this);
+  reader = new ScreenReader(this);
   mode = $state<Mode>('text');
   /** Block index and item offset of the text caret (0..items.length). */
   b = $state(0);
@@ -1358,6 +1360,8 @@ export class Editor {
     // Text fields (settings, config editor) handle their own keys (not the one that takes a
     // touch keyboard's typing for the page: see NotePane.svelte, the keyboard's field)
     if ((e.target instanceof HTMLTextAreaElement && !e.target.dataset.sink) || e.target instanceof HTMLInputElement) return;
+    // (a button reached with tab: enter and space press it, as anywhere else)
+    if (e.target instanceof HTMLButtonElement && (e.key === 'Enter' || e.key === ' ')) return;
     const k = keyName(e);
     if (!k) return;
     this.keys++;
@@ -1444,6 +1448,12 @@ export class Editor {
     if (k === 'C-S-f') {
       e.preventDefault();
       this.toggleFocus();
+      return;
+    }
+    // (alt+shift+z: ctrl+alt is AltGr, which types letters on many keyboards; a Mac's alt types one too)
+    if (k === 'A-S-z' || (e.altKey && e.shiftKey && !e.ctrlKey && e.code === 'KeyZ')) {
+      e.preventDefault();
+      this.toggleScreenReader();
       return;
     }
     // zoom (as a browser's, but the page's: the toolbar and panels stay as they are)
@@ -2682,6 +2692,13 @@ export class Editor {
     this.flash(this.focus ? 'focus mode: ctrl+shift+f or \\focus to leave it' : 'focus mode off');
   }
 
+  /** Screen reader support on or off (see ScreenReader). */
+  toggleScreenReader() {
+    const on = !this.globalConfig.ui.screenReader;
+    this.updateConfig({ ui: { ...this.globalConfig.ui, screenReader: on } });
+    this.flash(on ? 'screen reader support on: the caret’s line, word or letter is read as you move' : 'screen reader support off');
+  }
+
   // ───────────────────────── hints ─────────────────────────
 
   private showHints(targets: { rect: Rect; act: () => void }[]) {
@@ -2805,7 +2822,7 @@ export function groups(row: MRow): [number, number][] {
   return out;
 }
 
-function keyName(e: KeyboardEvent): string | null {
+export function keyName(e: KeyboardEvent): string | null {
   const k = e.key;
   if (k === 'Shift' || k === 'Control' || k === 'Alt' || k === 'Meta' || k === 'Dead' || k === 'Unidentified') return null;
   const named: Record<string, string> = { ArrowLeft: 'Left', ArrowRight: 'Right', ArrowUp: 'Up', ArrowDown: 'Down' };

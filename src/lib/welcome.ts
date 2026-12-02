@@ -252,6 +252,7 @@ export function welcomeDoc(): Doc {
       P('Make it yours', 'h2'),
       P('Ctrl+, opens settings: themes (midnight, phosphor, paper), text size, page width, and which substitutions happen as you type. Tab switches between three tabs: app settings (bars, pen, substitutions), settings for all notes, and settings for this note, which are saved with it (Delete resets one to match all notes).', 'li'),
       P('Ctrl+Shift+F turns on focus mode, which hides the bars and fades every paragraph except the one you’re typing in. Press it again to turn it off.', 'li'),
+      P('Alt+Shift+Z turns on screen reader support: as you type and move, the letter, word or line the caret reaches is read aloud, with formulas in words.', 'li'),
       P('All of it is in a config file you can edit, with your own themes, snippets and CSS.', 'li'),
 
       P('Keep it and share it', 'h2'),

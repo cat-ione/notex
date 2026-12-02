@@ -5,6 +5,7 @@
   import { onMount } from 'svelte';
   import { fade } from 'svelte/transition';
   import { Workspace } from '$lib/workspace.svelte';
+  import { keyName } from '$lib/editor.svelte';
   import * as C from '$lib/config';
   import { isDesktop, setWindowTitle } from '$lib/files';
   import { base } from '$app/paths';
@@ -57,7 +58,10 @@
         // (a PDF's pane active: no typing into the note beside it; but its keys (ctrl+o and the
         // like) still go, and typing into what they open, the palette say)
         if (ws.activePane?.kind === 'pdf' && (ws.ed.mode === 'text' || ws.ed.mode === 'math') && !e.ctrlKey && !e.metaKey && !e.altKey && !/^F\d/.test(e.key)) return;
-        ws.ed.key(e);
+        const ed = ws.ed;
+        ed.reader.before();
+        ed.key(e);
+        ed.reader.after(keyName(e));
       }),
       on('pointerdown', (e) => {
         ws.input = 'mouse';
@@ -104,6 +108,10 @@
 </script>
 
 <div class="shell">
+  <!-- (the first thing tab reaches, shown only then: how a screen reader user finds the setting) -->
+  {#if !ed.config.ui.screenReader}
+    <button class="skip" onclick={() => ed.toggleScreenReader()}>turn on screen reader support (alt+shift+z)</button>
+  {/if}
   <Tooltip {ed} />
   {#if ed.config.ui.toolbar}
     <Toolbar {ed} />
@@ -138,6 +146,10 @@
 
   <!-- (what the status bar says, said to a screen reader as it changes) -->
   <div class="sr-only" aria-live="polite" role="status">{ed.message}</div>
+  <!-- (screen reader support: what a key did, see ScreenReader; two regions in turn, so the same words twice are said twice) -->
+  {#if ed.config.ui.screenReader}
+    {#each ed.reader.said as said}<div class="sr-only reader" aria-live="assertive">{said}</div>{/each}
+  {/if}
   {#if ed.config.ui.statusBar}
     <StatusLine {ed} />
   {:else if ed.message}
@@ -262,6 +274,25 @@
     place-items: center;
     background: var(--scrim);
     z-index: 20;
+  }
+  .skip {
+    position: absolute;
+    left: 8px;
+    top: 8px;
+    z-index: 50;
+    opacity: 0;
+    pointer-events: none;
+    padding: 6px 10px;
+    font: inherit;
+    font-size: 0.85em;
+    color: var(--fg);
+    background: var(--panel);
+    border: 1px solid var(--accent);
+    border-radius: 4px;
+  }
+  .skip:focus-visible {
+    opacity: 1;
+    pointer-events: auto;
   }
   /* there for a screen reader only */
   .sr-only {

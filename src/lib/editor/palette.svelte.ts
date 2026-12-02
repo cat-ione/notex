@@ -533,6 +533,7 @@ export class Palette {
       { name: 'zoom', desc: `back to 100% (now ${Math.round(this.ed.zoom * 100)}%)  ctrl+0`, run: () => this.ed.setZoom(1) },
       { name: 'theme', desc: `next theme (${this.ed.config.theme})`, run: () => this.ed.cycleTheme() },
       { name: 'focus', desc: 'focus mode (hide the bars, fade other paragraphs)  ctrl+shift+f', run: () => this.ed.toggleFocus(), tags: 'zen distraction free hide bars' },
+      { name: 'screenreader', desc: 'screen reader support (read the caret’s line, word or letter as you move)  alt+shift+z', run: () => this.ed.toggleScreenReader(), tags: 'accessibility blind speech nvda jaws voiceover narrator read aloud' },
       { name: 'settings', desc: 'settings  ctrl+,', run: () => (this.ed.showSettings = true) },
       { name: 'toolbar', desc: `${this.ed.config.ui.toolbar ? 'hide' : 'show'} the toolbar`, run: () => this.ed.toggleBar('toolbar') },
       { name: 'statusbar', desc: `${this.ed.config.ui.statusBar ? 'hide' : 'show'} the status bar`, run: () => this.ed.toggleBar('statusBar') },

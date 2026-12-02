@@ -77,6 +77,12 @@
       change: () => ed.updateConfig({ ui: { ...ed.globalConfig.ui, focusFade: !ed.globalConfig.ui.focusFade } }),
     },
     {
+      label: 'screen reader',
+      tip: 'On: a screen reader is told what the caret moves over or lands on as you type (the letter, the word, the whole line, a formula in words) and which command is picked in the palette. Alt+shift+z or \screenreader turns it on or off.',
+      value: () => (ed.globalConfig.ui.screenReader ? 'on' : 'off'),
+      change: () => ed.toggleScreenReader(),
+    },
+    {
       label: 'pen on the note',
       tip: 'Draws: putting a pen on the note starts drawing right away, and typing goes back to the text. Off: the pen only draws in drawing mode (ctrl+shift+d or the toolbar pen) and otherwise works like a mouse.',
       value: () => (ed.globalConfig.sketch.penDraws ? 'draws' : 'off'),

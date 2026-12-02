@@ -74,9 +74,12 @@
     sink.value = sinkWas = FILL;
     sink.setSelectionRange(FILL.length, FILL.length);
   }
-  /** Is it time for the keyboard: a finger or pen on the text, nothing else asking for typing? */
+  /**
+   * Is it time for the keyboard: a finger or pen on the text (or a screen reader, which needs a
+   * text field to send keys to rather than read the page), nothing else asking for typing?
+   */
   const wantKeys = () =>
-    ed.pointer !== 'mouse' && (ed.mode === 'text' || ed.mode === 'math' || ed.mode === 'palette') && !ed.showNotes && !ed.showSettings && !ed.radial;
+    (ed.pointer !== 'mouse' || ed.config.ui.screenReader) && (ed.mode === 'text' || ed.mode === 'math' || ed.mode === 'palette') && !ed.showNotes && !ed.showSettings && !ed.radial;
   function keyboardAfterTap(e: PointerEvent) {
     if (e.pointerType !== 'touch' && e.pointerType !== 'pen') return;
     const a = document.activeElement;
@@ -89,6 +92,14 @@
   // drawing, a panel open: the keyboard goes
   $effect(() => {
     if (!wantKeys() && document.activeElement === sink) sink?.blur();
+  });
+  // a screen reader: typing goes to the field whenever nothing else has the focus
+  $effect(() => {
+    if (!ed.config.ui.screenReader || !wantKeys() || !sink || ed.ws.ed !== ed) return;
+    const a = document.activeElement;
+    if (a === sink || (a && a !== document.body && a.closest('input, textarea, select, button, [role="dialog"]'))) return;
+    resetSink();
+    sink.focus({ preventScroll: true });
   });
 
   // Fingers tapped together, as in drawing apps: two undo, three redo (quick, and not moved:
@@ -597,7 +608,8 @@
     class="kbd-sink"
     bind:this={sink}
     data-sink="1"
-    aria-hidden="true"
+    aria-hidden={!ed.config.ui.screenReader}
+    aria-label="note"
     tabindex="-1"
     autocapitalize="off"
     autocomplete="off"

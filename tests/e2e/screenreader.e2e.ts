@@ -1,6 +1,7 @@
 // What a screen reader is told: the buttons that only show a symbol have names, buttons that
 // switch something on say whether it is, and the panels say what they are.
-import { test, expect, open, fresh, type, rectOfText, drag } from './helpers';
+import type { Page } from '@playwright/test';
+import { test, expect, open, fresh, type, text, ed, rectOfText, drag } from './helpers';
 
 test.beforeEach(async ({ page }) => {
   await open(page);
@@ -51,4 +52,70 @@ test('settings, help and the list of notes are dialogs named for what they are',
 
   await page.keyboard.press('Control+o');
   await expect(page.getByRole('dialog', { name: 'notes' })).toBeVisible();
+});
+
+const said = (page: Page) => ed(page, (e) => e.reader.said.join(''));
+
+test('screen reader support is off at first; alt+shift+z turns it on, and typing goes to a field named for the note', async ({ page }) => {
+  await expect(page.locator('.reader')).toHaveCount(0);
+  await page.keyboard.press('Alt+Shift+z');
+  await expect.poll(() => ed(page, (e) => e.config.ui.screenReader)).toBe(true);
+  await expect(page.getByRole('textbox', { name: 'note' })).toBeFocused();
+  await type(page, 'abc def');
+  expect(await text(page)).toBe('abc def');
+  await page.keyboard.press('Alt+Shift+z');
+  await expect.poll(() => ed(page, (e) => e.config.ui.screenReader)).toBe(false);
+});
+
+test('with screen reader support, moving the caret says the letter, the word or the line it reaches, and backspace what it took', async ({ page }) => {
+  await page.keyboard.press('Alt+Shift+z');
+  await type(page, '# Title\n- [ ] milk\nhello world');
+  await page.keyboard.press('ArrowLeft');
+  await expect.poll(() => said(page)).toBe('d');
+  await page.keyboard.press('Control+ArrowLeft');
+  await expect.poll(() => said(page)).toBe('worl');
+  await page.keyboard.press('ArrowUp');
+  await expect.poll(() => said(page)).toBe('not ticked, milk');
+  await page.keyboard.press('ArrowUp');
+  await expect.poll(() => said(page)).toMatch(/^heading 1, .*Title$/);
+  await page.keyboard.press('Control+End');
+  await page.keyboard.press('Backspace');
+  await expect.poll(() => said(page)).toBe('d, deleted');
+  await page.keyboard.press('Shift+Home');
+  await expect.poll(() => said(page)).toBe('hello worl, selected');
+});
+
+test('with screen reader support, a formula is said in words as the caret goes in, along and out', async ({ page }) => {
+  await page.keyboard.press('Alt+Shift+z');
+  await type(page, 'so $x^2+1');
+  await page.keyboard.press('ArrowLeft');
+  await expect.poll(() => said(page)).toBe('1');
+  await page.keyboard.press('Escape');
+  await expect.poll(() => said(page)).toMatch(/^out of formula/);
+  // (back into it from the right)
+  await page.keyboard.press('ArrowLeft');
+  await expect.poll(() => said(page)).toBe('formula, x squared plus 1');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('ArrowUp');
+  await expect.poll(() => said(page)).toBe('so formula x squared plus 1,');
+});
+
+test('with screen reader support, the palette says the command picked', async ({ page }) => {
+  await page.keyboard.press('Alt+Shift+z');
+  await type(page, String.fromCharCode(92));
+  await expect.poll(() => said(page)).not.toBe('');
+  const first = await said(page);
+  await page.keyboard.press('ArrowDown');
+  await expect.poll(() => said(page)).not.toBe(first);
+  await type(page, 'screenreader');
+  await expect.poll(() => said(page)).toMatch(/^screenreader, screen reader support/);
+});
+
+test('a button only a screen reader finds turns its support on, and goes once it is', async ({ page }) => {
+  const turnOn = page.getByRole('button', { name: /turn on screen reader support/ });
+  await expect(turnOn).toHaveCSS('opacity', '0');
+  await turnOn.focus();
+  await page.keyboard.press('Enter');
+  await expect.poll(() => ed(page, (e) => e.config.ui.screenReader)).toBe(true);
+  await expect(turnOn).toHaveCount(0);
 });
