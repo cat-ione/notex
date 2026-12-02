@@ -3,7 +3,7 @@ import { test, expect, open, fresh, type, ed } from './helpers';
 import type { Page } from '@playwright/test';
 
 test.beforeEach(async ({ page }) => {
-  await open(page);
+  await open(page, '', { welcome: true });
   await fresh(page);
 });
 

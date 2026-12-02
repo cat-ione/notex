@@ -16,10 +16,23 @@ export const test = base.extend<{ errors: string[] }>({
 });
 export { expect };
 
-/** Open the app (fresh storage: a new test context) and wait for it to be ready. */
-export async function open(page: Page, query = '') {
-  await page.goto(`/?lab${query}`);
+/**
+ * Open the app (fresh storage: a new test context) and wait for it to be ready. On an empty
+ * note: drawing the welcome note, with every kind of drawing in it, took most of what a test
+ * took. (`welcome`: as a new visitor opens it, the welcome note first, for a test of it.)
+ */
+export async function open(page: Page, query = '', { welcome = false } = {}) {
+  await page.goto(`/?lab${welcome ? '' : '&blank'}${query}`);
   await page.waitForFunction(() => (window as any).__nx);
+  // (the text's fonts, which an empty note hasn't asked for yet: else they come in as a test
+  // types, and what it typed moves)
+  await page.evaluate(async () => {
+    const page = document.querySelector('.page');
+    if (!page) return;
+    const css = getComputedStyle(page);
+    const fonts = [css.fontFamily, css.getPropertyValue('--mono').trim()].filter(Boolean);
+    await Promise.all(fonts.flatMap((f) => ['', 'bold ', 'italic '].map((s) => document.fonts.load(`${s}16px ${f}`).catch(() => []))));
+  });
   await page.evaluate(() => document.fonts.ready);
   await page.waitForTimeout(200);
 }

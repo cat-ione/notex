@@ -78,7 +78,7 @@ async function longNote(page: Page) {
 
 test('the welcome note: every sheet as the screen shows it for paper, on A4 pages, inside the margins', async ({ page }) => {
   test.setTimeout(180_000);
-  await open(page);
+  await open(page, '', { welcome: true });
   const { w, h, text } = await paper(page);
   const bottom = await extent(page);
   await paperPicture(page);
@@ -96,7 +96,7 @@ test('the welcome note: every sheet as the screen shows it for paper, on A4 page
 
 test('a long note in another theme, on Letter, zoomed and scrolled: every drawing on its words, every sheet as on screen', async ({ page }) => {
   test.setTimeout(240_000);
-  await open(page);
+  await open(page, '', { welcome: true });
   await longNote(page);
   await page.evaluate(() => (window as any).__nx.ed.updateConfig({ pdf: { theme: 'midnight', paper: 'Letter' } }));
   // (how the note is looked at isn't what's printed)
@@ -126,7 +126,7 @@ test('a long note in another theme, on Letter, zoomed and scrolled: every drawin
 
 test('no sheet is empty but the only one of an empty note', async ({ page }) => {
   test.setTimeout(180_000);
-  await open(page);
+  await open(page, '', { welcome: true });
   const { text } = await paper(page);
   const pages = await makePdf(page);
   for (let i = 0; i < pages.length; i++) expect((await sample(page, i, { x: 0, y: 0, w: 2000, h: text })).ink, `sheet ${i + 1}`).toBeGreaterThan(0.002);
@@ -138,7 +138,7 @@ test('no sheet is empty but the only one of an empty note', async ({ page }) => 
 
 test('made twice, the same PDF: nothing laid out afresh in between moves a note or a line', async ({ page }) => {
   test.setTimeout(180_000);
-  await open(page);
+  await open(page, '', { welcome: true });
   await fresh(page);
   await type(page, 'Euler: ');
   await type(page, '$$e^(i pi) + 1 = 0');
@@ -175,7 +175,7 @@ const NOT_SHOWN = [
 ];
 
 test('the copy for the PDF writes every property the paper layout uses to look as it does', async ({ page }) => {
-  await open(page);
+  await open(page, '', { welcome: true });
   const missing = await page.evaluate((notShown) => {
     const e = (window as any).__nx.ed;
     const has = new Set<string>((window as any).__nx.paperStyles);

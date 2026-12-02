@@ -83,7 +83,7 @@ for (const theme of ['midnight', 'paper', 'phosphor']) {
   for (const width of [1100, 760]) {
     test(`welcome note, ${theme}, ${width}px wide: notes clear of text and of each other`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 });
-      await open(page);
+      await open(page, '', { welcome: true });
       await page.evaluate((theme) => (window as any).__nx.ed.updateConfig({ theme }), theme);
       await settle(page);
       expect(await page.locator('.dlabel:visible').count()).toBeGreaterThan(4);
@@ -91,7 +91,7 @@ for (const theme of ['midnight', 'paper', 'phosphor']) {
     });
   }
   test(`welcome note laid out for paper in ${theme}: notes clear of text and of each other`, async ({ page }) => {
-    await open(page);
+    await open(page, '', { welcome: true });
     await page.evaluate((theme) => (window as any).__nx.ed.updateConfig({ pdf: { theme, paper: 'A4' } }), theme);
     await page.evaluate(() => (window as any).__nx.ed.paper.beginPrint());
     expect(await collisions(page)).toEqual([]);
@@ -100,7 +100,7 @@ for (const theme of ['midnight', 'paper', 'phosphor']) {
 }
 
 test('every drawing in the welcome note is drawn', async ({ page }) => {
-  await open(page);
+  await open(page, '', { welcome: true });
   await settle(page);
   const counts = await ed(page, (e) => ({ arrows: e.doc.arrows.length, marks: e.doc.marks.length, drawnArrows: Object.keys(e.arrowGeos).length, drawnMarks: Object.keys(e.markGeos).length }));
   expect(counts.drawnArrows).toBe(counts.arrows);
@@ -112,7 +112,7 @@ test('every drawing in the welcome note is drawn', async ({ page }) => {
 });
 
 test('after a long paste, the caret is drawn where it is, once what was pasted is all drawn', async ({ page }) => {
-  await open(page);
+  await open(page, '', { welcome: true });
   // the whole welcome note copied, and pasted at its end
   const all = await page.evaluate(() => {
     const e = (window as any).__nx.ed;
@@ -137,7 +137,7 @@ test('after a long paste, the caret is drawn where it is, once what was pasted i
 });
 
 test("notes moved by typing are placed properly once typing pauses, and then the page is left alone, however long measuring it takes", async ({ page }) => {
-  await open(page);
+  await open(page, '', { welcome: true });
   await settle(page);
   await ed(page, (e) => {
     const w = window as any;
@@ -168,7 +168,7 @@ test("notes moved by typing are placed properly once typing pauses, and then the
 });
 
 test('enter in a line with notes under it makes room for them at once, not some and none by turns till it gives up', async ({ page }) => {
-  await open(page);
+  await open(page, '', { welcome: true });
   // a line with a note under it that would run into the heading under the line
   await page.evaluate(() =>
     (window as any).__nx.load([
@@ -208,7 +208,7 @@ test('enter in a line with notes under it makes room for them at once, not some 
 });
 
 test('a heading’s #s and its fold mark never overlap, the window wide or narrow; with room, the #s hang in the margin', async ({ page }) => {
-  await open(page);
+  await open(page, '', { welcome: true });
   await page.keyboard.press('Control+n');
   await page.keyboard.type('# Compactness');
   await page.keyboard.press('Enter');

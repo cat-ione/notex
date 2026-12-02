@@ -5,7 +5,7 @@ import { test, expect, open } from './helpers';
 test('a crafted note renders its formulas inert', async ({ page }) => {
   let dialogs = 0;
   page.on('dialog', (d) => (dialogs++, d.dismiss()));
-  await open(page);
+  await open(page, '', { welcome: true });
   await page.evaluate(() => {
     const ed = (window as any).__nx.ed;
     const sym = (v: string) => ({ k: 'sym', id: 's' + Math.random(), v });
@@ -28,7 +28,7 @@ test('a crafted note renders its formulas inert', async ({ page }) => {
 });
 
 test("the editor's own commands still work: ids on nodes and its classes", async ({ page }) => {
-  await open(page);
+  await open(page, '', { welcome: true });
   // the welcome note's formulas map glyphs back to nodes, and the caret shows while editing
   expect(await page.locator('.math [data-nx]').count()).toBeGreaterThan(10);
   await page.keyboard.press('Control+n');

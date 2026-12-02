@@ -480,7 +480,8 @@ export class Editor {
       const [docKey, fileKey] = opts.restore === 'pane' ? [`${this.backupKey}.doc`, `${this.backupKey}.file`] : [STORAGE_KEY, 'notex.file'];
       const saved = localStorage.getItem(docKey);
       if (saved) this.doc = withMarkdown({ marks: [], ...JSON.parse(saved) });
-      else (this.doc = welcomeDoc()), (this.file.name = 'welcome');
+      // (nothing saved: the welcome note; or with ?blank, as the browser tests start, an empty one)
+      else if (!/[?&]blank\b/.test(location.search)) (this.doc = welcomeDoc()), (this.file.name = 'welcome');
       this.derive(0, Infinity);
       this.sections.showOutline = localStorage.getItem('notex.outline') === '1';
       const f = localStorage.getItem(fileKey);

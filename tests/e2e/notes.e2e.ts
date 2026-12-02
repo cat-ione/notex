@@ -46,7 +46,7 @@ function fileText(page: Page, name: string) {
 const panelRows = (page: Page) => page.locator('.panel .row .name');
 
 test('the welcome note is kept only once it is edited', async ({ page }) => {
-  await open(page);
+  await open(page, '', { welcome: true });
   await page.waitForTimeout(800);
   expect(await kept(page)).toEqual([]);
   await page.keyboard.press('Control+End');
@@ -84,7 +84,7 @@ test('ctrl+o lists the notes; untitled ones by their first line', async ({ page 
 });
 
 test('opening another note from the list, by keys', async ({ page }) => {
-  await open(page);
+  await open(page, '', { welcome: true });
   await fresh(page);
   await type(page, 'alpha');
   await saved(page);
@@ -162,7 +162,7 @@ test('deleting takes del twice; deleting the open note opens the next', async ({
 });
 
 test('escape cancels a pending delete', async ({ page }) => {
-  await open(page);
+  await open(page, '', { welcome: true });
   await fresh(page);
   await type(page, 'precious');
   await saved(page);

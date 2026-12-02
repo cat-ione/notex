@@ -6,7 +6,7 @@ test.use({ serviceWorkers: 'allow' });
 
 /** Open the app and wait until its service worker serves it. */
 async function installed(page: Page) {
-  await open(page);
+  await open(page, '', { welcome: true });
   await page.evaluate(() => navigator.serviceWorker.ready);
   await page.reload();
   await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true);
@@ -69,7 +69,7 @@ test('offline, any address in the app opens it', async ({ page, context }) => {
 });
 
 test('it can be installed: a manifest with its name and icons', async ({ page, request }) => {
-  await open(page);
+  await open(page, '', { welcome: true });
   const href = await page.locator('link[rel="manifest"]').getAttribute('href');
   expect(href).toBeTruthy();
   const url = new URL(href!, page.url());
@@ -88,7 +88,7 @@ test('it can be installed: a manifest with its name and icons', async ({ page, r
 test('without the service worker, nothing is cached (the tests run that way)', async ({ browser }) => {
   const context = await browser.newContext({ serviceWorkers: 'block' });
   const page = await context.newPage();
-  await open(page);
+  await open(page, '', { welcome: true });
   expect(await page.evaluate(() => navigator.serviceWorker.controller)).toBeNull();
   await context.close();
 });

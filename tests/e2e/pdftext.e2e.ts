@@ -22,7 +22,7 @@ const LINE = 'Café déjà vu, señor: α→β ≤ γ, ∑ and π. See https://e
 
 test('the text can be selected and copied: accents, Greek and symbols as themselves, a formula as its LaTeX', async ({ page }) => {
   test.setTimeout(120_000);
-  await open(page);
+  await open(page, '', { welcome: true });
   await fresh(page);
   await page.evaluate((line) => {
     const e = (window as any).__nx.ed;
@@ -51,7 +51,7 @@ test('the text can be selected and copied: accents, Greek and symbols as themsel
 
 test('a web address is a link to it, over its words', async ({ page }) => {
   test.setTimeout(120_000);
-  await open(page);
+  await open(page, '', { welcome: true });
   await fresh(page);
   await page.evaluate((line) => {
     const e = (window as any).__nx.ed;
@@ -73,7 +73,7 @@ test('a web address is a link to it, over its words', async ({ page }) => {
 
 test('a reference goes to the page of what it refers to; a numbered formula’s number is text too', async ({ page }) => {
   test.setTimeout(180_000);
-  await open(page);
+  await open(page, '', { welcome: true });
   // (the welcome note: Parseval's formula is (1), and the proof under it refers to it)
   const pages = await pdfText(page);
   const at = pages.findIndex((p) => p.text.some((t) => t.text === '(1)' && t.x > 400));
@@ -87,7 +87,7 @@ test('a reference goes to the page of what it refers to; a numbered formula’s 
 
 test('\\pagebreak starts a new page in the PDF: what follows it is on the next sheet, and the break itself nowhere', async ({ page }) => {
   test.setTimeout(120_000);
-  await open(page);
+  await open(page, '', { welcome: true });
   await fresh(page);
   await type(page, 'Problem one.');
   await page.keyboard.press('Enter');

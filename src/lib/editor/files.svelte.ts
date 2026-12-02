@@ -106,8 +106,15 @@ export class NoteFiles {
     try {
       const row = this.ed.file.id ? await L.loadNote(this.ed.file.id) : null;
       if (row) this.ed.handle = row.handle;
-      else if (this.ed.file.name !== 'welcome' || this.ed.dirty) await this.keepInBrowser();
+      // (not the welcome note, or an empty one, till they're edited: nothing of the user's yet)
+      else if (this.ed.dirty || (this.ed.file.name !== 'welcome' && !this.empty())) await this.keepInBrowser();
     } catch {}
+  }
+
+  /** Nothing written in the note: a line, empty. */
+  private empty() {
+    const bs = this.ed.doc.blocks;
+    return bs.length === 1 && !bs[0].items.length;
   }
 
   /** Browser: open one of the notes kept here. */
