@@ -46,7 +46,7 @@ export class Palette {
       return (q ? rank(ns.map((n) => n.name), q, () => 0, (n) => ns.find((m) => m.name === n)!.desc) : ns.map((n) => n.name)).map((n) => ns.find((m) => m.name === n)!);
     }
     if (p.ctx === 'ref') {
-      const ts = this.ed.refTargets();
+      const ts = this.ed.refs.refTargets();
       // (in the note's order, nothing typed: not by use, which says little about what to refer to)
       return (q ? rank(ts.map((t) => t.name), q, () => 0, (n) => ts.find((t) => t.name === n)!.desc) : ts.map((t) => t.name)).map((n) => ({ name: n, desc: ts.find((t) => t.name === n)!.desc }));
     }
@@ -376,9 +376,9 @@ export class Palette {
       return this.putLink(to, false);
     }
     if (p.ctx === 'ref') {
-      const ts = this.ed.refTargets();
+      const ts = this.ed.refs.refTargets();
       const t = ts.find((t) => t.name === q) ?? ts.find((t) => t.name === name);
-      if (t) this.ed.insertRef(t.id);
+      if (t) this.ed.refs.insertRef(t.id);
       else this.ed.flash(ts.length ? `nothing called ${q} to refer to` : 'nothing to refer to yet (number a display formula or add a theorem first)');
       return;
     }
@@ -406,7 +406,7 @@ export class Palette {
       const at = M.gridAt(item.root, this.ed.mc), acts = at ? gridActions(at.node.name) : [];
       const ga = acts.find(([, n]) => n === q) ?? acts.find(([, n]) => n === name);
       if (ga) return picks(ga[1]), this.ed.menus.matrixCommand(ga[0]);
-      if (name === 'eval' || (q === 'eval' && !MATH_PALETTE.eval)) return picks('eval'), this.ed.workOut();
+      if (name === 'eval' || (q === 'eval' && !MATH_PALETTE.eval)) return picks('eval'), this.ed.mathEd.workOut();
       this.ed.checkpoint();
       // Exact names win over the highlighted suggestion; user snippets win over built-ins.
       const user = this.ed.config.snippets.math;
@@ -507,18 +507,18 @@ export class Palette {
       { name: 'texthighlight', desc: 'highlight text ==…==  ctrl+shift+h', run: () => this.ed.toggleStyle('h'), keep: true },
       { name: 'todo', desc: 'checkbox: [ ] at the start of a line (ctrl+enter ticks it)', run: () => this.ed.toggleTasks(), keep: true },
       ...BOX_KINDS.map((k): PaletteEntry => ({ name: k, desc: BOX_DESC[k], run: () => this.ed.setBox(k), keep: true, tags: 'box environment structure' })),
-      { name: 'number', desc: 'number the display formula here: (1), (2)…', run: () => this.ed.toggleEqNumber() },
+      { name: 'number', desc: 'number the display formula here: (1), (2)…', run: () => this.ed.refs.toggleEqNumber() },
       { name: 'ref', desc: 'refer to a numbered formula or theorem: (3), Theorem 2', run: () => this.openPalette('ref') },
       {
         name: 'numberwithin',
         desc: this.ed.config.numbering === 'heading' ? 'number through the note again: (12), Theorem 7' : 'number within each # heading: (2.5), Theorem 2.3 (this note only)',
-        run: () => this.ed.toggleNumbering(),
+        run: () => this.ed.refs.toggleNumbering(),
         tags: 'numbering setting',
       },
       {
         name: 'numberheadings',
         desc: this.ed.config.headings ? 'stop numbering the headings' : 'number the headings: 1, 1.1, 1.1.1 ({-} at the end of one leaves it out; this note only)',
-        run: () => this.ed.toggleHeadingNumbers(),
+        run: () => this.ed.refs.toggleHeadingNumbers(),
         tags: 'numbering setting section',
       },
       { name: 'link', desc: 'link to a note with [[note name]] (web addresses become links on their own)', run: () => (this.ed.typeText('[[]]', 2), this.ed.config.suggestNotes && this.openNotes(false)) },

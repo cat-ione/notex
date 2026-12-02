@@ -7,7 +7,7 @@ import { imageSrc, pickImageFiles } from '../images';
 import * as M from '../math/edit';
 import { toLatex } from '../math/latex';
 import { parseLatex } from '../math/parse';
-import { block, chars, cloneRow, isFigure, uid, type Block, type Doc, type Item } from '../model';
+import { block, chars, cloneRow, isFigure, uid, type Doc, type Item } from '../model';
 import { parsePaste, type PastedBlock } from '../paste';
 import { cellSpans, rowMarkdown, separatorLine } from '../tables';
 import type { Editor } from '../editor.svelte';

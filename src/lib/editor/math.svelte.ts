@@ -2,10 +2,14 @@
 // a matrix's rows and columns, the selection within it), and the tips for it. Part of the Editor
 // (see editor.svelte.ts); the formula's caret and selection stay there (ed.mc, ed.msel).
 
+import { untrack } from 'svelte';
 import type { Editor } from '../editor.svelte';
 import { CMDS, GREEK_LEADER, OPENERS, SUB_GROUPS } from '../math/defs';
 import * as M from '../math/edit';
-import { type MCmd, type MRow, cmd, sym } from '../model';
+import { type MathItem, type MCmd, type MRow, cmd, sym } from '../model';
+import { define, definitions, evaluate, isValueTex, noDefs, valueTex } from '../math/evaluate';
+import { parseLatex } from '../math/parse';
+import type { Defs } from '../math/read';
 import { type MCursor, toLatex } from '../math/latex';
 
 export class MathTyping {
@@ -102,7 +106,7 @@ export class MathTyping {
       case 'Down': case 'A-j': M.moveVert(root, cur, 'down'); return true;
       case 'Home': cur.path = []; cur.off = 0; return true;
       case 'End': cur.path = []; cur.off = root.length; return true;
-      case 'C-Enter': this.ed.workOut(); return true;
+      case 'C-Enter': this.workOut(); return true;
       case 'Tab': if (!M.nextSlot(root, cur)) this.ed.exitMath(true); return true;
       case 'S-Tab': if (!M.prevSlot(root, cur)) this.ed.exitMath(false); return true;
       case 'C-z': this.ed.undo(); return true;
@@ -249,5 +253,72 @@ export class MathTyping {
       case 'S-Home': cur.off = 0; return;
       case 'S-End': cur.off = row.length; return;
     }
+  }
+
+  // ── working a formula out, with what the note defines ──
+
+  /**
+   * What the note defines (a = 2, f(x) = …), for its graphs: worked out again after an edit,
+   * only in a note with a graph, and the very same while the formulas that define things are
+   * (so a graph isn't drawn again for every key typed elsewhere).
+   */
+  plotDefs = $derived.by((): Defs | null => {
+    void this.ed.version;
+    return untrack(() => this.graphDefs());
+  });
+  private defsMemo: { edits: number; key: string; defs: Defs | null } | null = null;
+  private graphDefs(): Defs | null {
+    const memo = this.defsMemo;
+    if (memo?.edits === this.ed.edits) return memo.defs;
+    const graphs = this.ed.doc.blocks.some((b) => b.shapes?.some((s) => s.k === 'plot')) || !!this.ed.doc.ink?.some((s) => s.k === 'plot');
+    const fs: string[] = [];
+    if (graphs)
+      for (const blk of this.ed.doc.blocks)
+        for (const it of blk.items) if (it.t === 'm' && it.root.some((n) => n.k === 'sym' && n.v === '=')) fs.push(toLatex(it.root));
+    const key = graphs ? fs.join('\n') : '';
+    const defs = !graphs ? null : memo?.key === key && memo.defs ? memo.defs : definitions(fs);
+    this.defsMemo = { edits: this.ed.edits, key, defs };
+    return defs;
+  }
+
+  /** The note's definitions (a = 2, f(x) = x^2…) from its formulas before `upTo` (all of them: none given). */
+  definitionsBefore(upTo: MathItem | null): Defs {
+    const before: string[] = [];
+    outer: for (const blk of this.ed.doc.blocks)
+      for (const it of blk.items) {
+        if (it === upTo) break outer;
+        if (it.t === 'm' && it.root.some((n) => n.k === 'sym' && n.v === '=')) before.push(toLatex(it.root));
+      }
+    return definitions(before);
+  }
+
+  /**
+   * Ctrl+enter in a formula: what it says worked out, with what the note defines before it
+   * (a = 2, f(x) = x^2): `= value` put after it, or after an = it ends with. Again on one
+   * worked out (2 + 3 = 5): brought up to date.
+   */
+  workOut() {
+    const item = this.ed.mathItem;
+    if (!item) return;
+    const root = item.root;
+    const eqs = root.flatMap((n, k) => (n.k === 'sym' && n.v === '=' ? [k] : []));
+    const after = (k: number) => (k < 0 ? 0 : eqs[k] + 1);
+    // what to work out: after the last =, or (ending with =, or with a value worked out before) the part before it
+    let from = after(eqs.length - 1), to = root.length;
+    const onEq = eqs.length > 0 && (from === root.length || isValueTex(toLatex(root.slice(from))));
+    if (onEq) (to = eqs.at(-1)!), (from = after(eqs.length - 2));
+    const tex = toLatex(root.slice(from, to));
+    const r = evaluate(tex, this.definitionsBefore(item));
+    // (a = 2 itself: what it defines is for the formulas after it)
+    if ('error' in r && onEq && eqs.length === 1 && define(toLatex(root), noDefs())) return this.ed.flash('this formula defines a value that later formulas can use');
+    if ('error' in r) return this.ed.flash(r.error);
+    this.ed.checkpoint();
+    this.ed.msel = null;
+    // (decimals in, decimals out: 0.1 + 0.2 is 0.3, not 3/10)
+    const value = valueTex(r.value, /\d\.\d/.test(tex));
+    if (onEq) root.splice(to + 1);
+    const cur: MCursor = { path: [], off: root.length };
+    M.insertParsed(root, cur, parseLatex(onEq ? value : `=${value}`));
+    this.ed.mc = { path: [], off: root.length };
   }
 }

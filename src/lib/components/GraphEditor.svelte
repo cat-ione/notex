@@ -28,7 +28,7 @@
   const items = $derived(note?.blk.items ?? []);
   const rows = $derived(rowsOf(items));
   const label = $derived(note ? g.label(note.blk.items) : '');
-  const spec = $derived(shape ? parsePlot(label, { defs: ed.plotDefs, values: shape.params, tables: g.tables, meets: shape.meets }) : null);
+  const spec = $derived(shape ? parsePlot(label, { defs: ed.mathEd.plotDefs, values: shape.params, tables: g.tables, meets: shape.meets }) : null);
   const cur = $derived(note ? g.row() : -1);
 
   /** Each row's function in what the graph reads (-1: none, as a = 2, which only gives a letter a value). */
@@ -514,7 +514,7 @@
         <!-- svelte-ignore a11y_no_static_element_interactions -->
         <div class="pane" class:three={spec?.three} bind:clientWidth={W} bind:clientHeight={H} onpointerdown={paneDown} onpointermove={paneMove} onpointerup={paneUp} onpointercancel={paneUp} onpointerleave={() => (hover = null)} onwheel={paneWheel} oncontextmenu={(e) => e.preventDefault()}>
           <svg width={W} height={H} viewBox="0 0 {W} {H}" role="img" aria-label="the graph">
-            <SketchShapes shapes={[big]} sel={spec?.three ? [BIG] : []} defs={ed.plotDefs} turning={turnView ? { id: BIG, view: turnView } : null} bare />
+            <SketchShapes shapes={[big]} sel={spec?.three ? [BIG] : []} defs={ed.mathEd.plotDefs} turning={turnView ? { id: BIG, view: turnView } : null} bare />
             {#if drawnGeom && shape}
               <!-- the marked points (crossings, turns), the point traced, and the coordinates shown -->
               <g class="trace">

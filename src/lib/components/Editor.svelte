@@ -527,9 +527,9 @@
         <!-- (a slide: its page behind what's drawn on it, as it is however tall the diagram's made) -->
         {#if blk.src}<image class="slide" href={blk.src} x="0" y="0" width={blk.w ?? 720} height={blk.h ?? 280} preserveAspectRatio="xMidYMin meet" />{/if}
         {#if on}
-          <SketchShapes shapes={blk.shapes ?? []} defs={ed.plotDefs} onslide={(id, n, v, first) => ed.sketch.slide(id, n, v, first)} ontype={(id, n, v, r) => ed.sketch.typeSlider(id, n, v, r)} sel={ed.sketch.sel} draft={ed.sketch.draft} marquee={ed.sketch.marquee} lasso={ed.sketch.lasso} snapAt={ed.sketch.snapAt} handles={ed.sketch.handles()} selBox={ed.sketch.selBox} editing={ed.sketch.editing} live={ed.sketch.editing && ed.noteEd.liveLabel(ed.sketch.editing)} turning={ed.sketch.turning} big={ed.pointer !== 'mouse'} />
+          <SketchShapes shapes={blk.shapes ?? []} defs={ed.mathEd.plotDefs} onslide={(id, n, v, first) => ed.sketch.slide(id, n, v, first)} ontype={(id, n, v, r) => ed.sketch.typeSlider(id, n, v, r)} sel={ed.sketch.sel} draft={ed.sketch.draft} marquee={ed.sketch.marquee} lasso={ed.sketch.lasso} snapAt={ed.sketch.snapAt} handles={ed.sketch.handles()} selBox={ed.sketch.selBox} editing={ed.sketch.editing} live={ed.sketch.editing && ed.noteEd.liveLabel(ed.sketch.editing)} turning={ed.sketch.turning} big={ed.pointer !== 'mouse'} />
         {:else}
-          <SketchShapes shapes={blk.shapes ?? []} defs={ed.plotDefs} onslide={(id, n, v, first) => ed.sketch.slide(id, n, v, first)} ontype={(id, n, v, r) => ed.sketch.typeSlider(id, n, v, r)} />
+          <SketchShapes shapes={blk.shapes ?? []} defs={ed.mathEd.plotDefs} onslide={(id, n, v, first) => ed.sketch.slide(id, n, v, first)} ontype={(id, n, v, r) => ed.sketch.typeSlider(id, n, v, r)} />
         {/if}
       </svg>
       {#if !blk.shapes?.length && !on && !blk.src}<span class="dhint">{ed.input === 'mouse' ? 'an empty diagram: click it to draw' : 'an empty diagram: ctrl+shift+d to draw'}</span>{/if}

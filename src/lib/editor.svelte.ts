@@ -15,12 +15,11 @@
 // right-click menu, a drawing's note, layout, the file, paper, the palette), each holding
 // the editor as the Sketcher does.
 
-import { tick, untrack } from 'svelte';
+import { tick } from 'svelte';
 import { type ArrowGeo } from './arrows';
 import { INKS, type MarkGeo } from './marks';
 import { inlineItems } from './paste';
-import { docToMarkdown } from './mdfile';
-import { BOLD, CODE, HIGHLIGHT, ITALIC, LINK, MARK, OBJ, STRIKE, TAG, closesFence, fenceOf, headingOf, parseInline, ruleBlock, unnumberedOf, type Link, type Tag } from './markdown';
+import { BOLD, CODE, HIGHLIGHT, ITALIC, LINK, MARK, OBJ, STRIKE, TAG, closesFence, fenceOf, headingOf, parseInline, ruleBlock, unnumberedOf } from './markdown';
 import { settingsOf, withMarkdown, type FileParts } from './format';
 import { welcomeDoc } from './welcome';
 import * as F from './files';
@@ -30,10 +29,8 @@ import * as C from './config';
 import { inkRects, measure, relTo, union, type Rect } from './geom';
 import * as M from './math/edit';
 import { CMDS, MATH_PALETTE, MATRICES } from './math/defs';
-import { parseLatex } from './math/parse';
-import { define, definitions, evaluate, isValueTex, noDefs, valueTex } from './math/evaluate';
-import type { Defs } from './math/read';
-import { toLatex, type MCursor, type MSelRange, type Step } from './math/latex';
+import { definitions } from './math/evaluate';
+import { type MCursor, type MSelRange, type Step } from './math/latex';
 import { Sketcher, type Tool } from './sketch/sketcher.svelte';
 import { Palette } from './editor/palette.svelte';
 import { Paper } from './editor/paper.svelte';
@@ -50,9 +47,10 @@ import { Finder } from './editor/find.svelte';
 import { Links } from './editor/links.svelte';
 import { Sections } from './editor/sections.svelte';
 import { Clipboard } from './editor/clipboard.svelte';
+import { References } from './editor/refs.svelte';
 import { Tables } from './editor/tables.svelte';
 import { labelled } from './sketch/shapes';
-import { block, BOX_NAME, ch, chars, cmd, isFigure, isListKind, isRefItem, MAX_INDENT, math, plainCopy, NUMBERED_BOX, OWN_COUNT, sym, uid, type BoxKind, type MSym, type Attach, type Char, type Block, type Mark, type MarkKind, type BlockKind, type Doc, type Id, type Item, type MathItem, type MCmd, type MRow } from './model';
+import { block, ch, chars, cmd, isFigure, isListKind, isRefItem, MAX_INDENT, math, plainCopy, OWN_COUNT, sym, uid, type BoxKind, type Attach, type Char, type Block, type Mark, type MarkKind, type BlockKind, type Doc, type Id, type Item, type MathItem, type MCmd, type MRow } from './model';
 import { GIVEN, headingNumbers, numberLabels, parseMarker, type Numbering } from './numbering';
 
 export type Mode = 'text' | 'math' | 'pick' | 'style' | 'hint' | 'palette' | 'sketch';
@@ -165,6 +163,7 @@ export class Editor {
   links = new Links(this);
   sections = new Sections(this);
   clipboard = new Clipboard(this);
+  refs = new References(this);
   drawings = new Drawings(this);
   menus = new Menus(this);
   noteEd = new NoteTyping(this);
@@ -428,7 +427,7 @@ export class Editor {
       this.markDirty();
       this.derive();
       // (numbers may have moved: references say what they point at now)
-      this.relabelRefs();
+      this.refs.relabelRefs();
     } else if (this.frame) this.frame = { rects: new Map(), ink: new Map() };
     // the caret out of folded sections
     if (this.b !== NOTE_B && this.doc.blocks[this.b]) this.sections.keepOutOfFolds(this.lastB);
@@ -476,6 +475,11 @@ export class Editor {
       }
     }
     if (this.frame) this.frame = { rects: new Map(), ink: new Map() };
+  }
+
+  /** The block's cached snapshot, if it has one (what it holds now: any change forgets it). */
+  cachedSnap(blk: Block): Block | undefined {
+    return this.blockSnaps.get(blk);
   }
 
   /** A plain snapshot of a block, shared while the block doesn't change. */
@@ -2313,161 +2317,8 @@ export class Editor {
   }
 
   /** Switch a note's setting to `value`: the note's own, unless that's what all notes have. */
-  private switchNoteSetting(key: C.NoteKey, value: unknown) {
+  switchNoteSetting(key: C.NoteKey, value: unknown) {
     this.setNoteSetting(key, value === C.getPath(this.globalConfig, key) ? undefined : value);
-  }
-
-  /** Number formulas and boxes within each # heading, (2.5) and Theorem 2.3, or through the note. */
-  toggleNumbering() {
-    const within = this.config.numbering !== 'heading';
-    this.switchNoteSetting('numbering', within ? 'heading' : 'through');
-    this.flash(within ? 'numbering restarts at each heading, like (2.5) and Theorem 2.3' : 'numbering runs through the whole note, like (1) and Theorem 1');
-  }
-
-  /** Number this note's headings, 2 and 2.1 ({-} at a heading's end leaves it out), or not. */
-  toggleHeadingNumbers() {
-    const on = !this.config.headings;
-    this.switchNoteSetting('headings', on);
-    this.flash(on ? 'headings numbered 1, 1.1, … (add {-} to a heading to skip it)' : 'headings not numbered');
-  }
-
-  /** References show what they point at now (a renumbering, or a target gone: ?). */
-  private relabelRefs() {
-    const labels = this.labels;
-    for (const blk of this.doc.blocks) {
-      // a block's cached snapshot is what it holds now (any change forgets it), and walking
-      // it is far quicker than reading every character through the live block's proxies
-      const snap = this.blockSnaps.get(blk);
-      const items = snap && snap.items.length === blk.items.length ? snap.items : blk.items;
-      for (let o = 0; o < items.length; o++)
-        if (isRefItem(items[o])) {
-          const s = (blk.items[o] as MathItem).root[0] as MSym;
-          const want = labels.get(s.ref!) ?? (/^\(/.test(s.v) ? '(?)' : '??');
-          if (s.v !== want) (s.v = want), this.forget(blk);
-        }
-    }
-  }
-
-  /** Number the display formula at the caret (or take its number off). */
-  toggleEqNumber() {
-    const m = this.mathItem ?? (this.blk.items[0]?.t === 'm' ? (this.blk.items[0] as MathItem) : null);
-    if (!m || !m.display) return this.flash('put the caret on a display formula ($$) to number it');
-    this.checkpoint();
-    if (m.num) delete m.num;
-    else m.num = true;
-    this.forgetBlock(this.blk);
-  }
-
-  /** Everything a reference can point at, in the note's order: numbered boxes and display formulas. */
-  refTargets(): { id: Id; name: string; desc: string; b: number }[] {
-    const out: { id: Id; name: string; desc: string; b: number }[] = [];
-    const labels = this.labels, seen = new Set<string>();
-    const unique = (n: string) => {
-      let k = n, i = 2;
-      while (seen.has(k)) k = `${n} ${i++}`;
-      seen.add(k);
-      return k;
-    };
-    this.doc.blocks.forEach((blk, b) => {
-      const box = blk.box;
-      if (box && NUMBERED_BOX.has(box.k) && this.boxStarts(b))
-        out.push({ id: box.id, name: unique(labels.get(box.id)!.toLowerCase()), desc: plainText(blk.items).replace(OBJ, '…').slice(0, 60), b });
-      const m = blk.items[0];
-      if (m?.t === 'm' && m.display && m.root.length) {
-        const tex = toLatex(m.root).replace(/\s+/g, ' ').trim();
-        out.push({ id: m.id, name: unique(labels.get(m.id) ?? 'formula'), desc: tex.slice(0, 60) + (m.num ? '' : '  (numbers it)'), b });
-      }
-    });
-    return out;
-  }
-
-  /** A reference to `id` at the caret (an unnumbered formula gets its number). */
-  insertRef(id: Id) {
-    this.checkpoint();
-    for (const blk of this.doc.blocks) {
-      const m = blk.items[0];
-      if (m?.t === 'm' && m.id === id && !m.num) (m.num = true), this.forgetBlock(blk);
-    }
-    const label = this.labels.get(id) ?? '?';
-    this.deleteSelection();
-    this.blk.items.splice(this.o, 0, math([{ k: 'sym', id: uid(), v: label, ref: id }]));
-    this.o++;
-  }
-
-  /** Go to what a reference points at. */
-  followRef(id: Id) {
-    const b = this.doc.blocks.findIndex((x) => x.box?.id === id || x.items[0]?.id === id);
-    if (b < 0) return this.flash('its target was deleted');
-    this.sections.unfoldTo(b);
-    this.anchor = null;
-    this.setMode('text');
-    this.b = b;
-    this.o = 0;
-  }
-
-  /**
-   * What the note defines (a = 2, f(x) = …), for its graphs: worked out again after an edit,
-   * only in a note with a graph, and the very same while the formulas that define things are
-   * (so a graph isn't drawn again for every key typed elsewhere).
-   */
-  plotDefs = $derived.by((): Defs | null => {
-    void this.version;
-    return untrack(() => this.graphDefs());
-  });
-  private defsMemo: { edits: number; key: string; defs: Defs | null } | null = null;
-  private graphDefs(): Defs | null {
-    const memo = this.defsMemo;
-    if (memo?.edits === this.edits) return memo.defs;
-    const graphs = this.doc.blocks.some((b) => b.shapes?.some((s) => s.k === 'plot')) || !!this.doc.ink?.some((s) => s.k === 'plot');
-    const fs: string[] = [];
-    if (graphs)
-      for (const blk of this.doc.blocks)
-        for (const it of blk.items) if (it.t === 'm' && it.root.some((n) => n.k === 'sym' && n.v === '=')) fs.push(toLatex(it.root));
-    const key = graphs ? fs.join('\n') : '';
-    const defs = !graphs ? null : memo?.key === key && memo.defs ? memo.defs : definitions(fs);
-    this.defsMemo = { edits: this.edits, key, defs };
-    return defs;
-  }
-
-  /** The note's definitions (a = 2, f(x) = x^2…) from its formulas before `upTo` (all of them: none given). */
-  definitionsBefore(upTo: MathItem | null): Defs {
-    const before: string[] = [];
-    outer: for (const blk of this.doc.blocks)
-      for (const it of blk.items) {
-        if (it === upTo) break outer;
-        if (it.t === 'm' && it.root.some((n) => n.k === 'sym' && n.v === '=')) before.push(toLatex(it.root));
-      }
-    return definitions(before);
-  }
-
-  /**
-   * Ctrl+enter in a formula: what it says worked out, with what the note defines before it
-   * (a = 2, f(x) = x^2): `= value` put after it, or after an = it ends with. Again on one
-   * worked out (2 + 3 = 5): brought up to date.
-   */
-  workOut() {
-    const item = this.mathItem;
-    if (!item) return;
-    const root = item.root;
-    const eqs = root.flatMap((n, k) => (n.k === 'sym' && n.v === '=' ? [k] : []));
-    const after = (k: number) => (k < 0 ? 0 : eqs[k] + 1);
-    // what to work out: after the last =, or (ending with =, or with a value worked out before) the part before it
-    let from = after(eqs.length - 1), to = root.length;
-    const onEq = eqs.length > 0 && (from === root.length || isValueTex(toLatex(root.slice(from))));
-    if (onEq) (to = eqs.at(-1)!), (from = after(eqs.length - 2));
-    const tex = toLatex(root.slice(from, to));
-    const r = evaluate(tex, this.definitionsBefore(item));
-    // (a = 2 itself: what it defines is for the formulas after it)
-    if ('error' in r && onEq && eqs.length === 1 && define(toLatex(root), noDefs())) return this.flash('this formula defines a value that later formulas can use');
-    if ('error' in r) return this.flash(r.error);
-    this.checkpoint();
-    this.msel = null;
-    // (decimals in, decimals out: 0.1 + 0.2 is 0.3, not 3/10)
-    const value = valueTex(r.value, /\d\.\d/.test(tex));
-    if (onEq) root.splice(to + 1);
-    const cur: MCursor = { path: [], off: root.length };
-    M.insertParsed(root, cur, parseLatex(onEq ? value : `=${value}`));
-    this.mc = { path: [], off: root.length };
   }
 
   /** Type `s` at the caret, the caret `back` characters before its end ([[|]]). */

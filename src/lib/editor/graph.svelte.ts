@@ -80,7 +80,7 @@ export class GraphEditing {
     this.ed.noteEd.editShape(id, lines.filter((l) => !rangeLine(l)).join('\n'));
     // (its functions' colours, on the rows that give them)
     const items = this.ed.noteEd.note?.blk.items ?? [];
-    const fns = this.rowFns(items, parsePlot(s.label ?? '', { defs: this.ed.plotDefs, values: s.params }));
+    const fns = this.rowFns(items, parsePlot(s.label ?? '', { defs: this.ed.mathEd.plotDefs, values: s.params }));
     const colors: Record<Id, string> = {}, hidden: Record<Id, true> = {};
     rowsOf(items).forEach(([a, b], r) => {
       const c = s.colors?.[fns[r]];
@@ -127,7 +127,7 @@ export class GraphEditing {
   spec(): PlotSpec | null {
     const n = this.ed.noteEd.note, s = this.shape;
     if (!n || !s) return null;
-    return parsePlot(this.label(n.blk.items), { defs: this.ed.plotDefs, values: s.params, tables: this.tables });
+    return parsePlot(this.label(n.blk.items), { defs: this.ed.mathEd.plotDefs, values: s.params, tables: this.tables });
   }
 
   // ── tables ──
@@ -208,7 +208,7 @@ export class GraphEditing {
   }
 
   /** The rows hidden, as the graph keeps them: by function (undefined: none). */
-  hiddenFor(items: Item[], spec = parsePlot(this.label(items), { defs: this.ed.plotDefs, values: this.shape?.params })): boolean[] | undefined {
+  hiddenFor(items: Item[], spec = parsePlot(this.label(items), { defs: this.ed.mathEd.plotDefs, values: this.shape?.params })): boolean[] | undefined {
     const fns = this.rowFns(items, spec), out: boolean[] = [];
     rowsOf(items).forEach((_, r) => {
       if (fns[r] >= 0 && this.rowHidden(items, r)) out[fns[r]] = true;
@@ -217,7 +217,7 @@ export class GraphEditing {
   }
 
   /** The rows' colours as the graph keeps them: each function's, in the order it reads them (undefined: none of its own). */
-  colorsFor(items: Item[], spec = parsePlot(this.label(items), { defs: this.ed.plotDefs, values: this.shape?.params })): (string | null)[] | undefined {
+  colorsFor(items: Item[], spec = parsePlot(this.label(items), { defs: this.ed.mathEd.plotDefs, values: this.shape?.params })): (string | null)[] | undefined {
     const fns = this.rowFns(items, spec), out: (string | null)[] = [];
     rowsOf(items).forEach((_, r) => {
       const c = this.rowColor(items, r);

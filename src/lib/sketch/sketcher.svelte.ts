@@ -987,7 +987,7 @@ export class Sketcher {
   /** A 2D graph as it's laid out (its ranges and plotting area), or null for a 3D one. */
   private graphView(s: Shape) {
     if (s.k !== 'plot') return null;
-    const spec = parsePlot(s.label ?? '', { defs: this.ed.plotDefs, values: s.params, hidden: s.hidden, tables: s.tables, meets: s.meets });
+    const spec = parsePlot(s.label ?? '', { defs: this.ed.mathEd.plotDefs, values: s.params, hidden: s.hidden, tables: s.tables, meets: s.meets });
     return spec.three ? null : plotGeometry(spec, s, 60);
   }
 
@@ -1006,7 +1006,7 @@ export class Sketcher {
     const s = this.selected[0];
     if (s?.k !== 'plot' || !s.label?.trim()) return false;
     // (a 3D graph: round its middle)
-    const spec = parsePlot(s.label, { defs: this.ed.plotDefs, values: s.params, hidden: s.hidden, tables: s.tables, meets: s.meets });
+    const spec = parsePlot(s.label, { defs: this.ed.mathEd.plotDefs, values: s.params, hidden: s.hidden, tables: s.tables, meets: s.meets });
     if (spec.three) {
       const p = this.toSurface(e);
       if (p.x < s.x || p.x > s.x + s.w || p.y < s.y || p.y > s.y + s.h) return false;
@@ -1103,7 +1103,7 @@ export class Sketcher {
     const t: Target = blk ? { kind: 'block', id: blk.id } : { kind: 'free' };
     const shape = this.shapes(t).find((s) => s.id === id);
     if (!shape || shape.k !== 'plot') return;
-    const spec = parsePlot(shape.label ?? '', { defs: this.ed.plotDefs, values: shape.params, hidden: shape.hidden, tables: shape.tables });
+    const spec = parsePlot(shape.label ?? '', { defs: this.ed.mathEd.plotDefs, values: shape.params, hidden: shape.hidden, tables: shape.tables });
     const was = spec.sliders?.find((q) => q.name === name);
     this.ed.checkpoint('style');
     let label = shape.label ?? '';

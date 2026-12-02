@@ -169,7 +169,7 @@ export class PointerInput {
     // a reference: ctrl+click follows it; a click puts the caret beside it (it's one thing)
     if (h.math && isRefItem(h.math.item) && !e.shiftKey) {
       if (e.ctrlKey || e.metaKey) {
-        this.ed.followRef((h.math.item.root[0] as MSym).ref!);
+        this.ed.refs.followRef((h.math.item.root[0] as MSym).ref!);
         this.ed.touch();
         return;
       }
