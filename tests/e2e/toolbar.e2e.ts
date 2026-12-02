@@ -261,3 +261,35 @@ test('the buttons stay put as the note is saved and changed', async ({ page }) =
   await expect.poll(() => ed(page, (e) => e.dirty)).toBe(false);
   expect(await at()).toBe(saved);
 });
+
+test('focus mode hides both bars and fades the other paragraphs; again, all as it was, the settings untouched', async ({ page }) => {
+  await type(page, 'one');
+  await page.keyboard.press('Enter');
+  await type(page, 'two');
+  const opacity = (n: number) => page.locator('.block').nth(n).evaluate((e) => Number(getComputedStyle(e).opacity));
+  await page.keyboard.press('Control+Shift+f');
+  await expect(page.locator('.toolbar')).toBeHidden();
+  await expect(page.locator('.status')).toBeHidden();
+  await expect.poll(() => opacity(0)).toBeLessThan(0.5);
+  expect(await opacity(1)).toBe(1);
+  // (the caret goes up: that paragraph comes forward)
+  await page.keyboard.press('ArrowUp');
+  await expect.poll(() => opacity(0)).toBe(1);
+  await expect.poll(() => opacity(1)).toBeLessThan(0.5);
+  expect(await ed(page, (e) => [e.globalConfig.ui.toolbar, e.globalConfig.ui.statusBar])).toEqual([true, true]);
+  await page.keyboard.press('Control+Shift+f');
+  await expect(page.locator('.toolbar')).toBeVisible();
+  await expect(page.locator('.status')).toBeVisible();
+  await expect.poll(() => opacity(1)).toBe(1);
+});
+
+test('focus mode with fading off in the settings only hides the bars', async ({ page }) => {
+  await type(page, 'one');
+  await page.keyboard.press('Enter');
+  await type(page, 'two');
+  await page.evaluate(() => { const e = (window as any).__nx.ed; e.updateConfig({ ui: { ...e.globalConfig.ui, focusFade: false } }); });
+  await page.keyboard.press('Control+Shift+f');
+  await expect(page.locator('.toolbar')).toBeHidden();
+  await page.waitForTimeout(400);
+  expect(await page.locator('.block').first().evaluate((e) => Number(getComputedStyle(e).opacity))).toBe(1);
+});

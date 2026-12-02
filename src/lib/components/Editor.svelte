@@ -624,7 +624,7 @@
     ondragover={(e) => e.dataTransfer?.types.includes('Files') && e.preventDefault()}
     ondrop={(e) => ed.clipboard.dropFiles(e)}
   >
-    <div class="page" bind:this={page}>
+    <div class="page" class:focusing={ed.focus && ed.config.ui.focusFade && !ed.paper.printing} bind:this={page}>
       <MarkLayer {ed} under />
       {#if ed.mathFrame}
         {@const r = ed.mathFrame}
@@ -1332,6 +1332,13 @@
   .ch.mk {
     color: var(--muted);
     opacity: 0.8;
+  }
+  /* focus mode: the paragraph being typed in, the rest faded */
+  .page.focusing .block {
+    transition: opacity 0.25s;
+  }
+  .page.focusing .block:not(.current) {
+    opacity: 0.3;
   }
   /* a horizontal line (--- alone on a line): its dashes hidden but where the caret is */
   .block.rule::after {

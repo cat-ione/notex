@@ -46,8 +46,11 @@ export type Config = {
   rememberCommands: boolean;
   /** Typing [[ lists the notes to link to (and the notes that link here are a command away). */
   suggestNotes: boolean;
-  /** The bars around the page: the toolbar (and whether it fades while you type) and the status bar. */
-  ui: { toolbar: boolean; fadeToolbar: boolean; statusBar: boolean };
+  /**
+   * The bars around the page: the toolbar (and whether it fades while you type) and the status
+   * bar; and whether focus mode (ctrl+shift+f) fades the paragraphs but the one being typed in.
+   */
+  ui: { toolbar: boolean; fadeToolbar: boolean; statusBar: boolean; focusFade: boolean };
   /**
    * Drawing: a pen put on the note draws on it (else only while drawing, ctrl+shift+d);
    * a finger draws (`draw`), scrolls (`scroll`), or draws until a pen has been used (`auto`).
@@ -95,7 +98,7 @@ export const DEFAULT_CONFIG: Config = {
   tips: true,
   typing: { latexScripts: true, autoMath: true, pairBrackets: true, pairMarkdown: true, substitutions: { ...SUB_DEFAULTS } },
   pdf: { theme: 'paper', paper: 'A4' },
-  ui: { toolbar: true, fadeToolbar: true, statusBar: true },
+  ui: { toolbar: true, fadeToolbar: true, statusBar: true, focusFade: true },
   highlightCode: true,
   rememberCommands: true,
   suggestNotes: true,

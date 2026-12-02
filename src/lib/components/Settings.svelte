@@ -71,6 +71,12 @@
       change: () => ed.toggleBar('statusBar'),
     },
     {
+      label: 'focus mode',
+      tip: 'Focus mode (ctrl+shift+f or \\focus) hides both bars. Fades: the paragraphs you aren’t typing in are faded too. Bars only: just the bars.',
+      value: () => (ed.globalConfig.ui.focusFade ? 'fades' : 'bars only'),
+      change: () => ed.updateConfig({ ui: { ...ed.globalConfig.ui, focusFade: !ed.globalConfig.ui.focusFade } }),
+    },
+    {
       label: 'pen on the note',
       tip: 'Draws: putting a pen on the note starts drawing right away, and typing goes back to the text. Off: the pen only draws in drawing mode (ctrl+shift+d or the toolbar pen) and otherwise works like a mouse.',
       value: () => (ed.globalConfig.sketch.penDraws ? 'draws' : 'off'),

@@ -252,6 +252,7 @@ export function welcomeDoc(): Doc {
 
       P('Make it yours', 'h2'),
       P('Ctrl+, opens settings: themes (midnight, phosphor, paper), text size, page width, and which substitutions happen as you type. Tab switches between its three tabs: the app (bars, pen, substitutions), all notes, and this note, whose settings are saved with it (Delete resets one to match all notes).', 'li'),
+      P('Ctrl+Shift+F is focus mode: the bars go and every paragraph but the one you’re typing in fades. Press it again to come back.', 'li'),
       P('All of it is in a config file you can edit, with your own themes, snippets and CSS.', 'li'),
 
       P('Keep it and share it', 'h2'),

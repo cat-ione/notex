@@ -210,7 +210,13 @@ export class Editor {
   /** The settings for all notes (what's saved in the config). */
   globalConfig = $state<C.Config>(C.DEFAULT_CONFIG);
   /** The settings in use: those for all notes, with what this note sets for itself over them. */
-  config = $derived(C.forNote(this.globalConfig, this.doc?.settings));
+  config = $derived.by(() => {
+    const c = C.forNote(this.globalConfig, this.doc?.settings);
+    // (focus mode: the bars out of sight, their settings as they were)
+    return this.focus ? { ...c, ui: { ...c.ui, toolbar: false, statusBar: false } } : c;
+  });
+  /** Focus mode (ctrl+shift+f, \focus): the bars hidden, and (ui.focusFade) all but the caret's paragraph faded. */
+  focus = $state(false);
   showSettings = $state(false);
   settingsEditing = $state(false);
   /** Which page of the settings panel: the main list, or the substitutions. */
@@ -1284,6 +1290,11 @@ export class Editor {
       e.preventDefault();
       this.sections.toggleOutline();
       this.touch();
+      return;
+    }
+    if (k === 'C-S-f') {
+      e.preventDefault();
+      this.toggleFocus();
       return;
     }
     // zoom (as a browser's, but the page's: the toolbar and panels stay as they are)
@@ -2508,6 +2519,12 @@ export class Editor {
   /** Show or hide one of the bars around the page. */
   toggleBar(bar: 'toolbar' | 'statusBar') {
     this.updateConfig({ ui: { ...this.globalConfig.ui, [bar]: !this.globalConfig.ui[bar] } });
+  }
+
+  /** Focus mode on or off (see focus). */
+  toggleFocus() {
+    this.focus = !this.focus;
+    this.flash(this.focus ? 'focus mode: ctrl+shift+f or \\focus to leave it' : 'focus mode off');
   }
 
   // ───────────────────────── hints ─────────────────────────
