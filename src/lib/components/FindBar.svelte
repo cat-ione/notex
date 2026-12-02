@@ -65,13 +65,14 @@
         oninput={(e) => ed.finder.setFindQuery(e.currentTarget.value)}
         onkeydown={key}
         placeholder="find"
+        aria-label="find"
         spellcheck="false"
       />
-      <span class="count" class:none={ed.find.q && !n}>{ed.find.q ? (n ? `${ed.find.i + 1}/${n}` : 'none') : ''}</span>
-      <button data-tip="previous" data-tip-key="shift+enter" onclick={() => ed.finder.findGo(-1)} disabled={!n}>↑</button>
-      <button data-tip="next" data-tip-key="enter / F3" onclick={() => ed.finder.findGo(1)} disabled={!n}>↓</button>
-      <button data-tip="replace" data-tip-key="ctrl+h" class:on={ed.find.replace} onclick={() => ed.find && ((ed.find.replace = !ed.find.replace), ed.find.replace && requestAnimationFrame(() => withInput?.focus()))}>⇄</button>
-      <button data-tip="close" data-tip-key="esc" onclick={() => ed.finder.closeFind()}>✕</button>
+      <span class="count" aria-live="polite" class:none={ed.find.q && !n}>{ed.find.q ? (n ? `${ed.find.i + 1}/${n}` : 'none') : ''}</span>
+      <button data-tip="previous" aria-label="previous match" data-tip-key="shift+enter" onclick={() => ed.finder.findGo(-1)} disabled={!n}>↑</button>
+      <button data-tip="next" aria-label="next match" data-tip-key="enter / F3" onclick={() => ed.finder.findGo(1)} disabled={!n}>↓</button>
+      <button data-tip="replace" aria-label="find and replace" data-tip-key="ctrl+h" class:on={ed.find.replace} aria-pressed={ed.find.replace} onclick={() => ed.find && ((ed.find.replace = !ed.find.replace), ed.find.replace && requestAnimationFrame(() => withInput?.focus()))}>⇄</button>
+      <button data-tip="close" aria-label="close find" data-tip-key="esc" onclick={() => ed.finder.closeFind()}>✕</button>
     </div>
     {#if ed.find.replace}
       <div class="with">

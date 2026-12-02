@@ -174,7 +174,7 @@
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 <div class="scrim" onmousedown={(e) => e.target === e.currentTarget && close()}>
-  <div class="panel" transition:fly={{ y: 8, duration: 180, easing: cubicOut }} onkeydown={onKey}>
+  <div class="panel" role="dialog" aria-modal="true" aria-label="notes" tabindex="-1" transition:fly={{ y: 8, duration: 180, easing: cubicOut }} onkeydown={onKey}>
     <div class="title">notes <span>· kept in this browser{#if safe === false}, which may clear them: back them up{/if}</span></div>
     <div class="search"><span class="sigil">/</span><input bind:this={input} bind:value={query} placeholder="filter, or #tag" spellcheck="false" aria-label="filter notes" /></div>
     {#if words.at(-1)?.startsWith('#') && allTags.length}

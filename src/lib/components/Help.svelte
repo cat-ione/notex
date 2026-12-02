@@ -101,7 +101,7 @@
   ];
 </script>
 
-<div class="help">
+<div class="help" role="dialog" aria-label="keyboard shortcuts">
   <div class="title">keyboard shortcuts</div>
   <div class="grid">
     {#each sections as [name, rows]}

@@ -284,7 +284,7 @@
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 <div class="scrim" onmousedown={(e) => e.target === e.currentTarget && close()}>
-  <div class="panel" class:wide={ed.settingsEditing} class:mid={!ed.settingsEditing && ed.settingsView === 'subs'} transition:fly={{ y: 8, duration: 180, easing: cubicOut }}>
+  <div class="panel" role="dialog" aria-modal="true" aria-label="settings" class:wide={ed.settingsEditing} class:mid={!ed.settingsEditing && ed.settingsView === 'subs'} transition:fly={{ y: 8, duration: 180, easing: cubicOut }}>
     {#if ed.settingsEditing}
       <div class="title">config</div>
       <textarea bind:this={area} bind:value={text} spellcheck="false"></textarea>
@@ -297,7 +297,7 @@
       </div>
     {:else if ed.settingsView === 'subs'}
       <div class="title">
-        <button class="back" onclick={() => (ed.settingsView = 'main')} data-tip="back to settings">‹</button>
+        <button class="back" onclick={() => (ed.settingsView = 'main')} data-tip="back to settings" aria-label="back to settings">‹</button>
         substitutions <span>· replace text as you type</span>
       </div>
       <div class="section">built-in <span>· math</span></div>
@@ -316,7 +316,7 @@
           <span class="kind">{m.kind}</span>
           <span class="trigger">{m.trigger}</span>
           <span class="to">{m.to}</span>
-          <button class="del" tabindex="-1" data-tip="remove" onclick={(e) => { e.stopPropagation(); remove(m); }}>×</button>
+          <button class="del" tabindex="-1" data-tip="remove" aria-label="remove" onclick={(e) => { e.stopPropagation(); remove(m); }}>×</button>
         </div>
       {/each}
       <!-- svelte-ignore a11y_click_events_have_key_events -->
@@ -354,10 +354,10 @@
           <span class="label">{r.label}</span>
           {#if r.value}
             <span class="value" class:inherited={r.own && !r.own()}>
-              {#if r.own?.()}<button class="reset" tabindex="-1" data-tip="use the setting for all notes" onclick={(e) => { e.stopPropagation(); r.reset?.(); }}>↺</button>{/if}
-              <button tabindex="-1" onclick={(e) => { e.stopPropagation(); r.change?.(-1); }}>‹</button>
+              {#if r.own?.()}<button class="reset" tabindex="-1" data-tip="use the setting for all notes" aria-label="use the setting for all notes" onclick={(e) => { e.stopPropagation(); r.reset?.(); }}>↺</button>{/if}
+              <button tabindex="-1" aria-label="{r.label}: previous" onclick={(e) => { e.stopPropagation(); r.change?.(-1); }}>‹</button>
               {r.value()}
-              <button tabindex="-1" onclick={(e) => { e.stopPropagation(); r.change?.(1); }}>›</button>
+              <button tabindex="-1" aria-label="{r.label}: next" onclick={(e) => { e.stopPropagation(); r.change?.(1); }}>›</button>
             </span>
           {:else}
             <span class="hint">{typeof r.hint === 'function' ? r.hint() : r.hint} {ed.input === 'mouse' ? '›' : '⏎'}</span>

@@ -38,7 +38,7 @@
 <nav class="outline" class:low={ed.config.ui.toolbar} transition:fly={{ x: -8, duration: 140, easing: cubicOut }} onmousedown={(e) => e.stopPropagation()} aria-label="outline">
   <div class="top">
     <span class="sigil">≡</span> outline
-    <button class="close" data-tip="close" data-tip-key="ctrl+shift+o" onclick={() => ed.sections.toggleOutline()}>✕</button>
+    <button class="close" data-tip="close" aria-label="close the outline" data-tip-key="ctrl+shift+o" onclick={() => ed.sections.toggleOutline()}>✕</button>
   </div>
   <div class="list" bind:this={list}>
     {#each items as it, i (it.b)}

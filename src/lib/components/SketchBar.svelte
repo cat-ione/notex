@@ -54,24 +54,24 @@
   <span class="where">{where}</span>
   <div class="group">
     {#each TOOLS as t (t.tool)}
-      <button class:on={sk.tool === t.tool} data-tip={t.desc} data-tip-key={t.num ? `${t.key} / ${t.num}` : t.key} aria-label={NAMES[t.tool]} onpointerdown={act(() => ((sk.tool = t.tool), t.tool !== 'select' && (sk.sel = [])))}>{@render icon(t.tool)}</button>
+      <button class:on={sk.tool === t.tool} aria-pressed={sk.tool === t.tool} data-tip={t.desc} data-tip-key={t.num ? `${t.key} / ${t.num}` : t.key} aria-label={NAMES[t.tool]} onpointerdown={act(() => ((sk.tool = t.tool), t.tool !== 'select' && (sk.sel = [])))}>{@render icon(t.tool)}</button>
     {/each}
   </div>
   <div class="group">
     {#each INKS as c (c)}
-      <button class="ink" class:on={color === c} data-tip="{c || 'text'} colour" data-tip-key="c / shift+c" aria-label="{c || 'text'} colour" onpointerdown={act(() => sk.restyle({ color: c }))}>
+      <button class="ink" class:on={color === c} aria-pressed={color === c} data-tip="{c || 'text'} colour" data-tip-key="c / shift+c" aria-label="{c || 'text'} colour" onpointerdown={act(() => sk.restyle({ color: c }))}>
         <span style="background: {c ? inkVar(c) : 'var(--fg)'}"></span>
       </button>
     {/each}
   </div>
   <div class="group">
     {#each WIDTHS as w (w)}
-      <button class:on={width === w} data-tip={['thin', 'normal', 'bold'][w - 1]} data-tip-key="w" aria-label="{['thin', 'normal', 'bold'][w - 1]} lines" onpointerdown={act(() => sk.restyle({ width: w }))}>
+      <button class:on={width === w} aria-pressed={width === w} data-tip={['thin', 'normal', 'bold'][w - 1]} data-tip-key="w" aria-label="{['thin', 'normal', 'bold'][w - 1]} lines" onpointerdown={act(() => sk.restyle({ width: w }))}>
         <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><line x1="3" y1="8" x2="13" y2="8" style="stroke-width: {[1, 2, 3.5][w - 1]}" /></svg>
       </button>
     {/each}
-    <button class:on={dash} data-tip="dashed" data-tip-key="-" aria-label="dashed" onpointerdown={act(() => sk.restyle({ dash: !dash }))}>┄</button>
-    <button class:on={fill} data-tip="filled (boxes, ellipses, diamonds)" data-tip-key="f" aria-label="filled" onpointerdown={act(() => sk.restyle({ fill: !fill }))}>
+    <button class:on={dash} aria-pressed={dash} data-tip="dashed" data-tip-key="-" aria-label="dashed" onpointerdown={act(() => sk.restyle({ dash: !dash }))}>┄</button>
+    <button class:on={fill} aria-pressed={fill} data-tip="filled (boxes, ellipses, diamonds)" data-tip-key="f" aria-label="filled" onpointerdown={act(() => sk.restyle({ fill: !fill }))}>
       <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><rect class="fill" x="3" y="4" width="10" height="8" rx="1.5" /></svg>
     </button>
   </div>
@@ -83,7 +83,7 @@
   {#if sk.penSeen || matchMedia('(pointer: coarse)').matches}
     <div class="group">
       <!-- (fingers: draw, or scroll and leave the drawing to the pen) -->
-      <button class:on={sk.touchDraws} data-tip={sk.touchDraws ? 'fingers draw (tap to make them scroll)' : 'fingers scroll (tap to make them draw)'} aria-label="fingers draw" onpointerdown={act(() => ed.updateConfig({ sketch: { ...ed.globalConfig.sketch, touch: sk.touchDraws ? 'scroll' : 'draw' } }))}>
+      <button class:on={sk.touchDraws} aria-pressed={sk.touchDraws} data-tip={sk.touchDraws ? 'fingers draw (tap to make them scroll)' : 'fingers scroll (tap to make them draw)'} aria-label="fingers draw" onpointerdown={act(() => ed.updateConfig({ sketch: { ...ed.globalConfig.sketch, touch: sk.touchDraws ? 'scroll' : 'draw' } }))}>
         ☝{#if fingers === 'auto'}<span class="auto">a</span>{/if}
       </button>
     </div>

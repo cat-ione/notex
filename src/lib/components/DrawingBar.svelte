@@ -25,7 +25,8 @@
   // tooltip for an action (see Tooltip): what it does, its key, how else to do it
   const tip = (name: string, more = '') => {
     const a = acts.find((x) => x.name === name);
-    return a ? { 'data-tip': a.desc, 'data-tip-key': keyLabel(a.keys[0]), 'data-tip-more': more } : {};
+    // (the buttons show a symbol: what they do is their name, for a screen reader)
+    return a ? { 'data-tip': a.desc, 'data-tip-key': keyLabel(a.keys[0]), 'data-tip-more': more, 'aria-label': a.desc } : { 'aria-label': name };
   };
   const down = (e: MouseEvent) => {
     e.stopPropagation();
@@ -62,7 +63,7 @@
     {#if mark}
       <div class="group">
         {#each MARK_KINDS as k (k)}
-          <button class:on={mark.kind === k} data-tip={k} aria-label={k} data-tip-key="t / shift+t" data-tip-more="or scroll over it" onclick={() => ed.mouse.setMarkKind(id, k)}>{@render kindIcon(k)}</button>
+          <button class:on={mark.kind === k} aria-pressed={mark.kind === k} data-tip={k} aria-label={k} data-tip-key="t / shift+t" data-tip-more="or scroll over it" onclick={() => ed.mouse.setMarkKind(id, k)}>{@render kindIcon(k)}</button>
         {/each}
       </div>
     {:else if arrow}
@@ -70,18 +71,18 @@
         <button class="txt" {...tip('heads')} onclick={() => ed.mouse.runAction(id, 'heads')}>{HEADS[arrow.head]}</button>
         <button class="txt" {...tip('reverse')} onclick={() => ed.mouse.runAction(id, 'reverse')}>⇄</button>
         <button class="txt" class:on={arrow.bend === 0 && !arrow.skew} {...tip('straight', 'scroll near it to bend it')} onclick={() => ed.mouse.runAction(id, 'straight')}>⌒</button>
-        <button class="txt" class:on={arrow.boxed} {...tip('boxes')} onclick={() => ed.mouse.runAction(id, 'boxes')}>▢</button>
+        <button class="txt" class:on={arrow.boxed} aria-pressed={!!arrow.boxed} {...tip('boxes')} aria-label="boxed ends" onclick={() => ed.mouse.runAction(id, 'boxes')}>▢</button>
       </div>
     {/if}
     <div class="group">
       {#each INKS as c (c)}
-        <button class="ink" class:on={(d.color ?? '') === c} data-tip="{c || 'default'} colour" aria-label="{c || 'default'} colour" data-tip-key="c" data-tip-more="or shift+scroll over it" onclick={() => ed.mouse.setInk(id, c)}>
+        <button class="ink" class:on={(d.color ?? '') === c} aria-pressed={(d.color ?? '') === c} data-tip="{c || 'default'} colour" aria-label="{c || 'default'} colour" data-tip-key="c" data-tip-more="or shift+scroll over it" onclick={() => ed.mouse.setInk(id, c)}>
           <span style="background: {inkVar(c)}"></span>
         </button>
       {/each}
     </div>
     <div class="group">
-      <button class="txt" class:on={d.dash} {...tip('dash')} onclick={() => ed.mouse.runAction(id, 'dash')}>┄</button>
+      <button class="txt" class:on={d.dash} aria-pressed={!!d.dash} {...tip('dash')} aria-label="dashed line" onclick={() => ed.mouse.runAction(id, 'dash')}>┄</button>
       <button class="txt" {...tip('note', 'or double-click it')} onclick={() => ed.mouse.runAction(id, 'note')}>✎</button>
       {#if mark}
         <button class="txt" {...tip('target', 'or drag the shape onto it')} onclick={() => ed.mouse.runAction(id, 'target')}>⌖</button>

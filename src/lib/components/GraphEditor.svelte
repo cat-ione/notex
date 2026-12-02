@@ -413,7 +413,7 @@
                   <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
                   <div class="colors" role="group" aria-label="colours" use:focusFirst onkeydown={pickKey} onmousedown={(ev) => ev.stopPropagation()}>
                     {#each CHOICES as ch (ch.name)}
-                      <button class="dot" class:auto={ch.c === undefined} class:on={own === ch.c} style:background={ch.css || undefined} aria-label={ch.name} data-tip={ch.name} onclick={() => pick(r, ch.c)}></button>
+                      <button class="dot" class:auto={ch.c === undefined} class:on={own === ch.c} aria-pressed={own === ch.c} style:background={ch.css || undefined} aria-label={ch.name} data-tip={ch.name} onclick={() => pick(r, ch.c)}></button>
                     {/each}
                     <!-- (and not drawn at all: the curve hidden, its formula still in use) -->
                     <span class="sep"></span>
