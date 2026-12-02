@@ -1522,7 +1522,7 @@
     animation: blink 1s steps(1) infinite;
   }
   /* (the caret in what's typed takes no room: the letters don't move as it does) */
-  .qch + .blink {
+  .prompt .blink {
     display: inline-block;
     width: 0;
   }

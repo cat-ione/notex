@@ -496,7 +496,11 @@ test('in the palette the arrows, home and end move the caret in what is typed, a
   await page.keyboard.press('ArrowLeft');
   await type(page, 'd');
   expect(await query(page)).toEqual(['savepdf', 6, null]);
+  // (the caret takes no room: the letters stay where they are, even with it at the start)
+  const first = () => page.locator('.palette .qch').first().boundingBox().then((b) => b!.x);
+  const x = await first();
   await page.keyboard.press('Home');
+  expect(await first()).toBe(x);
   await page.keyboard.press('Delete');
   await page.keyboard.press('End');
   await page.keyboard.press('Backspace');
