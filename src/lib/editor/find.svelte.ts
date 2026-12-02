@@ -173,7 +173,7 @@ export class Finder {
         this.ed.setMode('text');
       }
       // (a match in a folded section: unfolded)
-      this.ed.unfoldTo(m.b);
+      this.ed.sections.unfoldTo(m.b);
       this.ed.b = m.b;
       this.ed.anchor = { b: m.b, o: m.s };
       this.ed.o = m.e;

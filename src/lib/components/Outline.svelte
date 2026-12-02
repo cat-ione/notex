@@ -8,7 +8,7 @@
   // section the caret is in is marked.
   let { ed }: { ed: Editor } = $props();
 
-  const items = $derived(ed.outline);
+  const items = $derived(ed.sections.outline);
   /** The entry the caret is under: the last one at or before its block. */
   const here = $derived.by(() => {
     let k = -1;
@@ -24,12 +24,12 @@
 
   function go(e: MouseEvent, b: number) {
     e.preventDefault();
-    ed.goToBlock(b);
+    ed.sections.goToBlock(b);
   }
   function fold(e: MouseEvent, b: number) {
     e.preventDefault();
     e.stopPropagation();
-    ed.toggleFold(b);
+    ed.sections.toggleFold(b);
     ed.touch();
   }
 </script>
@@ -38,13 +38,13 @@
 <nav class="outline" class:low={ed.config.ui.toolbar} transition:fly={{ x: -8, duration: 140, easing: cubicOut }} onmousedown={(e) => e.stopPropagation()} aria-label="outline">
   <div class="top">
     <span class="sigil">≡</span> outline
-    <button class="close" data-tip="close" data-tip-key="ctrl+shift+o" onclick={() => ed.toggleOutline()}>✕</button>
+    <button class="close" data-tip="close" data-tip-key="ctrl+shift+o" onclick={() => ed.sections.toggleOutline()}>✕</button>
   </div>
   <div class="list" bind:this={list}>
     {#each items as it, i (it.b)}
       <!-- svelte-ignore a11y_click_events_have_key_events -->
       <div class="item" class:here={i === here} class:box={!!it.box} style:--lv={Math.min(it.level, 4) - 1} role="link" tabindex="-1" onmousedown={(e) => go(e, it.b)}>
-        {#if !it.box && ed.sectionEnd(it.b) > it.b + 1}
+        {#if !it.box && ed.sections.sectionEnd(it.b) > it.b + 1}
           <span class="fold" class:folded={it.folded} role="button" tabindex="-1" onmousedown={(e) => fold(e, it.b)}></span>
         {:else}
           <span class="fold none"></span>

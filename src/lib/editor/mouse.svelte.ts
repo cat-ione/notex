@@ -130,7 +130,7 @@ export class PointerInput {
     const el = document.elementFromPoint(x, y);
     const tick = el?.closest('[data-tick]') as HTMLElement | null, fold = el?.closest('[data-fold]') as HTMLElement | null;
     if (tick) return this.ed.toggleCheck(+tick.dataset.tick!), this.ed.touch();
-    if (fold) return this.ed.toggleFold(+fold.dataset.fold!), this.ed.touch();
+    if (fold) return this.ed.sections.toggleFold(+fold.dataset.fold!), this.ed.touch();
     const follow = !!el?.closest('.ch.ln, .math.ref');
     const ev = { clientX: x, clientY: y, button: 0, detail: 1, shiftKey: false, altKey: false, ctrlKey: follow, preventDefault() {} } as unknown as MouseEvent;
     this.mouseDown(ev);
@@ -177,7 +177,7 @@ export class PointerInput {
       delete h.math;
     }
     // a link: ctrl+click opens it
-    if (!h.math && (e.ctrlKey || e.metaKey) && !e.shiftKey && this.ed.openLinkAt(h.pos)) return;
+    if (!h.math && (e.ctrlKey || e.metaKey) && !e.shiftKey && this.ed.links.openLinkAt(h.pos)) return;
     // clicking away from a note being typed keeps it, as leaving a text field would
     if (this.ed.noteEd.note) this.ed.noteEd.commitNote();
     this.ed.styling = null;

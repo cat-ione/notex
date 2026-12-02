@@ -48,6 +48,8 @@ import { MathTyping } from './editor/math.svelte';
 import { Menus } from './editor/menus.svelte';
 import { Drawings } from './editor/drawings.svelte';
 import { Finder } from './editor/find.svelte';
+import { Links } from './editor/links.svelte';
+import { Sections } from './editor/sections.svelte';
 import { Tables } from './editor/tables.svelte';
 import { labelled } from './sketch/shapes';
 import { block, BOX_NAME, ch, chars, cloneRow, cmd, isFigure, isListKind, isRefItem, MAX_INDENT, math, plainCopy, NUMBERED_BOX, OWN_COUNT, sym, uid, type BoxKind, type MSym, type Attach, type Char, type Block, type Mark, type MarkKind, type BlockKind, type Doc, type Id, type Item, type MathItem, type MCmd, type MRow } from './model';
@@ -160,6 +162,8 @@ export class Editor {
   /** Its parts (see ./editor/): each holds the editor, as the Sketcher does. */
   tables = new Tables(this);
   finder = new Finder(this);
+  links = new Links(this);
+  sections = new Sections(this);
   drawings = new Drawings(this);
   menus = new Menus(this);
   noteEd = new NoteTyping(this);
@@ -387,7 +391,7 @@ export class Editor {
       if (saved) this.doc = withMarkdown({ marks: [], ...JSON.parse(saved) });
       else (this.doc = welcomeDoc()), (this.file.name = 'welcome');
       this.derive(0, Infinity);
-      this.showOutline = localStorage.getItem('notex.outline') === '1';
+      this.sections.showOutline = localStorage.getItem('notex.outline') === '1';
       const f = localStorage.getItem('notex.file');
       if (f) {
         const j = JSON.parse(f);
@@ -428,7 +432,7 @@ export class Editor {
       this.relabelRefs();
     } else if (this.frame) this.frame = { rects: new Map(), ink: new Map() };
     // the caret out of folded sections
-    if (this.b !== NOTE_B && this.doc.blocks[this.b]) this.keepOutOfFolds(this.lastB);
+    if (this.b !== NOTE_B && this.doc.blocks[this.b]) this.sections.keepOutOfFolds(this.lastB);
     this.lastB = this.b;
     // what shows of the markdown: set once an action is done (not followed live through
     // every write to the text, which would wake every character on the page each time)
@@ -856,9 +860,9 @@ export class Editor {
     };
     const changed = after.blocks.flatMap((blk, i) => (same(blk) ? [] : [i]));
     if (!changed.length) return;
-    if (changed.every((i) => this.folded[i])) {
+    if (changed.every((i) => this.sections.folded[i])) {
       let h = changed[0];
-      while (h > 0 && (this.folded[h] || !this.doc.blocks[h].fold)) h--;
+      while (h > 0 && (this.sections.folded[h] || !this.doc.blocks[h].fold)) h--;
       const title = plainText(this.doc.blocks[h].items).replace(/^#+\s*/, '').trim();
       return say(`a change in a folded section${title ? `: ${title}` : ''}`);
     }
@@ -1522,7 +1526,7 @@ export class Editor {
     }
     if (k === 'C-S-o') {
       e.preventDefault();
-      this.toggleOutline();
+      this.sections.toggleOutline();
       this.touch();
       return;
     }
@@ -1713,7 +1717,7 @@ export class Editor {
       case 'C-e': if (!this.noteEd.note) this.toggleStyle('c'); return true;
       case 'C-S-x': this.toggleStyle('s'); return true;
       case 'C-Enter': this.tickLines(); return true;
-      case 'C-.': this.toggleFold(); return true;
+      case 'C-.': this.sections.toggleFold(); return true;
       case 'C-S-h': this.toggleStyle('h'); return true;
       case 'Enter': case 'S-Enter': {
         this.checkpoint();
@@ -1799,7 +1803,7 @@ export class Editor {
           delete blk.box;
         } else if (this.b > 0) {
           this.checkpoint();
-          this.unfoldTo(this.b - 1);
+          this.sections.unfoldTo(this.b - 1);
           const prev = this.doc.blocks[this.b - 1];
           this.o = prev.items.length;
           prev.items.push(...blk.items);
@@ -2647,7 +2651,7 @@ export class Editor {
   followRef(id: Id) {
     const b = this.doc.blocks.findIndex((x) => x.box?.id === id || x.items[0]?.id === id);
     if (b < 0) return this.flash('its target was deleted');
-    this.unfoldTo(b);
+    this.sections.unfoldTo(b);
     this.anchor = null;
     this.setMode('text');
     this.b = b;
@@ -2728,225 +2732,6 @@ export class Editor {
     this.o += s.length - back;
   }
 
-  // ── the outline: headings and boxes, at the page's side ──
-
-  showOutline = $state(false);
-
-  toggleOutline() {
-    this.showOutline = !this.showOutline;
-    try {
-      localStorage.setItem('notex.outline', this.showOutline ? '1' : '');
-    } catch {}
-  }
-
-  /** What the outline lists: headings (by level) and numbered boxes (theorems…), with where they are. */
-  outline = $derived.by(() => {
-    const out: { b: number; level: number; text: string; box?: BoxKind; folded: boolean }[] = [];
-    const labels = this.labels;
-    this.doc.blocks.forEach((blk, b) => {
-      const L = this.level(blk);
-      if (L) {
-        const words = plainText(blk.items).slice(0, blk.items.length - unnumberedOf(plainText(blk.items))).replace(/^#{1,6}\s+/, '').replace(new RegExp(OBJ, 'g'), '…').trim();
-        const n = this.headingNums.get(blk.id);
-        out.push({ b, level: L, text: (n ? n + ' ' : '') + (words || '(empty heading)'), folded: !!blk.fold });
-      }
-      else if (blk.box && NUMBERED_BOX.has(blk.box.k) && this.boxStarts(b)) {
-        const words = plainText(blk.items).replace(new RegExp(OBJ, 'g'), '…').trim();
-        out.push({ b, level: 4, text: `${labels.get(blk.box.id) ?? BOX_NAME[blk.box.k]}${words ? ' · ' + words.slice(0, 40) : ''}`, box: blk.box.k, folded: false });
-      }
-    });
-    return out;
-  });
-
-  /** Go to block `b` (from the outline): unfolded, the caret at its start, in view. */
-  goToBlock(b: number) {
-    if (!this.doc.blocks[b]) return;
-    this.unfoldTo(b);
-    if (this.mode !== 'text') {
-      this.palette = null;
-      this.menus.menu = null;
-      if (this.mode === 'sketch') this.sketch.exit();
-      this.setMode('text');
-    }
-    this.anchor = null;
-    this.b = b;
-    this.o = 0;
-    this.touch();
-  }
-
-  // ── links ──
-
-  /** The link at a caret position, if any. */
-  linkAt(pos: Pos): Link | null {
-    const blk = this.doc.blocks[pos.b];
-    if (!blk || blk.kind === 'code' || blk.kind === 'fence') return null;
-    return parseInline(plainText(blk.items)).links.find((l) => l.start <= pos.o && pos.o <= l.end) ?? null;
-  }
-
-  /** Open the link at `pos`: a web address in the browser, [[a note]] by its name. False: none there. */
-  openLinkAt(pos: Pos): boolean {
-    const l = this.linkAt(pos);
-    if (!l) return this.openTagAt(pos);
-    if (l.note) void this.openNoteNamed(l.to);
-    else void F.openUrl(l.to);
-    return true;
-  }
-
-  /** The tag at a caret position (#calculus), if any. */
-  tagAt(pos: Pos): Tag | null {
-    const blk = this.doc.blocks[pos.b];
-    if (!blk || blk.kind === 'code' || blk.kind === 'fence') return null;
-    return parseInline(plainText(blk.items)).tags.find((t) => t.start <= pos.o && pos.o <= t.end) ?? null;
-  }
-
-  /**
-   * A tag clicked: the notes with it (in the browser, the list of notes filtered by it; on the
-   * desktop, where else it is in this note). False: no tag there.
-   */
-  openTagAt(pos: Pos): boolean {
-    const t = this.tagAt(pos);
-    if (!t) return false;
-    this.showTag(t.name);
-    return true;
-  }
-
-  /** The notes with a tag: the list of notes, filtered by it (on the desktop, finding it in this note). */
-  showTag(name: string) {
-    if (F.isDesktop()) return void this.finder.findText(`#${name}`);
-    this.notesQuery = `#${name}`;
-    this.showNotes = true;
-  }
-
-  /**
-   * [[a note]]: the note of that name (in the browser, one kept here, made if there's none
-   * yet; on the desktop, its file next to this note's).
-   */
-  async openNoteNamed(link: string) {
-    // [[a note#a heading]]: that heading in it; [[#a heading]]: in this note
-    const hash = link.indexOf('#'), name = hash < 0 ? link : link.slice(0, hash), heading = hash < 0 ? '' : link.slice(hash + 1).trim();
-    if (!name.trim()) return void (heading && this.goToHeading(heading));
-    const before = this.doc;
-    await this.openNote(name);
-    if (heading && this.doc !== before) this.goToHeading(heading);
-  }
-
-  /** Go to the heading called `name` (its words, without its #s), else say there's none. */
-  goToHeading(name: string) {
-    const want = name.trim().toLowerCase();
-    const b = this.doc.blocks.findIndex((blk) => /^h[1-3]$/.test(blk.kind) && plainText(blk.items).replace(/^#+\s*/, '').replace(/\s*\{(?:-|\.unnumbered)\}\s*$/, '').trim().toLowerCase() === want);
-    if (b < 0) return this.flash(`no heading called “${name.trim()}” here`);
-    this.goToBlock(b);
-  }
-
-  private async openNote(name: string) {
-    const want = name.trim().toLowerCase();
-    if (F.isDesktop()) {
-      if (!this.file.path) return this.flash('save this note first: [[links]] point to notes in the same folder');
-      const path = F.siblingPath(this.file.path, name.trim());
-      let doc: Doc;
-      try {
-        doc = await F.readNote(path);
-      } catch {
-        return this.flash(`no note called “${name}” next to this one`);
-      }
-      if (!(await this.files.okToReplace())) return;
-      this.load(doc, { path, name: F.baseName(path) });
-      return;
-    }
-    const notes = await L.listNotes();
-    const hit = notes.find((n) => n.name.toLowerCase() === want) ?? notes.find((n) => L.shownName(n).toLowerCase() === want || n.title.toLowerCase() === want);
-    if (hit) return void (await this.files.openKept(hit.id));
-    await this.files.persist();
-    this.load({ blocks: [block(chars('# ' + name.trim())), block()], arrows: [], marks: [] }, { path: null, name: name.trim(), id: uid() });
-    this.b = 1;
-    this.o = 0;
-    this.touch();
-    await this.files.keepInBrowser();
-    this.flash(`a new note: ${name.trim()}`);
-  }
-
-  // ── folding: a heading's section out of sight ──
-
-  /** Heading level of a block (0: not a heading). */
-  private level = (blk: Block | undefined) => (blk?.kind === 'h1' ? 1 : blk?.kind === 'h2' ? 2 : blk?.kind === 'h3' ? 3 : 0);
-
-  /** The end (exclusive) of heading `h`'s section: the next heading as high or higher. */
-  sectionEnd(h: number): number {
-    const blocks = this.doc.blocks, L = this.level(blocks[h]);
-    let e = h + 1;
-    while (e < blocks.length && !(this.level(blocks[e]) && this.level(blocks[e]) <= L)) e++;
-    return e;
-  }
-
-  /** Which blocks are folded out of sight (in a folded heading's section). */
-  folded = $derived.by(() => {
-    const blocks = this.doc.blocks;
-    const out = new Array<boolean>(blocks.length).fill(false);
-    for (let h = 0; h < blocks.length; h++) {
-      if (!blocks[h].fold || !this.level(blocks[h])) continue;
-      const e = this.sectionEnd(h);
-      for (let i = h + 1; i < e; i++) out[i] = true;
-      h = e - 1;
-    }
-    return out;
-  });
-
-  /** How many lines heading `h` has folded away. */
-  foldedCount = (h: number) => (this.doc.blocks[h]?.fold && this.level(this.doc.blocks[h]) ? this.sectionEnd(h) - h - 1 : 0);
-
-  /** Fold or unfold heading `h` (the caret's section's heading by default). */
-  toggleFold(h = this.headingOf(this.b)) {
-    const blk = this.doc.blocks[h];
-    if (h < 0 || !blk || !this.level(blk)) return this.flash('to fold, put the caret in a section');
-    if (!blk.fold && this.sectionEnd(h) === h + 1) return this.flash('nothing under this heading to fold');
-    this.checkpoint();
-    if (blk.fold) delete blk.fold;
-    else blk.fold = true;
-    this.forgetBlock(blk);
-    // (the caret, if it was in what's folded, goes to the heading)
-    if (blk.fold && this.b > h && this.b < this.sectionEnd(h)) (this.b = h), (this.o = blk.items.length), (this.anchor = null);
-  }
-
-  /** Every heading folded (or, when all are, unfolded). */
-  foldAll(on: boolean) {
-    this.checkpoint();
-    this.doc.blocks.forEach((blk, h) => {
-      if (!this.level(blk) || !!blk.fold === on || (on && this.sectionEnd(h) === h + 1)) return;
-      if (on) blk.fold = true;
-      else delete blk.fold;
-      this.forgetBlock(blk);
-    });
-    if (on && this.folded[this.b]) {
-      const h = this.headingOf(this.b);
-      (this.b = h), (this.o = this.doc.blocks[h].items.length), (this.anchor = null);
-    }
-  }
-
-  /** The heading whose section block `b` is in (-1: none above it). */
-  headingOf(b: number): number {
-    for (let h = b; h >= 0; h--) if (this.level(this.doc.blocks[h])) return h;
-    return -1;
-  }
-
-  /** Unfold whatever hides block `b`. */
-  unfoldTo(b: number) {
-    for (let h = b - 1; h >= 0 && this.folded[b]; h--) {
-      const blk = this.doc.blocks[h];
-      if (blk.fold && this.level(blk) && this.sectionEnd(h) > b) delete blk.fold, this.forgetBlock(blk);
-    }
-  }
-
-  /** After an action: the caret never rests in what's folded (it went past it, or into it: open it). */
-  private keepOutOfFolds(from: number) {
-    if (!this.folded[this.b]) return;
-    let h = this.b;
-    while (h > 0 && (this.folded[h] || !this.doc.blocks[h].fold)) h--;
-    const e = this.sectionEnd(h);
-    // moving down from the heading: past its section; moving up into it: to the heading
-    if (from <= h && e < this.doc.blocks.length) (this.b = e), (this.o = 0);
-    else if (from >= e) (this.b = h), (this.o = this.doc.blocks[h].items.length);
-    else this.unfoldTo(this.b);
-  }
 
   insertMath(display: boolean) {
     if (this.noteEd.note) display = false; // a note is one line

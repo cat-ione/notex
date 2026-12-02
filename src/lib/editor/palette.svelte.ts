@@ -372,7 +372,7 @@ export class Palette {
       // the note chosen, else the name as typed (a note to make)
       const to = (name ?? p.query).trim();
       if (!to) return;
-      if (p.open) return void this.ed.openNoteNamed(to);
+      if (p.open) return void this.ed.links.openNoteNamed(to);
       return this.putLink(to, false);
     }
     if (p.ctx === 'ref') {
@@ -523,10 +523,10 @@ export class Palette {
       },
       { name: 'link', desc: 'link to a note with [[note name]] (web addresses become links on their own)', run: () => (this.ed.typeText('[[]]', 2), this.ed.config.suggestNotes && this.openNotes(false)) },
       ...(F.isDesktop() ? [] : [{ name: 'backlinks', desc: 'notes that link to this one (pick one to open it)', run: () => this.openNotes(true, 'backlinks'), tags: 'link' }]),
-      { name: 'fold', desc: 'fold or unfold the section under this heading  ctrl+.', run: () => this.ed.toggleFold() },
-      { name: 'foldall', desc: 'fold every section', run: () => this.ed.foldAll(true) },
-      { name: 'unfoldall', desc: 'unfold every section', run: () => this.ed.foldAll(false) },
-      { name: 'outline', desc: `${this.ed.showOutline ? 'hide' : 'show'} the outline: headings and theorems  ctrl+shift+o`, run: () => this.ed.toggleOutline() },
+      { name: 'fold', desc: 'fold or unfold the section under this heading  ctrl+.', run: () => this.ed.sections.toggleFold() },
+      { name: 'foldall', desc: 'fold every section', run: () => this.ed.sections.foldAll(true) },
+      { name: 'unfoldall', desc: 'unfold every section', run: () => this.ed.sections.foldAll(false) },
+      { name: 'outline', desc: `${this.ed.sections.showOutline ? 'hide' : 'show'} the outline: headings and theorems  ctrl+shift+o`, run: () => this.ed.sections.toggleOutline() },
       { name: 'replace', desc: 'find and replace  ctrl+h', run: () => this.ed.finder.openFind(true) },
       { name: 'zoom', desc: `back to 100% (now ${Math.round(this.ed.zoom * 100)}%)  ctrl+0`, run: () => this.ed.setZoom(1) },
       { name: 'theme', desc: `next theme (${this.ed.config.theme})`, run: () => this.ed.cycleTheme() },

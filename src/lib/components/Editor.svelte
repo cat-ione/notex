@@ -476,7 +476,7 @@
     if (e.button !== 0) return;
     e.preventDefault();
     e.stopPropagation();
-    ed.toggleFold(b);
+    ed.sections.toggleFold(b);
     ed.touch();
   }
 
@@ -516,7 +516,7 @@
 {#snippet cellWall(w: Item)}<span class="ch wall" data-nx={w.id}>|</span>{/snippet}
 
 <!-- What comes before a block's text: an image, a box to tick, a box's name, a heading's fold. -->
-{#snippet blockHead(blk: Block, b: number)}{#if blk.kind === 'li' && blk.check !== undefined}<span class="tick" class:on={blk.check} data-tick={b} role="checkbox" aria-checked={blk.check} tabindex="-1" onmousedown={(e) => tick(e, b)}></span>{/if}{#if level(blk) && (blk.fold || ed.sectionEnd(b) > b + 1)}<span class="foldbtn" class:folded={blk.fold} data-fold={b} role="button" tabindex="-1" data-tip={blk.fold ? 'unfold' : 'fold'} data-tip-key="ctrl+." onmousedown={(e) => fold(e, b)}></span>{/if}{#if blk.box && blk.box.k !== 'quote' && ed.boxStarts(b)}<span class="boxhead">{ed.labels.get(blk.box.id) ?? BOX_NAME[blk.box.k]}.</span>{/if}{#if blk.kind === 'img'}<div class="figure">
+{#snippet blockHead(blk: Block, b: number)}{#if blk.kind === 'li' && blk.check !== undefined}<span class="tick" class:on={blk.check} data-tick={b} role="checkbox" aria-checked={blk.check} tabindex="-1" onmousedown={(e) => tick(e, b)}></span>{/if}{#if level(blk) && (blk.fold || ed.sections.sectionEnd(b) > b + 1)}<span class="foldbtn" class:folded={blk.fold} data-fold={b} role="button" tabindex="-1" data-tip={blk.fold ? 'unfold' : 'fold'} data-tip-key="ctrl+." onmousedown={(e) => fold(e, b)}></span>{/if}{#if blk.box && blk.box.k !== 'quote' && ed.boxStarts(b)}<span class="boxhead">{ed.labels.get(blk.box.id) ?? BOX_NAME[blk.box.k]}.</span>{/if}{#if blk.kind === 'img'}<div class="figure">
       <!-- (an image's id is on the picture: drawings on it are on the picture, not its caption) -->
       <img src={blk.src} alt="" draggable="false" data-nx={blk.id} style:width={blk.w ? `calc(${blk.w}px * var(--zoom, 1))` : undefined} />
       <!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -595,7 +595,7 @@
     oncompositionend={() => ((composing = false), sinkInput())}
     onblur={resetSink}
   ></textarea>
-  {#if ed.showOutline}
+  {#if ed.sections.showOutline}
     <Outline {ed} />
   {/if}
   {#if ed.sketch.active}
@@ -615,7 +615,7 @@
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div
     class="scroller"
-    class:outlined={ed.showOutline}
+    class:outlined={ed.sections.showOutline}
     class:pen-ready={!ed.sketch.active && ed.config.sketch.penDraws && (ed.sketch.penNear || ed.sketch.penSeen)}
     onpointerdowncapture={pointerDown}
     onmousedown={(e) => ed.mouse.mouseDown(e)}
@@ -657,7 +657,7 @@
           class:boxed={!!blk.box}
           class:bfirst={ed.boxStarts(b)}
           class:blast={ed.boxEnds(b)}
-          class:folded={ed.folded[b]}
+          class:folded={ed.sections.folded[b]}
           data-box={blk.box?.k}
           class:hang={reveal?.b === b && !!reveal.hang}
           data-nx={isFigure(blk.kind) ? undefined : blk.id}
@@ -669,7 +669,7 @@
           style:--hang={reveal?.b === b && reveal.hang ? reveal.hang : undefined}
         >
           <!-- (no whitespace between these: in the pre-wrap text it would show) -->
-          {#if row}{@const cells = cellSpans(blk.items)}{#each cells as [s, e], c (c)}<span class="td" class:csel={selectedCell(b, c)} data-c={c} style:text-align={row.aligns[c] ?? undefined}>{@render cellWall(blk.items[s - 1])}{#each blk.items.slice(s, e) as it, k (it.id)}{@render item(blk, b, it, s + k)}{/each}{#if c === cells.length - 1}{@render cellWall(blk.items[e])}<span class="eol" data-eol={blk.id}>&#8203;</span>{/if}</span>{/each}{:else}{@render blockHead(blk, b)}{@const sec = blk.kind === 'h1' || blk.kind === 'h2' || blk.kind === 'h3' ? secnums.get(blk.id) : undefined}{#if sec}{#each blk.items as it, o (it.id)}{@render item(blk, b, it, o)}{#if sec.at === o}<span class="secnum">{sec.n}</span>{/if}{/each}{:else}{#each blk.items as it, o (it.id)}{@render item(blk, b, it, o)}{/each}{/if}<span class="eol" data-eol={blk.id}>&#8203;</span>{#if blk.box?.k === 'proof' && ed.boxEnds(b)}<span class="qed">∎</span>{/if}{#if blk.fold && ed.foldedCount(b)}<span class="foldinfo">⋯ {ed.foldedCount(b)} {ed.foldedCount(b) === 1 ? 'line' : 'lines'}</span>{/if}{/if}
+          {#if row}{@const cells = cellSpans(blk.items)}{#each cells as [s, e], c (c)}<span class="td" class:csel={selectedCell(b, c)} data-c={c} style:text-align={row.aligns[c] ?? undefined}>{@render cellWall(blk.items[s - 1])}{#each blk.items.slice(s, e) as it, k (it.id)}{@render item(blk, b, it, s + k)}{/each}{#if c === cells.length - 1}{@render cellWall(blk.items[e])}<span class="eol" data-eol={blk.id}>&#8203;</span>{/if}</span>{/each}{:else}{@render blockHead(blk, b)}{@const sec = blk.kind === 'h1' || blk.kind === 'h2' || blk.kind === 'h3' ? secnums.get(blk.id) : undefined}{#if sec}{#each blk.items as it, o (it.id)}{@render item(blk, b, it, o)}{#if sec.at === o}<span class="secnum">{sec.n}</span>{/if}{/each}{:else}{#each blk.items as it, o (it.id)}{@render item(blk, b, it, o)}{/each}{/if}<span class="eol" data-eol={blk.id}>&#8203;</span>{#if blk.box?.k === 'proof' && ed.boxEnds(b)}<span class="qed">∎</span>{/if}{#if blk.fold && ed.sections.foldedCount(b)}<span class="foldinfo">⋯ {ed.sections.foldedCount(b)} {ed.sections.foldedCount(b) === 1 ? 'line' : 'lines'}</span>{/if}{/if}
         </div>
       {/each}
 
