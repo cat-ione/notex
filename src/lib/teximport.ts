@@ -505,8 +505,10 @@ function inline(s: string, st: State): string {
         const opt = braced(s, i, '[', ']');
         const [keys, a] = braced(s, opt[1]);
         i = a;
-        // ([@a][@b], as the note cites; a page or a chapter after them in brackets)
-        out += keys.split(',').map((k) => `[@${k.trim()}]`).join('') + (opt[0] ? ` (${inline(opt[0], st)})` : '');
+        // ([@a; @b], as the note cites, a page or a chapter after the last: [@a, p. 3])
+        const ks = keys.split(',').map((k) => k.trim()).filter(Boolean);
+        const loc = opt[0] ? inline(opt[0], st).replace(/\s+/g, ' ').trim() : '';
+        out += `[${ks.map((k, n) => `@${k}${loc && n === ks.length - 1 ? `, ${loc}` : ''}`).join('; ')}]`;
         continue;
       }
       if (name in STYLES) {

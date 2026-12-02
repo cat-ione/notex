@@ -54,12 +54,13 @@ browser tests drive the app through real keys and pointer events and read the st
 |---|---|
 | `src/lib/model.ts` | the document: blocks of items (a character or a formula), arrows, marks, ink |
 | `src/lib/editor.svelte.ts` | the Editor class: every key, mode, typing in text and math, the mouse, undo |
-| `src/lib/editor/` | the Editor's parts, each a class holding the editor (`ed.mouse` for clicks, drags and the wheel, `ed.mathEd` for keys in a formula, `ed.tables`, `ed.finder`, `ed.drawings`, `ed.menus`, `ed.noteEd`, `ed.graphEd` for a graph's window, `ed.history` for a note's versions, `ed.pageLayout`, `ed.files`, `ed.paper`, `ed.commands` for the palette, `ed.clipboard` for copy, paste, dropped files and images, `ed.links` for links and tags, `ed.sections` for folding and the outline, `ed.refs` for numbering and references, `ed.reader` for screen reader support) |
+| `src/lib/editor/` | the Editor's parts, each a class holding the editor (`ed.mouse` for clicks, drags and the wheel, `ed.mathEd` for keys in a formula, `ed.tables`, `ed.finder`, `ed.drawings`, `ed.menus`, `ed.noteEd`, `ed.graphEd` for a graph's window, `ed.history` for a note's versions, `ed.pageLayout`, `ed.files`, `ed.paper`, `ed.commands` for the palette, `ed.clipboard` for copy, paste, dropped files and images, `ed.links` for links and tags, `ed.sections` for folding and the outline, `ed.refs` for numbering and references, `ed.reader` for screen reader support, `ed.cites` for citations and sources) |
 | `src/lib/workspace.svelte.ts` | the window's panes (each a note's Editor, or a PDF), the active one, and what they share: the settings, the panels |
 | `src/lib/components/App.svelte` | the window: toolbar, status bar, panels, the panes side by side; keys to the active pane |
 | `src/lib/components/NotePane.svelte` | a note's pane: blocks, caret, selection, menus, the touch keyboard's field; the pointer's gestures that start in it |
 | `src/lib/teximport.ts`, `zip.ts` | a LaTeX file read in as a note; zip files (backups of the browser's notes) |
 | `src/lib/markdown.ts` | inline markdown (bold, links…), headings, fences, horizontal lines |
+| `src/lib/bib.ts`, `sources.svelte.ts` | BibTeX read in and written out as a source; the sources you cite from, kept in the browser |
 | `src/lib/math/` | the formula tree: typing in it (`edit.ts`), commands (`defs.ts`), LaTeX out (`latex.ts`) and in (`parse.ts`) |
 | `src/lib/sketch/` | diagrams and ink: shapes, the Sketcher (pointer gestures, tools), graphs (`plot.ts`; 3D drawn by WebGL in `gl3d.ts`/`render3d.ts`, finely in `solid.worker.ts`; tracing in `trace.ts`), shape recognition, TikZ |
 | `src/lib/tables.ts` | table rows: cells between wall characters |

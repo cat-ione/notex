@@ -17,6 +17,8 @@ with a lecture, and you can draw arrows, boxes and notes directly on parts of an
   editing.
 - **Markdown.** Headings, lists, checklists, bold, italic, links, quotes, footnotes, citations
   and code blocks with syntax highlighting, written as plain markdown.
+- **Citations.** Read in a BibTeX file and cite with `[@key]` (`[@key, p. 12]` for a page). The
+  sources you cite are written out under References and become a bibliography in LaTeX.
 - **Built for lecture notes.** Theorem, definition and proof boxes, numbered equations, and
   references that keep their numbers up to date. Fold sections, see an outline, and search
   across all your notes. Link notes with `[[a note]]` and tag them with `#tag`, and open notes

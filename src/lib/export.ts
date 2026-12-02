@@ -6,7 +6,7 @@
 // \tikzmarknode{...}{...} and is drawn in a tikz overlay after the paragraph.
 
 import { BOX_NAME, NUMBERED_BOX, OWN_COUNT, isRefItem, type Arrow, type Block, type Box, type BoxKind, type Doc, type Id, type Item, type ListMarker, type Mark, type MRow, type MSym } from './model';
-import { OBJ, citationNumbers, pageBreakBlock, parseInline, ruleBlock, type Link, type Ref } from './markdown';
+import { OBJ, citationNumbers, pageBreakBlock, parseInline, ruleBlock, type Cite, type Link, type Ref } from './markdown';
 import { cellSpans, findTables } from './tables';
 import { GIVEN, givenNumber, numberingOf, unnumbered, type Numbering } from './numbering';
 import { toLatex, toLatexWrapped, type Wraps } from './math/latex';
@@ -241,6 +241,12 @@ export function docToLatex(doc: Doc, num: Numbering = numberingOf(doc.settings))
     return ls;
   };
   const urlChar = (c: string) => (c === '%' || c === '#' ? '\\' + c : c);
+  // a citation: \cite{a,b}, with a page as \cite[p.~12]{a} (LaTeX takes one page for a \cite,
+  // so sources with pages of their own are cited one by one)
+  const citeTex = (cs: Cite[]) => {
+    const one = (c: Cite) => `\\cite${c.loc ? `[${escText(c.loc).replace(/\b(p|pp|ch|sec|thm|eq)\. /g, '$1.~')}]` : ''}{${c.key}}`;
+    return cs.length === 1 || cs.some((c) => c.loc) ? cs.map(one).join(', ') : `\\cite{${cs.map((c) => c.key).join(',')}}`;
+  };
   // footnotes and citations: [^1] as \footnote{…} with what its line [^1]: says, [@rudin] as
   // \cite{rudin}; the lines writing them out not in the body (sources: a bibliography at the end)
   const refsOf = new Map<number, Ref[]>();
@@ -294,7 +300,7 @@ export function docToLatex(doc: Doc, num: Numbering = numberingOf(doc.settings))
         if (o > fr.start) return;
         if (cur) (out += CLOSE(cur)), (cur = '');
         const w = written.get(`${fr.kind}:${fr.key}`);
-        out += pre + (fr.kind === 'cite' ? `\\cite{${fr.key}}` : `\\footnote{${w ? inline(doc.blocks[w.b].items.slice(w.from), w.b, w.from).trim() : ''}}`) + post;
+        out += pre + (fr.kind === 'cite' ? citeTex(fr.cites) : `\\footnote{${w ? inline(doc.blocks[w.b].items.slice(w.from), w.b, w.from).trim() : ''}}`) + post;
         return;
       }
       const st = styleOf(it);

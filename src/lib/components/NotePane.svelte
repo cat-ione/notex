@@ -326,17 +326,6 @@
     return c;
   };
 
-  /** A citation's number ([@rudin] as 1), drawn by its first bracket (at `o`); its key while it isn't cited yet. */
-  const citeNumber = (items: Item[], o: number) => {
-    let key = '';
-    for (let k = o + 2; k < items.length; k++) {
-      const it = items[k];
-      if (it.t !== 'c' || it.ch === ']') break;
-      key += it.ch;
-    }
-    return String(ed.citeNumbers.get(key) ?? key);
-  };
-
   // The markers that show (Editor.reveal) get a class of their own, set here on just
   // them: no other character depends on where the caret is.
   let showing: Element[] = [];
@@ -481,9 +470,9 @@
     window.addEventListener('mousemove', move);
     window.addEventListener('mouseup', up);
   }
-  const SIGIL = { math: 'ƒ', text: '❯', draw: '✎', style: '✎', ref: '↗', note: '[[' };
+  const SIGIL = { math: 'ƒ', text: '❯', draw: '✎', style: '✎', ref: '↗', note: '[[', cite: '[@' };
   /** What the palette is for, shown before anything is typed (with the mouse), and before what's typed. */
-  const WHAT: Record<string, [string, string]> = { draw: ['draw', ''], ref: ['refer to', 'refer to '], note: ['a note', ''] };
+  const WHAT: Record<string, [string, string]> = { draw: ['draw', ''], ref: ['refer to', 'refer to '], note: ['a note', ''], cite: ['a source', ''] };
 
   /** A heading's level (0: not a heading). */
   const level = (blk: Block) => (blk.kind === 'h1' ? 1 : blk.kind === 'h2' ? 2 : blk.kind === 'h3' ? 3 : 0);
@@ -528,8 +517,8 @@
 {#snippet ch(blk: Block, it: Char, o: number)}<span
       class={chClass(blk.items, it, o)}
       data-tk={blk.kind === 'code' ? codeTokens[blk.id]?.[o] : undefined}
-      title={it.l && !it.m ? 'ctrl+click to open' : it.tg ? 'ctrl+click: the notes with this tag' : it.fn || it.cn ? 'ctrl+click: where it’s written out, and back' : undefined}
-      data-n={it.cn ? citeNumber(blk.items, o) : undefined}
+      title={it.l && !it.m ? 'ctrl+click to open' : it.tg ? 'ctrl+click: the notes with this tag' : it.cn ? ed.cites.tip(blk.items, o) : it.fn ? 'ctrl+click: where it’s written out, and back' : undefined}
+      data-n={it.cn ? ed.cites.label(blk.items, o) : undefined}
       data-nx={it.id}>{it.ch}</span>{/snippet}
 
 <!-- One item of a block: a character, or a formula (with what makes room for drawings).
@@ -584,7 +573,7 @@
           <!-- (typing filters it; opened by a click, it says what it is until something is typed) -->
           <!-- svelte-ignore a11y_no_static_element_interactions -->
           <div class="prompt" onmousedown={queryDown}><span class="sigil">{SIGIL[ed.palette.ctx]}</span> {#if ed.input === 'mouse' && !ed.palette.query}<span class="what">{ed.palette.ctx === 'note' && ed.palette.open === 'pane' ? 'a note in a new pane' : ed.palette.ctx === 'note' && ed.palette.open ? 'open a note' : (WHAT[ed.palette.ctx]?.[0] ?? 'commands')}</span>{:else}{WHAT[ed.palette.ctx]?.[1] ?? '\\'}{#each [...ed.palette.query] as c, i (i)}{#if i === ed.palette.at}<span class="blink">▏</span>{/if}<span class="qch" class:qsel={qs && i >= qs[0] && i < qs[1]}>{c}</span>{/each}{#if ed.palette.at >= ed.palette.query.length}<span class="blink">▏</span>{/if}{/if}</div>
-          <div class="opts" bind:this={paletteList} style:max-height="{room}px" role="listbox" aria-label={ed.palette.ctx === 'note' ? 'notes' : 'commands'}>
+          <div class="opts" bind:this={paletteList} style:max-height="{room}px" role="listbox" aria-label={ed.palette.ctx === 'note' ? 'notes' : ed.palette.ctx === 'cite' ? 'sources' : 'commands'}>
           {#each ed.commands.paletteItems as item, i (item.name)}
             {#if item.rule}<div class="rule"></div>{/if}
             <div class="opt" class:sel={i === ed.palette.sel} role="option" tabindex="-1" aria-selected={i === ed.palette.sel} aria-label="{item.name}: {item.desc}" onmousemove={(e) => mouseMoved(e) && ed.palette && ed.palette.sel !== i && (ed.palette.sel = i)} onclick={() => ed.commands.pickPalette(i)}>

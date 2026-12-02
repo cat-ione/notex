@@ -19,8 +19,11 @@ export type Link = { start: number; end: number; open: number; close: number; to
 /**
  * A footnote ([^1], pandoc's) or a citation ([@rudin]): items start..end, its key, and whether
  * it's where the footnote or the source is written out (a line starting [^1]: or [@rudin]:).
+ * `cites`: each source a citation names, with a page or a chapter after it, as pandoc writes
+ * them: [@rudin, p. 12] or [@rudin; @stein, ch. 2] (`key` is the first).
  */
-export type Ref = { start: number; end: number; kind: 'foot' | 'cite'; key: string; def: boolean };
+export type Ref = { start: number; end: number; kind: 'foot' | 'cite'; key: string; def: boolean; cites: Cite[] };
+export type Cite = { key: string; loc: string };
 /** A tag: #calculus, from its # to its end (exclusive), and its name (without the #). */
 export type Tag = { start: number; end: number; name: string };
 
@@ -121,21 +124,24 @@ export function parseInline(text: string): { flags: Uint16Array; spans: Span[]; 
 
   // footnotes and citations: [^1] and [@rudin], and at a line's start, [^1]: and [@rudin]:
   // where they're written out. Their markers hide; a footnote's label shows raised, a
-  // citation as its number (drawn by its first bracket).
+  // citation as its number (drawn by its first bracket). A citation may give a page and name
+  // more sources: [@rudin, p. 12; @stein].
   const refs: Ref[] = [];
-  for (const m of text.matchAll(/\[(\^|@)([^\]\s[@^]+)\](:[ \t]?)?/g)) {
-    const a = m.index!, z = a + m[0].length, foot = m[1] === '^', def = a === 0 && !!m[3];
+  for (const m of text.matchAll(CITE_RE)) {
+    const a = m.index!, z = a + m[0].length, foot = m[1] === '^', more = !!m[3];
+    if (foot && more) continue;
+    const def = a === 0 && !!m[4] && !more;
     // (a ] : in the middle of a line is a reference followed by a colon)
-    const end = def ? z : z - (m[3]?.length ?? 0);
+    const end = def ? z : z - (m[4]?.length ?? 0);
     if (!free(a, end)) continue;
     // (written out, the space after its colon stays in sight, between its label and its text)
-    const marks = def && /\s$/.test(m[3]) ? end - 1 : end;
+    const marks = def && /\s$/.test(m[4]) ? end - 1 : end;
     for (let k = a; k < end; k++) used[k] = 1;
     for (let k = a; k < marks; k++) flags[k] |= MARK;
     if (foot) for (let k = a + 2; k < a + 2 + m[2].length; k++) flags[k] = (flags[k] & ~MARK) | FOOT;
     else flags[a] |= CITE;
     spans.push({ start: a, end, open: 2, close: end - a - 2 - m[2].length });
-    refs.push({ start: a, end, kind: foot ? 'foot' : 'cite', key: m[2], def });
+    refs.push({ start: a, end, kind: foot ? 'foot' : 'cite', key: m[2], def, cites: foot ? [{ key: m[2], loc: '' }] : citesOf(text.slice(a + 1, end - 1)) });
   }
 
   // tags: #calculus (not in code or a link; its # stays in sight)
@@ -216,9 +222,24 @@ export const isPageBreak = (text: string) => /^\s*\\(?:newpage|pagebreak|clearpa
 export const pageBreakBlock = (blk: { kind: string; items: { t: string; ch?: string }[] }) =>
   blk.kind === 'p' && blk.items.length >= 8 && blk.items.length < 20 && blk.items.every((i) => i.t === 'c') && isPageBreak(blk.items.map((i) => i.ch).join(''));
 
+/**
+ * A footnote or a citation: [^1], [@rudin], [@rudin, p. 12; @stein, ch. 2]; at a line's start,
+ * with a colon, where one is written out. 1: ^ or @, 2: the (first) key, 3: the rest of a
+ * citation (pages, more sources), 4: the colon.
+ */
+const CITE_RE = /\[(\^|@)([^\]\s[@^;,]+)((?:,[^\][;@]*)?(?:;[ \t]*@[^\]\s[@^;,]+(?:,[^\][;@]*)?)*)\](:[ \t]?)?/g;
+
+/** The sources a citation names, from what's between its brackets: @rudin, p. 12; @stein. */
+export function citesOf(inner: string): Cite[] {
+  return inner.split(';').flatMap((part) => {
+    const m = /^\s*@([^,\s]+)\s*(?:,\s*(.*?))?\s*$/.exec(part);
+    return m ? [{ key: m[1], loc: m[2] ?? '' }] : [];
+  });
+}
+
 /** Where a footnote or a source is written out: a line starting [^1]: or [@rudin]: (its kind and key), else null. */
 export function refDefOf(text: string): { kind: 'foot' | 'cite'; key: string } | null {
-  const m = /^\[(\^|@)([^\]\s[@^]+)\]:/.exec(text);
+  const m = /^\[(\^|@)([^\]\s[@^;,]+)\]:/.exec(text);
   return m ? { kind: m[1] === '^' ? 'foot' : 'cite', key: m[2] } : null;
 }
 
@@ -239,7 +260,7 @@ export function citationNumbers(texts: string[]): Map<string, number> {
   const out = new Map<string, number>();
   for (const t of texts) {
     if (!t.includes('[@')) continue;
-    for (const r of parseInline(t).refs) if (r.kind === 'cite' && !r.def && !out.has(r.key)) out.set(r.key, out.size + 1);
+    for (const r of parseInline(t).refs) if (r.kind === 'cite' && !r.def) for (const c of r.cites) if (!out.has(c.key)) out.set(c.key, out.size + 1);
   }
   return out;
 }

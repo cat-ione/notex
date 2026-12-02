@@ -95,7 +95,7 @@ describe('footnotes and citations', () => {
 
   it('[^1] is a footnote: its brackets markers, its label shown', () => {
     expect(parts('see[^12] here')).toBe('...mmffm.....');
-    expect(parseInline('see[^12] here').refs).toEqual([{ start: 3, end: 8, kind: 'foot', key: '12', def: false }]);
+    expect(parseInline('see[^12] here').refs).toEqual([{ start: 3, end: 8, kind: 'foot', key: '12', def: false, cites: [{ key: '12', loc: '' }] }]);
   });
 
   it('[^1]: at a line’s start writes the footnote out', () => {
@@ -109,6 +109,22 @@ describe('footnotes and citations', () => {
   it('[@rudin] is a citation: all of it markers, its first bracket showing its number', () => {
     expect(parts('by [@rudin].')).toBe('...cmmmmmmm.');
     expect(refDefOf('[@rudin]: Rudin, Principles, 1976')).toEqual({ kind: 'cite', key: 'rudin' });
+  });
+
+  it('a citation can give a page and name more sources, as pandoc writes them: all of it markers', () => {
+    expect(parts('[@rudin, p. 12]')).toBe('cmmmmmmmmmmmmmm');
+    expect(parseInline('see [@rudin, p. 12; @stein; @folland, ch. 2].').refs[0]).toMatchObject({
+      key: 'rudin',
+      def: false,
+      cites: [{ key: 'rudin', loc: 'p. 12' }, { key: 'stein', loc: '' }, { key: 'folland', loc: 'ch. 2' }],
+    });
+    // (a footnote takes no page; a line written out names one source)
+    expect(parseInline('[^1, p. 2]').refs).toEqual([]);
+    expect(parseInline('[@a; @b]: both').refs[0].def).toBe(false);
+  });
+
+  it('every source a citation names is numbered, in the order cited', () => {
+    expect([...citationNumbers(['[@a; @b, p. 3] then [@c] and [@b]'])]).toEqual([['a', 1], ['b', 2], ['c', 3]]);
   });
 
   it('not in code, and not an email or a link', () => {

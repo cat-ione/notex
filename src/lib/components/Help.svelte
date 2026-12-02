@@ -20,7 +20,7 @@
       ['\\problem  \\exercise', 'a problem or exercise box, numbered separately (Problem 1, 2…); start it with (4.12) to set the number'],
       ['> ␣', 'a quote'],
       ['[^1]   [^1]: …', 'a footnote, with its text on a separate line; ctrl+click jumps between them'],
-      ['[@rudin]   [@rudin]: …', 'a citation, shown as [1] in the order cited, with the source on a separate line; LaTeX export makes a bibliography'],
+      ['[@rudin]   [@rudin]: …', 'a citation, shown as [1] in the order cited, with the source on a separate line; LaTeX export makes a bibliography'], ['[@rudin, p. 12]   [@a; @b]', 'a citation with a page, or of several sources'], ['[@   \\importbib', 'typing [@ lists the sources to cite, from the note and from .bib files you read in (or drop on the page); picking one writes it out under References'], ['\\references', 'write out every source cited that isn’t yet'],
       ['---', 'a horizontal line (alone on a line; *** and ___ too)'],
       ['\\pagebreak', 'page break in the PDF (written \\newpage, as in LaTeX)'],
       ['\\number', 'number the display formula (1), (2)…'],

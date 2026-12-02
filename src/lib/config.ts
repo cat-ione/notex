@@ -49,6 +49,8 @@ export type Config = {
   rememberCommands: boolean;
   /** Typing [[ lists the notes to link to (and the notes that link here are a command away). */
   suggestNotes: boolean;
+  /** Typing [@ lists the sources to cite (the note's, and those read from .bib files). */
+  suggestSources: boolean;
   /**
    * The bars around the page: the toolbar (and whether it fades while you type) and the status
    * bar; and whether focus mode (ctrl+shift+f) fades the paragraphs but the one being typed in.
@@ -106,6 +108,7 @@ export const DEFAULT_CONFIG: Config = {
   highlightCode: true,
   rememberCommands: true,
   suggestNotes: true,
+  suggestSources: true,
   sketch: { penDraws: true, touch: 'auto', snap: false, join: true },
   numbering: 'through',
   headings: false,

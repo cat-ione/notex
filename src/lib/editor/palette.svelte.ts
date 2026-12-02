@@ -11,6 +11,7 @@ import { headingOf } from '../markdown';
 import * as F from '../files';
 import { templateCommand } from '../templates';
 import * as L from '../library';
+import { sources } from '../sources.svelte';
 import { zip } from '../zip';
 import * as C from '../config';
 import * as M from '../math/edit';
@@ -42,6 +43,10 @@ export class Palette {
       // (by name, or by a word of what's under it: its tags)
       const ns = p.notes ?? [];
       return (q ? rank(ns.map((n) => n.name), q, () => 0, (n) => ns.find((m) => m.name === n)!.desc) : ns.map((n) => n.name)).map((n) => ns.find((m) => m.name === n)!);
+    }
+    if (p.ctx === 'cite') {
+      const ss = this.ed.cites.listed();
+      return q ? rank(ss.map((s) => s.name), q, () => 0, (n) => ss.find((s) => s.name === n)!.desc).map((n) => ss.find((s) => s.name === n)!) : ss;
     }
     if (p.ctx === 'ref') {
       const ts = this.ed.refs.refTargets();
@@ -168,6 +173,23 @@ export class Palette {
       ns = ns.filter((n, k) => ns.findIndex((m) => named(m) === named(n)) === k);
       this.ed.palette!.notes = ns.map((n) => ({ name: named(n), desc: n.tags?.length ? n.tags.map((t) => `#${t}`).join(' ') : n.title !== named(n) ? n.title : '' }));
     })();
+  }
+
+  /**
+   * A source's key put in a citation being typed ([@|), then `after`: ] closes it (stepping over
+   * one already there), a comma or ; goes on (a page, another source). A source of yours is
+   * written out under the note's References.
+   */
+  private putCite(key: string, after: string) {
+    const ed = this.ed;
+    ed.checkpoint('type');
+    ed.blk.items.splice(ed.o, 0, ...chars(key));
+    ed.o += key.length;
+    if (after === ']' && ed.charAt(ed.o) === ']') ed.o++;
+    else if (after === ';') (ed.blk.items.splice(ed.o, 0, ...chars('; @')), (ed.o += 3));
+    else (ed.blk.items.splice(ed.o, 0, ...chars(after)), ed.o++);
+    if (key) ed.cites.writeOut([key]);
+    ed.touch();
   }
 
   /** A note's name put in a link being typed ([[|): the link closed after it (`typedClose`: a ] typed, which closes one bracket). */
@@ -298,8 +320,8 @@ export class Palette {
     switch (k) {
       case 'Escape':
         this.closePalette();
-        // (a link's name being typed stays typed)
-        if (p.ctx === 'note' && !p.open && p.query) this.ed.typeText(p.query);
+        // (a link's name, or a source's key, being typed stays typed)
+        if ((p.ctx === 'note' && !p.open) || p.ctx === 'cite') if (p.query) this.ed.typeText(p.query);
         return true;
       case 'Backspace':
         // (nothing typed: the palette closes, as the \ that opened it is taken back)
@@ -312,12 +334,23 @@ export class Palette {
       case 'PageUp': p.sel = Math.max(0, p.sel - 10); return true;
       case 'Enter': case 'Tab': case ' ':
         // (what to refer to has spaces in its name: theorem 2)
-        if (k === ' ' && (p.ctx === 'ref' || p.ctx === 'note')) break;
+        if (k === ' ' && (p.ctx === 'ref' || p.ctx === 'note' || p.ctx === 'cite')) break;
         this.acceptPalette(items[p.sel]);
         return true;
     }
     if (this.queryKey(k)) return true;
     if (k.length === 1) {
+      // a source's key ends: as typed, written out if it's one of yours (], a page after a comma, another source after ;)
+      if (p.ctx === 'cite' && /[\],; ]/.test(k)) {
+        // (the source picked, if what's typed is how its key starts: [@rud, is [@rudin,)
+        const pick = items[p.sel]?.name;
+        const key = pick && p.query && pick.toLowerCase().startsWith(p.query.toLowerCase()) ? pick : p.query;
+        this.closePalette();
+        this.putCite(key, k);
+        // (and the next source's list)
+        if (k === ';' && this.ed.cites.listed().length) this.openPalette('cite');
+        return true;
+      }
       // ]: the link's name as typed, closed
       if (p.ctx === 'note' && !p.open && (k === ']' || k === '|' || k === '#')) {
         this.closePalette();
@@ -372,6 +405,11 @@ export class Palette {
       if (p.open === 'pane') return void this.ed.ws.openNoteInPane(to);
       if (p.open) return void this.ed.links.openNoteNamed(to);
       return this.putLink(to, false);
+    }
+    if (p.ctx === 'cite') {
+      const key = (name ?? p.query).trim();
+      if (key) this.putCite(key, ']');
+      return;
     }
     if (p.ctx === 'ref') {
       const ts = this.ed.refs.refTargets();
@@ -533,6 +571,9 @@ export class Palette {
       { name: 'zoom', desc: `back to 100% (now ${Math.round(this.ed.zoom * 100)}%)  ctrl+0`, run: () => this.ed.setZoom(1) },
       { name: 'theme', desc: `next theme (${this.ed.config.theme})`, run: () => this.ed.cycleTheme() },
       { name: 'focus', desc: 'focus mode (hide the bars, fade other paragraphs)  ctrl+shift+f', run: () => this.ed.toggleFocus(), tags: 'zen distraction free hide bars' },
+      { name: 'importbib', desc: 'read a .bib file into your sources, to cite with [@', run: () => void this.ed.cites.importBib(), tags: 'bibtex bibliography citation references zotero sources' },
+      { name: 'references', desc: 'write out every source cited under References', run: () => this.ed.cites.fillReferences(), tags: 'bibliography citation sources cite' },
+      { name: 'forgetsources', desc: 'forget the sources read from .bib files (notes keep theirs)', run: () => (sources.clear(), this.ed.flash('your sources are forgotten')), tags: 'bibtex bibliography citation clear' },
       { name: 'screenreader', desc: 'screen reader support (read the caret’s line, word or letter as you move)  alt+shift+z', run: () => this.ed.toggleScreenReader(), tags: 'accessibility blind speech nvda jaws voiceover narrator read aloud' },
       { name: 'settings', desc: 'settings  ctrl+,', run: () => (this.ed.showSettings = true) },
       { name: 'toolbar', desc: `${this.ed.config.ui.toolbar ? 'hide' : 'show'} the toolbar`, run: () => this.ed.toggleBar('toolbar') },

@@ -51,6 +51,7 @@ import { Clipboard } from './editor/clipboard.svelte';
 import { References } from './editor/refs.svelte';
 import { Tables } from './editor/tables.svelte';
 import { ScreenReader } from './editor/reader.svelte';
+import { Citations } from './editor/cites.svelte';
 import { labelled } from './sketch/shapes';
 import { block, ch, chars, cmd, isFigure, isListKind, isRefItem, MAX_INDENT, math, plainCopy, OWN_COUNT, sym, uid, type BoxKind, type Attach, type Char, type Block, type Mark, type MarkKind, type BlockKind, type Doc, type Id, type Item, type MathItem, type MCmd, type MRow } from './model';
 import { GIVEN, headingNumbers, numberLabels, parseMarker, type Numbering } from './numbering';
@@ -90,7 +91,7 @@ export type PaletteEntry = { name: string; desc: string; run: () => void; draw?:
 export type RadialItem = { label: string; icon: string; run?: () => void; sub?: () => RadialItem[]; on?: boolean; off?: boolean; color?: string };
 
 /** Which palette: text's commands, math's, drawing's, a drawing's actions, or what to refer to. */
-export type PaletteCtx = 'math' | 'text' | 'draw' | 'style' | 'ref' | 'note';
+export type PaletteCtx = 'math' | 'text' | 'draw' | 'style' | 'ref' | 'note' | 'cite';
 /** A step of a note's undo history. */
 /** (`graph`: a graph in its window, what's set there besides what's typed, see GraphEditing.state) */
 export type NoteSnap = { items: Item[]; o: number; mode: 'text' | 'math'; mc: MCursor; anchor: Pos | null; graph?: GraphState };
@@ -243,6 +244,7 @@ export class Editor {
   paper = new Paper(this);
   commands = new Palette(this);
   reader = new ScreenReader(this);
+  cites = new Citations(this);
   mode = $state<Mode>('text');
   /** Block index and item offset of the text caret (0..items.length). */
   b = $state(0);
@@ -1784,6 +1786,14 @@ export class Editor {
         if (this.literal) break;
         this.commands.openPalette('text');
         return true;
+    }
+    // [@: the sources to cite, listed (when there are any)
+    if (k === '@' && this.charAt(this.o - 1) === '[' && !this.selection && !this.literal && this.config.suggestSources && this.b !== NOTE_B && this.cites.listed().length) {
+      this.checkpoint('type');
+      this.blk.items.splice(this.o, 0, ch(k));
+      this.o++;
+      this.commands.openPalette('cite');
+      return true;
     }
     // [[: the notes to link to, listed
     if (k === '[' && this.charAt(this.o - 1) === '[' && !this.selection && !this.literal && this.config.suggestNotes && this.b !== NOTE_B) {
