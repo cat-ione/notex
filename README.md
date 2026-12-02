@@ -40,11 +40,13 @@ The quickest way is the [browser version](https://cat-ione.github.io/notex/). No
 in your browser as you type, and once loaded it also works offline and can be installed as an
 app.
 
-The desktop app, for Windows, macOS and Linux, is on the
-[Releases page](https://github.com/cat-ione/notex/releases): download the installer for your
-system. It isn't signed yet, so the first time Windows asks you to choose "More info" and then "Run
-anyway", and on a Mac you right-click the app and choose "Open". You can also build it from
-source (see [Development](#development)).
+There's no release of the desktop app yet, for Windows, macOS or Linux, but every update builds
+its installers: open the newest run of
+[the desktop workflow](https://github.com/cat-ione/notex/actions/workflows/release.yml) and
+download yours under "Artifacts" (you need to be signed in to GitHub). It isn't signed yet, so
+the first time Windows asks you to choose "More info" and then "Run anyway", and on a Mac you
+right-click the app and choose "Open". You can also build it from source (see
+[Development](#development)).
 
 ## Basics
 
@@ -117,8 +119,8 @@ production build (`pnpm build && pnpm preview`, then `URL=http://127.0.0.1:4173/
 realistic numbers.
 
 **Branches and releases.** Work happens on `dev`, where every push runs the tests. `main` is
-what the website is built from: every push to it updates the browser version. For a desktop
-release, `pnpm release 0.2.0` sets that version everywhere it's written, commits it and tags it
+what the website is built from: every push to it updates the browser version and builds the
+desktop installers (kept with the run, not released). For a desktop release, `pnpm release 0.2.0` sets that version everywhere it's written, commits it and tags it
 `v0.2.0`; pushing the tag (`git push origin HEAD v0.2.0`) runs the tests and builds the
 installers for Windows, macOS and Linux into a draft release, to look over and publish.
 

@@ -1,20 +1,31 @@
-# Desktop installers for Windows, macOS and Linux. `pnpm release 0.2.0` sets the version and
-# tags it; push the tag and a draft release with the installers attached appears on the
-# Releases page, to publish from there. (Run by hand, from the Actions tab, it builds the
-# installers for the tag given.)
-name: release
+# Desktop installers for Windows, macOS and Linux. Every push to main builds them and keeps
+# them with the run (the run's page in the Actions tab, "Artifacts"), without a release; run
+# by hand from the Actions tab, it builds them for any branch. A pushed tag (`pnpm release
+# 0.2.0` sets the version and tags it) makes a draft release with them attached instead, to
+# publish from the Releases page.
+name: desktop
 
 on:
   push:
+    branches: [main]
     tags: ['v*']
   workflow_dispatch:
     inputs:
       tag:
-        description: 'the tag to build, as v0.2.0'
-        required: true
+        description: 'a tag to make a draft release for, as v0.2.0 (empty: just the installers, for the branch chosen)'
+        required: false
 
 permissions:
   contents: write
+
+# (a newer push to main makes an older build not worth finishing; a release's build always finishes)
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+env:
+  # the tag to release, if any: a pushed tag, or one given by hand
+  TAG: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || inputs.tag || '' }}
 
 jobs:
   # the unit tests and the type-check first: three slow builds only for what passes
@@ -40,10 +51,13 @@ jobs:
       matrix:
         include:
           - os: windows-latest
+            name: windows
             args: ''
           - os: macos-latest
+            name: macos
             args: '--target universal-apple-darwin'
           - os: ubuntu-22.04
+            name: linux
             args: ''
     runs-on: ${{ matrix.os }}
     steps:
@@ -66,12 +80,13 @@ jobs:
         with:
           workspaces: src-tauri
       - run: pnpm install --frozen-lockfile
+      # (with no tag it only builds: no release is made)
       - uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
-          tagName: ${{ inputs.tag || github.ref_name }}
-          releaseName: notex ${{ inputs.tag || github.ref_name }}
+          tagName: ${{ env.TAG }}
+          releaseName: ${{ env.TAG && format('notex {0}', env.TAG) || '' }}
           releaseBody: |
             Download the installer for your system below:
 
@@ -82,3 +97,16 @@ jobs:
             The browser version, always the newest, is at https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/
           releaseDraft: true
           args: ${{ matrix.args }}
+      # the installers, kept with the run to download
+      - uses: actions/upload-artifact@v4
+        with:
+          name: notex-${{ matrix.name }}
+          path: |
+            src-tauri/target/**/release/bundle/msi/*.msi
+            src-tauri/target/**/release/bundle/nsis/*-setup.exe
+            src-tauri/target/**/release/bundle/dmg/*.dmg
+            src-tauri/target/**/release/bundle/appimage/*.AppImage
+            src-tauri/target/**/release/bundle/deb/*.deb
+            src-tauri/target/**/release/bundle/rpm/*.rpm
+          if-no-files-found: error
+          retention-days: 30
