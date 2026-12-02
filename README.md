@@ -40,8 +40,11 @@ The quickest way is the [browser version](https://cat-ione.github.io/notex/). No
 in your browser as you type, and once loaded it also works offline and can be installed as an
 app.
 
-There are no desktop releases yet. To run the desktop app, build it from source (see
-[Development](#development)).
+The desktop app, for Windows, macOS and Linux, is on the
+[Releases page](https://github.com/cat-ione/notex/releases): download the installer for your
+system. It isn't signed yet, so the first time Windows asks you to choose "More info" and then "Run
+anyway", and on a Mac you right-click the app and choose "Open". You can also build it from
+source (see [Development](#development)).
 
 ## Basics
 
@@ -113,9 +116,10 @@ production build (`pnpm build && pnpm preview`, then `URL=http://127.0.0.1:4173/
 realistic numbers.
 
 **Branches and releases.** Work happens on `dev`, where every push runs the tests. `main` is
-what the website is built from: every push to it updates the browser version. Pushing a tag
-like `v0.1.0` will build desktop installers into a draft release (bump the version in
-`package.json`, `src-tauri/tauri.conf.json` and `src-tauri/Cargo.toml` first).
+what the website is built from: every push to it updates the browser version. For a desktop
+release, `pnpm release 0.2.0` sets that version everywhere it's written, commits it and tags it
+`v0.2.0`; pushing the tag (`git push origin HEAD v0.2.0`) runs the tests and builds the
+installers for Windows, macOS and Linux into a draft release, to look over and publish.
 
 ## License
 

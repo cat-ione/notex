@@ -4,6 +4,7 @@
   "description": "Fast math notes: type prose and math, draw arrows between parts of equations",
   "type": "module",
   "scripts": {
+    "release": "node tools/release.mjs",
     "dev": "vite dev",
     "build": "vite build",
     "preview": "vite preview",
