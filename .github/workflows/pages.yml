@@ -1,4 +1,5 @@
-# The browser version, on GitHub Pages, rebuilt on every push to main (once the tests pass).
+# The browser version, on GitHub Pages, rebuilt on every push to main (once the unit tests pass;
+# main only takes commits that passed every test on dev).
 name: pages
 
 on:
@@ -26,9 +27,8 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      # (the browser tests ran on dev, for the very commits main is moved on to: see check.yml)
       - run: pnpm test
-      - run: pnpm exec playwright install --with-deps chromium
-      - run: pnpm test:e2e
       - run: pnpm build
         env:
           BASE_PATH: /${{ github.event.repository.name }}

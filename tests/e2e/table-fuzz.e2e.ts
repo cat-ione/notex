@@ -121,9 +121,10 @@ async function step(page: Page, r: () => number): Promise<string> {
   return `paste ${JSON.stringify(text)}`;
 }
 
-// (more for a longer hunt: FUZZ_SEEDS=200 FUZZ_STEPS=300 pnpm test:e2e table-fuzz)
+// (6 here, 24 on CI, spread over its machines; more for a longer hunt: FUZZ_SEEDS=200
+// FUZZ_STEPS=300 pnpm test:e2e table-fuzz)
 const env = (globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env ?? {};
-const SEEDS = Number(env.FUZZ_SEEDS ?? 24), STEPS = Number(env.FUZZ_STEPS ?? 150), FROM = Number(env.FUZZ_FROM ?? 1);
+const SEEDS = Number(env.FUZZ_SEEDS ?? (env.CI ? 24 : 6)), STEPS = Number(env.FUZZ_STEPS ?? 150), FROM = Number(env.FUZZ_FROM ?? 1);
 
 for (const seed of Array.from({ length: SEEDS }, (_, i) => i + FROM)) {
   test(`a table survives random editing (seed ${seed})`, async ({ page, errors }) => {
