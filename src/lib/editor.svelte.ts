@@ -154,8 +154,73 @@ type NoteFile = { path: string | null; name: string; id?: string };
 /** Most room (px) a line or formula is ever pushed by, so a feedback bug can't run away. */
 export const MAX_ROOM = 400;
 
-export class Editor {
+/**
+ * A note being edited: its text, its file, whether it's saved, its undo and redo, and what's
+ * remembered of its blocks (their snapshots, ids, counts). An Editor's own, or shared by two
+ * (a pane and its duplicate: see Workspace.duplicate), each with its own caret and page.
+ */
+export class NoteDoc {
   doc = $state<Doc>({ blocks: [block()], arrows: [], marks: [] });
+  /** The note: its file (desktop), or its place among the notes kept in the browser (`id`). */
+  file = $state<NoteFile>({ path: null, name: 'untitled' });
+  /** Browser: the file on disk the note also saves to (picked with ctrl+s or opened). */
+  handle = $state.raw<FileSystemFileHandle | null>(null);
+  dirty = $state(false);
+  edits = 0;
+  undoStack: Snap[] = [];
+  redoStack: Snap[] = [];
+  lastKind = '';
+  lastTime = 0;
+  /** The last snapshot of each live block, reused while the block is unchanged. */
+  blockSnaps = new WeakMap<Block, Block>();
+  /** Every id inside a live block (items and math nodes), until the block is edited. */
+  idSets = new WeakMap<Block, Set<Id>>();
+  /** Per-snapshot JSON, for autosave. */
+  blockJSON = new WeakMap<Block, string>();
+  /** Per-snapshot parts of the file, for autosave (see FileParts). */
+  fileParts: FileParts = new WeakMap();
+  /** Word / formula counts of a live block, until it is edited. */
+  blockCounts = new WeakMap<Block, { words: number; maths: number }>();
+  persistedEdits = -1;
+  /** Id → the block it was last seen in. */
+  idHome = new Map<Id, Block>();
+  homeScanned = -1;
+  /** Bumped by every edit, in whichever editor; and that editor (the others follow it: see Editor.followTwin). */
+  changed = $state(0);
+  changedBy: object | null = null;
+}
+
+export class Editor {
+  /** The note: this editor's own, or shared with a duplicate (see NoteDoc). What follows reads it. */
+  note = $state.raw(new NoteDoc());
+  get doc(): Doc { return this.note.doc; }
+  set doc(v: Doc) { this.note.doc = v; }
+  get file(): NoteFile { return this.note.file; }
+  set file(v: NoteFile) { this.note.file = v; }
+  get handle(): FileSystemFileHandle | null { return this.note.handle; }
+  set handle(v: FileSystemFileHandle | null) { this.note.handle = v; }
+  get dirty(): boolean { return this.note.dirty; }
+  set dirty(v: boolean) { this.note.dirty = v; }
+  get edits(): number { return this.note.edits; }
+  set edits(v: number) { this.note.edits = v; }
+  private get undoStack(): Snap[] { return this.note.undoStack; }
+  private set undoStack(v: Snap[]) { this.note.undoStack = v; }
+  private get redoStack(): Snap[] { return this.note.redoStack; }
+  private set redoStack(v: Snap[]) { this.note.redoStack = v; }
+  get lastKind(): string { return this.note.lastKind; }
+  set lastKind(v: string) { this.note.lastKind = v; }
+  private get lastTime(): number { return this.note.lastTime; }
+  private set lastTime(v: number) { this.note.lastTime = v; }
+  private get blockSnaps(): WeakMap<Block, Block> { return this.note.blockSnaps; }
+  private get idSets(): WeakMap<Block, Set<Id>> { return this.note.idSets; }
+  private get blockJSON(): WeakMap<Block, string> { return this.note.blockJSON; }
+  get fileParts(): FileParts { return this.note.fileParts; }
+  private get blockCounts(): WeakMap<Block, { words: number; maths: number }> { return this.note.blockCounts; }
+  get persistedEdits(): number { return this.note.persistedEdits; }
+  set persistedEdits(v: number) { this.note.persistedEdits = v; }
+  private get idHome(): Map<Id, Block> { return this.note.idHome; }
+  private get homeScanned(): number { return this.note.homeScanned; }
+  private set homeScanned(v: number) { this.note.homeScanned = v; }
   /** Drawing and diagramming (in a diagram block, or on top of the note). */
   sketch: Sketcher = new Sketcher(this);
   /** Its parts (see ./editor/): each holds the editor, as the Sketcher does. */
@@ -225,10 +290,6 @@ export class Editor {
   });
 
   /** The note's file (path is null for unsaved notes or in the browser). */
-  /** The note: its file (desktop), or its place among the notes kept in the browser (`id`). */
-  file = $state<NoteFile>({ path: null, name: 'untitled' });
-  /** Browser: the file on disk the note also saves to (picked with ctrl+s or opened). */
-  handle = $state.raw<FileSystemFileHandle | null>(null);
 
   // ── the ring menu: round the pen or finger, what can be done there ──
 
@@ -313,8 +374,6 @@ export class Editor {
   }
   /** Where the palette opens when it isn't at the caret (the toolbar's draw button); page coordinates. */
   paletteAt = $state.raw<Rect | null>(null);
-  dirty = $state(false);
-  edits = 0;
 
   /** Bumped on every mutation so layout-dependent overlays recompute. */
   version = $state(0);
@@ -374,10 +433,6 @@ export class Editor {
   prevMode: Mode = 'text';
   pending = '';
   goalX: number | null = null;
-  private undoStack: Snap[] = [];
-  private redoStack: Snap[] = [];
-  lastKind = '';
-  private lastTime = 0;
   private msgTimer: ReturnType<typeof setTimeout> | undefined;
   dragging = false;
 
@@ -466,6 +521,9 @@ export class Editor {
       this.derive();
       // (numbers may have moved: references say what they point at now)
       this.refs.relabelRefs();
+      // (another view of this note: it follows)
+      this.note.changedBy = this;
+      this.note.changed++;
     } else if (this.frame) this.frame = { rects: new Map(), ink: new Map() };
     // the caret out of folded sections
     if (this.b !== NOTE_B && this.doc.blocks[this.b]) this.sections.keepOutOfFolds(this.lastB);
@@ -475,7 +533,28 @@ export class Editor {
     const rv = this.computeReveal(), old = this.reveal;
     const same = rv === old || (!!rv && !!old && rv.b === old.b && rv.hang === old.hang && rv.code?.first === old.code?.first && rv.code?.last === old.code?.last && rv.shown.size === old.shown.size && [...rv.shown].every((o) => old.shown.has(o)));
     if (!same) this.reveal = rv;
+    if (this.b !== NOTE_B) this.caretBlock = this.doc.blocks[this.b]?.id ?? null;
     this.version++;
+  }
+
+  /** The caret's line, by id: where it stays when the note is edited in another view of it. */
+  private caretBlock: Id | null = null;
+
+  /**
+   * The note edited in another view of it (a duplicate's pane): this one shows it as it is now,
+   * its caret on the same line (wherever that went), as far along it as there's room.
+   */
+  followTwin() {
+    if (this.note.changedBy === this || !this.doc.blocks.length) return;
+    const at = this.caretBlock ? this.doc.blocks.findIndex((blk) => blk.id === this.caretBlock) : -1;
+    if (this.b !== NOTE_B) {
+      this.b = at >= 0 ? at : Math.min(this.b, this.doc.blocks.length - 1);
+      this.o = Math.min(this.o, this.doc.blocks[this.b].items.length);
+    }
+    if (this.mode === 'math' && !this.mathItem) this.setMode('text');
+    // (what changed is derived already, by the view it was edited in)
+    this.touchedEdits = this.edits;
+    this.touch();
   }
   private touchedEdits = 0;
   /** The caret's block after the last action (to tell which way it went into a fold). */
@@ -485,17 +564,6 @@ export class Editor {
 
   // ── snapshots (shared between undo states, autosave and lookups) ──
 
-  /** The last snapshot of each live block, reused while the block is unchanged. */
-  private blockSnaps = new WeakMap<Block, Block>();
-  /** Every id inside a live block (items and math nodes), until the block is edited. */
-  private idSets = new WeakMap<Block, Set<Id>>();
-  /** Per-snapshot JSON, for autosave. */
-  private blockJSON = new WeakMap<Block, string>();
-  /** Per-snapshot parts of the file, for autosave (see FileParts). */
-  fileParts: FileParts = new WeakMap();
-  /** Word / formula counts of a live block, until it is edited. */
-  private blockCounts = new WeakMap<Block, { words: number; maths: number }>();
-  persistedEdits = -1;
 
   /**
    * Forget the snapshots of the blocks around the caret and the selection anchor:
@@ -567,8 +635,12 @@ export class Editor {
    */
   writeBackup(fileOnly = false) {
     try {
-      if (!fileOnly) localStorage.setItem(`${this.backupKey}.doc`, this.docJSON(this.snapshot()));
-      localStorage.setItem(`${this.backupKey}.file`, JSON.stringify({ ...this.file, dirty: this.dirty }));
+      const doc = fileOnly ? null : this.docJSON(this.snapshot()), file = JSON.stringify({ ...this.file, dirty: this.dirty });
+      // (every view of the note: they're saved as one, whichever is saved)
+      for (const ed of [this, ...this.ws.twinsOf(this)]) {
+        if (doc !== null) localStorage.setItem(`${ed.backupKey}.doc`, doc);
+        localStorage.setItem(`${ed.backupKey}.file`, file);
+      }
     } catch {}
   }
 
@@ -790,6 +862,8 @@ export class Editor {
       this.ws.activate(there.id);
       return false;
     }
+    // (a note shared with another view: that one keeps it, this one gets one of its own)
+    if (this.ws.twinsOf(this).length) this.note = new NoteDoc();
     // (the note being left: a version of it kept, as it is)
     void this.history.keep(false);
     // (a file read in, LaTeX: what it left out said once it's open)
@@ -1042,9 +1116,6 @@ export class Editor {
     }
     return -1;
   }
-  /** Id → the block it was last seen in. */
-  private idHome = new Map<Id, Block>();
-  private homeScanned = -1;
   private homeDoc: Doc | null = null;
 
   /** Run `fn` with per-block lookups (input handlers: the DOM doesn't change while they run). */
@@ -1350,6 +1421,12 @@ export class Editor {
     if (k === 'C-\\') {
       e.preventDefault();
       this.commands.openNotes('pane');
+      return;
+    }
+    // (and the same note again beside it: ctrl+shift+\, which a keyboard may call ctrl+|)
+    if (k === 'C-S-|' || k === 'C-S-\\') {
+      e.preventDefault();
+      this.ws.duplicate();
       return;
     }
     if (k === 'C-A-Left' || k === 'C-A-Right') {

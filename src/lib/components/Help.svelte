@@ -32,6 +32,7 @@
       ['\\backlinks', 'the notes that link here'],
       ['ctrl+\\  \\pane', 'a note in a pane beside this one, to edit both (shift+ctrl+click a [[link]] opens it there too); a note already open goes to its pane'],
       ['\\pdfpane', 'a PDF in a pane beside the note, a problem set say (or drop a PDF on the page)'],
+      ['ctrl+shift+\\  \\duplicate', 'this note again in a pane beside it: what you type in either shows in both, to see one part while writing another'],
       ['ctrl+alt+← →  \\closepane', 'the pane to the left or right; close this pane (drag the bar between two to resize them)'],
       ['#tag', 'a tag: ctrl+click it to list the notes with that tag; in ctrl+o, type #tag to filter'],
       ['ctrl+.  \\foldall', 'fold the section under a heading (the ▾ in the margin too)'],

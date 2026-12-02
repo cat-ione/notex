@@ -525,6 +525,7 @@ export class Palette {
         tags: 'numbering setting section',
       },
       { name: 'pane', desc: 'a note in a pane beside this one  ctrl+\\', run: () => this.openNotes('pane'), tags: 'split side beside open view' },
+      { name: 'duplicate', desc: 'this note again in a pane beside it, to see one part while writing another  ctrl+shift+\\', run: () => this.ed.ws.duplicate(), tags: 'split side beside view twin same note' },
       { name: 'pdfpane', desc: 'a PDF in a pane beside the note, to read while you write: a problem set, a paper', run: () => void this.ed.ws.pickPdf(), tags: 'split side beside open view pdf problem set' },
       ...(this.ed.ws.panes.length > 1 ? [{ name: 'closepane', desc: 'close this pane (its note is kept)', run: () => void this.ed.ws.close(this.ed.ws.activeId), tags: 'split side' }] : []),
       { name: 'link', desc: 'link to a note with [[note name]] (web addresses become links on their own)', run: () => (this.ed.typeText('[[]]', 2), this.ed.config.suggestNotes && this.openNotes(false)) },

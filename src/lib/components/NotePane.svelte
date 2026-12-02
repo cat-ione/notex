@@ -263,6 +263,12 @@
     requestAnimationFrame(() => ((relayout = false), ed.pageLayout.relayoutAll()));
   });
 
+  // the note edited in another view of it: this one follows
+  $effect(() => {
+    void ed.note.changed;
+    untrack(() => ed.followTwin());
+  });
+
   // Re-measure overlays after every state change has hit the DOM.
   $effect(() => {
     ed.version;

@@ -51,7 +51,13 @@ export class Workspace {
     const layout = readLayout();
     if (layout) {
       for (const p of layout.panes) {
-        if (p.kind === 'note') this.panes.push({ id: p.id, width: p.width, kind: 'note', ed: new Editor(this, p.id, { restore: 'pane' }) });
+        if (p.kind === 'note') {
+          // (a duplicate: the note of the pane it shares it with, which comes before it)
+          const of = p.twin ? this.panes.find((q) => q.id === p.twin) : undefined;
+          const ed = new Editor(this, p.id, of?.kind === 'note' ? {} : { restore: 'pane' });
+          if (of?.kind === 'note') (ed.note = of.ed.note), ed.touch();
+          this.panes.push({ id: p.id, width: p.width, kind: 'note', ed });
+        }
         else this.panes.push({ id: p.id, width: p.width, kind: 'pdf', name: p.name, pages: [], pdf: p.pdf });
       }
       const active = this.panes[layout.active] ?? this.panes[0];
@@ -75,7 +81,13 @@ export class Workspace {
    */
   saveLayout() {
     try {
-      const panes = this.panes.map((p) => (p.kind === 'note' ? { id: p.id, width: p.width, kind: 'note' } : { id: p.id, width: p.width, kind: 'pdf', name: p.name, pdf: p.pdf }));
+      // (a duplicate: the pane it shares its note with)
+      const twin = (ed: Editor) => this.panes.find((q) => q.kind === 'note' && q.ed !== ed && q.ed.note === ed.note)?.id;
+      const panes = this.panes.map((p, k) => {
+        if (p.kind === 'pdf') return { id: p.id, width: p.width, kind: 'pdf', name: p.name, pdf: p.pdf };
+        const of = twin(p.ed), first = this.panes.findIndex((q) => q.id === of) < k;
+        return { id: p.id, width: p.width, kind: 'note', ...(of && first ? { twin: of } : {}) };
+      });
       localStorage.setItem(LAYOUT_KEY, JSON.stringify({ active: this.panes.findIndex((p) => p.id === this.activeId), panes }));
     } catch {}
   }
@@ -152,6 +164,27 @@ export class Workspace {
     return ed;
   }
 
+  /** The other editors showing the same note as this one (a duplicate's). */
+  twinsOf(ed: Editor): Editor[] {
+    return this.editors.filter((e) => e !== ed && e.note === ed.note);
+  }
+
+  /**
+   * \duplicate: the active note again, in a pane beside it: another view of it, its own caret
+   * and scroll, to see one part of it while writing in another. Edits in either show in both.
+   */
+  duplicate() {
+    const from = this.ed;
+    const id = paneId();
+    const ed = new Editor(this, id);
+    ed.note = from.note;
+    ed.b = from.b;
+    ed.o = Math.min(from.o, from.doc.blocks[from.b]?.items.length ?? 0);
+    this.add({ id, width: 1, kind: 'note', ed });
+    ed.touch();
+    from.flash('the same note beside it: edits in either show in both');
+  }
+
   /** The note called `name` in a pane of its own beside this one (one made if there's none: see Links.openNoteNamed). */
   async openNoteInPane(name: string) {
     const ed = this.newNotePane();
@@ -200,7 +233,8 @@ export class Workspace {
     // (its note saved, or on the desktop, a note not saved to a file yet: asked first)
     if (p.kind === 'note') {
       await p.ed.files.persist();
-      if (F.isDesktop() && !(await p.ed.files.okToReplace())) return false;
+      // (another view has it still: nothing to ask)
+      if (F.isDesktop() && !this.twinsOf(p.ed).length && !(await p.ed.files.okToReplace())) return false;
       p.ed.dropBackup();
     } else if (p.pdf) void forgetPdf(p.pdf).catch(() => {});
     // (its room to the pane beside it)
@@ -240,7 +274,7 @@ export class Workspace {
 
 /** Where the panes are kept for next time (see Workspace.saveLayout). */
 const LAYOUT_KEY = 'notex.panes';
-type Layout = { active: number; panes: ({ id: string; width: number; kind: 'note' } | { id: string; width: number; kind: 'pdf'; name: string; pdf?: string })[] };
+type Layout = { active: number; panes: ({ id: string; width: number; kind: 'note'; twin?: string } | { id: string; width: number; kind: 'pdf'; name: string; pdf?: string })[] };
 
 /** The panes as they were left, if they were kept (and there's a note among them). */
 function readLayout(): Layout | null {

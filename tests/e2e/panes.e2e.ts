@@ -252,3 +252,67 @@ test('a PDF pane closed: its file is no longer kept', async ({ page }) => {
   await expect(page.locator('.pane')).toHaveCount(1);
   await expect.poll(kept).toBe(0);
 });
+
+test.describe('another view of the same note', () => {
+  /** Each note pane's text, line by line. */
+  const texts = () => (window as any).__nx.ws.panes.filter((p: any) => p.kind === 'note').map((p: any) => p.ed.doc.blocks.map((b: any) => b.items.map((i: any) => i.ch ?? '$').join('')).join('|'));
+
+  test('ctrl+shift+\ shows the note again beside it: what’s typed in either shows in both, and the other’s caret stays on its line', async ({ page }) => {
+    await fresh(page);
+    await type(page, 'one\ntwo\nthree');
+    await page.keyboard.press('Control+Shift+' + B);
+    await expect(page.locator('.pane')).toHaveCount(2);
+    await expect(page.locator('.pane').nth(1).locator('.phead')).toContainText('another view');
+    // in the new view: a line at the top
+    await page.keyboard.press('Control+Home');
+    await type(page, 'zero\n');
+    expect(await page.evaluate(texts)).toEqual(['zero|one|two|three', 'zero|one|two|three']);
+    await expect(page.locator('.pane').first().locator('.block')).toHaveCount(4);
+    // the first view's caret: still at the end of three, wherever that went
+    const left = await page.evaluate(() => { const ed = (window as any).__nx.ws.panes[0].ed; return [ed.b, ed.o]; });
+    expect(left).toEqual([3, 5]);
+    // typing there: in both
+    await page.locator('.pane').first().locator('.block').nth(3).click({ position: { x: 200, y: 10 } });
+    await type(page, '!');
+    expect(await page.evaluate(texts)).toEqual(['zero|one|two|three!', 'zero|one|two|three!']);
+    // one undo for both: the last edit, whichever view it was in
+    await page.keyboard.press('Control+z');
+    expect(await page.evaluate(texts)).toEqual(['zero|one|two|three', 'zero|one|two|three']);
+  });
+
+  test('after a reload the two views are still one note; closing one leaves the other with it', async ({ page }) => {
+    await fresh(page);
+    await type(page, 'shared');
+    await page.keyboard.press('Control+Shift+' + B);
+    await expect(page.locator('.pane')).toHaveCount(2);
+    await page.waitForTimeout(800);
+    await page.reload();
+    await page.waitForFunction(() => (window as any).__nx);
+    await expect(page.locator('.pane')).toHaveCount(2);
+    await page.keyboard.press('End');
+    await type(page, ' note');
+    expect(await page.evaluate(texts)).toEqual(['shared note', 'shared note']);
+    await page.locator('.pane').nth(1).locator('.phead .close').click();
+    await expect(page.locator('.pane')).toHaveCount(1);
+    await page.keyboard.press('End');
+    await type(page, '!');
+    expect(await page.evaluate(texts)).toEqual(['shared note!']);
+  });
+
+  test('another note opened in one view: that view has it, the other keeps the first', async ({ page }) => {
+    await note(page, 'Other');
+    await fresh(page);
+    await type(page, 'First');
+    await saved(page);
+    await page.keyboard.press('Control+Shift+' + B);
+    await expect(page.locator('.pane')).toHaveCount(2);
+    await page.keyboard.press('Control+o');
+    await page.locator('.panel input').fill('Other');
+    await expect(page.locator('.panel .row .name').first()).toHaveText('Other');
+    await page.keyboard.press('Enter');
+    await expect.poll(() => page.evaluate(texts)).toEqual(['First', 'Other']);
+    await page.keyboard.press('End');
+    await type(page, '!');
+    expect(await page.evaluate(texts)).toEqual(['First', 'Other!']);
+  });
+});
