@@ -6,6 +6,7 @@
 import * as C from './config';
 import * as F from './files';
 import { forgetPdf, keepPdf, loadPdf } from './pdfstore';
+import { titleOf } from './library';
 import { Editor } from './editor.svelte';
 import type { Page } from './slides';
 
@@ -187,6 +188,12 @@ export class Workspace {
 
   /** The note called `name` in a pane of its own beside this one (one made if there's none: see Links.openNoteNamed). */
   async openNoteInPane(name: string) {
+    // a note open already (by its name, as a link names it): the one being written, another view
+    // of it beside; one in another pane, that pane (no pane made just to be closed again)
+    const want = name.replace(/#.*$/, '').trim().toLowerCase();
+    const open = this.editors.find((e) => [e.file.name, e.file.name === 'untitled' ? titleOf(e.doc) : ''].some((n) => n && n.trim().toLowerCase() === want));
+    if (open === this.ed) return this.duplicate();
+    if (open) return void this.activate(this.paneOf(open)!.id);
     const ed = this.newNotePane();
     await ed.links.openNoteNamed(name);
     // (it was open already: that pane is active now, and the new one isn't wanted)

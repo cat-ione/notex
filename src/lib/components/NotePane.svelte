@@ -1471,10 +1471,9 @@
     left: 0;
     top: 0;
     pointer-events: none;
+    /* (its size changes at once: a transition of it lays the page out again on every frame) */
     transition:
       transform 90ms cubic-bezier(0.2, 0.8, 0.2, 1),
-      width 90ms ease,
-      height 90ms ease,
       background-color 150ms ease;
     border-radius: 1px;
     z-index: 3;

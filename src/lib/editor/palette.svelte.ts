@@ -157,7 +157,8 @@ export class Palette {
     void (async () => {
       const all = await L.listNotes();
       const named = (n: L.NoteMeta) => L.shownName(n) || 'untitled';
-      let ns = all.filter((n) => n.id !== here.id);
+      // (this note too, for a pane: another view of it)
+      let ns = all.filter((n) => open === 'pane' || n.id !== here.id);
       if (which === 'backlinks') {
         const from = new Set(await L.linksTo([here.name, L.titleOf(this.ed.doc)]));
         ns = ns.filter((n) => from.has(n.id));

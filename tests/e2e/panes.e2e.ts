@@ -280,6 +280,24 @@ test.describe('another view of the same note', () => {
     expect(await page.evaluate(texts)).toEqual(['zero|one|two|three', 'zero|one|two|three']);
   });
 
+  test('ctrl+\\ with the note being written gives another view of it: no pane opened and closed again', async ({ page }) => {
+    await note(page, 'Groups');
+    // (every pane there is, as panes come and go)
+    await page.evaluate(() => {
+      const w = window as any;
+      w.__most = 0;
+      new MutationObserver(() => (w.__most = Math.max(w.__most, document.querySelectorAll('.pane').length))).observe(document.body, { childList: true, subtree: true });
+    });
+    await page.keyboard.press('Control+' + B);
+    await expect(page.locator('.palette .opt .name').first()).toHaveText('Groups');
+    await page.keyboard.press('Enter');
+    await expect(page.locator('.pane')).toHaveCount(2);
+    await expect(page.locator('.pane').nth(1).locator('.phead')).toContainText('another view');
+    await page.waitForTimeout(400);
+    await expect(page.locator('.pane')).toHaveCount(2);
+    expect(await page.evaluate(() => (window as any).__most)).toBe(2);
+  });
+
   test('after a reload the two views are still one note; closing one leaves the other with it', async ({ page }) => {
     await fresh(page);
     await type(page, 'shared');
