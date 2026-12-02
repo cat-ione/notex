@@ -56,7 +56,15 @@ async function diagram(page: Page) {
   await type(page, '\\diagram');
   await page.keyboard.press('Enter');
   await expect(page.locator('svg.canvas')).toBeVisible();
-  const c = (await page.locator('svg.canvas').last().boundingBox())!;
+  // (where it comes to rest: the page scrolls smoothly to it)
+  const svg = page.locator('svg.canvas').last();
+  let c = (await svg.boundingBox())!;
+  for (;;) {
+    await page.waitForTimeout(80);
+    const now = (await svg.boundingBox())!;
+    if (now.x === c.x && now.y === c.y) break;
+    c = now;
+  }
   return { ...c, at: (x: number, y: number): [number, number] => [c.x + x, c.y + y] };
 }
 const shapes = (page: Page, b?: number) =>

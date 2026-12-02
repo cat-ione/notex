@@ -29,7 +29,11 @@ async function pointer(page: Page, kind: 'pen' | 'touch', pts: [number, number][
 
 /** Where an item of the ring is (by what it's called). */
 async function ringItem(page: Page, label: string) {
-  const b = (await page.locator(`.radial .item[aria-label="${label}"]`).boundingBox())!;
+  const item = page.locator(`.radial .item[aria-label="${label}"]`);
+  await expect(item).toBeVisible();
+  // (where it comes to rest: the ring grows as it opens, and one going away shrinks)
+  await page.waitForFunction(() => [...document.querySelectorAll('.radial')].every((r) => !r.getAnimations({ subtree: true }).length));
+  const b = (await item.boundingBox())!;
   return [b.x + b.width / 2, b.y + b.height / 2] as [number, number];
 }
 
