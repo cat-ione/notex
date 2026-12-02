@@ -11,6 +11,12 @@ import { type MCursor, toLatex } from '../math/latex';
 export class MathTyping {
   constructor(private ed: Editor) {}
 
+  /**
+   * The selections a selection grew out of, at the edge of a box (the innermost first): a
+   * step back the other way returns to the one before, inside the box again.
+   */
+  private grown: { path: MCursor['path']; anchor: number; off: number; edge: number; dir: 1 | -1 }[] = [];
+
 
   /**
    * The formula as it would be with `k` typed as itself (see takeBack): for a key that may
@@ -194,18 +200,30 @@ export class MathTyping {
       cur.off = root.length;
       return;
     }
-    if (this.ed.msel === null) this.ed.msel = cur.off;
+    if (this.ed.msel === null) (this.ed.msel = cur.off), (this.grown = []);
+    // back the way it grew, from the edge it grew to: the selection it grew out of
+    const back = k === 'S-Left' || k === 'C-S-Left' ? 1 : k === 'S-Right' || k === 'C-S-Right' ? -1 : 0;
+    const top = this.grown[this.grown.length - 1];
+    if (top && back === top.dir && cur.off === top.edge && cur.path.length === top.path.length - 1) {
+      this.grown.pop();
+      cur.path = top.path;
+      this.ed.msel = top.anchor;
+      cur.off = top.off;
+      return;
+    }
     const row = M.rowAt(root, cur.path);
     const script = (i: number) => row[i]?.k === 'cmd' && !!CMDS[(row[i] as MCmd).name]?.script;
     // At the edge of a box, grow to the whole enclosing structure.
     const grow = (dir: 1 | -1) => {
       const st = cur.path[cur.path.length - 1];
       if (!st) return;
+      this.grown.push({ path: cur.path.map((x) => ({ ...x })), anchor: this.ed.msel!, off: cur.off, edge: 0, dir });
       cur.path = cur.path.slice(0, -1);
       const parent = M.rowAt(root, cur.path);
       let [s, e] = [st.i, st.i + 1];
       while (e < parent.length && parent[e].k === 'cmd' && CMDS[(parent[e] as MCmd).name]?.script) e++;
       [this.ed.msel, cur.off] = dir === 1 ? [s, e] : [e, s];
+      this.grown[this.grown.length - 1].edge = cur.off;
     };
     switch (k) {
       case 'S-Left':

@@ -189,3 +189,20 @@ test('for a screen reader: a formula says itself in words, the palette is a list
   await page.evaluate(() => (window as any).__nx.ed.flash('saved'));
   await expect(page.locator('[aria-live="polite"]')).toHaveText('saved');
 });
+
+test('a selection grown out of a box by shift+left goes back into it with shift+right', async ({ page }) => {
+  await open(page);
+  await fresh(page);
+  await type(page, '$a+');
+  await type(page, 'x^23');
+  // the caret after the 3, in the exponent: select the 3 and the 2, then out to the whole x²³
+  const sel = () => ed(page, (e) => ({ depth: e.mc.path.length, anchor: e.msel, off: e.mc.off }));
+  expect((await sel()).depth).toBe(1);
+  for (let i = 0; i < 3; i++) await page.keyboard.press('Shift+ArrowLeft');
+  expect(await sel()).toMatchObject({ depth: 0 });
+  // back: inside the exponent again, the 2 and 3 selected as before
+  await page.keyboard.press('Shift+ArrowRight');
+  expect(await sel()).toEqual({ depth: 1, anchor: 2, off: 0 });
+  await page.keyboard.press('Shift+ArrowRight');
+  expect(await sel()).toEqual({ depth: 1, anchor: 2, off: 1 });
+});
