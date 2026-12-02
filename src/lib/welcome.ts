@@ -208,7 +208,7 @@ export function welcomeDoc(): Doc {
       P('\\theorem, \\definition, \\proof… put a line in a box, numbered as in a book; \\problem and \\exercise count on their own, and (3) first gives one the number from the book. Enter goes on in a box, Enter on an empty line leaves it, and > makes a quote. \\ref refers to a box or a numbered formula (\\number), and its number follows along; \\numberwithin counts again from each # heading, (2.5) and Theorem 2.3, for a long note, and \\numberheadings numbers the headings (a heading ending in {-} stays as it is).'),
       done,
       todo,
-      P('[ ] makes a checkbox, and Ctrl+Enter ticks it. [[A note]] links to another note (typing [[ lists your notes, and \\backlinks the notes that link here), and an https:// address links itself: Ctrl+click opens either. A word like #fourier is a tag: Ctrl+click lists the notes with it. Ctrl+. folds the section under a heading, Ctrl+Shift+O shows the outline, and Ctrl+H finds and replaces.'),
+      P('[ ] makes a checkbox, and Ctrl+Enter ticks it. [[A note]] links to another note (typing [[ lists your notes, and \\backlinks the notes that link here), and an https:// address links itself: Ctrl+click opens either. A word like #fourier is a tag: Ctrl+click lists the notes with it. `[^1]` is a footnote and `[@rudin]` a citation: a line starting `[^1]:` or `[@rudin]:` says what it is, and citations are numbered as they come. Ctrl+. folds the section under a heading, Ctrl+Shift+O shows the outline, and Ctrl+H finds and replaces.'),
 
       P('Type math the way you say it', 'h2'),
       P('$ starts a formula and $$ a centred one; $, → or Esc goes back to text. While typing:'),

@@ -19,6 +19,8 @@
       ['\\theorem  \\definition  \\proof …', 'put the line in a numbered box (run it again to remove the box); enter adds a line to it, enter twice leaves it'],
       ['\\problem  \\exercise', 'a box with its own numbering (Problem 1, 2…); type (4.12) at its start to give it that number'],
       ['> ␣', 'a quote'],
+      ['[^1]   [^1]: …', 'a footnote, and on a line of its own what it says; ctrl+click goes between them'],
+      ['[@rudin]   [@rudin]: …', 'a citation, shown as [1] in the order cited, and on a line of its own the source; LaTeX export makes a bibliography'],
       ['---', 'a horizontal line (alone on a line; *** and ___ too)'],
       ['\\pagebreak', 'start a new page in the PDF (the line says \\newpage, as in LaTeX)'],
       ['\\number', 'number the display formula (1), (2)…'],

@@ -2,8 +2,12 @@
 // characters like any other, and what they mean (bold, a heading, a code block) is read
 // from the text after every edit (Editor.derive). Shown or hidden is the renderer's call.
 
-/** A character's meaning: bold, italic, code, struck, highlighted, a link's, and whether it's one of the markers. */
-export const BOLD = 1, ITALIC = 2, CODE = 4, MARK = 8, STRIKE = 16, HIGHLIGHT = 32, LINK = 64, TAG = 128;
+/**
+ * A character's meaning: bold, italic, code, struck, highlighted, a link's, a tag's, whether
+ * it's one of the markers; a footnote's label ([^1]); a citation's first bracket, which shows
+ * its number ([@rudin] as [1]).
+ */
+export const BOLD = 1, ITALIC = 2, CODE = 4, MARK = 8, STRIKE = 16, HIGHLIGHT = 32, LINK = 64, TAG = 128, FOOT = 256, CITE = 512;
 
 /** One styled span: items start..end (exclusive), the first `open` and last `close` of them markers. */
 export type Span = { start: number; end: number; open: number; close: number };
@@ -12,6 +16,11 @@ export type Span = { start: number; end: number; open: number; close: number };
  * note by name (`note`) or a web address.
  */
 export type Link = { start: number; end: number; open: number; close: number; to: string; note: boolean };
+/**
+ * A footnote ([^1], pandoc's) or a citation ([@rudin]): items start..end, its key, and whether
+ * it's where the footnote or the source is written out (a line starting [^1]: or [@rudin]:).
+ */
+export type Ref = { start: number; end: number; kind: 'foot' | 'cite'; key: string; def: boolean };
 /** A tag: #calculus, from its # to its end (exclusive), and its name (without the #). */
 export type Tag = { start: number; end: number; name: string };
 
@@ -37,7 +46,7 @@ const wordChar = (c: string | undefined) => c !== undefined && /[\p{L}\p{N}]/u.t
  * [[a note]], [[a note|what shows]], [text](address) and bare https:// addresses (not in
  * code). Tags: #a-word after a space. Flags per character, the spans, the links and the tags.
  */
-export function parseInline(text: string): { flags: Uint16Array; spans: Span[]; links: Link[]; tags: Tag[] } {
+export function parseInline(text: string): { flags: Uint16Array; spans: Span[]; links: Link[]; tags: Tag[]; refs: Ref[] } {
   const n = text.length;
   const flags = new Uint16Array(n);
   const spans: Span[] = [];
@@ -110,6 +119,25 @@ export function parseInline(text: string): { flags: Uint16Array; spans: Span[]; 
     if (free(a, z)) link(a, z, 0, 0, text.slice(a, z), false);
   }
 
+  // footnotes and citations: [^1] and [@rudin], and at a line's start, [^1]: and [@rudin]:
+  // where they're written out. Their markers hide; a footnote's label shows raised, a
+  // citation as its number (drawn by its first bracket).
+  const refs: Ref[] = [];
+  for (const m of text.matchAll(/\[(\^|@)([^\]\s[@^]+)\](:[ \t]?)?/g)) {
+    const a = m.index!, z = a + m[0].length, foot = m[1] === '^', def = a === 0 && !!m[3];
+    // (a ] : in the middle of a line is a reference followed by a colon)
+    const end = def ? z : z - (m[3]?.length ?? 0);
+    if (!free(a, end)) continue;
+    // (written out, the space after its colon stays in sight, between its label and its text)
+    const marks = def && /\s$/.test(m[3]) ? end - 1 : end;
+    for (let k = a; k < end; k++) used[k] = 1;
+    for (let k = a; k < marks; k++) flags[k] |= MARK;
+    if (foot) for (let k = a + 2; k < a + 2 + m[2].length; k++) flags[k] = (flags[k] & ~MARK) | FOOT;
+    else flags[a] |= CITE;
+    spans.push({ start: a, end, open: 2, close: end - a - 2 - m[2].length });
+    refs.push({ start: a, end, kind: foot ? 'foot' : 'cite', key: m[2], def });
+  }
+
   // tags: #calculus (not in code or a link; its # stays in sight)
   const tags: Tag[] = [];
   for (const m of text.matchAll(TAG_RE)) {
@@ -157,7 +185,7 @@ export function parseInline(text: string): { flags: Uint16Array; spans: Span[]; 
       spans.push({ start: i, end: close + L, open: L, close: L });
       i = close + L - 1;
     }
-  return { flags, spans, links, tags };
+  return { flags, spans, links, tags, refs };
 }
 
 /** A heading line: `# ` to `###### ` at its start (the #s and the space are its prefix). */
@@ -187,6 +215,34 @@ export const isPageBreak = (text: string) => /^\s*\\(?:newpage|pagebreak|clearpa
 /** A paragraph that is a page break (its text one: see isPageBreak). */
 export const pageBreakBlock = (blk: { kind: string; items: { t: string; ch?: string }[] }) =>
   blk.kind === 'p' && blk.items.length >= 8 && blk.items.length < 20 && blk.items.every((i) => i.t === 'c') && isPageBreak(blk.items.map((i) => i.ch).join(''));
+
+/** Where a footnote or a source is written out: a line starting [^1]: or [@rudin]: (its kind and key), else null. */
+export function refDefOf(text: string): { kind: 'foot' | 'cite'; key: string } | null {
+  const m = /^\[(\^|@)([^\]\s[@^]+)\]:/.exec(text);
+  return m ? { kind: m[1] === '^' ? 'foot' : 'cite', key: m[2] } : null;
+}
+
+/** A paragraph where a footnote or a source is written out (see refDefOf). */
+export const refDefBlock = (blk: { kind: string; items: { t: string; ch?: string }[] }) => {
+  const [a, b] = blk.items;
+  if (blk.kind !== 'p' || a?.ch !== '[' || (b?.ch !== '^' && b?.ch !== '@')) return false;
+  let text = '';
+  for (const it of blk.items.slice(0, 80)) text += it.t === 'c' ? it.ch : OBJ;
+  return !!refDefOf(text);
+};
+
+/**
+ * Each citation's number, by its key: 1, 2… in the order they're first cited in the text
+ * (where sources are written out doesn't count). `texts`: the note's paragraphs' text.
+ */
+export function citationNumbers(texts: string[]): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const t of texts) {
+    if (!t.includes('[@')) continue;
+    for (const r of parseInline(t).refs) if (r.kind === 'cite' && !r.def && !out.has(r.key)) out.set(r.key, out.size + 1);
+  }
+  return out;
+}
 
 /** An opening code fence (```, ```python): its language ('' for none); null if it isn't one. */
 export function fenceOf(text: string): string | null {

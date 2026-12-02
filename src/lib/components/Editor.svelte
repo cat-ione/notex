@@ -5,7 +5,7 @@
   import { Editor, plainText } from '$lib/editor.svelte';
   import { marked } from '$lib/match';
   import { mouseMoved } from '$lib/geom';
-  import { headingOf, pageBreakBlock, ruleBlock } from '$lib/markdown';
+  import { headingOf, pageBreakBlock, refDefBlock, ruleBlock } from '$lib/markdown';
   import MathView from './MathView.svelte';
   import ArrowLayer from './ArrowLayer.svelte';
   import MarkLayer from './MarkLayer.svelte';
@@ -304,13 +304,26 @@
       if (it.h) c += ' hl';
       if (it.l) c += ' ln';
       if (it.tg) c += ' tg';
+      if (it.fn) c += ' fn';
     }
+    if (it.cn) c += ' cn';
     if (it.c) c += ' c';
     if (codeText(it)) {
       if (!codeText(items[o - 1])) c += ' cs';
       if (!codeText(items[o + 1])) c += ' ce';
     }
     return c;
+  };
+
+  /** A citation's number ([@rudin] as 1), drawn by its first bracket (at `o`); its key while it isn't cited yet. */
+  const citeNumber = (items: Item[], o: number) => {
+    let key = '';
+    for (let k = o + 2; k < items.length; k++) {
+      const it = items[k];
+      if (it.t !== 'c' || it.ch === ']') break;
+      key += it.ch;
+    }
+    return String(ed.citeNumbers.get(key) ?? key);
   };
 
   // The markers that show (Editor.reveal) get a class of their own, set here on just
@@ -504,7 +517,8 @@
 {#snippet ch(blk: Block, it: Char, o: number)}<span
       class={chClass(blk.items, it, o)}
       data-tk={blk.kind === 'code' ? codeTokens[blk.id]?.[o] : undefined}
-      title={it.l && !it.m ? 'ctrl+click to open' : it.tg ? 'ctrl+click: the notes with this tag' : undefined}
+      title={it.l && !it.m ? 'ctrl+click to open' : it.tg ? 'ctrl+click: the notes with this tag' : it.fn || it.cn ? 'ctrl+click: where it’s written out, and back' : undefined}
+      data-n={it.cn ? citeNumber(blk.items, o) : undefined}
       data-nx={it.id}>{it.ch}</span>{/snippet}
 
 <!-- One item of a block: a character, or a formula (with what makes room for drawings).
@@ -653,6 +667,7 @@
           class:empty={!blk.items.length}
           class:rule={ruleBlock(blk)}
           class:pagebreak={pageBreakBlock(blk)}
+          class:refdef={refDefBlock(blk)}
           class:task={blk.kind === 'li' && blk.check !== undefined}
           class:done={blk.kind === 'li' && blk.check === true}
           class:boxed={!!blk.box}
@@ -1181,6 +1196,31 @@
   }
   .ch.ln.s {
     text-decoration: underline line-through;
+  }
+  /* a footnote's label ([^1]): raised and small, in the accent */
+  .ch.fn {
+    vertical-align: super;
+    font-size: 0.7em;
+    line-height: 0;
+    color: var(--accent);
+    cursor: pointer;
+  }
+  /* a citation ([@rudin]): its first bracket draws its number, [1], the rest hidden; all of
+     it shows while the caret is in it */
+  .ch.mk.cn:not(:global(.show)) {
+    display: inline;
+    font-size: 0;
+  }
+  .ch.mk.cn:not(:global(.show))::after {
+    content: '[' attr(data-n) ']';
+    font-size: calc(var(--font-size, 16px) * var(--zoom, 1));
+    color: var(--accent);
+    cursor: pointer;
+  }
+  /* where a footnote or a source is written out ([^1]: …, [@rudin]: …): smaller, quieter */
+  .block.refdef {
+    font-size: 0.88em;
+    color: color-mix(in srgb, var(--fg) 80%, var(--muted));
   }
   /* a tag (#calculus): in the accent, on a faint tint */
   .ch.tg {

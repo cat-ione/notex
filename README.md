@@ -15,8 +15,8 @@ with a lecture, and you can draw arrows, boxes and notes directly on parts of an
 - **Drawings that stay attached.** Draw arrows between symbols, or circle, box, underline and
   annotate parts of your notes. Drawings stay attached to what they point at while you keep
   editing.
-- **Markdown.** Headings, lists, checklists, bold, italic, links, quotes and code blocks with
-  syntax highlighting, written as plain markdown.
+- **Markdown.** Headings, lists, checklists, bold, italic, links, quotes, footnotes, citations
+  and code blocks with syntax highlighting, written as plain markdown.
 - **Built for lecture notes.** Theorem, definition and proof boxes, numbered equations, and
   references that keep their numbers up to date. Fold sections, see an outline, and search
   across all your notes. Link notes with `[[a note]]` and tag them with `#tag`.

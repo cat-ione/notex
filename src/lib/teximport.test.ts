@@ -27,6 +27,17 @@ describe('LaTeX import', () => {
     expect(lines(doc('First line\nsame paragraph.\n\nSecond paragraph.'))).toEqual(['First line same paragraph.', 'Second paragraph.']);
   });
 
+  it('reads footnotes as [^1] with the note’s end writing them out, citations as [@key], and the bibliography as the sources', () => {
+    const d = doc('Closed\\footnote{In a Hausdorff space.} sets, see \\cite{rudin,munkres} and \\cite[p.~3]{rudin}.\n\n\\begin{thebibliography}{9}\n\\bibitem{rudin} W. Rudin, \\emph{Principles}.\n\\bibitem[M]{munkres} J. Munkres, Topology.\n\\end{thebibliography}');
+    expect(lines(d)).toEqual([
+      'Closed[^1] sets, see [@rudin][@munkres] and [@rudin] (p. 3).',
+      '[@rudin]: W. Rudin, *Principles*.',
+      '[@munkres]: J. Munkres, Topology.',
+      '[^1]: In a Hausdorff space.',
+    ]);
+    expect(d.dropped).toBeUndefined();
+  });
+
   it('reads \\newpage, \\clearpage and \\pagebreak as a page break', () => {
     expect(lines(doc('One.\n\\newpage\nTwo.\n\n\\clearpage\n\nThree.'))).toEqual(['One.', '\\newpage', 'Two.', '\\newpage', 'Three.']);
   });
@@ -143,7 +154,7 @@ See \ref{t}, \eqref{a} and \eqref{b}.`;
   });
 
   it('keeps the text of commands it does not know, and leaves out layout', () => {
-    expect(lines(doc('\\noindent\\vspace{1em}A \\mycmd{word} and \\textcolor{red}{red}\\footnote{note}.'))).toEqual(['A word and redred (note).']);
+    expect(lines(doc('\\noindent\\vspace{1em}A \\mycmd{word} and \\textcolor{red}{red}\\footnote{note}.'))).toEqual(['A word and redred[^1].', '[^1]: note']);
   });
 
   it('says what it left out', () => {

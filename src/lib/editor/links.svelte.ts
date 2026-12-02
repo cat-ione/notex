@@ -21,9 +21,34 @@ export class Links {
   /** Open the link at `pos`: a web address in the browser, [[a note]] by its name. False: none there. */
   openLinkAt(pos: Pos): boolean {
     const l = this.linkAt(pos);
-    if (!l) return this.openTagAt(pos);
+    if (!l) return this.openTagAt(pos) || this.followNoteAt(pos);
     if (l.note) void this.openNoteNamed(l.to);
     else void F.openUrl(l.to);
+    return true;
+  }
+
+  /**
+   * A footnote or a citation at `pos` ([^1], [@rudin]): to where it's written out, or from
+   * there back to where it's first used. False: none there.
+   */
+  followNoteAt(pos: Pos): boolean {
+    const blk = this.ed.doc.blocks[pos.b];
+    if (!blk || blk.kind === 'code' || blk.kind === 'fence') return false;
+    const r = parseInline(plainText(blk.items)).refs.find((r) => r.start <= pos.o && pos.o <= r.end);
+    if (!r) return false;
+    const blocks = this.ed.doc.blocks;
+    for (let b = 0; b < blocks.length; b++) {
+      const k = blocks[b].kind;
+      if (k === 'code' || k === 'fence' || !blocks[b].items.some((it) => it.t === 'c' && (it.fn || it.cn))) continue;
+      const at = parseInline(plainText(blocks[b].items)).refs.find((x) => x.kind === r.kind && x.key === r.key && x.def !== r.def);
+      if (at) {
+        this.ed.sections.goToBlock(b);
+        // (after it: past the reference, or at the start of what's written out)
+        this.ed.o = at.end;
+        return true;
+      }
+    }
+    this.ed.flash(r.def ? 'it isn’t used anywhere' : r.kind === 'foot' ? `no footnote written out for [^${r.key}]: add a line starting [^${r.key}]:` : `no source written out for [@${r.key}]: add a line starting [@${r.key}]:`);
     return true;
   }
 

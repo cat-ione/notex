@@ -15,11 +15,11 @@
 // right-click menu, a drawing's note, layout, the file, paper, the palette), each holding
 // the editor as the Sketcher does.
 
-import { tick } from 'svelte';
+import { tick, untrack } from 'svelte';
 import { type ArrowGeo } from './arrows';
 import { INKS, type MarkGeo } from './marks';
 import { inlineItems } from './paste';
-import { BOLD, CODE, HIGHLIGHT, ITALIC, LINK, MARK, OBJ, STRIKE, TAG, closesFence, fenceOf, headingOf, pageBreakBlock, parseInline, ruleBlock, unnumberedOf } from './markdown';
+import { BOLD, CITE, CODE, FOOT, HIGHLIGHT, ITALIC, LINK, MARK, OBJ, STRIKE, TAG, citationNumbers, closesFence, fenceOf, headingOf, pageBreakBlock, parseInline, ruleBlock, unnumberedOf } from './markdown';
 import { settingsOf, withMarkdown, type FileParts } from './format';
 import { welcomeDoc } from './welcome';
 import * as F from './files';
@@ -214,6 +214,16 @@ export class Editor {
     const c = C.forNote(this.globalConfig, this.doc?.settings);
     // (focus mode: the bars out of sight, their settings as they were)
     return this.focus ? { ...c, ui: { ...c.ui, toolbar: false, statusBar: false } } : c;
+  });
+  /**
+   * Each citation's number by its key ([@rudin] shown as [1]): worked out again after an edit,
+   * from the paragraphs with a citation in them.
+   */
+  citeNumbers = $derived.by(() => {
+    void this.version;
+    return untrack(() =>
+      citationNumbers(this.doc.blocks.filter((b) => b.kind !== 'code' && b.kind !== 'fence' && b.items.some((it) => it.t === 'c' && it.cn)).map((b) => plainText(b.items))),
+    );
   });
   /** Focus mode (ctrl+shift+f, \focus): the bars hidden, and (ui.focusFade) all but the caret's paragraph faded. */
   focus = $state(false);
@@ -1858,8 +1868,8 @@ export class Editor {
       const it = items[o];
       if (it.t !== 'c') continue;
       const f = !flags ? 0 : o < prefix || o >= suffix ? MARK : flags[o];
-      const want = [!!(f & BOLD), !!(f & ITALIC), !!(f & CODE), !!(f & MARK), !!(f & STRIKE), !!(f & HIGHLIGHT), !!(f & LINK), !!(f & TAG)];
-      const keys = ['b', 'i', 'c', 'm', 's', 'h', 'l', 'tg'] as const;
+      const want = [!!(f & BOLD), !!(f & ITALIC), !!(f & CODE), !!(f & MARK), !!(f & STRIKE), !!(f & HIGHLIGHT), !!(f & LINK), !!(f & TAG), !!(f & FOOT), !!(f & CITE)];
+      const keys = ['b', 'i', 'c', 'm', 's', 'h', 'l', 'tg', 'fn', 'cn'] as const;
       for (let k = 0; k < keys.length; k++)
         if (!!it[keys[k]] !== want[k]) {
           changed = true;

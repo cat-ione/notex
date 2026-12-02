@@ -296,6 +296,16 @@ Next.`);
     expect(tex).toContain('\\usepackage{hyperref}');
   });
 
+  it('a footnote is \\footnote{…} with what its line says, and that line isn’t in the body', () => {
+    const tex = docToLatex(doc([block(chars('closed[^1] here')), block(chars('[^1]: in a Hausdorff space'))]));
+    expect(tex).toBe('closed\\footnote{in a Hausdorff space} here\n');
+  });
+
+  it('a citation is \\cite{…}, and the sources written out a bibliography in the order they’re first cited', () => {
+    const tex = docToLatex(doc([block(chars('see [@b] and [@a].')), block(chars('[@a]: Book A')), block(chars('[@b]: Book B'))]));
+    expect(tex).toBe('see \\cite{b} and \\cite{a}.\n\n\\begin{thebibliography}{99}\n  \\bibitem{b} Book B\n  \\bibitem{a} Book A\n\\end{thebibliography}\n');
+  });
+
   it('a page break is \\newpage', () => {
     expect(docToLatex(doc([block(chars('one')), block(chars('\\newpage')), block(chars('two'))]))).toBe('one\n\n\\newpage\n\ntwo\n');
   });

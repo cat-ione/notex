@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BOLD, CODE, HIGHLIGHT, ITALIC, LINK, MARK, STRIKE, TAG, closesFence, tagsOf, fenceOf, headingOf, parseInline, isPageBreak } from './markdown';
+import { BOLD, CITE, CODE, FOOT, HIGHLIGHT, ITALIC, LINK, MARK, STRIKE, TAG, citationNumbers, closesFence, refDefOf, tagsOf, fenceOf, headingOf, parseInline, isPageBreak } from './markdown';
 
 /** Each character as: m marker, B bold, I italic, # both, C code, . plain. */
 const show = (text: string) =>
@@ -86,5 +86,37 @@ describe('block markdown', () => {
   it('reads \\newpage alone on a line as a page break (\\pagebreak and \\clearpage too)', () => {
     for (const t of ['\\newpage', '  \\pagebreak ', '\\clearpage']) expect(isPageBreak(t), t).toBe(true);
     for (const t of ['\\newpage x', 'newpage', '\\newpages']) expect(isPageBreak(t), t).toBe(false);
+  });
+});
+
+describe('footnotes and citations', () => {
+  /** Each character's part: f a footnote's label, c a citation's number, m a marker, . text. */
+  const parts = (t: string) => [...parseInline(t).flags].map((f) => (f & FOOT ? 'f' : f & CITE ? 'c' : f & MARK ? 'm' : '.')).join('');
+
+  it('[^1] is a footnote: its brackets markers, its label shown', () => {
+    expect(parts('see[^12] here')).toBe('...mmffm.....');
+    expect(parseInline('see[^12] here').refs).toEqual([{ start: 3, end: 8, kind: 'foot', key: '12', def: false }]);
+  });
+
+  it('[^1]: at a line’s start writes the footnote out', () => {
+    expect(parts('[^1]: the note')).toBe('mmfmm.........');
+    expect(parseInline('[^1]: the note').refs[0].def).toBe(true);
+    expect(refDefOf('[^1]: the note')).toEqual({ kind: 'foot', key: '1' });
+    // (later in a line, a ]: is a reference and a colon)
+    expect(parseInline('as in [^1]: so').refs[0]).toMatchObject({ def: false, end: 10 });
+  });
+
+  it('[@rudin] is a citation: all of it markers, its first bracket showing its number', () => {
+    expect(parts('by [@rudin].')).toBe('...cmmmmmmm.');
+    expect(refDefOf('[@rudin]: Rudin, Principles, 1976')).toEqual({ kind: 'cite', key: 'rudin' });
+  });
+
+  it('not in code, and not an email or a link', () => {
+    expect(parseInline('`[^1]` and a@b.c [x](y)').refs).toEqual([]);
+  });
+
+  it('citations are numbered in the order they’re first cited; where sources are written out doesn’t count', () => {
+    const n = citationNumbers(['[@b]: Book B', 'first [@a], then [@b] and [@a] again', '[@c]: never cited']);
+    expect([...n]).toEqual([['a', 1], ['b', 2]]);
   });
 });

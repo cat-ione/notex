@@ -30,7 +30,7 @@ const DISPLAY = new Set(['equation', 'equation*', 'displaymath', 'math', 'align'
 /** Environments only kept for what's in them. */
 const UNWRAP = new Set(['document', 'center', 'flushleft', 'flushright', 'minipage', 'abstract', 'small', 'footnotesize', 'large', 'Large', 'samepage', 'multicols', 'frame', 'block', 'raggedright']);
 /** Environments left out (a note has no place for them). */
-const DROP = new Set(['tikzpicture', 'tikzcd', 'thebibliography', 'comment', 'filecontents', 'titlepage']);
+const DROP = new Set(['tikzpicture', 'tikzcd', 'comment', 'filecontents', 'titlepage']);
 /** Code, as it is. */
 const VERBATIM = new Set(['verbatim', 'verbatim*', 'lstlisting', 'minted', 'Verbatim', 'alltt', 'code']);
 
@@ -68,6 +68,8 @@ type State = {
   boxLabels: (string | null)[];
   /** Things left out, to say so. */
   dropped: Set<string>;
+  /** The footnotes, in order: each written out at the note's end as [^1]: … */
+  footnotes: string[];
 };
 
 /** A LaTeX file as a note. `dropped`: the kinds of thing it left out (tikz pictures, images…). */
@@ -75,7 +77,7 @@ export function latexToDoc(src: string): Doc & { dropped?: string[] } {
   // (notex's export suggests its preamble in comments: numbering within sections is read there too)
   const within = WITHIN.test(src);
   src = stripComments(src.replace(/\r\n?/g, '\n'));
-  const st: State = { envs: { ...BOX_ENVS }, eqLabels: [], boxLabels: [], dropped: new Set() };
+  const st: State = { envs: { ...BOX_ENVS }, eqLabels: [], boxLabels: [], dropped: new Set(), footnotes: [] };
   // the file's theorem environments: \newtheorem{lem}[theorem]{Lemma}
   for (const m of src.matchAll(/\\newtheorem\*?\s*\{([^}]+)\}\s*(?:\[[^\]]*\])?\s*\{([^}]+)\}/g)) {
     const word = m[2].trim().toLowerCase();
@@ -92,6 +94,8 @@ export function latexToDoc(src: string): Doc & { dropped?: string[] } {
   }
   st.numbered = /\\(?:chapter|section|subsection|subsubsection)(?![a-zA-Z*])\s*[[{]/.test(body);
   const lines = blocks(body, st, 0, false);
+  // (the footnotes written out at the end, as pandoc's markdown has them)
+  if (st.footnotes.length) lines.push('', ...st.footnotes.map((t, k) => `[^${k + 1}]: ${t}`));
   const doc: Doc = markdownToDoc(lines.join('\n'));
   // numbered within sections (or chapters): the note numbered within its headings; its headings
   // numbered as the file numbers them (a file says both, whatever is set for all notes)
@@ -393,6 +397,18 @@ function environment(env: string, body: string, st: State, depth: number, inBox:
     // (a blank line after it: the next box is one of its own)
     return [head, ...(inner.length ? inner.map((l) => `> ${l}`) : ['> ']), ''];
   }
+  // the sources: each \bibitem written out as the note writes a source, [@key]: …
+  if (base === 'thebibliography') {
+    const items = body.replace(/^\s*\{[^}]*\}/, '').split(/\\bibitem\s*(?:\[[^\]]*\])?\s*/).slice(1);
+    return [
+      '',
+      ...items.map((it) => {
+        const [key, a] = braced(it, 0);
+        return `[@${key.trim()}]: ${inline(it.slice(a), st).replace(/\s+/g, ' ').trim()}`;
+      }),
+      '',
+    ];
+  }
   if (DROP.has(base)) {
     st.dropped.add(base === 'tikzpicture' || base === 'tikzcd' ? 'tikz pictures' : base === 'thebibliography' ? 'the bibliography' : base);
     return [];
@@ -472,7 +488,14 @@ function inline(s: string, st: State): string {
         out += url.trim();
         continue;
       }
-      if (name === 'footnote' || name === 'footnotetext' || name === 'marginpar') {
+      if (name === 'footnote') {
+        const [t, a] = braced(s, i);
+        i = a;
+        st.footnotes.push(inline(t, st).replace(/\s+/g, ' ').trim());
+        out += `[^${st.footnotes.length}]`;
+        continue;
+      }
+      if (name === 'footnotetext' || name === 'marginpar') {
         const [t, a] = braced(s, i);
         i = a;
         out += ` (${inline(t, st).trim()})`;
@@ -482,7 +505,8 @@ function inline(s: string, st: State): string {
         const opt = braced(s, i, '[', ']');
         const [keys, a] = braced(s, opt[1]);
         i = a;
-        out += `[${keys.split(',').map((k) => k.trim()).join(', ')}${opt[0] ? ', ' + inline(opt[0], st) : ''}]`;
+        // ([@a][@b], as the note cites; a page or a chapter after them in brackets)
+        out += keys.split(',').map((k) => `[@${k.trim()}]`).join('') + (opt[0] ? ` (${inline(opt[0], st)})` : '');
         continue;
       }
       if (name in STYLES) {

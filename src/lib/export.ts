@@ -6,7 +6,7 @@
 // \tikzmarknode{...}{...} and is drawn in a tikz overlay after the paragraph.
 
 import { BOX_NAME, NUMBERED_BOX, OWN_COUNT, isRefItem, type Arrow, type Block, type Box, type BoxKind, type Doc, type Id, type Item, type ListMarker, type Mark, type MRow, type MSym } from './model';
-import { OBJ, pageBreakBlock, parseInline, ruleBlock, type Link } from './markdown';
+import { OBJ, citationNumbers, pageBreakBlock, parseInline, ruleBlock, type Link, type Ref } from './markdown';
 import { cellSpans, findTables } from './tables';
 import { GIVEN, givenNumber, numberingOf, unnumbered, type Numbering } from './numbering';
 import { toLatex, toLatexWrapped, type Wraps } from './math/latex';
@@ -241,6 +241,25 @@ export function docToLatex(doc: Doc, num: Numbering = numberingOf(doc.settings))
     return ls;
   };
   const urlChar = (c: string) => (c === '%' || c === '#' ? '\\' + c : c);
+  // footnotes and citations: [^1] as \footnote{…} with what its line [^1]: says, [@rudin] as
+  // \cite{rudin}; the lines writing them out not in the body (sources: a bibliography at the end)
+  const refsOf = new Map<number, Ref[]>();
+  const refsAt = (b: number) => {
+    let rs = refsOf.get(b);
+    if (!rs) {
+      const blk = doc.blocks[b];
+      rs = blk.kind === 'code' || blk.kind === 'fence' ? [] : parseInline(blk.items.map((i) => (i.t === 'c' ? i.ch : OBJ)).join('')).refs;
+      refsOf.set(b, rs);
+    }
+    return rs;
+  };
+  /** Where each footnote and source is written out: its block, and where its text starts. */
+  const written = new Map<string, { b: number; from: number }>();
+  doc.blocks.forEach((blk, b) => {
+    const r = blk.items[0]?.t === 'c' && blk.items[0].ch === '[' ? refsAt(b)[0] : undefined;
+    if (r?.def && r.start === 0 && !written.has(`${r.kind}:${r.key}`)) written.set(`${r.kind}:${r.key}`, { b, from: r.end });
+  });
+  const defBlocks = new Set([...written.values()].map((w) => w.b));
   // numbered formulas and boxes: labelled, for references to them
   const labelOf = (id: Id) => `nx:${id}`;
   let refs = false;
@@ -267,6 +286,15 @@ export function docToLatex(doc: Doc, num: Numbering = numberingOf(doc.settings))
         refs = true;
         if (cur) (out += CLOSE(cur)), (cur = '');
         out += pre + (/^\(/.test(r.v) ? `\\eqref{${labelOf(r.ref!)}}` : `${r.v.replace(/\s*\d[\d.]*[a-z]?$/, '')}~\\ref{${labelOf(r.ref!)}}`) + post;
+        return;
+      }
+      // a footnote or a citation: \footnote{…} or \cite{…} where it starts, nothing for the rest of it
+      const fr = refsAt(b).find((r) => !r.def && o >= r.start && o < r.end);
+      if (fr) {
+        if (o > fr.start) return;
+        if (cur) (out += CLOSE(cur)), (cur = '');
+        const w = written.get(`${fr.kind}:${fr.key}`);
+        out += pre + (fr.kind === 'cite' ? `\\cite{${fr.key}}` : `\\footnote{${w ? inline(doc.blocks[w.b].items.slice(w.from), w.b, w.from).trim() : ''}}`) + post;
         return;
       }
       const st = styleOf(it);
@@ -398,6 +426,7 @@ export function docToLatex(doc: Doc, num: Numbering = numberingOf(doc.settings))
     if (ov) out.push('\\begin{tikzpicture}[remember picture, overlay]', ...ov.map((c) => '  ' + c), '\\end{tikzpicture}' + (blk.kind === 'p' ? '\n' : ''));
   };
   doc.blocks.forEach((blk, b) => {
+    if (defBlocks.has(b)) return;
     const box = blk.box;
     // (a box opens on its first line, after any list before it; see emit)
     if (box && doc.blocks[b - 1]?.box?.id !== box.id) closeLists(), boxes.add(box.k);
@@ -407,6 +436,13 @@ export function docToLatex(doc: Doc, num: Numbering = numberingOf(doc.settings))
     if (box && doc.blocks[b + 1]?.box?.id !== box.id) closeLists(), out.push(closeBox(box));
   });
   closeLists();
+  // the sources written out ([@rudin]: …), in the order they're first cited
+  const sources = [...written].filter(([k]) => k.startsWith('cite:')).map(([k, w]) => ({ key: k.slice(5), ...w }));
+  if (sources.length) {
+    const n = citationNumbers(doc.blocks.map((blk) => (blk.kind === 'code' || blk.kind === 'fence' ? '' : blk.items.map((i) => (i.t === 'c' ? i.ch : OBJ)).join(''))));
+    sources.sort((x, y) => (n.get(x.key) ?? 1e9) - (n.get(y.key) ?? 1e9));
+    out.push('\\begin{thebibliography}{99}', ...sources.map((w) => `  \\bibitem{${w.key}} ${inline(doc.blocks[w.b].items.slice(w.from), w.b, w.from).trim()}`), '\\end{thebibliography}\n');
+  }
 
   if (refs) need.add('amsmath');
   if ([...boxes].some((k) => k !== 'quote')) need.add('amsthm');

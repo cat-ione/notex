@@ -591,3 +591,56 @@ test.describe('tags', () => {
     await expect(page.locator('.ch.tg')).toHaveCount('#calculus'.length);
   });
 });
+
+test.describe('footnotes and citations', () => {
+  async function write(page: Page) {
+    await type(page, 'Compact sets are closed[^1], see [@rudin] and [@munkres].');
+    await page.keyboard.press('Enter');
+    await type(page, 'Again [@rudin].');
+    await page.keyboard.press('Enter');
+    await type(page, '[^1]: In a Hausdorff space.');
+    await page.keyboard.press('Enter');
+    await type(page, '[@munkres]: J. Munkres, Topology.');
+    await page.keyboard.press('Enter');
+    await type(page, '[@rudin]: W. Rudin, Principles.');
+  }
+
+  test('[^1] shows as a raised 1, [@rudin] as its number in the order cited; their lines are smaller', async ({ page }) => {
+    await write(page);
+    await page.keyboard.press('Control+Home');
+    const label = page.locator('.block').first().locator('.ch.fn');
+    await expect(label).toHaveText('1');
+    expect(await label.evaluate((e) => getComputedStyle(e).verticalAlign)).toBe('super');
+    const nums = (b: number) => page.locator('.block').nth(b).locator('.ch.cn').evaluateAll((es) => es.map((e) => getComputedStyle(e, '::after').content));
+    await expect.poll(() => nums(1)).toEqual(['"[1]"']);
+    // (the caret moved off the first line: its citations show as numbers too)
+    await page.keyboard.press('ArrowDown');
+    await expect.poll(() => nums(0)).toEqual(['"[1]"', '"[2]"']);
+    await expect.poll(() => nums(4)).toEqual(['"[1]"']);
+    await expect(page.locator('.block.refdef')).toHaveCount(3);
+    // the text is just what was typed
+    expect((await text(page)).split('\n')[0]).toBe('Compact sets are closed[^1], see [@rudin] and [@munkres].');
+  });
+
+  test('ctrl+click on a footnote goes to where it’s written out, and from there back', async ({ page }) => {
+    await write(page);
+    const at = await page.locator('.block').first().locator('.ch.fn').boundingBox();
+    await page.keyboard.down('Control');
+    await page.mouse.click(at!.x + at!.width / 2, at!.y + at!.height / 2);
+    await page.keyboard.up('Control');
+    await expect.poll(() => ed(page, (e) => e.b)).toBe(2);
+    const back = await page.locator('.block').nth(2).locator('.ch.fn').boundingBox();
+    await page.keyboard.down('Control');
+    await page.mouse.click(back!.x + back!.width / 2, back!.y + back!.height / 2);
+    await page.keyboard.up('Control');
+    await expect.poll(() => ed(page, (e) => [e.b, e.o])).toEqual([0, 27]);
+  });
+
+  test('LaTeX export makes them \\footnote and \\cite, and the sources a bibliography', async ({ page }) => {
+    await write(page);
+    const tex: string = await page.evaluate(() => (window as any).__nx.tex());
+    expect(tex).toContain(B + 'footnote{In a Hausdorff space.}');
+    expect(tex).toContain(`see ${B}cite{rudin} and ${B}cite{munkres}.`);
+    expect(tex).toContain(`${B}bibitem{rudin} W. Rudin, Principles.\n  ${B}bibitem{munkres} J. Munkres, Topology.`);
+  });
+});
