@@ -120,7 +120,7 @@
             <span class="sigil">{p.kind === 'pdf' ? '▤' : '≡'}</span>
             <span class="name">{p.kind === 'note' ? shownName({ name: p.ed.file.name, title: p.ed.file.name === 'untitled' ? titleOf(p.ed.doc) : '' }) || 'untitled' : p.name}</span>
             {#if p.kind === 'note' && p.ed.dirty}<span class="dot">●</span>{/if}
-            <span class="what">{p.kind === 'pdf' ? `· ${p.pages.length} page${p.pages.length === 1 ? '' : 's'}` : ''}</span>
+            <span class="what">{p.kind === 'pdf' ? (p.pages.length ? `· ${p.pages.length} page${p.pages.length === 1 ? '' : 's'}` : '· reading…') : ''}</span>
             {#if p.kind === 'pdf' || ws.editors.length > 1}
               <button class="close" data-tip="close this pane" aria-label="close this pane" onclick={() => ws.close(p.id)}>✕</button>
             {/if}

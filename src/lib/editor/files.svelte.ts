@@ -11,7 +11,6 @@ import { docToMarkdown } from '../mdfile';
 import { fromTemplate, templateCommand } from '../templates';
 import { titleOf } from '../library';
 import type { Editor } from '../editor.svelte';
-import { STORAGE_KEY } from '../editor.svelte';
 
 export class NoteFiles {
   constructor(private ed: Editor) {}
@@ -21,10 +20,7 @@ export class NoteFiles {
     // caret moves bump the version too: only write when something was edited
     if (this.ed.edits === this.ed.persistedEdits && !(this.ed.file.path && this.ed.dirty)) return;
     this.ed.persistedEdits = this.ed.edits;
-    try {
-      localStorage.setItem(STORAGE_KEY, this.ed.docJSON(this.ed.snapshot()));
-      localStorage.setItem('notex.file', JSON.stringify({ ...this.ed.file, dirty: this.ed.dirty }));
-    } catch {}
+    this.ed.writeBackup();
     if (this.ed.file.path && this.ed.dirty) await this.writeTo(this.ed.file.path, true);
     // (only edits: opening a note doesn't make it the latest)
     else if (!F.isDesktop() && this.ed.dirty) await this.keepInBrowser();
@@ -41,7 +37,7 @@ export class NoteFiles {
       await L.saveNote({ id, name: this.ed.file.name, doc, handle: this.ed.handle }, this.ed.fileParts);
       if (this.ed.handle && (await F.mayWrite(this.ed.handle, false))) await F.writeFile(this.ed.handle, doc, this.ed.fileParts);
       if (edits === this.ed.edits) this.ed.dirty = false;
-      localStorage.setItem('notex.file', JSON.stringify({ ...this.ed.file, dirty: this.ed.dirty }));
+      this.ed.writeBackup(true);
       // (once there's a note to lose: asked once a visit, the browser answers by itself)
       if (!this.askedToKeep) (this.askedToKeep = true), void L.keepForGood();
     } catch (e) {
@@ -176,10 +172,7 @@ export class NoteFiles {
     const row = next ? await L.loadNote(next.id) : null;
     if (row) this.ed.load(row.doc, { path: null, name: row.name, id: row.id }, row.handle);
     else this.ed.load({ blocks: [block()], arrows: [], marks: [] }, { path: null, name: 'untitled', id: uid() });
-    try {
-      localStorage.setItem('notex.file', JSON.stringify({ ...this.ed.file, dirty: false }));
-      localStorage.setItem(STORAGE_KEY, this.ed.docJSON(this.ed.snapshot()));
-    } catch {}
+    this.ed.writeBackup();
   }
 
   /** Browser: a recently deleted note restored, and opened. */

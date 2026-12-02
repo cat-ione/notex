@@ -192,3 +192,63 @@ test('a long note scrolls inside its pane; the window itself doesn’t, with one
   await expect(page.locator('.pane')).toHaveCount(2);
   expect((await scrolls()).window).toBe(false);
 });
+
+test('after a reload the panes come back as they were: their notes, a PDF, their widths and the active one', async ({ page }) => {
+  await note(page, 'Left note');
+  await page.keyboard.press('Control+' + B);
+  await type(page, 'Right note');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.pane')).toHaveCount(2);
+  // (a new note: its name a heading, the caret on the line under it)
+  await type(page, 'edited');
+  await willPick(page, 'problem set 3.pdf', problemSet());
+  await type(page, B + 'pdfpane');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.pane').nth(2).locator('.pdf img')).toHaveCount(2);
+  // the middle one active, and wider than it was
+  const mid = await rectOfText(page, 'edited');
+  await page.mouse.click(mid.x + mid.w + 2, mid.cy);
+  const bar = (await page.locator('.work > .bar').first().boundingBox())!;
+  await page.mouse.move(bar.x + 2, bar.y + 300);
+  await page.mouse.down();
+  await page.mouse.move(bar.x - 80, bar.y + 300, { steps: 4 });
+  await page.mouse.up();
+  const widths = () => page.locator('.pane').evaluateAll((es) => es.map((e) => Math.round(e.getBoundingClientRect().width)));
+  const before = await widths();
+  await page.waitForTimeout(800);
+  await page.reload();
+  await page.waitForFunction(() => (window as any).__nx);
+  await expect(page.locator('.pane')).toHaveCount(3);
+  await expect(page.locator('.pane').nth(2).locator('.pdf img')).toHaveCount(2);
+  expect(await panes(page)).toEqual([
+    { kind: 'note', text: 'Left note', active: false },
+    { kind: 'note', text: '# Right note\nedited', active: true },
+    { kind: 'pdf', text: 'problem set 3', active: false },
+  ]);
+  const after = await widths();
+  after.forEach((w, k) => expect(Math.abs(w - before[k]), `pane ${k}`).toBeLessThan(3));
+});
+
+test('a PDF pane closed: its file is no longer kept', async ({ page }) => {
+  await fresh(page);
+  await willPick(page, 'problem set 3.pdf', problemSet());
+  await type(page, B + 'pdfpane');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.pane').nth(1).locator('.pdf img')).toHaveCount(2);
+  const kept = () =>
+    page.evaluate(
+      () =>
+        new Promise<number>((ok) => {
+          const r = indexedDB.open('notex-pdfs', 1);
+          r.onupgradeneeded = () => r.result.createObjectStore('pdfs', { keyPath: 'id' });
+          r.onsuccess = () => {
+            const n = r.result.transaction('pdfs').objectStore('pdfs').count();
+            n.onsuccess = () => (ok(n.result), r.result.close());
+          };
+        }),
+    );
+  expect(await kept()).toBe(1);
+  await page.locator('.pane').nth(1).locator('.phead .close').click();
+  await expect(page.locator('.pane')).toHaveCount(1);
+  await expect.poll(kept).toBe(0);
+});

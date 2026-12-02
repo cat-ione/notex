@@ -407,12 +407,14 @@ export class Editor {
   set pointer(v: 'mouse' | 'pen' | 'touch') { this.ws.pointer = v; }
 
   /**
-   * An editor for a pane of the workspace. `restore`: with the note it had open last time (the
-   * first pane, as the app starts), else an empty one.
+   * An editor for pane `pane` of the workspace. `restore`: with the note it had open last
+   * time, from the pane's backup (`pane`) or, the first time after panes came in, the one
+   * backup there was then (`old`); else an empty note.
    */
   constructor(
     readonly ws: Workspace,
-    opts: { restore?: boolean } = {},
+    readonly paneId: string,
+    opts: { restore?: 'pane' | 'old' } = {},
   ) {
     if (!opts.restore) {
       this.file = { path: null, name: 'untitled', ...(F.isDesktop() ? {} : { id: uid() }) };
@@ -420,12 +422,13 @@ export class Editor {
       return;
     }
     try {
-      const saved = localStorage.getItem(STORAGE_KEY);
+      const [docKey, fileKey] = opts.restore === 'pane' ? [`${this.backupKey}.doc`, `${this.backupKey}.file`] : [STORAGE_KEY, 'notex.file'];
+      const saved = localStorage.getItem(docKey);
       if (saved) this.doc = withMarkdown({ marks: [], ...JSON.parse(saved) });
       else (this.doc = welcomeDoc()), (this.file.name = 'welcome');
       this.derive(0, Infinity);
       this.sections.showOutline = localStorage.getItem('notex.outline') === '1';
-      const f = localStorage.getItem('notex.file');
+      const f = localStorage.getItem(fileKey);
       if (f) {
         const j = JSON.parse(f);
         this.file = { path: j.path ?? null, name: j.name ?? 'untitled', ...(j.id ? { id: j.id } : {}) };
@@ -550,9 +553,30 @@ export class Editor {
 
   /** Write the session backup when the snapshots are warm. */
   private backupSoon() {
+    this.writeBackup();
+  }
+
+  /** Where this pane's session backup is kept (its note and file: see writeBackup). */
+  get backupKey() {
+    return `notex.pane.${this.paneId}`;
+  }
+
+  /**
+   * The session backup, which a reload or a crash comes back to: the note as it is and its
+   * file (`fileOnly`: just the file, the note being as it was), under the pane's own keys.
+   */
+  writeBackup(fileOnly = false) {
     try {
-      localStorage.setItem(STORAGE_KEY, this.docJSON(this.snapshot()));
-      localStorage.setItem('notex.file', JSON.stringify({ ...this.file, dirty: this.dirty }));
+      if (!fileOnly) localStorage.setItem(`${this.backupKey}.doc`, this.docJSON(this.snapshot()));
+      localStorage.setItem(`${this.backupKey}.file`, JSON.stringify({ ...this.file, dirty: this.dirty }));
+    } catch {}
+  }
+
+  /** The session backup gone (the pane closed). */
+  dropBackup() {
+    try {
+      localStorage.removeItem(`${this.backupKey}.doc`);
+      localStorage.removeItem(`${this.backupKey}.file`);
     } catch {}
   }
 

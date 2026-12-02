@@ -5,6 +5,7 @@
 
 import * as C from './config';
 import * as F from './files';
+import { forgetPdf, keepPdf, loadPdf } from './pdfstore';
 import { Editor } from './editor.svelte';
 import type { Page } from './slides';
 
@@ -42,11 +43,57 @@ export class Workspace {
   /** What the last press was made with: a mouse, a pen, a finger (a pen or finger gets bigger handles, the ⋯ on a selection). */
   pointer = $state<'mouse' | 'pen' | 'touch'>('mouse');
 
+  /**
+   * The panes as they were left (see saveLayout), each note's from its pane's backup and each
+   * PDF read again from where it's kept; the first time, one pane with the note there was.
+   */
   constructor() {
-    const ed = new Editor(this, { restore: true });
+    const layout = readLayout();
+    if (layout) {
+      for (const p of layout.panes) {
+        if (p.kind === 'note') this.panes.push({ id: p.id, width: p.width, kind: 'note', ed: new Editor(this, p.id, { restore: 'pane' }) });
+        else this.panes.push({ id: p.id, width: p.width, kind: 'pdf', name: p.name, pages: [], pdf: p.pdf });
+      }
+      const active = this.panes[layout.active] ?? this.panes[0];
+      this.noteId = (this.panes.find((p) => p.id === active.id && p.kind === 'note') ?? this.panes.find((p) => p.kind === 'note'))!.id;
+      this.activeId = active.id;
+      for (const p of this.panes) if (p.kind === 'pdf') void this.readPdf(p.id);
+      return;
+    }
     const id = paneId();
+    const ed = new Editor(this, id, { restore: 'old' });
     this.panes = [{ id, width: 1, kind: 'note', ed }];
     this.activeId = this.noteId = id;
+    // (kept the new way from now on: the old backup isn't written any more)
+    ed.writeBackup();
+    this.saveLayout();
+  }
+
+  /**
+   * The panes kept for next time: which there are, how wide, which is active, and where each
+   * PDF is kept (each note is in its pane's backup: see Editor.writeBackup).
+   */
+  saveLayout() {
+    try {
+      const panes = this.panes.map((p) => (p.kind === 'note' ? { id: p.id, width: p.width, kind: 'note' } : { id: p.id, width: p.width, kind: 'pdf', name: p.name, pdf: p.pdf }));
+      localStorage.setItem(LAYOUT_KEY, JSON.stringify({ active: this.panes.findIndex((p) => p.id === this.activeId), panes }));
+    } catch {}
+  }
+
+  /** A PDF pane's pages read again from where its file is kept (after a reload); the pane closed if it's gone. */
+  private async readPdf(id: string) {
+    const p = this.panes.find((q) => q.id === id);
+    if (p?.kind !== 'pdf' || !p.pdf) return void this.close(id);
+    try {
+      const kept = await loadPdf(p.pdf);
+      if (!kept) return void this.close(id);
+      const { pdfPages } = await import('./slides');
+      const pages = await pdfPages(kept.bytes);
+      const now = this.panes.find((q) => q.id === id);
+      if (now?.kind === 'pdf') now.pages = pages;
+    } catch {
+      void this.close(id);
+    }
   }
 
   get activePane(): Pane | undefined {
@@ -80,6 +127,7 @@ export class Workspace {
       this.noteId = id;
       p.ed.applyTyping();
     }
+    this.saveLayout();
   }
 
   // ── panes opened, closed and moved between ──
@@ -92,12 +140,15 @@ export class Workspace {
     if (beside) p.width = beside.width = beside.width / 2;
     this.panes.splice(at + 1, 0, p);
     this.activate(p.id);
+    if (p.kind === 'note') p.ed.writeBackup();
+    this.saveLayout();
   }
 
   /** A new note pane beside the active one, with an empty note: its editor. */
   newNotePane(): Editor {
-    const ed = new Editor(this);
-    this.add({ id: paneId(), width: 1, kind: 'note', ed });
+    const id = paneId();
+    const ed = new Editor(this, id);
+    this.add({ id, width: 1, kind: 'note', ed });
     return ed;
   }
 
@@ -125,8 +176,11 @@ export class Workspace {
     const ed = this.ed;
     try {
       const { pdfPages } = await import('./slides');
-      const pages = await pdfPages(await file.arrayBuffer(), (k, n) => n > 2 && ed.flash(`reading the pages: ${k} of ${n}`));
-      this.openPdfPane(file.name.replace(/\.pdf$/i, ''), pages);
+      const bytes = await file.arrayBuffer();
+      const pages = await pdfPages(bytes.slice(0), (k, n) => n > 2 && ed.flash(`reading the pages: ${k} of ${n}`));
+      // (kept, to come back after a reload; not kept, it's still open for now)
+      const pdf = await keepPdf(file.name, bytes).catch(() => undefined);
+      this.openPdfPane(file.name.replace(/\.pdf$/i, ''), pages, pdf);
       ed.flash(`${file.name} beside the note`);
     } catch (e) {
       ed.flash(`couldn't read that PDF: ${e}`);
@@ -143,12 +197,18 @@ export class Workspace {
     const at = this.panes.findIndex((p) => p.id === id);
     const p = this.panes[at];
     if (!p || (p.kind === 'note' && this.editors.length === 1)) return false;
-    if (p.kind === 'note') await p.ed.files.persist();
+    // (its note saved, or on the desktop, a note not saved to a file yet: asked first)
+    if (p.kind === 'note') {
+      await p.ed.files.persist();
+      if (F.isDesktop() && !(await p.ed.files.okToReplace())) return false;
+      p.ed.dropBackup();
+    } else if (p.pdf) void forgetPdf(p.pdf).catch(() => {});
     // (its room to the pane beside it)
     const next = this.panes[at + 1] ?? this.panes[at - 1];
     next.width += p.width;
     this.panes.splice(at, 1);
     if (this.activeId === id) this.activate(next.id);
+    this.saveLayout();
     return true;
   }
 
@@ -167,6 +227,7 @@ export class Workspace {
     const left = Math.max(220, Math.min(most, (a.width / both) * total + dx));
     a.width = (left / total) * both;
     b.width = both - a.width;
+    this.saveLayout();
   }
 
   async loadConfig() {
@@ -174,5 +235,20 @@ export class Workspace {
     this.globalConfig = config;
     for (const ed of this.editors) ed.configChanged();
     if (error) this.ed.flash(error);
+  }
+}
+
+/** Where the panes are kept for next time (see Workspace.saveLayout). */
+const LAYOUT_KEY = 'notex.panes';
+type Layout = { active: number; panes: ({ id: string; width: number; kind: 'note' } | { id: string; width: number; kind: 'pdf'; name: string; pdf?: string })[] };
+
+/** The panes as they were left, if they were kept (and there's a note among them). */
+function readLayout(): Layout | null {
+  try {
+    const l = JSON.parse(localStorage.getItem(LAYOUT_KEY) ?? 'null') as Layout | null;
+    if (!l || !Array.isArray(l.panes) || !l.panes.some((p) => p.kind === 'note')) return null;
+    return l;
+  } catch {
+    return null;
   }
 }

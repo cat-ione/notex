@@ -21,6 +21,8 @@
   let view = $state<'notes' | 'deleted'>('notes');
   let query = $state('');
   let sel = $state(0);
+  /** The notes read (the list as it will be); till then, the arrows pressed, to move from where it starts. */
+  let loaded = false, early = 0;
   /** The note being renamed, and its new name. */
   let renaming = $state<string | null>(null);
   let newName = $state('');
@@ -142,8 +144,8 @@
     }
     switch (e.key) {
       case 'Escape': deleting ? (deleting = null) : view === 'deleted' ? showView('notes') : close(); break;
-      case 'ArrowDown': sel = (sel + 1) % rows.length; deleting = null; break;
-      case 'ArrowUp': sel = (sel - 1 + rows.length) % rows.length; deleting = null; break;
+      case 'ArrowDown': loaded ? (sel = (sel + 1) % rows.length) : early++; deleting = null; break;
+      case 'ArrowUp': loaded ? (sel = (sel - 1 + rows.length) % rows.length) : early--; deleting = null; break;
       case 'Enter': if (r) act(r); break;
       case 'F2': if (r?.kind === 'note') startRename(r.note); break;
       case 'Delete': {
@@ -173,7 +175,12 @@
 
   onMount(() => {
     // the latest other note first: ctrl+o, enter goes back and forth between two notes
-    refresh().then(() => (sel = query ? 0 : Math.max(0, notes.findIndex((n) => n.id !== ed.file.id))));
+    // (and the arrows pressed meanwhile, from there)
+    refresh().then(() => {
+      loaded = true;
+      const from = query ? 0 : Math.max(0, notes.findIndex((n) => n.id !== ed.file.id));
+      sel = (((from + early) % rows.length) + rows.length) % rows.length;
+    });
     keptForGood().then((k) => (safe = k));
     input?.focus();
   });
