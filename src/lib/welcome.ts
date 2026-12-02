@@ -219,6 +219,7 @@ export function welcomeDoc(): Doc {
       T(['`\\dsum`, `\\dint`, `\\dlim`… make an operator big in a sentence, limits under and over: ', M('\\displaystyle\\sum_{k=0}^{n}\\binom{n}{k}=2^n')], 'li'),
       T(['Matrices: `\\pmatrix` (or any size, as `\\pmatrix2x3`), then & for a new column and Enter for a new row: ', M('\\begin{pmatrix}a & b\\\\ c & d\\end{pmatrix}')], 'li'),
       P('Click into any cell; \\addrow, \\deleterow, \\addcolumn, \\deletecolumn or a right-click change its rows and columns, and Backspace in an empty row or column takes it away. \\transpose swaps rows and columns, and \\brackets, \\bars… change its brackets.', 'li', 1),
+      T(['`\\aligned` puts equations in columns, and `\\array` lines up each column as you choose (\\alignleft, \\aligncenter or \\alignright in it): ', M('\\begin{array}{lcr}\\max & x+y & \\\\ \\text{s.t.} & x\\le 1 & \\forall x\\end{array}')], 'li'),
       T(['Ctrl+Enter calculates a formula using values defined earlier in the note: after ', M('a=3'), ' and ', M('f(x)=x^2+a'), ', it gives ', M('f(2)=7'), '. Matrices too: inverses, determinants, products.'], 'li'),
       P('The \\ commands also find symbols by meaning: \\union finds ∪, and \\integral finds ∫.', 'li'),
       P('Space or Tab moves to the next box. Brackets close themselves, typing ( before an unmatched ) pairs them, and backspace or delete removes one bracket at a time.', 'li'),

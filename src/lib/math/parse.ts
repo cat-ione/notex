@@ -27,7 +27,7 @@ const LEFT_DELIMS: Record<string, string> = {
 };
 
 const ENVS: Record<string, string> = {
-  pmatrix: 'pmatrix', bmatrix: 'bmatrix', vmatrix: 'vmatrix', Bmatrix: 'Bmatrix', Vmatrix: 'Vmatrix', matrix: 'matrix', smallmatrix: 'matrix', array: 'matrix',
+  pmatrix: 'pmatrix', bmatrix: 'bmatrix', vmatrix: 'vmatrix', Bmatrix: 'Bmatrix', Vmatrix: 'Vmatrix', matrix: 'matrix', smallmatrix: 'matrix', array: 'array',
   cases: 'cases', aligned: 'aligned', align: 'aligned', 'align*': 'aligned', gathered: 'aligned', split: 'aligned',
 };
 
@@ -172,7 +172,8 @@ export function parseLatex(src: string): Parsed {
 
       if (t === '\\begin') {
         const env = readName();
-        if (env === 'array') readName(); // column spec
+        // (an array's columns: its l, c and r kept; lines between them, and the rest, not)
+        const spec = env === 'array' ? readName().replace(/[^lcr]/g, '') : '';
         const base = r.length;
         const cells: MRow[] = [];
         const lens: number[] = [];
@@ -195,7 +196,9 @@ export function parseLatex(src: string): Parsed {
           for (let c = 0; c < width; c++) grid.push(c < len ? cells[k + c] : []);
           k += len;
         }
-        r.push(cmd(ENVS[env] ?? 'matrix', grid, width));
+        const node = cmd(ENVS[env] ?? 'matrix', grid, width);
+        if (env === 'array') node.align = spec.padEnd(width, spec.slice(-1) || 'l').slice(0, width);
+        r.push(node);
         continue;
       }
 

@@ -587,3 +587,35 @@ describe('brackets typed one at a time', () => {
     expect(typed('(x)+1←←←⌦→→→→)').tex).toBe('(x+1)');
   });
 });
+
+describe('an array’s columns', () => {
+  const B = String.fromCharCode(92);
+  const at = (s: number): MCursor => ({ path: [{ i: 0, s }], off: 0 });
+  it('are lined up as chosen, and keep their letters as columns are added and taken away', async () => {
+    const { parseLatex } = await import('./parse');
+    const root = parseLatex(`${B}begin{array}{lr}a & b${B}end{array}`).row;
+    const node = root[0] as any;
+    expect(M.gridEdit(root, at(1), 'align:c')).toBe(true);
+    expect(node.align).toBe('lc');
+    // a column after the first, lined up as it is
+    M.gridEdit(root, at(0), 'col+');
+    expect(node.align).toBe('llc');
+    M.gridEdit(root, at(0), 'col-');
+    expect(node.align).toBe('lc');
+    // & at the last column adds one, as that one
+    const cur = at(1);
+    M.gridNext(root, cur, 'col');
+    expect(node.align).toBe('lcc');
+    expect(toLatex(root)).toContain(`${B}begin{array}{lcc}`);
+  });
+
+  it('a matrix has no columns to line up', () => {
+    const root: MRow = [cmd('pmatrix', [[], []], 2)];
+    expect(M.gridEdit(root, at(0), 'align:r')).toBe(false);
+  });
+
+  it('typed as \array (or \array2x3), each column on the left', () => {
+    const n = (MATH_PALETTE.array as { node: () => unknown }).node() as any;
+    expect([n.name, n.cols, n.align]).toEqual(['array', 2, 'll']);
+  });
+});

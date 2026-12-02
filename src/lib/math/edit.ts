@@ -6,7 +6,7 @@
 // returning false at the root boundary lets the caller exit the math item.
 
 import { cmd, sym, type MCmd, type MNode, type MRow } from '../model';
-import { BIG_OPS, CMDS, MATH_PALETTE, MATRICES, OPENERS, SUB_DEFAULTS, SUB_GROUPS, TAKES_ARG, type Inserter } from './defs';
+import { BIG_OPS, CMDS, MATH_PALETTE, MATRICES, columnAlign, OPENERS, SUB_DEFAULTS, SUB_GROUPS, TAKES_ARG, type Inserter } from './defs';
 import type { MCursor, Step } from './latex';
 import { caretFor, parseLatex, type Parsed } from './parse';
 
@@ -746,7 +746,16 @@ function autoReplace(root: MRow, cur: MCursor) {
 }
 
 /** What can be done to a grid: a row or column added or taken away, a matrix transposed, or its brackets changed (kind:bmatrix…). */
-export type GridEdit = 'row+' | 'row-' | 'col+' | 'col-' | 'T' | `kind:${string}`;
+export type GridEdit = 'row+' | 'row-' | 'col+' | 'col-' | 'T' | `kind:${string}` | `align:${'l' | 'c' | 'r'}`;
+
+/** An array's column letters kept with its columns: one added after `col` (lined up as `col` is), or `col` gone. */
+function alignColumns(node: MCmd, cols: number, col: number, add: boolean) {
+  if (node.align === undefined) return;
+  const a = [...columnAlign(node.align, cols)];
+  if (add) a.splice(col + 1, 0, a[col] ?? 'l');
+  else a.splice(col, 1);
+  node.align = a.join('');
+}
 
 /** The innermost grid (matrix, cases…) round the caret: where it is, its cell, its size. */
 export function gridAt(root: MRow, cur: MCursor): { d: number; node: MCmd; row: number; col: number; rows: number; cols: number } | null {
@@ -781,6 +790,14 @@ export function gridEdit(root: MRow, cur: MCursor, what: GridEdit): boolean {
     node.name = what.slice(5);
     return true;
   }
+  if (what.startsWith('align:')) {
+    // (an array's column lined up another way)
+    if (node.name !== 'array') return false;
+    const a = [...columnAlign(node.align, cols)];
+    a[col] = what.slice(6);
+    node.align = a.join('');
+    return true;
+  }
   if (what === 'T') {
     // its rows as columns: the caret stays in the same cell, now across
     if (!MATRICES.includes(node.name)) return false;
@@ -799,11 +816,13 @@ export function gridEdit(root: MRow, cur: MCursor, what: GridEdit): boolean {
     toCell(cur, d, at(r, col), node.slots, true);
   } else if (what === 'col+') {
     for (let r = rows - 1; r >= 0; r--) node.slots.splice(at(r, col + 1), 0, []);
+    alignColumns(node, cols, col, true);
     node.cols = cols + 1;
     toCell(cur, d, row * (cols + 1) + col + 1, node.slots, false);
   } else {
     if (cols <= 1) return false;
     for (let r = rows - 1; r >= 0; r--) node.slots.splice(at(r, col), 1);
+    alignColumns(node, cols, col, false);
     node.cols = cols - 1;
     toCell(cur, d, row * (cols - 1) + Math.min(col, cols - 2), node.slots, true);
   }
@@ -865,6 +884,7 @@ export function gridNext(root: MRow, cur: MCursor, axis: 'col' | 'row'): boolean
         const ns: MRow[] = [];
         for (let rr = 0; rr < rows; rr++) ns.push(...node.slots.slice(rr * cols, rr * cols + cols), []);
         node.slots = ns;
+        alignColumns(node, cols, col, true);
         node.cols = cols + 1;
         target = rowN * (cols + 1) + col + 1;
       } else target = s + 1;

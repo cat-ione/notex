@@ -132,6 +132,10 @@ export const MATRIX_ACTIONS = [
   ['row-', 'deleterow', 'delete this row'],
   ['col+', 'addcolumn', 'add a column after this one'],
   ['col-', 'deletecolumn', 'delete this column'],
+  // (an array's only)
+  ['align:l', 'alignleft', 'line this column up on the left'],
+  ['align:c', 'aligncenter', 'center this column'],
+  ['align:r', 'alignright', 'line this column up on the right'],
   // (a matrix's only, not cases or aligned)
   ['T', 'transpose', 'swap its rows and columns'],
   ['kind:pmatrix', 'parens', 'round brackets round it ( )'],
@@ -141,7 +145,8 @@ export const MATRIX_ACTIONS = [
   ['kind:matrix', 'nobrackets', 'no brackets round it'],
 ] as const;
 /** The matrix actions for the grid the caret is in (a matrix's own only in a matrix). */
-export const gridActions = (name: string) => MATRIX_ACTIONS.filter(([what]) => !(what === 'T' || what.startsWith('kind:')) || (MATRICES.includes(name) && what !== `kind:${name}`));
+export const gridActions = (name: string) =>
+  MATRIX_ACTIONS.filter(([what]) => (what.startsWith('align:') ? name === 'array' : !(what === 'T' || what.startsWith('kind:')) || (MATRICES.includes(name) && what !== `kind:${name}`)));
 /** A matrix of a chosen size (pmatrix3x3): found when typed, not listed with nothing typed. */
 export const SIZED = /\dx\d$/;
 type NoteFile = { path: string | null; name: string; id?: string };

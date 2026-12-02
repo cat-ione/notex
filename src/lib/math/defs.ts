@@ -3,12 +3,12 @@
 // greek leader key. These are plain data so they can later be extended from
 // user config (snippets, custom commands).
 
-import { cmd, sym, type MNode } from '../model';
+import { cmd, sym, type MCmd, type MNode } from '../model';
 
 export type CmdDef = {
   slots: number;
   /** Build LaTeX given the already-rendered slot strings. */
-  latex: (s: string[], cols?: number, tall?: boolean) => string;
+  latex: (s: string[], cols?: number, tall?: boolean, node?: MCmd) => string;
   /** Left/right walk through slots in order (otherwise left/right exits). */
   linear?: boolean;
   /** Vertical slot navigation: slot -> slot. */
@@ -90,6 +90,17 @@ export const CMDS: Record<string, CmdDef> = {
   matrix: env('matrix'),
   cases: env('cases'),
   aligned: env('aligned'),
+  // (columns lined up each as chosen: left to start with)
+  array: {
+    slots: 0,
+    grid: true,
+    linear: true,
+    latex: (s, cols = 1, _t, n) => {
+      const rows: string[] = [];
+      for (let i = 0; i < s.length; i += cols) rows.push(s.slice(i, i + cols).join(' & '));
+      return `\\begin{array}{${columnAlign(n?.align, cols)}}${rows.join(' \\\\ ')}\\end{array}`;
+    },
+  },
 };
 
 /** Big operators: their limits must stay attached, so they are anchored together with their scripts. */
@@ -103,8 +114,10 @@ export type Inserter = { node: () => MNode; enter?: number } | { nodes: () => MN
 
 const s = (v: string): Inserter => ({ node: () => sym(v) });
 const c = (name: string, enter = 0): Inserter => ({ node: () => cmd(name, Array.from({ length: CMDS[name].slots }, () => [])), enter });
+/** An array's column letters, one for each of `cols` columns (left where none is set). */
+export const columnAlign = (align: string | undefined, cols: number) => (align ?? '').padEnd(cols, 'l').slice(0, cols);
 const grid = (name: string, rows: number, cols: number): Inserter => ({
-  node: () => cmd(name, Array.from({ length: rows * cols }, () => []), cols),
+  node: () => ({ ...cmd(name, Array.from({ length: rows * cols }, () => []), cols), ...(name === 'array' ? { align: 'l'.repeat(cols) } : {}) }),
   enter: 0,
 });
 const withScript = (v: string, script: 'sub' | 'subsup', big = false): Inserter => ({
@@ -117,8 +130,8 @@ export const MATRICES = ['pmatrix', 'bmatrix', 'vmatrix', 'Bmatrix', 'Vmatrix', 
 
 /** A matrix of any size by its name, as typed: pmatrix2x3 is 2 rows of 3 (up to 9 each way). */
 export function sizedMatrix(name: string): Inserter | null {
-  const m = /^([pbvBV]?matrix)([1-9])x([1-9])$/.exec(name);
-  return m && MATRICES.includes(m[1]) ? grid(m[1], +m[2], +m[3]) : null;
+  const m = /^([pbvBV]?matrix|array)([1-9])x([1-9])$/.exec(name);
+  return m && (MATRICES.includes(m[1]) || m[1] === 'array') ? grid(m[1], +m[2], +m[3]) : null;
 }
 
 /** Palette entries for `\` inside math. Unknown names fall back to a raw `\name`. */
@@ -172,6 +185,7 @@ export const MATH_PALETTE: Record<string, Inserter> = {
   ),
   cases: grid('cases', 2, 2),
   aligned: grid('aligned', 2, 2),
+  array: grid('array', 2, 2),
   sum: withScript('\\sum', 'subsup'),
   prod: withScript('\\prod', 'subsup'),
   int: withScript('\\int', 'subsup'),
@@ -269,7 +283,7 @@ export const MATH_WORDS: Record<string, string> = {
   angle: 'angle brackets inner product', floor: 'round down integer part', ceil: 'ceiling round up',
   overset: 'over above stack', underset: 'under below stack', overbrace: 'brace above', underbrace: 'brace below',
   pmatrix: 'matrix parentheses round', bmatrix: 'matrix square brackets', vmatrix: 'determinant matrix', matrix: 'grid array',
-  cases: 'piecewise function cases', aligned: 'align equations steps',
+  cases: 'piecewise function cases', aligned: 'align equations steps', array: 'columns align left right center grid',
   sum: 'sigma series summation', prod: 'product pi', int: 'integral antiderivative', oint: 'contour line integral closed',
   lim: 'limit tends', dsum: 'sum display big', dprod: 'product display big', dint: 'integral display big', dlim: 'limit display big',
   bigcup: 'union big', bigcap: 'intersection big',

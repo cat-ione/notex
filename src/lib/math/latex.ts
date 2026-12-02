@@ -153,5 +153,5 @@ function cmdLatex(n: MCmd, path: Step[], i: number, o: Opts, inText: boolean): s
     return (hasCaret ? CARET : '') + EMPTY;
   }
   const tall = n.slots.some((sl) => sl.some((x) => x.k === 'cmd' && !CMDS[x.name]?.text));
-  return def.latex(slots, n.cols, tall);
+  return def.latex(slots, n.cols, tall, n);
 }

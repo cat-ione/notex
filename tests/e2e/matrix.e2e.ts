@@ -170,3 +170,20 @@ test('cases are not a matrix: no transposing or brackets offered in them', async
   expect(names.slice(0, 4)).toEqual(['addrow', 'deleterow', 'addcolumn', 'deletecolumn']);
   expect(names).not.toContain('transpose');
 });
+
+test('an array’s columns start on the left, and the palette lines the caret’s column up another way', async ({ page }) => {
+  await matrix(page, 'array');
+  await type(page, 'a&x+y');
+  expect(await tex(page)).toContain(String.raw`\begin{array}{ll}a & x+y `);
+  // the caret in the second column: centred, then a third column (as the second), set on the right
+  await type(page, B + 'aligncenter');
+  await page.keyboard.press('Enter');
+  expect(await tex(page)).toContain(String.raw`\begin{array}{lc}`);
+  await type(page, '&');
+  await type(page, B + 'alignright');
+  await page.keyboard.press('Enter');
+  expect(await tex(page)).toContain(String.raw`\begin{array}{lcr}`);
+  // undone, the column as it was
+  await page.keyboard.press('Control+z');
+  expect(await tex(page)).toContain(String.raw`\begin{array}{lcc}`);
+});
