@@ -60,7 +60,8 @@ function tokenize(src: string): string[] {
 export type Parsed = { row: MRow; cursor: MCursor | null };
 
 export function parseLatex(src: string): Parsed {
-  const s = src.trim().replace(/^\$\$?|\$\$?$/g, '').replace(/^\\\[|\\\]$/g, '').replace(/^\\\(|\\\)$/g, '');
+  // ($…$ round it taken off; not the $ of a \$ at the end)
+  const s = src.trim().replace(/^\$\$?|(?<!\\)\$\$?$/g, '').replace(/^\\\[|\\\]$/g, '').replace(/^\\\(|\\\)$/g, '');
   const toks = tokenize(s);
   let p = 0;
   let cursor: MCursor | null = null;

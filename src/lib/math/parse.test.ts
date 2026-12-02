@@ -28,6 +28,8 @@ describe('parseLatex', () => {
     ['\\begin{pmatrix} 1 & 2 \\\\ 3 & 4 \\end{pmatrix}', '\\begin{pmatrix}1 & 2 \\\\ 3 & 4\\end{pmatrix}'],
     ['\\begin{cases} 1 & x>0 \\\\ 0 & \\text{else} \\\\ \\end{cases}', '\\begin{cases}1 & x>0 \\\\ 0 & \\text{else}\\end{cases}'],
     ['$x+y$', 'x+y'],
+    ['5\\$', '5\\$'],
+    ['$5\\$$', '5\\$'],
     ['\\[ E = mc^2 \\]', 'E=mc^{2}'],
     ['a % comment\n+b', 'a+b'],
   ])('%s', (src, out) => {
