@@ -9,6 +9,7 @@ import * as U from '../usage';
 import { docToMarkdown } from '../mdfile';
 import { headingOf } from '../markdown';
 import * as F from '../files';
+import { templateCommand } from '../templates';
 import * as L from '../library';
 import { zip } from '../zip';
 import * as C from '../config';
@@ -545,6 +546,8 @@ export class Palette {
       { name: 'json', desc: 'copy the note as JSON', run: () => this.ed.copyText(JSON.stringify($state.snapshot(this.ed.doc)), 'JSON') },
       { name: 'import', desc: 'replace the note with JSON from the clipboard', run: () => this.ed.importJSON() },
       { name: 'new', desc: 'new note  ctrl+n', run: () => this.ed.files.newNote() },
+      ...Object.keys(this.ed.config.templates).map((t): PaletteEntry => ({ name: templateCommand(t), desc: `new note from the ${t} template`, run: () => void this.ed.files.newFromTemplate(t), tags: 'template new note' })),
+      { name: 'savetemplate', desc: 'save this note as a template for new notes (\\config changes or removes them)', run: () => this.ed.files.saveAsTemplate(), tags: 'template' },
       { name: 'open', desc: 'open a note  ctrl+o', run: () => this.ed.files.openNote() },
       ...(F.isDesktop()
         ? []

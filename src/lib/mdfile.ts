@@ -150,7 +150,10 @@ function readLines(lines: string[]): Block[] {
         if (c[2].trim()) inner[0] = `(${c[2].trim()}) ${inner[0] ?? ''}`.trimEnd();
       }
       const id = uid();
-      for (const blk of readLines(inner)) (blk.box = { k: kind, id }), out.push(blk);
+      const read = readLines(inner);
+      // (a callout with nothing in it yet: an empty line in its box, to write in)
+      if (!read.length && c) read.push(block());
+      for (const blk of read) (blk.box = { k: kind, id }), out.push(blk);
       i = j - 1;
       continue;
     }

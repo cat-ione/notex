@@ -8,6 +8,8 @@ import { unzip } from '../zip';
 import { pdfPages, slideBlocks, slidesDoc, type Page } from '../slides';
 import { block, uid, type Doc } from '../model';
 import { docToMarkdown } from '../mdfile';
+import { fromTemplate, templateCommand } from '../templates';
+import { titleOf } from '../library';
 import type { Editor } from '../editor.svelte';
 import { STORAGE_KEY } from '../editor.svelte';
 
@@ -265,6 +267,25 @@ export class NoteFiles {
   async newNote() {
     if (!(await this.okToReplace())) return;
     this.ed.load({ blocks: [block()], arrows: [], marks: [] }, { path: null, name: 'untitled', ...(F.isDesktop() ? {} : { id: uid() }) });
+  }
+
+  /** A new note from a template (\newlecture): today's date in it, the caret where the template says. */
+  async newFromTemplate(name: string) {
+    const text = this.ed.config.templates[name];
+    if (text === undefined || !(await this.okToReplace())) return;
+    const t = fromTemplate(text);
+    this.ed.load(t.doc, { path: null, name: 'untitled', ...(F.isDesktop() ? {} : { id: uid() }) });
+    this.ed.placeCaret(t.b, t.o);
+    this.ed.touch();
+  }
+
+  /** \savetemplate: this note as a template, named as the note is (its markdown: drawings aren't in it). */
+  saveAsTemplate() {
+    const name = (this.ed.file.name === 'untitled' ? titleOf(this.ed.doc) : this.ed.file.name).replace(/\.\w+$/, '').trim() || 'mine';
+    const { text, lost } = docToMarkdown($state.snapshot(this.ed.doc) as Doc, this.ed.numbering);
+    const had = name in this.ed.globalConfig.templates;
+    this.ed.updateConfig({ templates: { ...this.ed.globalConfig.templates, [name]: text } });
+    this.ed.flash(`${had ? 'replaced' : 'saved'} the template “${name}”: \\${templateCommand(name)} starts a note from it${lost ? ' (without its drawings)' : ''}`);
   }
 
   /** \markdown: a copy of the note saved as a markdown file (drawings aren't in it: said so). */

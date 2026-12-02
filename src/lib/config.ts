@@ -3,6 +3,7 @@
 // Desktop: <app config dir>/config.json (written with defaults on first run so
 // there is something to edit). Browser: localStorage.
 
+import { DEFAULT_TEMPLATES } from './templates';
 import { isDesktop } from './files';
 import { SUB_DEFAULTS } from './math/defs';
 
@@ -22,6 +23,8 @@ export type Config = {
   snippets: { math: Record<string, string>; text: Record<string, string> };
   /** Custom themes: CSS variable overrides on top of a built-in base theme. */
   themes: Record<string, ThemeDef>;
+  /** Templates for new notes, by name: markdown, {{date}} today's date, {{cursor}} where the caret starts (see templates.ts). */
+  templates: Record<string, string>;
   /** Extra CSS appended to the page. */
   css: string;
   /** Now and then, a one-line tip in the status bar when it's useful (each at most twice). */
@@ -88,6 +91,7 @@ export const DEFAULT_CONFIG: Config = {
       '<-': '←',
     },
   },
+  templates: { ...DEFAULT_TEMPLATES },
   themes: {
     ember: {
       base: 'midnight',
@@ -121,6 +125,7 @@ export function withDefaults(user: Partial<Config> | null | undefined): Config {
       text: u.snippets?.text ?? DEFAULT_CONFIG.snippets.text,
     },
     themes: u.themes ?? DEFAULT_CONFIG.themes,
+    templates: u.templates ?? DEFAULT_CONFIG.templates,
     typing: {
       ...DEFAULT_CONFIG.typing,
       ...(u.typing ?? {}),

@@ -78,6 +78,9 @@ describe('a markdown file as a note', () => {
     expect(ids[3]).toBe(ids[4]);
     expect(new Set(ids).size).toBe(3);
   });
+  it('a callout with nothing in it yet is an empty line in its box', () => {
+    expect(shape(markdownToDoc('> [!problem]\n>\n\nafter'))).toEqual(['p{problem}', 'p after']);
+  });
   it('code blocks as they are; tables as tables; images', () => {
     const d = markdownToDoc('```python\nx = 1  # $no math$\n```\n\n| a | b |\n|---|--:|\n| 1 | 2 |\n\n![cap](https://x.y/i.png)');
     expect(d.blocks.map((b) => b.kind)).toEqual(['p', 'p', 'p', 'tr', 'tr', 'img']);

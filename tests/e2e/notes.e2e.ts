@@ -438,3 +438,29 @@ test('a note’s history: versions kept as it’s edited; one chosen shows what 
   await page.keyboard.press('Control+z');
   await expect.poll(() => text(page)).toBe('first draft and more');
 });
+
+test('a new note from a template: \\newlecture puts today’s date in, and the caret in its heading', async ({ page }) => {
+  await open(page);
+  await fresh(page);
+  await type(page, String.raw`\newlecture`);
+  await page.keyboard.press('Enter');
+  await type(page, 'Groups');
+  const today = await page.evaluate(() => new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }));
+  await expect.poll(() => text(page)).toBe(`# Groups\n${today} · #lecture\n## Summary`);
+});
+
+test('\\savetemplate keeps this note as a template, and its own \\new… command makes notes from it', async ({ page }) => {
+  await open(page);
+  await fresh(page);
+  await type(page, '# Lab report');
+  await page.keyboard.press('Enter');
+  await type(page, 'Aim: ');
+  await type(page, String.raw`\savetemplate`);
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.status .msg, .toast')).toContainText('newlabreport');
+  expect(await ed(page, (e) => e.globalConfig.templates['Lab report'])).toContain('# Lab report');
+  await fresh(page);
+  await type(page, String.raw`\newlabreport`);
+  await page.keyboard.press('Enter');
+  await expect.poll(() => text(page)).toBe('# Lab report\nAim:\n');
+});
