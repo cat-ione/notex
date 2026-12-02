@@ -61,7 +61,9 @@ export class PointerInput {
             if (e.querySelector('[data-nx], [data-nxslot]')) continue;
             const r = e.getBoundingClientRect();
             if (!r.width && !r.height) continue;
-            const d = Math.hypot(Math.max(r.left - x, 0, x - r.right), Math.max(r.top - y, 0, y - r.bottom));
+            // (the line first, as in prose: past the end of a short line, its end, not the
+            // longer line above it however near; then the nearest along it)
+            const d = Math.max(r.top - y, 0, y - r.bottom) * 1e4 + Math.max(r.left - x, 0, x - r.right);
             if (d < nd) (nd = d), (node = e);
           }
         }

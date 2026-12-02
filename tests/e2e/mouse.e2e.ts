@@ -106,3 +106,25 @@ test('\\welcome brings the welcome note back too', async ({ page }) => {
   await page.keyboard.press('Enter');
   await expect(page.locator('.block.h1')).toContainText('notex');
 });
+
+test('clicking past the end of a short line in a display formula puts the caret at its end, not in the longer line above', async ({ page }) => {
+  await open(page);
+  await fresh(page);
+  const B = String.fromCharCode(92);
+  await type(page, '$$');
+  await page.evaluate((t) => {
+    const dt = new DataTransfer();
+    dt.setData('text/plain', t);
+    document.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+  }, `${B}begin{aligned}a & = b+c+d+e+f+g+h+i+j ${B}${B} & = k${B}end{aligned}`);
+  await page.keyboard.press('Escape');
+  // the k, and a point well to its right at its height (under the longer line's end)
+  const k = await page.evaluate(() => {
+    const els = [...document.querySelectorAll('.math [data-nx]')].filter((e) => e.textContent === 'k' && !e.querySelector('[data-nx]'));
+    const r = els[0].getBoundingClientRect();
+    return { x: r.right, y: r.top + r.height / 2 };
+  });
+  await page.mouse.click(k.x + 120, k.y);
+  await page.keyboard.type('z');
+  expect((await ed(page, () => (window as any).__nx.formulas()))[0]).toContain('=kz');
+});
