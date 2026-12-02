@@ -119,3 +119,15 @@ test('a button only a screen reader finds turns its support on, and goes once it
   await expect.poll(() => ed(page, (e) => e.config.ui.screenReader)).toBe(true);
   await expect(turnOn).toHaveCount(0);
 });
+
+test('with screen reader support, a line says the marks and arrows drawn on it, with their notes', async ({ page }) => {
+  await page.keyboard.press('Alt+Shift+z');
+  await type(page, 'from here to there');
+  const a = await rectOfText(page, 'from');
+  const b = await rectOfText(page, 'there');
+  await drag(page, { x: a.cx, y: a.cy }, { x: b.cx, y: b.cy }, ['Alt']);
+  await page.keyboard.press('Escape');
+  await ed(page, (e) => (e.doc.arrows[0].label = 'key step'));
+  await page.keyboard.press('ArrowUp');
+  await expect.poll(() => said(page)).toBe('from here to there. arrow from from to there, note: key step');
+});

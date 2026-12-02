@@ -6,7 +6,7 @@
 // (see editor.svelte.ts); App.svelte puts `said` in a live region.
 
 import type { Editor } from '../editor.svelte';
-import { BOX_NAME, type Block, type Item, type MNode, type MRow } from '../model';
+import { BOX_NAME, type Block, type Id, type Item, type MNode, type MRow } from '../model';
 import { isWall } from '../tables';
 import * as M from '../math/edit';
 import { toLatex } from '../math/latex';
@@ -157,9 +157,44 @@ export class ScreenReader {
     else if (blk.kind === 'tr') parts.push(blk.head ? 'table header' : 'table row');
     else if (KIND_NAMES[blk.kind]) parts.push(KIND_NAMES[blk.kind]!);
     if (blk.fold) parts.push('folded');
-    const text = blk.kind === 'tr' ? this.cellsWords(blk.items) : this.itemsWords(blk.items);
+    const text = blk.kind === 'diagram' ? diagramWords(blk).replace(/^diagram,? ?/, '') : blk.kind === 'tr' ? this.cellsWords(blk.items) : this.itemsWords(blk.items);
     parts.push(text || 'blank');
-    return parts.join(', ');
+    const drawn = this.drawingsWords(blk);
+    return parts.join(', ') + (drawn ? `. ${drawn}` : '');
+  }
+
+  /** The marks and arrows on a line, said: "boxed: x squared, note: key step", "arrow from a to b". */
+  private drawingsWords(blk: Block): string {
+    const doc = this.ed.doc, ids = new Set<Id>();
+    const walk = (row: MRow) => row.forEach((n) => (ids.add(n.id), n.k === 'cmd' && n.slots.forEach(walk)));
+    for (const it of blk.items) (ids.add(it.id), it.t === 'm' && walk(it.root));
+    const marks = doc.marks.filter((m) => m.at.some((x) => ids.has(x)));
+    const arrows = doc.arrows.filter((a) => a.from.some((x) => ids.has(x)) || a.to.some((x) => ids.has(x)));
+    if (!marks.length && !arrows.length) return '';
+    const MARKED: Record<string, string> = { box: 'boxed', circle: 'circled', underline: 'underlined', highlight: 'highlighted', brace: 'braced', strike: 'struck out' };
+    const note = (label: string) => (label.trim() ? `, note: ${label.trim()}` : '');
+    return [
+      ...marks.map((m) => `${MARKED[m.kind] ?? m.kind}: ${this.idsWords(m.at)}${note(m.label)}`),
+      ...arrows.map((a) => `arrow from ${this.idsWords(a.from)} to ${this.idsWords(a.to)}${note(a.label)}`),
+    ].join('. ');
+  }
+
+  /** What some ids are, said: the characters, the formulas or the parts of formulas they name. */
+  private idsWords(want: Id[]): string {
+    const set = new Set(want), found: string[] = [];
+    const walk = (row: MRow) => {
+      for (const n of row) {
+        if (set.has(n.id)) found.push(speak(toLatex([n])).trim());
+        else if (n.k === 'cmd') n.slots.forEach(walk);
+      }
+    };
+    let text = '';
+    for (const blk of this.ed.doc.blocks)
+      for (const it of blk.items) {
+        if (set.has(it.id)) text += it.t === 'c' ? it.ch : ` ${this.itemWords(it)} `;
+        else if (it.t === 'm') walk(it.root);
+      }
+    return [text.replace(/\s+/g, ' ').trim(), ...found].filter(Boolean).join(' ') || 'something';
   }
 
   private cellsWords(items: Item[]): string {
@@ -186,4 +221,11 @@ export class ScreenReader {
     const item = this.ed.commands.paletteItems[p.sel];
     return item ? `${item.name}, ${item.desc}` : '';
   }
+}
+
+/** A diagram said: its kind and the words on its shapes (for its picture's label too). */
+export function diagramWords(blk: Block): string {
+  if (blk.src) return 'slide';
+  const words = (blk.shapes ?? []).flatMap((sh) => ('label' in sh && sh.label?.trim() ? [sh.label.trim()] : []));
+  return words.length ? `diagram, ${words.join(', ')}` : 'diagram';
 }

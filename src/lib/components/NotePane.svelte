@@ -3,6 +3,7 @@
   import { fly, scale, fade } from 'svelte/transition';
   import { cubicOut, backOut } from 'svelte/easing';
   import { type Editor, plainText } from '$lib/editor.svelte';
+  import { diagramWords } from '$lib/editor/reader.svelte';
   import * as C from '$lib/config';
   import { marked } from '$lib/match';
   import { mouseMoved } from '$lib/geom';
@@ -547,7 +548,7 @@
       <span class="grip" onmousedown={(e) => resizeImage(e, b)} data-tip="drag to resize" data-tip-key="alt+← →"></span>
     </div>{:else if blk.kind === 'diagram'}{@const on = ed.sketch.isOn(blk.id)}<div class="figure diagram" class:on data-diagram={blk.id}>
       <!-- (its own coordinates, scaled down to fit a narrower page; a drawing on it is on the diagram) -->
-      <svg class="canvas" class:tool-select={on && ed.sketch.tool === 'select'} viewBox="0 0 {blk.w ?? 720} {blk.h ?? 280}" style:width="min(100%, calc({blk.w ?? 720}px * var(--zoom, 1)))" data-nx={blk.id} role="img" aria-label={blk.src ? 'slide' : 'diagram'}>
+      <svg class="canvas" class:tool-select={on && ed.sketch.tool === 'select'} viewBox="0 0 {blk.w ?? 720} {blk.h ?? 280}" style:width="min(100%, calc({blk.w ?? 720}px * var(--zoom, 1)))" data-nx={blk.id} role="img" aria-label={diagramWords(blk)}>
         <!-- (a slide: its page behind what's drawn on it, as it is however tall the diagram's made) -->
         {#if blk.src}<image class="slide" href={blk.src} x="0" y="0" width={blk.w ?? 720} height={blk.h ?? 280} preserveAspectRatio="xMidYMin meet" />{/if}
         {#if on}
