@@ -41,6 +41,8 @@ test('a change for all notes leaves what a note sets itself as it is', async ({ 
 
 test('a note’s own setting is undone as an edit, and opening another note follows all notes again', async ({ page }) => {
   await page.keyboard.press('Control+,');
+  // (the panel's keys are its own once it's open)
+  await expect(page.locator('.scrim .tab.on')).toBeVisible();
   await page.keyboard.press('Tab');
   await row(page, 'text size').locator('.value button').last().click();
   await page.keyboard.press('Escape');

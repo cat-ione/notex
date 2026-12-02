@@ -22,7 +22,6 @@ import { INKS, MARK_KINDS, markGeo, type MarkGeo } from './marks';
 import { rank } from './match';
 import * as U from './usage';
 import { besideNote, labelOffsetAt, layoutRow, measureLabel, noteItems, noteText, pinnedLeader, provisional, solves, type RowNote } from './labels';
-import { docToLatex } from './export';
 import { inlineItems, parsePaste, type PastedBlock } from './paste';
 import { docToMarkdown } from './mdfile';
 import { BOLD, CODE, HIGHLIGHT, ITALIC, LINK, MARK, OBJ, STRIKE, TAG, closesFence, fenceOf, headingOf, parseInline, ruleBlock, unnumberedOf, type Link, type Tag } from './markdown';
@@ -1182,7 +1181,7 @@ export class Editor {
   private async openDropped(f: File) {
     let doc: Doc;
     try {
-      doc = F.readDoc(f.name, await f.text());
+      doc = await F.readDoc(f.name, await f.text());
     } catch (e) {
       return this.flash(`couldn't open ${f.name}: ${e}`);
     }

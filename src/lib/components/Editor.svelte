@@ -17,22 +17,17 @@
   import Tooltip from './Tooltip.svelte';
   import StatusLine from './StatusLine.svelte';
   import Toolbar from './Toolbar.svelte';
-  import Help from './Help.svelte';
-  import Settings from './Settings.svelte';
   import PdfProgress from './PdfProgress.svelte';
-  import NotesPanel from './NotesPanel.svelte';
   import SketchShapes from './SketchShapes.svelte';
   import NoteInk from './NoteInk.svelte';
   import SketchBar from './SketchBar.svelte';
   import LabelEditor from './LabelEditor.svelte';
-  import GraphEditor from './GraphEditor.svelte';
-  import HistoryPanel from './HistoryPanel.svelte';
   import RadialMenu from './RadialMenu.svelte';
   import { isDesktop, setWindowTitle } from '$lib/files';
   import { base } from '$app/paths';
   import { BOX_NAME, isFigure, type Block, type Char, type Item } from '$lib/model';
   import { listLabels } from '$lib/numbering';
-  import { highlight, type Tk } from '$lib/highlight';
+  import { highlight, preload, whenReady, type Tk } from '$lib/highlight';
   import { cellSpans, findTables } from '$lib/tables';
 
   const ed = new Editor();
@@ -150,6 +145,26 @@
     clearTimeout(restTimer);
     restTimer = setTimeout(() => (caretResting = true), 600);
     return () => clearTimeout(restTimer);
+  });
+
+  /**
+   * What's shown only when asked for (the panels, a graph's window), loaded then: not part of
+   * what the page loads first. Once the page is idle they're loaded anyway, so they open at once.
+   */
+  const panels = {
+    Help: () => import('./Help.svelte'),
+    Settings: () => import('./Settings.svelte'),
+    NotesPanel: () => import('./NotesPanel.svelte'),
+    GraphEditor: () => import('./GraphEditor.svelte'),
+    HistoryPanel: () => import('./HistoryPanel.svelte'),
+  };
+  onMount(() => {
+    const idle = (f: () => void) => ('requestIdleCallback' in window ? requestIdleCallback(f, { timeout: 4000 }) : setTimeout(f, 1500));
+    idle(() => {
+      for (const load of Object.values(panels)) void load();
+      // (and the highlighter, if the note has code to colour: it's asked for as it's drawn)
+      if (ed.doc.blocks.some((b) => b.kind === 'fence')) preload();
+    });
   });
 
   onMount(() => {
@@ -335,9 +350,13 @@
   // whole (a string or comment can run over lines), in the language its opening fence names.
   // (a plain object, not a map: read in every code character's template, a lookup there
   // without a call needs nothing set up to remember it)
+  /** (the highlighter loaded: code shown plain till then, coloured) */
+  let highlighter = $state(0);
+  onMount(() => whenReady(() => highlighter++));
   const codeTokens = $derived.by(() => {
     const out: Record<string, (Tk | undefined)[]> = {};
     if (!ed.config.highlightCode) return out;
+    void highlighter;
     const blocks = ed.doc.blocks;
     for (let b = 0; b < blocks.length; b++) {
       const open = blocks[b];
@@ -553,7 +572,7 @@
   <Tooltip {ed} />
   {#if ed.graphEd.id}
     <!-- (a graph being edited: in a window of its own, see GraphEditing) -->
-    <GraphEditor {ed} />
+    {#await panels.GraphEditor() then P}<P.default {ed} />{/await}
     <!-- (the commands for its formulas: over it, where the page's would be) -->
     {@const pr = ed.page?.getBoundingClientRect()}
     <div class="over-win" style:left="{pr?.left ?? 0}px" style:top="{pr?.top ?? 0}px">{@render paletteBox_()}</div>
@@ -704,15 +723,15 @@
   {/if}
 
   {#if ed.showNotes}
-    <NotesPanel {ed} />
+    {#await panels.NotesPanel() then P}<P.default {ed} />{/await}
   {/if}
 
   {#if ed.showSettings}
-    <Settings {ed} />
+    {#await panels.Settings() then P}<P.default {ed} />{/await}
   {/if}
 
   {#if ed.history.open}
-    <HistoryPanel {ed} />
+    {#await panels.HistoryPanel() then P}<P.default {ed} />{/await}
   {/if}
 
   {#if ed.paper.pdfMaking}
@@ -724,7 +743,7 @@
   {#if ed.showHelp}
     <!-- svelte-ignore a11y_no_static_element_interactions -->
     <div class="help-wrap" transition:fade={{ duration: 120 }} onmousedown={(e) => e.target === e.currentTarget && (ed.showHelp = false)}>
-      <Help {ed} />
+      {#await panels.Help() then P}<P.default {ed} />{/await}
     </div>
   {/if}
 </div>

@@ -6,7 +6,6 @@ import { tick } from 'svelte';
 import { MARK_KINDS } from '../marks';
 import { rank } from '../match';
 import * as U from '../usage';
-import { docToLatex } from '../export';
 import { docToMarkdown } from '../mdfile';
 import { headingOf } from '../markdown';
 import * as F from '../files';
@@ -441,7 +440,8 @@ export class Palette {
       { name: 'statusbar', desc: `${this.ed.config.ui.statusBar ? 'hide' : 'show'} the status bar`, run: () => this.ed.toggleBar('statusBar') },
       { name: 'substitutions', desc: 'edit substitutions', run: () => ((this.ed.settingsView = 'subs'), (this.ed.showSettings = true)) },
       { name: 'config', desc: 'edit the config file', run: () => this.ed.editConfig() },
-      { name: 'export', desc: 'copy the note as LaTeX', run: () => this.ed.copyText(docToLatex($state.snapshot(this.ed.doc) as Doc, this.ed.numbering), 'LaTeX') },
+      // (the LaTeX writer, TikZ for drawings and all: loaded when first asked for)
+      { name: 'export', desc: 'copy the note as LaTeX', run: async () => this.ed.copyText((await import('../export')).docToLatex($state.snapshot(this.ed.doc) as Doc, this.ed.numbering), 'LaTeX') },
       { name: 'markdown', desc: 'save a copy as markdown (.md), for Obsidian and the like', run: () => void this.ed.saveMarkdownCopy() },
       { name: 'copymarkdown', desc: 'copy the note as markdown', run: () => this.ed.copyText(docToMarkdown($state.snapshot(this.ed.doc) as Doc, this.ed.numbering).text, 'markdown') },
       { name: 'pdf', desc: 'save as a PDF file  ctrl+p', run: () => this.ed.paper.exportPdf() },

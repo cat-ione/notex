@@ -199,7 +199,7 @@ export const fileName = (s: string) => s.replace(/[\/:*?"<>|\x00-\x1f]+/g, '-').
  * same name and the very same file) is left out, so restoring a backup twice adds nothing.
  * `read`: a file's text as a note (markdown read as markdown); one it can't read is skipped.
  */
-export async function restoreFiles(files: { name: string; text: string }[], read: (name: string, text: string) => Doc): Promise<{ added: number; same: number; bad: string[] }> {
+export async function restoreFiles(files: { name: string; text: string }[], read: (name: string, text: string) => Doc | Promise<Doc>): Promise<{ added: number; same: number; bad: string[] }> {
   const rows = (await done((await store('readonly')).getAll())) as Row[];
   // (named as a backup names them: an untitled note by its first line)
   const have = new Set(rows.map((r) => `${fileName(shownName(r))}\n${r.doc}`));
@@ -208,7 +208,7 @@ export async function restoreFiles(files: { name: string; text: string }[], read
   for (const [i, f] of files.entries()) {
     let doc: Doc;
     try {
-      doc = read(f.name, f.text);
+      doc = await read(f.name, f.text);
     } catch {
       out.bad.push(f.name);
       continue;

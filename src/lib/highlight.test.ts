@@ -1,5 +1,8 @@
-import { describe, expect, it } from 'vitest';
-import { highlight, knownLanguage } from './highlight';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { highlight, knownLanguage, preload } from './highlight';
+
+// (Prism is loaded when first needed: here, before any of these)
+beforeAll(() => preload());
 
 /** The runs of `code` that got kind `tk`, as text. */
 function runs(code: string, lang: string, tk: string): string[] {

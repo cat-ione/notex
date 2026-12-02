@@ -4,7 +4,6 @@
 import type { Doc } from './model';
 import { deserialize, serialize, type FileParts } from './format';
 import { markdownToDoc } from './mdfile';
-import { latexToDoc } from './teximport';
 
 export const EXT = 'ntx';
 const FILTERS = [{ name: 'notex note', extensions: [EXT] }];
@@ -15,7 +14,12 @@ export const isTex = (name: string) => /\.tex$/i.test(name);
 /** A file read in as a note and never saved over (markdown, LaTeX): not a note file. */
 export const isForeign = (name: string) => isMarkdown(name) || isTex(name);
 /** A file's text as a note: markdown read as markdown, LaTeX as LaTeX, else a note file. */
-export const readDoc = (name: string, text: string): Doc => (isMarkdown(name) ? markdownToDoc(text) : isTex(name) ? latexToDoc(text) : deserialize(text));
+/** A file's text as a note: markdown read as markdown, LaTeX as LaTeX (its reader loaded when one's opened). */
+export async function readDoc(name: string, text: string): Promise<Doc> {
+  if (isMarkdown(name)) return markdownToDoc(text);
+  if (isTex(name)) return (await import('./teximport')).latexToDoc(text);
+  return deserialize(text);
+}
 
 export const isDesktop = () => typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 
@@ -38,13 +42,13 @@ export async function openNote(): Promise<{ path: string | null; name: string; d
     if (typeof path !== 'string') return null;
     if (isForeign(path)) {
       const { invoke } = await core();
-      return { path: null, name: baseName(path), doc: readDoc(path, await invoke<string>('read_note', { path })) };
+      return { path: null, name: baseName(path), doc: await readDoc(path, await invoke<string>('read_note', { path })) };
     }
     return { path, name: baseName(path), doc: await readNote(path) };
   }
   const file = await pickBrowserFile();
   if (!file) return null;
-  return { path: null, name: baseName(file.name), doc: readDoc(file.name, await file.text()) };
+  return { path: null, name: baseName(file.name), doc: await readDoc(file.name, await file.text()) };
 }
 
 /** Save `text` as a markdown file named after the note (where the user says; the browser downloads it). */

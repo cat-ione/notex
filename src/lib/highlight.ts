@@ -1,23 +1,48 @@
 // Syntax highlighting for code blocks: each character's kind of token (keyword, string…),
-// from Prism's tokenizer, so the editor can colour its own per-character spans.
+// from Prism's tokenizer, so the editor can colour its own per-character spans. Prism and its
+// languages are loaded the first time there's code to colour (see whenReady): most notes have
+// none, and they're a good part of what the page would load first otherwise.
 
-import Prism from 'prismjs';
-// (each registers itself with Prism; the order matters where one builds on another)
-import 'prismjs/components/prism-c';
-import 'prismjs/components/prism-cpp';
-import 'prismjs/components/prism-java';
-import 'prismjs/components/prism-typescript';
-import 'prismjs/components/prism-python';
-import 'prismjs/components/prism-julia';
-import 'prismjs/components/prism-r';
-import 'prismjs/components/prism-matlab';
-import 'prismjs/components/prism-rust';
-import 'prismjs/components/prism-go';
-import 'prismjs/components/prism-haskell';
-import 'prismjs/components/prism-sql';
-import 'prismjs/components/prism-bash';
-import 'prismjs/components/prism-json';
-import 'prismjs/components/prism-latex';
+import type PrismNS from 'prismjs';
+
+let Prism: typeof PrismNS | null = null;
+let loading: Promise<void> | null = null;
+const ready = new Set<() => void>();
+
+/** Load Prism and its languages (each registers itself with Prism; the order matters where one builds on another). */
+function load(): Promise<void> {
+  return (loading ??= (async () => {
+    const P = (await import('prismjs')).default;
+    // (the languages find Prism as a global, as they do when loaded by a script tag)
+    (globalThis as { Prism?: typeof PrismNS }).Prism = P;
+    await import('prismjs/components/prism-c');
+    await import('prismjs/components/prism-cpp');
+    await import('prismjs/components/prism-java');
+    await import('prismjs/components/prism-typescript');
+    await import('prismjs/components/prism-python');
+    await import('prismjs/components/prism-julia');
+    await import('prismjs/components/prism-r');
+    await import('prismjs/components/prism-matlab');
+    await import('prismjs/components/prism-rust');
+    await import('prismjs/components/prism-go');
+    await import('prismjs/components/prism-haskell');
+    await import('prismjs/components/prism-sql');
+    await import('prismjs/components/prism-bash');
+    await import('prismjs/components/prism-json');
+    await import('prismjs/components/prism-latex');
+    Prism = P;
+    for (const f of ready) f();
+  })());
+}
+
+/** Call `f` once the highlighter's loaded (code shown plain till then is coloured again). Undoes it when called. */
+export function whenReady(f: () => void): () => void {
+  ready.add(f);
+  return () => ready.delete(f);
+}
+
+/** Load the highlighter now, if it isn't (as the page waits for nothing else). */
+export const preload = (): Promise<void> => load();
 
 /** The kinds of token that get a colour (see Editor.svelte, `.ch[data-tk]`). */
 export type Tk = 'kw' | 'str' | 'com' | 'num' | 'fn' | 'type' | 'op' | 'pun';
@@ -58,14 +83,16 @@ const cache = new Map<string, (Tk | undefined)[]>();
  */
 export function highlight(code: string, lang: string): (Tk | undefined)[] {
   const name = LANGS[lang.trim().toLowerCase()];
-  const grammar = name ? Prism.languages[name] : undefined;
   const out: (Tk | undefined)[] = new Array(code.length);
-  if (!grammar) return out;
+  // (not loaded yet: plain for now, coloured once it is)
+  if (name && !Prism) void load();
+  const grammar = name && Prism ? Prism.languages[name] : undefined;
+  if (!grammar || !Prism) return out;
   const key = `${name}\u0000${code}`;
   const hit = cache.get(key);
   if (hit) return hit;
   let at = 0;
-  const walk = (stream: Prism.TokenStream, inherited: Tk | undefined) => {
+  const walk = (stream: PrismNS.TokenStream, inherited: Tk | undefined) => {
     if (typeof stream === 'string') {
       for (let i = 0; i < stream.length; i++) out[at + i] = inherited;
       at += stream.length;
