@@ -29,12 +29,12 @@
 <div class="scrim" onmousedown={(e) => e.target === e.currentTarget && h.close()}>
   <div class="panel" role="dialog" aria-modal="true" aria-label="history" transition:fly={{ y: 8, duration: 180, easing: cubicOut }}>
     <header>
-      <span class="title">history</span>
-      <span class="sub">versions of this note, kept as you edit it</span>
+      <span class="title">note history</span>
+      <span class="sub">past versions, saved every few minutes</span>
       <button class="close" onclick={() => h.close()}>close{#if ed.input === 'keys'} <kbd>esc</kbd>{/if}</button>
     </header>
     {#if !h.list.length}
-      <p class="none">No versions yet: they're kept every few minutes as you edit.</p>
+      <p class="none">No past versions yet. One is saved every few minutes while you edit.</p>
     {:else}
       <div class="body">
         <ol class="list" bind:this={listEl} role="listbox" aria-label="versions">

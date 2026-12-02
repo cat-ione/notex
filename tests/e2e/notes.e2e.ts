@@ -78,7 +78,7 @@ test('ctrl+o lists the notes; untitled ones by their first line', async ({ page 
   await saved(page);
   await page.keyboard.press('Control+o');
   await expect(page.locator('.panel')).toBeVisible();
-  await expect(panelRows(page)).toHaveText(['second note', 'first note', '+ new note', 'open a file…', 'the welcome note', 'this note’s history…', 'import notes…']);
+  await expect(panelRows(page)).toHaveText(['second note', 'first note', '+ new note', 'open a file…', 'the welcome note', 'note history…', 'import notes…']);
   // the latest other note is picked: enter goes back to it
   await expect(page.locator('.panel .row.sel .name')).toHaveText('first note');
 });
@@ -116,7 +116,7 @@ test('typing in the list filters it', async ({ page }) => {
   }
   await page.keyboard.press('Control+o');
   await page.keyboard.type('algebra');
-  await expect(panelRows(page)).toHaveText(['algebraic topology', 'linear algebra', '+ new note', 'open a file…', 'the welcome note', 'this note’s history…', 'import notes…']);
+  await expect(panelRows(page)).toHaveText(['algebraic topology', 'linear algebra', '+ new note', 'open a file…', 'the welcome note', 'note history…', 'import notes…']);
   await page.keyboard.press('Enter');
   expect(await text(page)).toBe('algebraic topology');
 });
@@ -156,7 +156,7 @@ test('deleting takes del twice; deleting the open note opens the next', async ({
   await expect(page.locator('.panel .warn')).toBeVisible();
   expect(await kept(page)).toHaveLength(2);
   await page.keyboard.press('Delete');
-  await expect(panelRows(page)).toHaveText(['keep me', '+ new note', 'open a file…', 'the welcome note', 'this note’s history…', 'import notes…', 'recently deleted…']);
+  await expect(panelRows(page)).toHaveText(['keep me', '+ new note', 'open a file…', 'the welcome note', 'note history…', 'import notes…', 'recently deleted…']);
   expect((await kept(page)).map((n) => n.title)).toEqual(['keep me']);
   expect(await text(page)).toBe('keep me');
 });
@@ -296,7 +296,7 @@ test('with the mouse: ✕ turns into a delete button, no key text; moving away c
   await row.hover();
   await row.locator('.icon.danger').click();
   await row.locator('.confirm').click();
-  await expect(panelRows(page)).toHaveText(['stays', '+ new note', 'open a file…', 'the welcome note', 'this note’s history…', 'import notes…', 'recently deleted…']);
+  await expect(panelRows(page)).toHaveText(['stays', '+ new note', 'open a file…', 'the welcome note', 'note history…', 'import notes…', 'recently deleted…']);
   expect((await kept(page)).map((n) => n.title)).toEqual(['stays']);
 });
 
@@ -385,7 +385,7 @@ test('once a note is kept, the browser is asked to keep the notes for good', asy
   await expect.poll(() => page.evaluate(() => (window as any).__asked)).toBe(1);
   // (when the browser said no, the list says so)
   await page.keyboard.press('Control+o');
-  await expect(page.locator('.panel .title')).toContainText('which may clear them: back them up');
+  await expect(page.locator('.panel .title')).toContainText('which may clear them, so back them up');
 });
 
 test('tags: the list filters by #tag, offers the tags there are, and a tag clicked in a note lists its notes', async ({ page }) => {
@@ -399,7 +399,7 @@ test('tags: the list filters by #tag, offers the tags there are, and a tag click
   await page.keyboard.type('#');
   await expect(page.locator('.alltags .tag')).toHaveText(['#calculus 2', '#algebra 1', '#week-2 1']);
   await page.keyboard.type('calc');
-  await expect(panelRows(page)).toHaveText(['Series #calculus #week-2', 'Limits #calculus', '+ new note', 'open a file…', 'the welcome note', 'this note’s history…', 'import notes…']);
+  await expect(panelRows(page)).toHaveText(['Series #calculus #week-2', 'Limits #calculus', '+ new note', 'open a file…', 'the welcome note', 'note history…', 'import notes…']);
   // a word too: the notes with the tag and the word
   await page.keyboard.type(' lim');
   await expect(panelRows(page).first()).toHaveText('Limits #calculus');

@@ -91,7 +91,7 @@ export class References {
   /** Go to what a reference points at. */
   followRef(id: Id) {
     const b = this.ed.doc.blocks.findIndex((x) => x.box?.id === id || x.items[0]?.id === id);
-    if (b < 0) return this.ed.flash('its target was deleted');
+    if (b < 0) return this.ed.flash('the formula or theorem it refers to was deleted');
     this.ed.sections.unfoldTo(b);
     this.ed.anchor = null;
     this.ed.setMode('text');

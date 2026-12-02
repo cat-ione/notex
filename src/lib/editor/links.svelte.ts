@@ -109,7 +109,7 @@ export class Links {
   private async openNote(name: string) {
     const want = name.trim().toLowerCase();
     if (F.isDesktop()) {
-      if (!this.ed.file.path) return this.ed.flash('save this note first: [[links]] point to notes in the same folder');
+      if (!this.ed.file.path) return this.ed.flash('save this note first, since [[links]] open notes in the same folder');
       const path = F.siblingPath(this.ed.file.path, name.trim());
       let doc: Doc;
       try {
@@ -130,6 +130,6 @@ export class Links {
     this.ed.o = 0;
     this.ed.touch();
     await this.ed.files.keepInBrowser();
-    this.ed.flash(`a new note: ${name.trim()}`);
+    this.ed.flash(`new note “${name.trim()}”`);
   }
 }

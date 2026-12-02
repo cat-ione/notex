@@ -66,7 +66,7 @@
     },
     {
       label: 'status bar',
-      tip: 'The bar along the bottom, showing the mode, its keys, and the note with its word counts. When it’s hidden, messages show briefly in the corner.',
+      tip: 'The bar along the bottom, showing the mode, its shortcuts and the word count. When it’s hidden, messages show briefly in the corner.',
       value: () => (ed.globalConfig.ui.statusBar ? 'shown' : 'hidden'),
       change: () => ed.toggleBar('statusBar'),
     },
@@ -353,7 +353,7 @@
           {/each}
         </span>
       </div>
-      {#if ed.settingsTab === 'note'}<div class="intro">Set here, a setting is this note’s own and goes with it; faded, it follows all notes.</div>{/if}
+      {#if ed.settingsTab === 'note'}<div class="intro">Settings changed here apply only to this note and are saved with it. Faded ones are the same as all notes.</div>{/if}
       {#each rows as r, i}
         {#if r.section}<div class="section">{r.section}</div>{/if}
         <div class="row" class:sel={i === sel} data-tip={r.tip} onmousemove={(e) => mouseMoved(e) && (sel = i)} onclick={() => (r.act ? r.act() : r.change?.(1))}>

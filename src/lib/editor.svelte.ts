@@ -134,16 +134,16 @@ export const MATRIX_ACTIONS = [
   ['col+', 'addcolumn', 'add a column after this one'],
   ['col-', 'deletecolumn', 'delete this column'],
   // (an array's only)
-  ['align:l', 'alignleft', 'line this column up on the left'],
+  ['align:l', 'alignleft', 'align this column left'],
   ['align:c', 'aligncenter', 'center this column'],
-  ['align:r', 'alignright', 'line this column up on the right'],
+  ['align:r', 'alignright', 'align this column right'],
   // (a matrix's only, not cases or aligned)
-  ['T', 'transpose', 'swap its rows and columns'],
-  ['kind:pmatrix', 'parens', 'round brackets round it ( )'],
-  ['kind:bmatrix', 'brackets', 'square brackets round it [ ]'],
-  ['kind:vmatrix', 'bars', 'bars round it | |: a determinant'],
-  ['kind:Bmatrix', 'braces', 'braces round it { }'],
-  ['kind:matrix', 'nobrackets', 'no brackets round it'],
+  ['T', 'transpose', 'transpose the matrix'],
+  ['kind:pmatrix', 'parens', 'round brackets ( )'],
+  ['kind:bmatrix', 'brackets', 'square brackets [ ]'],
+  ['kind:vmatrix', 'bars', 'determinant bars | |'],
+  ['kind:Bmatrix', 'braces', 'curly braces { }'],
+  ['kind:matrix', 'nobrackets', 'no brackets'],
 ] as const;
 /** The matrix actions for the grid the caret is in (a matrix's own only in a matrix). */
 export const gridActions = (name: string) =>
@@ -869,7 +869,7 @@ export class Editor {
     void this.history.keep(false);
     // (a file read in, LaTeX: what it left out said once it's open)
     const { dropped, ...rest } = doc as Doc & { dropped?: string[] };
-    if (dropped?.length) setTimeout(() => this.flash(`opened without its ${dropped.join(' and ')} (notes can't hold them)`));
+    if (dropped?.length) setTimeout(() => this.flash(`opened without the ${dropped.join(' and ')} (notes can't hold them)`));
     this.doc = rest;
     this.derive(0, Infinity);
     this.file = file;
@@ -2608,7 +2608,7 @@ export class Editor {
     const i = all.indexOf(this.globalConfig.theme);
     const theme = all[(i + dir + all.length) % all.length];
     this.updateConfig({ theme });
-    this.flash(`theme: ${theme}`);
+    this.flash(`theme set to ${theme}`);
   }
 
   async copyText(s: string, what: string) {
@@ -2864,17 +2864,17 @@ export const TAGS: Record<string, string> = Object.fromEntries([
 ]);
 
 export const BOX_DESC: Record<BoxKind, string> = {
-  theorem: 'a theorem: a numbered box (again: out of it)',
-  lemma: 'a lemma: a numbered box',
-  proposition: 'a proposition: a numbered box',
-  corollary: 'a corollary: a numbered box',
-  definition: 'a definition: a numbered box',
-  example: 'an example: a numbered box',
-  problem: 'a problem: Problem 1, 2… on their own; (4.12) first gives it that number',
-  exercise: 'an exercise: Exercise 1, 2… on their own; (4.12) first gives it that number',
-  remark: 'a remark',
-  proof: 'a proof, ending with ∎',
-  quote: 'a quote: > at a line’s start',
+  theorem: 'numbered theorem box (run it again to remove the box)',
+  lemma: 'numbered lemma box',
+  proposition: 'numbered proposition box',
+  corollary: 'numbered corollary box',
+  definition: 'numbered definition box',
+  example: 'numbered example box',
+  problem: 'problem box, numbered separately (start it with (4.12) to set the number)',
+  exercise: 'exercise box, numbered separately (start it with (4.12) to set the number)',
+  remark: 'remark box',
+  proof: 'proof box, ending with ∎',
+  quote: 'quote (or > at the start of a line)',
 };
 
 export const MARK_DESC: Record<MarkKind, string> = {

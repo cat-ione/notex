@@ -183,7 +183,7 @@ export class Workspace {
     ed.o = Math.min(from.o, from.doc.blocks[from.b]?.items.length ?? 0);
     this.add({ id, width: 1, kind: 'note', ed });
     ed.touch();
-    from.flash('the same note beside it: edits in either show in both');
+    from.flash('opened this note in a second pane');
   }
 
   /** The note called `name` in a pane of its own beside this one (one made if there's none: see Links.openNoteNamed). */
@@ -217,11 +217,11 @@ export class Workspace {
     try {
       const { pdfPages } = await import('./slides');
       const bytes = await file.arrayBuffer();
-      const pages = await pdfPages(bytes.slice(0), (k, n) => n > 2 && ed.flash(`reading the pages: ${k} of ${n}`));
+      const pages = await pdfPages(bytes.slice(0), (k, n) => n > 2 && ed.flash(`reading page ${k} of ${n}`));
       // (kept, to come back after a reload; not kept, it's still open for now)
       const pdf = await keepPdf(file.name, bytes).catch(() => undefined);
       this.openPdfPane(file.name.replace(/\.pdf$/i, ''), pages, pdf);
-      ed.flash(`${file.name} beside the note`);
+      ed.flash(`opened ${file.name}`);
     } catch (e) {
       ed.flash(`couldn't read that PDF: ${e}`);
     }

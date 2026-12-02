@@ -204,9 +204,9 @@
 <div class="scrim" onmousedown={(e) => e.target === e.currentTarget && close()}>
   <div class="panel" role="dialog" aria-modal="true" aria-label="notes" tabindex="-1" transition:fly={{ y: 8, duration: 180, easing: cubicOut }} onkeydown={onKey}>
     {#if view === 'deleted'}
-      <div class="title">recently deleted <span>· kept 30 days, then gone for good</span></div>
+      <div class="title">recently deleted <span>· deleted for good after 30 days</span></div>
     {:else}
-      <div class="title">notes <span>· kept in this browser{#if safe === false}, which may clear them: back them up{/if}</span></div>
+      <div class="title">notes <span>· saved in this browser{#if safe === false}, which may clear them, so back them up{/if}</span></div>
     {/if}
     <div class="search"><span class="sigil">/</span><input bind:this={input} bind:value={query} placeholder="filter, or #tag" spellcheck="false" aria-label="filter notes" /></div>
     {#if words.at(-1)?.startsWith('#') && allTags.length}
@@ -256,15 +256,15 @@
           {:else if r.kind === 'new'}
             <span class="name">+ new note</span>{#if ed.input === 'keys'}<kbd>ctrl+n</kbd>{/if}
           {:else if r.kind === 'file'}
-            <span class="name">open a file…</span><span class="when">{canUseFiles() ? 'a note (saved back to it), markdown or LaTeX' : '.ntx, .md or .tex'}</span>
+            <span class="name">open a file…</span><span class="when">{canUseFiles() ? 'a note, markdown or LaTeX file' : '.ntx, .md or .tex'}</span>
           {:else if r.kind === 'welcome'}
-            <span class="name">the welcome note</span><span class="when">everything notex does</span>
+            <span class="name">the welcome note</span><span class="when">a tour of every feature</span>
           {:else if r.kind === 'history'}
-            <span class="name">this note’s history…</span><span class="when">its versions, kept as you edit it</span>
+            <span class="name">note history…</span><span class="when">past versions of this note</span>
           {:else if r.kind === 'import'}
-            <span class="name">import notes…</span><span class="when">a zip, or .ntx and .md files</span>
+            <span class="name">import notes…</span><span class="when">from a zip, .ntx or .md files</span>
           {:else if r.kind === 'deleted'}
-            <span class="name">recently deleted…</span><span class="when">{deleted.length} {deleted.length === 1 ? 'note' : 'notes'}, to restore</span>
+            <span class="name">recently deleted…</span><span class="when">{deleted.length} {deleted.length === 1 ? 'note' : 'notes'}</span>
           {:else if r.kind === 'back'}
             <span class="name">‹ back to the notes</span>
           {:else}

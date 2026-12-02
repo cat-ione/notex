@@ -23,8 +23,10 @@ What matters to the owner:
   "edit graph", "pan", "more actions", "unknown letter “q”". Avoid roundabout "what it…"
   phrases ("what it shows", "what to plot", "what to do with it", "back to what all notes
   have") and colon shorthand ("(shift: by 10)", "Hidden, it…", "a “)” missing"); write
-  "(shift moves by 10)", "When it's hidden…", "missing “)”". The code comments' own style
-  doesn't carry over into what the user reads.
+  "(shift moves by 10)", "When it's hidden…", "missing “)”". Name a thing with a plain noun
+  instead of describing it with "its…" or "this note's…": "note history" and "past versions
+  of this note", not "this note's history" and "its versions, kept as you edit it". The code
+  comments' own style doesn't carry over into what the user reads.
 
 ## Commands
 

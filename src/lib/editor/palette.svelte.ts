@@ -21,7 +21,7 @@ import type { Editor, PaletteEntry, PaletteCtx, PaletteItem } from '../editor.sv
 import { MATH_COMMON, MATH_WRAP, TABLE_ACTIONS, gridActions, SIZED, plainText, keyLabel, describeInserter, TAGS, BOX_DESC, MARK_DESC } from '../editor.svelte';
 
 /** Working a formula out, in the math palette. */
-const WORK_OUT = { desc: 'calculate its value  ctrl+enter', words: 'calculate compute evaluate value equals answer result' };
+const WORK_OUT = { desc: 'calculate the value  ctrl+enter', words: 'calculate compute evaluate value equals answer result' };
 
 export class Palette {
   constructor(private ed: Editor) {}
@@ -389,13 +389,13 @@ export class Palette {
       const acts = this.ed.styling ? this.ed.drawings.drawingActions(this.ed.styling) : [];
       const c = acts.find((c) => c.name === q) ?? acts.find((c) => c.name === name);
       if (c) picks(c.name), c.run();
-      else if (q) this.ed.flash(`unknown action: ${q}`);
+      else if (q) this.ed.flash(`unknown action “${q}”`);
       return;
     }
     if (p.ctx === 'draw' || picked?.draw) {
       const draws = this.drawCommands();
       const c = (p.ctx === 'draw' && draws.find((c) => c.name === q)) || draws.find((c) => c.name === name);
-      if (!c) return void (q && this.ed.flash(`unknown drawing: ${q}`));
+      if (!c) return void (q && this.ed.flash(`unknown drawing “${q}”`));
       picks(c.name);
       this.ed.cmdSel = this.ed.selection;
       this.ed.anchor = null;
@@ -440,7 +440,7 @@ export class Palette {
     this.ed.cmdSel = this.ed.selection;
     if (!c?.keep) this.ed.anchor = null;
     if (c) picks(c.name), c.run();
-    else if (q) this.ed.flash(`unknown command: ${q}`);
+    else if (q) this.ed.flash(`unknown command “${q}”`);
     this.ed.cmdSel = null;
   }
 
@@ -498,10 +498,10 @@ export class Palette {
       { name: 'code', desc: 'code block  ```', run: setKind('code'), keep: true },
       { name: 'table', desc: 'insert a table (tab moves to the next cell, enter adds a row)', run: () => this.ed.tables.insertTable() },
       // (characters that typed would make something else)
-      { name: 'pagebreak', desc: 'start a new page here in the PDF (a line saying \\newpage)', run: () => this.ed.insertPageBreak(), tags: 'newpage page break pdf print' },
+      { name: 'pagebreak', desc: 'start a new page here in the PDF', run: () => this.ed.insertPageBreak(), tags: 'newpage page break pdf print' },
       { name: 'dollar', desc: 'type a $ (not a formula)', run: () => this.ed.typeText('$') },
       { name: 'backslash', desc: 'type a \\ (not the palette)', run: () => this.ed.typeText('\\') },
-      { name: 'diagram', desc: 'insert a diagram: boxes, arrows, pen (ctrl+shift+d draws in it)', run: () => this.ed.sketch.insertDiagram() },
+      { name: 'diagram', desc: 'insert a diagram for boxes, arrows and the pen (ctrl+shift+d draws in it)', run: () => this.ed.sketch.insertDiagram() },
       { name: 'graph', desc: 'insert a graph of functions or equations, like y = sin x or x^2 + y^2 = 1 (g in a diagram)', run: () => this.ed.sketch.insertGraph() },
       { name: 'sketch', desc: `${this.ed.sketch.on?.kind === 'free' ? 'stop drawing' : 'draw'} on the note (a pen always can)  ctrl+shift+d`, run: () => this.ed.sketch.toggleFree() },
       ...(this.ed.tables.tableRow() ? TABLE_ACTIONS.map(([what, name, desc]) => ({ name, desc, run: () => this.ed.tables.tableCommand(what), tags: 'table' })) : []),
@@ -509,10 +509,10 @@ export class Palette {
       { name: 'inlinecode', desc: 'inline code  ctrl+e', run: () => this.ed.toggleStyle('c'), keep: true },
       { name: 'strikethrough', desc: 'strike text out ~~…~~  ctrl+shift+x', run: () => this.ed.toggleStyle('s'), keep: true },
       { name: 'texthighlight', desc: 'highlight text ==…==  ctrl+shift+h', run: () => this.ed.toggleStyle('h'), keep: true },
-      { name: 'todo', desc: 'checkbox: [ ] at the start of a line (ctrl+enter ticks it)', run: () => this.ed.toggleTasks(), keep: true },
+      { name: 'todo', desc: 'checkbox (ctrl+enter ticks it)', run: () => this.ed.toggleTasks(), keep: true },
       ...BOX_KINDS.map((k): PaletteEntry => ({ name: k, desc: BOX_DESC[k], run: () => this.ed.setBox(k), keep: true, tags: 'box environment structure' })),
-      { name: 'number', desc: 'number the display formula here: (1), (2)…', run: () => this.ed.refs.toggleEqNumber() },
-      { name: 'ref', desc: 'refer to a numbered formula or theorem: (3), Theorem 2', run: () => this.openPalette('ref') },
+      { name: 'number', desc: 'number this display formula (1), (2)…', run: () => this.ed.refs.toggleEqNumber() },
+      { name: 'ref', desc: 'reference a numbered formula or theorem, like (3) or Theorem 2', run: () => this.openPalette('ref') },
       {
         name: 'numberwithin',
         desc: this.ed.config.numbering === 'heading' ? 'number through the note again: (12), Theorem 7' : 'number within each # heading: (2.5), Theorem 2.3 (this note only)',
@@ -525,20 +525,20 @@ export class Palette {
         run: () => this.ed.refs.toggleHeadingNumbers(),
         tags: 'numbering setting section',
       },
-      { name: 'pane', desc: 'a note in a pane beside this one  ctrl+\\', run: () => this.openNotes('pane'), tags: 'split side beside open view' },
-      { name: 'duplicate', desc: 'this note again in a pane beside it, to see one part while writing another  ctrl+shift+\\', run: () => this.ed.ws.duplicate(), tags: 'split side beside view twin same note' },
-      { name: 'pdfpane', desc: 'a PDF in a pane beside the note, to read while you write: a problem set, a paper', run: () => void this.ed.ws.pickPdf(), tags: 'split side beside open view pdf problem set' },
-      ...(this.ed.ws.panes.length > 1 ? [{ name: 'closepane', desc: 'close this pane (its note is kept)', run: () => void this.ed.ws.close(this.ed.ws.activeId), tags: 'split side' }] : []),
+      { name: 'pane', desc: 'open a note in a new pane  ctrl+\\', run: () => this.openNotes('pane'), tags: 'split side beside open view' },
+      { name: 'duplicate', desc: 'open this note in a second pane  ctrl+shift+\\', run: () => this.ed.ws.duplicate(), tags: 'split side beside view twin same note' },
+      { name: 'pdfpane', desc: 'open a PDF in a new pane, like a problem set', run: () => void this.ed.ws.pickPdf(), tags: 'split side beside open view pdf problem set' },
+      ...(this.ed.ws.panes.length > 1 ? [{ name: 'closepane', desc: 'close this pane', run: () => void this.ed.ws.close(this.ed.ws.activeId), tags: 'split side' }] : []),
       { name: 'link', desc: 'link to a note with [[note name]] (web addresses become links on their own)', run: () => (this.ed.typeText('[[]]', 2), this.ed.config.suggestNotes && this.openNotes(false)) },
-      ...(F.isDesktop() ? [] : [{ name: 'backlinks', desc: 'notes that link to this one (pick one to open it)', run: () => this.openNotes(true, 'backlinks'), tags: 'link' }]),
+      ...(F.isDesktop() ? [] : [{ name: 'backlinks', desc: 'notes that link here', run: () => this.openNotes(true, 'backlinks'), tags: 'link' }]),
       { name: 'fold', desc: 'fold or unfold the section under this heading  ctrl+.', run: () => this.ed.sections.toggleFold() },
       { name: 'foldall', desc: 'fold every section', run: () => this.ed.sections.foldAll(true) },
       { name: 'unfoldall', desc: 'unfold every section', run: () => this.ed.sections.foldAll(false) },
-      { name: 'outline', desc: `${this.ed.sections.showOutline ? 'hide' : 'show'} the outline: headings and theorems  ctrl+shift+o`, run: () => this.ed.sections.toggleOutline() },
+      { name: 'outline', desc: `${this.ed.sections.showOutline ? 'hide' : 'show'} the outline of headings and theorems  ctrl+shift+o`, run: () => this.ed.sections.toggleOutline() },
       { name: 'replace', desc: 'find and replace  ctrl+h', run: () => this.ed.finder.openFind(true) },
       { name: 'zoom', desc: `back to 100% (now ${Math.round(this.ed.zoom * 100)}%)  ctrl+0`, run: () => this.ed.setZoom(1) },
       { name: 'theme', desc: `next theme (${this.ed.config.theme})`, run: () => this.ed.cycleTheme() },
-      { name: 'focus', desc: 'focus mode: the bars hidden and the other paragraphs faded  ctrl+shift+f', run: () => this.ed.toggleFocus(), tags: 'zen distraction free hide bars' },
+      { name: 'focus', desc: 'focus mode (hide the bars, fade other paragraphs)  ctrl+shift+f', run: () => this.ed.toggleFocus(), tags: 'zen distraction free hide bars' },
       { name: 'settings', desc: 'settings  ctrl+,', run: () => (this.ed.showSettings = true) },
       { name: 'toolbar', desc: `${this.ed.config.ui.toolbar ? 'hide' : 'show'} the toolbar`, run: () => this.ed.toggleBar('toolbar') },
       { name: 'statusbar', desc: `${this.ed.config.ui.statusBar ? 'hide' : 'show'} the status bar`, run: () => this.ed.toggleBar('statusBar') },
@@ -553,19 +553,19 @@ export class Palette {
       { name: 'import', desc: 'replace the note with JSON from the clipboard', run: () => this.ed.importJSON() },
       { name: 'new', desc: 'new note  ctrl+n', run: () => this.ed.files.newNote() },
       ...Object.keys(this.ed.config.templates).map((t): PaletteEntry => ({ name: templateCommand(t), desc: `new note from the ${t} template`, run: () => void this.ed.files.newFromTemplate(t), tags: 'template new note' })),
-      { name: 'savetemplate', desc: 'save this note as a template for new notes (\\config changes or removes them)', run: () => this.ed.files.saveAsTemplate(), tags: 'template' },
+      { name: 'savetemplate', desc: 'save this note as a template', run: () => this.ed.files.saveAsTemplate(), tags: 'template' },
       { name: 'open', desc: 'open a note  ctrl+o', run: () => this.ed.files.openNote() },
       ...(F.isDesktop()
         ? []
         : [
             { name: 'notes', desc: 'your notes  ctrl+o', run: () => this.ed.files.openNote() },
-            { name: 'importnotes', desc: 'import notes from files: a zip of them, or .ntx and .md files', run: () => void this.ed.files.importNotes() },
+            { name: 'importnotes', desc: 'import notes from a zip, .ntx or .md files', run: () => void this.ed.files.importNotes() },
           ]),
       { name: 'save', desc: 'save  ctrl+s', run: () => this.ed.files.saveNote() },
       { name: 'saveas', desc: 'save as…  ctrl+shift+s', run: () => this.ed.files.saveNoteAs() },
       { name: 'welcome', desc: 'open the welcome note', run: () => this.ed.openWelcome() },
-      { name: 'loadpdf', desc: 'a PDF’s pages to write on (slides, a paper, a worksheet), each a drawing with a line for notes after it', run: () => void this.ed.files.insertSlides(), tags: 'open import pages slides lecture' },
-      { name: 'history', desc: 'this note’s history: its versions, kept as you edit it, to look back at or restore', run: () => void this.ed.history.show() },
+      { name: 'loadpdf', desc: 'insert PDF pages to write on, like lecture slides', run: () => void this.ed.files.insertSlides(), tags: 'open import pages slides lecture' },
+      { name: 'history', desc: 'note history: past versions of this note', run: () => void this.ed.history.show() },
       { name: 'forget', desc: 'forget which commands you use most', run: () => (U.forget(), this.ed.flash('command order reset')) },
       { name: 'help', desc: 'keyboard shortcuts  F1', run: () => (this.ed.showHelp = !this.ed.showHelp) },
     ];

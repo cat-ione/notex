@@ -60,8 +60,8 @@ export class NoteFiles {
   /** A PDF's pages, read (what's done said as they're read), or null if it can't be. */
   private async readSlides(file: File): Promise<Page[] | null> {
     try {
-      const pages = await pdfPages(await file.arrayBuffer(), (k, n) => n > 2 && this.ed.flash(`reading the pages: ${k} of ${n}`));
-      this.ed.flash(`${pages.length} page${pages.length === 1 ? '' : 's'}: write on them, and under them`);
+      const pages = await pdfPages(await file.arrayBuffer(), (k, n) => n > 2 && this.ed.flash(`reading page ${k} of ${n}`));
+      this.ed.flash(`added ${pages.length} page${pages.length === 1 ? '' : 's'} to write on`);
       return pages;
     } catch (e) {
       this.ed.flash(`couldn't read that PDF: ${e}`);
@@ -170,7 +170,7 @@ export class NoteFiles {
   /** Browser: delete a kept note; deleting the open one opens the next (or a new one). */
   async deleteKept(id: string) {
     await L.deleteNote(id);
-    this.ed.flash('deleted: “recently deleted” at the end of ctrl+o keeps it 30 days');
+    this.ed.flash('note deleted; you can restore it from recently deleted (ctrl+o) for 30 days');
     // (other panes with it open: closed)
     for (const p of [...this.ed.ws.panes]) if (p.kind === 'note' && p.ed !== this.ed && p.ed.file.id === id) await this.ed.ws.close(p.id);
     if (id !== this.ed.file.id) return;
@@ -301,7 +301,7 @@ export class NoteFiles {
     const { text, lost } = docToMarkdown($state.snapshot(this.ed.doc) as Doc, this.ed.numbering);
     const had = name in this.ed.globalConfig.templates;
     this.ed.updateConfig({ templates: { ...this.ed.globalConfig.templates, [name]: text } });
-    this.ed.flash(`${had ? 'replaced' : 'saved'} the template “${name}”: \\${templateCommand(name)} starts a note from it${lost ? ' (without its drawings)' : ''}`);
+    this.ed.flash(`${had ? 'updated' : 'saved'} the template “${name}”; \\${templateCommand(name)} starts a new note from it${lost ? ' (templates don’t keep drawings)' : ''}`);
   }
 
   /** \markdown: a copy of the note saved as a markdown file (drawings aren't in it: said so). */
