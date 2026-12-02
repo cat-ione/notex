@@ -51,17 +51,19 @@ browser tests drive the app through real keys and pointer events and read the st
 |---|---|
 | `src/lib/model.ts` | the document: blocks of items (a character or a formula), arrows, marks, ink |
 | `src/lib/editor.svelte.ts` | the Editor class: every key, mode, typing in text and math, the mouse, undo |
-| `src/lib/editor/` | the Editor's parts, each a class holding the editor (`ed.tables`, `ed.finder`, `ed.drawings`, `ed.menus`, `ed.noteEd`, `ed.pageLayout`, `ed.files`, `ed.paper`, `ed.commands` for the palette) |
+| `src/lib/editor/` | the Editor's parts, each a class holding the editor (`ed.mouse` for clicks, drags and the wheel, `ed.mathEd` for keys in a formula, `ed.tables`, `ed.finder`, `ed.drawings`, `ed.menus`, `ed.noteEd`, `ed.graphEd` for a graph's window, `ed.history` for a note's versions, `ed.pageLayout`, `ed.files`, `ed.paper`, `ed.commands` for the palette) |
 | `src/lib/components/Editor.svelte` | the page: blocks, caret, selection, menus, the touch keyboard's field |
 | `src/lib/teximport.ts`, `zip.ts` | a LaTeX file read in as a note; zip files (backups of the browser's notes) |
 | `src/lib/markdown.ts` | inline markdown (bold, links…), headings, fences, horizontal lines |
 | `src/lib/math/` | the formula tree: typing in it (`edit.ts`), commands (`defs.ts`), LaTeX out (`latex.ts`) and in (`parse.ts`) |
-| `src/lib/sketch/` | diagrams and ink: shapes, the Sketcher (pointer gestures, tools), graphs, shape recognition, TikZ |
+| `src/lib/sketch/` | diagrams and ink: shapes, the Sketcher (pointer gestures, tools), graphs (`plot.ts`; 3D drawn by WebGL in `gl3d.ts`/`render3d.ts`, finely in `solid.worker.ts`; tracing in `trace.ts`), shape recognition, TikZ |
 | `src/lib/tables.ts` | table rows: cells between wall characters |
 | `src/lib/format.ts` | the `.ntx` file format (only what can't be read from the text is stored) |
 | `src/lib/export.ts`, `mdfile.ts`, `pdf.ts` | LaTeX, markdown, PDF (in the browser) |
 | `src/lib/files.ts`, `library.ts` | files on desktop and in the browser; notes kept in the browser |
 | `src/lib/config.ts` | settings, their defaults, themes |
+| `src/lib/history.ts` | each note's versions (IndexedDB), and which to keep |
+| `src/lib/slides.ts` | a PDF's pages as slides to write on (pdf.js, loaded when used) |
 | `src/lib/welcome.ts` | the welcome note: shows every feature, so new features go in it |
 | `src-tauri/` | the desktop app (Rust): file access, saving a PDF (by the system on Windows) |
 | `tests/e2e/` | browser tests, one file per area |

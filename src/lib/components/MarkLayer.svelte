@@ -18,10 +18,10 @@
     e.stopPropagation();
     start();
     const id = e.pointerId;
-    const move = (m: PointerEvent) => m.pointerId === id && ed.mouseMove(m);
+    const move = (m: PointerEvent) => m.pointerId === id && ed.mouse.mouseMove(m);
     const up = (u: PointerEvent) => {
       if (u.pointerId !== id) return;
-      ed.mouseUp();
+      ed.mouse.mouseUp();
       window.removeEventListener('pointermove', move, true);
       window.removeEventListener('pointerup', up, true);
       window.removeEventListener('pointercancel', up, true);
@@ -49,12 +49,12 @@
           <path
             class="hit"
             d={g.d}
-            onmousedown={(e) => { if (e.button > 1) return; e.stopPropagation(); e.preventDefault(); ed.drawingDown(m.id, e); }}
-            onpointerdown={(e) => press(e, () => ed.drawingDown(m.id, e))}
+            onmousedown={(e) => { if (e.button > 1) return; e.stopPropagation(); e.preventDefault(); ed.mouse.drawingDown(m.id, e); }}
+            onpointerdown={(e) => press(e, () => ed.mouse.drawingDown(m.id, e))}
             oncontextmenu={(e) => { e.preventDefault(); e.stopPropagation(); ed.menus.openDrawingMenu(m.id, e.clientX, e.clientY); }}
-            ondblclick={(e) => { e.stopPropagation(); ed.editNoteOf(m.id); }}
-            onpointerenter={() => ed.hover(m.id, true)}
-            onpointerleave={() => ed.hover(m.id, false)}
+            ondblclick={(e) => { e.stopPropagation(); ed.mouse.editNoteOf(m.id); }}
+            onpointerenter={() => ed.mouse.hover(m.id, true)}
+            onpointerleave={() => ed.mouse.hover(m.id, false)}
           />
         {/if}
       </g>
@@ -73,12 +73,12 @@
         <path
           class="hit edge"
           d={g.d}
-          onmousedown={(e) => { if (e.button > 1) return; e.stopPropagation(); e.preventDefault(); ed.drawingDown(m.id, e); }}
-          onpointerdown={(e) => press(e, () => ed.drawingDown(m.id, e))}
+          onmousedown={(e) => { if (e.button > 1) return; e.stopPropagation(); e.preventDefault(); ed.mouse.drawingDown(m.id, e); }}
+          onpointerdown={(e) => press(e, () => ed.mouse.drawingDown(m.id, e))}
           oncontextmenu={(e) => { e.preventDefault(); e.stopPropagation(); ed.menus.openDrawingMenu(m.id, e.clientX, e.clientY); }}
-          ondblclick={(e) => { e.stopPropagation(); ed.editNoteOf(m.id); }}
-          onpointerenter={() => ed.hover(m.id, true)}
-          onpointerleave={() => ed.hover(m.id, false)}
+          ondblclick={(e) => { e.stopPropagation(); ed.mouse.editNoteOf(m.id); }}
+          onpointerenter={() => ed.mouse.hover(m.id, true)}
+          onpointerleave={() => ed.mouse.hover(m.id, false)}
         />
       {/if}
     {/each}
@@ -97,8 +97,8 @@
         width="5"
         height="12"
         rx="2"
-        onmousedown={(e) => { if (e.button) return; e.stopPropagation(); e.preventDefault(); ed.beginMarkResize(me.id, part); }}
-        onpointerdown={(e) => press(e, () => ed.beginMarkResize(me.id, part))}
+        onmousedown={(e) => { if (e.button) return; e.stopPropagation(); e.preventDefault(); ed.mouse.beginMarkResize(me.id, part); }}
+        onpointerdown={(e) => press(e, () => ed.mouse.beginMarkResize(me.id, part))}
         data-tip="drag to resize"
         data-tip-key="{part === 'end' ? 'shift' : 'ctrl+shift'}+← →"
         in:fade={{ duration: 120 }}

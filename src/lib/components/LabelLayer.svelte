@@ -56,11 +56,11 @@
     class:dragged={ed.draggedNote === l.id}
     class:live
     class:hover={ed.hovered === l.id}
-    onmousedown={(e) => { if (e.button > 1) return; e.stopPropagation(); e.preventDefault(); ed.noteDown(l.id, e); }}
-    ondblclick={(e) => { e.stopPropagation(); ed.noteDblClick(l.id, e); }}
+    onmousedown={(e) => { if (e.button > 1) return; e.stopPropagation(); e.preventDefault(); ed.mouse.noteDown(l.id, e); }}
+    ondblclick={(e) => { e.stopPropagation(); ed.mouse.noteDblClick(l.id, e); }}
     oncontextmenu={(e) => { e.preventDefault(); e.stopPropagation(); ed.menus.openDrawingMenu(l.id, e.clientX, e.clientY); }}
-    onpointerenter={() => ed.hover(l.id, true)}
-    onpointerleave={() => ed.hover(l.id, false)}
+    onpointerenter={() => ed.mouse.hover(l.id, true)}
+    onpointerleave={() => ed.mouse.hover(l.id, false)}
     style="left: {l.x}px; top: {l.y}px; --ink: {inkVar(l.color)};{l.maxW ? ` max-width: ${l.maxW}px;` : ''}"
     in:fade={{ duration: 200 }}
   >

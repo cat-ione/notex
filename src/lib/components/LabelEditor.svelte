@@ -24,7 +24,7 @@
     if (e.button > 1) return;
     e.stopPropagation();
     e.preventDefault();
-    if (e.button === 0) ed.noteDown(id, e);
+    if (e.button === 0) ed.mouse.noteDown(id, e);
   }
 </script>
 

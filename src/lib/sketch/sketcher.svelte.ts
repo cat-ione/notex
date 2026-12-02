@@ -749,7 +749,7 @@ export class Sketcher {
       case 'pan':
         // a tap, not a scroll: as a click there (fingers don't reach the text by themselves while a pen may draw)
         if (Math.hypot(e.clientX - g.sx, e.clientY - g.sy) < 8) {
-          if (!this.on) this.ed.tap(e.clientX, e.clientY);
+          if (!this.on) this.ed.mouse.tap(e.clientX, e.clientY);
         } else this.coast(g.v);
         // (a scroll changes nothing: the page mustn't go back to the caret)
         return;

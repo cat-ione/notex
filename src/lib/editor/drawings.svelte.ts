@@ -505,7 +505,7 @@ export class Drawings {
       }
       if (span && this.anchorIds(span).join() === key) return span;
     }
-    const pos = ids.map((id) => this.ed.findItem(id));
+    const pos = ids.map((id) => this.ed.mouse.findItem(id));
     if (pos.length && pos.every((p) => p && p.b === pos[0]!.b)) {
       const os = pos.map((p) => p!.o);
       return { k: 'word', b: pos[0]!.b, s: Math.min(...os), e: Math.max(...os) };
@@ -578,7 +578,7 @@ export class Drawings {
             name: 'nudge', desc: 'move the note', keys: ['A-Left', 'A-Right', 'A-Up', 'A-Down', 'A-S-Left', 'A-S-Right', 'A-S-Up', 'A-S-Down'], keyOnly: true,
             run: (k) => {
               const dir = k && /(Left|Right|Up|Down)$/.exec(k)?.[1];
-              const o = dir && this.ed.noteOffset(id);
+              const o = dir && this.ed.mouse.noteOffset(id);
               if (!o) return;
               const step = k!.includes('S-') ? 1 : 4;
               this.ed.checkpoint('style');

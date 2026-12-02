@@ -9,7 +9,7 @@
   // can do. The tooltips name the key for each, and the wheel shortcuts.
   let { ed }: { ed: Editor } = $props();
 
-  const at = $derived(ed.barAt);
+  const at = $derived(ed.mouse.barAt);
   // its width, all on one row if the window has room (it wraps only when it hasn't), and its
   // middle moved in from the window's edges by half of it
   let width = $state(0);
@@ -62,34 +62,34 @@
     {#if mark}
       <div class="group">
         {#each MARK_KINDS as k (k)}
-          <button class:on={mark.kind === k} data-tip={k} aria-label={k} data-tip-key="t / shift+t" data-tip-more="or scroll over it" onclick={() => ed.setMarkKind(id, k)}>{@render kindIcon(k)}</button>
+          <button class:on={mark.kind === k} data-tip={k} aria-label={k} data-tip-key="t / shift+t" data-tip-more="or scroll over it" onclick={() => ed.mouse.setMarkKind(id, k)}>{@render kindIcon(k)}</button>
         {/each}
       </div>
     {:else if arrow}
       <div class="group">
-        <button class="txt" {...tip('heads')} onclick={() => ed.runAction(id, 'heads')}>{HEADS[arrow.head]}</button>
-        <button class="txt" {...tip('reverse')} onclick={() => ed.runAction(id, 'reverse')}>⇄</button>
-        <button class="txt" class:on={arrow.bend === 0 && !arrow.skew} {...tip('straight', 'scroll near it to bend it')} onclick={() => ed.runAction(id, 'straight')}>⌒</button>
-        <button class="txt" class:on={arrow.boxed} {...tip('boxes')} onclick={() => ed.runAction(id, 'boxes')}>▢</button>
+        <button class="txt" {...tip('heads')} onclick={() => ed.mouse.runAction(id, 'heads')}>{HEADS[arrow.head]}</button>
+        <button class="txt" {...tip('reverse')} onclick={() => ed.mouse.runAction(id, 'reverse')}>⇄</button>
+        <button class="txt" class:on={arrow.bend === 0 && !arrow.skew} {...tip('straight', 'scroll near it to bend it')} onclick={() => ed.mouse.runAction(id, 'straight')}>⌒</button>
+        <button class="txt" class:on={arrow.boxed} {...tip('boxes')} onclick={() => ed.mouse.runAction(id, 'boxes')}>▢</button>
       </div>
     {/if}
     <div class="group">
       {#each INKS as c (c)}
-        <button class="ink" class:on={(d.color ?? '') === c} data-tip="{c || 'default'} colour" aria-label="{c || 'default'} colour" data-tip-key="c" data-tip-more="or shift+scroll over it" onclick={() => ed.setInk(id, c)}>
+        <button class="ink" class:on={(d.color ?? '') === c} data-tip="{c || 'default'} colour" aria-label="{c || 'default'} colour" data-tip-key="c" data-tip-more="or shift+scroll over it" onclick={() => ed.mouse.setInk(id, c)}>
           <span style="background: {inkVar(c)}"></span>
         </button>
       {/each}
     </div>
     <div class="group">
-      <button class="txt" class:on={d.dash} {...tip('dash')} onclick={() => ed.runAction(id, 'dash')}>┄</button>
-      <button class="txt" {...tip('note', 'or double-click it')} onclick={() => ed.runAction(id, 'note')}>✎</button>
+      <button class="txt" class:on={d.dash} {...tip('dash')} onclick={() => ed.mouse.runAction(id, 'dash')}>┄</button>
+      <button class="txt" {...tip('note', 'or double-click it')} onclick={() => ed.mouse.runAction(id, 'note')}>✎</button>
       {#if mark}
-        <button class="txt" {...tip('target', 'or drag the shape onto it')} onclick={() => ed.runAction(id, 'target')}>⌖</button>
+        <button class="txt" {...tip('target', 'or drag the shape onto it')} onclick={() => ed.mouse.runAction(id, 'target')}>⌖</button>
       {:else}
-        <button class="txt" {...tip('start', 'or drag its start dot')} onclick={() => ed.runAction(id, 'start')}>⇤</button>
-        <button class="txt" {...tip('tip', 'or drag its tip dot')} onclick={() => ed.runAction(id, 'tip')}>⇥</button>
+        <button class="txt" {...tip('start', 'or drag its start dot')} onclick={() => ed.mouse.runAction(id, 'start')}>⇤</button>
+        <button class="txt" {...tip('tip', 'or drag its tip dot')} onclick={() => ed.mouse.runAction(id, 'tip')}>⇥</button>
       {/if}
-      <button class="txt danger" {...tip('delete', 'or middle-click it')} onclick={() => ed.deleteDrawing(id)}>✕</button>
+      <button class="txt danger" {...tip('delete', 'or middle-click it')} onclick={() => ed.mouse.deleteDrawing(id)}>✕</button>
     </div>
   </div>
 {/if}

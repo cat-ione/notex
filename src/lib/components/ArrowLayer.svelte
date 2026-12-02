@@ -59,11 +59,11 @@
         <path
           class="hit"
           d={g.d}
-          onmousedown={(e) => { if (e.button > 1) return; e.stopPropagation(); e.preventDefault(); ed.drawingDown(a.id, e); }}
+          onmousedown={(e) => { if (e.button > 1) return; e.stopPropagation(); e.preventDefault(); ed.mouse.drawingDown(a.id, e); }}
           oncontextmenu={(e) => { e.preventDefault(); e.stopPropagation(); ed.menus.openDrawingMenu(a.id, e.clientX, e.clientY); }}
-            ondblclick={(e) => { e.stopPropagation(); ed.editNoteOf(a.id); }}
-            onpointerenter={() => ed.hover(a.id, true)}
-            onpointerleave={() => ed.hover(a.id, false)}
+            ondblclick={(e) => { e.stopPropagation(); ed.mouse.editNoteOf(a.id); }}
+            onpointerenter={() => ed.mouse.hover(a.id, true)}
+            onpointerleave={() => ed.mouse.hover(a.id, false)}
         />
         {#if sel && ed.mode === 'style'}
           {#each [['from', g.p0], ['to', g.p2], ['bend', g.mid]] as const as [part, p] (part)}
@@ -73,7 +73,7 @@
               cx={p.x}
               cy={p.y}
               r={part === 'bend' ? 4 : 5}
-              onmousedown={(e) => { if (e.button) return; e.stopPropagation(); e.preventDefault(); ed.beginHandleDrag(a.id, part); }}
+              onmousedown={(e) => { if (e.button) return; e.stopPropagation(); e.preventDefault(); ed.mouse.beginHandleDrag(a.id, part); }}
               data-tip={part === 'bend' ? 'drag to reshape' : `drag to move the ${part === 'from' ? 'start' : 'end'}`}
               data-tip-key={part === 'bend' ? '↑ ↓ ← →' : part === 'from' ? 's / shift+s' : 'e / shift+e'}
               data-tip-more={part === 'bend' ? '' : 'drop on a side to anchor it there'}

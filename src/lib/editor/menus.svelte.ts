@@ -128,7 +128,7 @@ export class Menus {
       if (this.ed.noteEd.note) this.ed.noteEd.commitNote();
       if (this.ed.mode === 'style' || this.ed.mode === 'pick' || this.ed.mode === 'hint') this.ed.drawings.endDrawing();
       if (this.ed.mode === 'palette') this.ed.commands.closePalette();
-      const h = this.ed.hitTest(e.clientX, e.clientY);
+      const h = this.ed.mouse.hitTest(e.clientX, e.clientY);
       if (h && !h.math) h.pos = this.ed.tables.snapClick(h.pos, e.clientX, e.clientY);
       const s = this.ed.selection;
       const inSel = !!s && !!h && !h.math && cmpPos(h.pos, s.s) >= 0 && cmpPos(h.pos, s.e) <= 0;
@@ -138,7 +138,7 @@ export class Menus {
         this.ed.msel = null;
         this.ed.b = h.pos.b;
         this.ed.o = h.pos.o;
-        if (h.math) (this.ed.mc = this.ed.mathPos(h.math)), this.ed.setMode('math');
+        if (h.math) (this.ed.mc = this.ed.mouse.mathPos(h.math)), this.ed.setMode('math');
         else this.ed.setMode('text');
       }
       this.menu = { id: null, x: e.clientX, y: e.clientY, sel: Math.max(0, this.pageActions().findIndex((a) => !a.off)) };
@@ -161,7 +161,7 @@ export class Menus {
     if (this.ed.noteEd.note && (this.ed.mode === 'text' || this.ed.mode === 'math')) return this.ed.noteEd.noteKey(k);
     switch (this.ed.mode) {
       case 'text': return this.ed.textKey(k);
-      case 'math': return this.ed.mathKey(k);
+      case 'math': return this.ed.mathEd.mathKey(k);
       case 'pick': return this.ed.drawings.pickKey(k);
       case 'style': return this.ed.drawings.styleKey(k);
       case 'hint': return this.ed.hintKey(k);

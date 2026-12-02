@@ -220,7 +220,7 @@ export class Paper {
       });
       // the notes on drawings, as they're written
       for (const el of page.querySelectorAll<HTMLElement>('.dlabel[data-id]')) {
-        const d = this.ed.drawing(el.dataset.id!);
+        const d = this.ed.mouse.drawing(el.dataset.id!);
         const r = el.getBoundingClientRect();
         if (d?.label && (r.width || r.height)) runs.push({ ...rel(r), size: size(el), text: d.label.replace(/\s+/g, ' ') });
       }

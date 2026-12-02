@@ -248,7 +248,7 @@
     // (a range's field may have the keys: typing goes to the rows again)
     if (document.activeElement instanceof HTMLInputElement) document.activeElement.blur();
     if (e.button !== 0 || !g.id) return;
-    ed.noteDown(g.id, e);
+    ed.mouse.noteDown(g.id, e);
     if (e.detail === 1) run(() => g.settle());
   }
 

@@ -37,7 +37,7 @@ export class Finder {
     for (const d of [...this.ed.doc.marks, ...this.ed.doc.arrows]) {
       if (!d.label.toLowerCase().includes(q)) continue;
       const first = 'at' in d ? d.at[0] : d.from[0];
-      const pos = first ? this.ed.findItem(first) : null;
+      const pos = first ? this.ed.mouse.findItem(first) : null;
       const b = pos?.b ?? (first ? this.ed.withFrame(() => this.ed.blockOf(first)) : -1);
       if (b >= 0) notes.push({ b, s: pos?.o ?? 0, e: (pos?.o ?? 0) + 1, note: d.id });
     }
@@ -198,7 +198,7 @@ export class Finder {
       // only what's near the screen
       if (!br || (view && (br.bottom < view.top - 400 || br.top > view.bottom + 400))) return;
       if (m.note) {
-        const el = this.ed.noteEl(m.note);
+        const el = this.ed.mouse.noteEl(m.note);
         if (el) out.push({ r: relTo(fromDOM(el.getBoundingClientRect()), origin), cur: k === this.ed.find!.i });
         return;
       }

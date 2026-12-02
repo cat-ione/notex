@@ -205,9 +205,9 @@
       on('copy', (e) => ed.copy(e, false)),
       on('cut', (e) => ed.copy(e, true)),
       on('paste', (e) => ed.paste(e)),
-      on('mousemove', (e) => ed.mouseMove(e)),
-      on('mouseup', () => ed.mouseUp()),
-      on('wheel', (e) => ed.wheel(e)),
+      on('mousemove', (e) => ed.mouse.mouseMove(e)),
+      on('mouseup', () => ed.mouse.mouseUp()),
+      on('wheel', (e) => ed.mouse.wheel(e)),
       // no browser menu (Back, Reload, Inspect…): the page and drawings have their own;
       // text fields keep theirs, for spelling and the like
       on('contextmenu', (e) => {
@@ -586,7 +586,7 @@
     class:outlined={ed.showOutline}
     class:pen-ready={!ed.sketch.active && ed.config.sketch.penDraws && (ed.sketch.penNear || ed.sketch.penSeen)}
     onpointerdowncapture={pointerDown}
-    onmousedown={(e) => ed.mouseDown(e)}
+    onmousedown={(e) => ed.mouse.mouseDown(e)}
     oncontextmenu={(e) => ed.menus.openPageMenu(e)}
     onscroll={() => ed.pageLayout.scrolled()}
     ondragover={(e) => e.dataTransfer?.types.includes('Files') && e.preventDefault()}

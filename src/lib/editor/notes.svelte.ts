@@ -39,7 +39,7 @@ export class NoteTyping {
 
   /** Start typing the selected drawing's note, the caret at character `at` of its text (or at the end). */
   editNote(at?: number) {
-    const d = this.ed.drawing(this.ed.styling ?? '');
+    const d = this.ed.mouse.drawing(this.ed.styling ?? '');
     if (!d) return;
     const { items, index } = noteItems(d.label);
     this.note = { id: d.id, blk: block(items), from: { b: this.ed.b, o: this.ed.o }, undo: [], redo: [], lastKind: '', lastTime: 0 };
@@ -86,7 +86,7 @@ export class NoteTyping {
     if (n.shape) return this.commitShape();
     const text = noteText(n.blk.items);
     this.endNote();
-    const d = this.ed.drawing(n.id);
+    const d = this.ed.mouse.drawing(n.id);
     if (d && d.label !== text) {
       this.ed.checkpoint();
       d.label = text;
@@ -148,7 +148,7 @@ export class NoteTyping {
       const r = this.shapeKey(k);
       if (r !== null) return r;
     }
-    if (this.ed.mode === 'math') return this.ed.mathKey(k);
+    if (this.ed.mode === 'math') return this.ed.mathEd.mathKey(k);
     const end = n.blk.items.length;
     const bare = k.replace(/^(C-)?S-/, '$1');
     switch (bare) {
@@ -308,7 +308,7 @@ export class NoteTyping {
     const hit = document.elementsFromPoint(x, y).find((e) => root.contains(e));
     const mel = hit?.closest('.math');
     if (hit && mel && root.contains(mel)) {
-      const r = this.ed.mathAt(mel, hit, x, y);
+      const r = this.ed.mouse.mathAt(mel, hit, x, y);
       if (r) return r;
     }
     const items = n.blk.items;

@@ -359,7 +359,7 @@ export class GraphEditing {
         if (inMath) {
           // (through a fraction's parts first: the next row once it can go no further)
           const before = JSON.stringify(ed.mc);
-          ed.mathKey(k);
+          ed.mathEd.mathKey(k);
           if (JSON.stringify(ed.mc) !== before) return true;
         }
         if (to >= 0 && to < rowsOf(n.blk.items).length) this.goto(to);
