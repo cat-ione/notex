@@ -65,7 +65,7 @@ export class Menus {
   private mathActions(): DrawingAction[] {
     const put = (name: string) => () => {
       this.ed.commands.openPalette('math');
-      this.ed.palette!.query = name;
+      Object.assign(this.ed.palette!, { query: name, at: name.length });
       this.ed.commands.acceptPalette(undefined);
     };
     const acts: [string, string][] = this.ed.mathSelRange

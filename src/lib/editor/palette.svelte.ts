@@ -188,7 +188,7 @@ export class Palette {
 
   openPalette(ctx: PaletteCtx) {
     this.used = null;
-    this.ed.palette = { ctx, query: '', sel: 0 };
+    this.ed.palette = { ctx, query: '', sel: 0, at: 0, mark: null };
     this.ed.paletteAt = null;
     this.ed.setMode('palette');
   }
@@ -203,6 +203,98 @@ export class Palette {
     this.ed.mode = this.ed.prevMode;
   }
 
+  /** What's selected in the palette's query, as [start, end), or null. */
+  get querySel(): [number, number] | null {
+    const p = this.ed.palette;
+    if (!p || p.mark === null || p.mark === p.at) return null;
+    return [Math.min(p.at, p.mark), Math.max(p.at, p.mark)];
+  }
+
+  /** The caret in the query put at `to` (shift: the selection grown to it). */
+  queryTo(to: number, shift = false) {
+    const p = this.ed.palette!;
+    to = Math.max(0, Math.min(p.query.length, to));
+    if (shift) p.mark ??= p.at;
+    else p.mark = null;
+    p.at = to;
+  }
+
+  /** `text` typed into the query, over what's selected. */
+  queryType(text: string) {
+    const p = this.ed.palette!;
+    const [s, e] = this.querySel ?? [p.at, p.at];
+    p.query = p.query.slice(0, s) + text + p.query.slice(e);
+    p.at = s + text.length;
+    p.mark = null;
+    p.sel = 0;
+  }
+
+  /** The selected part of the query (for copy, cut takes it out too). */
+  queryCopy(cut: boolean): string {
+    const r = this.querySel;
+    if (!r) return '';
+    const text = this.ed.palette!.query.slice(...r);
+    if (cut) this.queryType('');
+    return text;
+  }
+
+  /** The start of the word before the caret (dir -1), or the end of the one after it (1). */
+  private queryWord(dir: -1 | 1): number {
+    const p = this.ed.palette!;
+    const q = p.query, w = (i: number) => /[\p{L}\p{N}]/u.test(q[i] ?? '');
+    let i = p.at;
+    if (dir < 0) {
+      while (i > 0 && !w(i - 1)) i--;
+      while (i > 0 && w(i - 1)) i--;
+    } else {
+      while (i < q.length && !w(i)) i++;
+      while (i < q.length && w(i)) i++;
+    }
+    return i;
+  }
+
+  /** The word at the caret selected (a double-click). */
+  queryWordAtCaret() {
+    const p = this.ed.palette!;
+    const q = p.query, w = (i: number) => /[\p{L}\p{N}]/u.test(q[i] ?? '');
+    let s = p.at, e = p.at;
+    while (s > 0 && w(s - 1)) s--;
+    while (e < q.length && w(e)) e++;
+    p.mark = s < e ? s : null;
+    p.at = e;
+  }
+
+  /** The caret and selection keys in the query: arrows, home and end (ctrl: by words; shift: selecting). */
+  private queryKey(k: string): boolean {
+    const p = this.ed.palette!;
+    const shift = /^(C-)?S-/.test(k);
+    const r = this.querySel;
+    switch (k.replace('S-', '')) {
+      // (an arrow with a selection and no shift: to that end of it)
+      case 'Left': this.queryTo(r && !shift ? r[0] : p.at - 1, shift); return true;
+      case 'Right': this.queryTo(r && !shift ? r[1] : p.at + 1, shift); return true;
+      case 'C-Left': this.queryTo(this.queryWord(-1), shift); return true;
+      case 'C-Right': this.queryTo(this.queryWord(1), shift); return true;
+      case 'Home': this.queryTo(0, shift); return true;
+      case 'End': this.queryTo(p.query.length, shift); return true;
+    }
+    switch (k) {
+      case 'C-a':
+        p.mark = 0;
+        p.at = p.query.length;
+        return true;
+      case 'Backspace': case 'C-Backspace': case 'Delete': case 'C-Delete':
+        if (!r) {
+          const back = k.endsWith('Backspace');
+          const to = k.startsWith('C-') ? this.queryWord(back ? -1 : 1) : p.at + (back ? -1 : 1);
+          this.queryTo(to, true);
+        }
+        this.queryType('');
+        return true;
+    }
+    return false;
+  }
+
   paletteKey(k: string): boolean {
     const p = this.ed.palette!;
     const items = this.paletteItems;
@@ -213,8 +305,9 @@ export class Palette {
         if (p.ctx === 'note' && !p.open && p.query) this.ed.typeText(p.query);
         return true;
       case 'Backspace':
-        if (!p.query) this.closePalette();
-        else { p.query = p.query.slice(0, -1); p.sel = 0; }
+        // (nothing typed: the palette closes, as the \ that opened it is taken back)
+        if (p.query) break;
+        this.closePalette();
         return true;
       case 'Down': case 'C-n': case 'C-j': p.sel = Math.min(items.length - 1, p.sel + 1); return true;
       case 'Up': case 'C-p': case 'C-k': p.sel = Math.max(0, p.sel - 1); return true;
@@ -226,6 +319,7 @@ export class Palette {
         this.acceptPalette(items[p.sel]);
         return true;
     }
+    if (this.queryKey(k)) return true;
     if (k.length === 1) {
       // ]: the link's name as typed, closed
       if (p.ctx === 'note' && !p.open && (k === ']' || k === '|' || k === '#')) {
@@ -244,7 +338,9 @@ export class Palette {
       }
       // (unless the name goes on with it: pmatrix3x3)
       const goesOn = (n: string) => n.startsWith(p.query + k) || /^[pbvBV]?matrix[1-9](x[1-9]?)?$/.test(p.query + k);
-      if (p.ctx === 'math' && p.query && !/[a-zA-Z]/.test(k) && !Object.keys(MATH_PALETTE).some(goesOn) && !Object.keys(this.ed.config.snippets.math).some(goesOn)) {
+      // (only typed at the end: a letter put in the middle of the name is only that)
+      const atEnd = p.at === p.query.length && !this.querySel;
+      if (p.ctx === 'math' && p.query && atEnd && !/[a-zA-Z]/.test(k) && !Object.keys(MATH_PALETTE).some(goesOn) && !Object.keys(this.ed.config.snippets.math).some(goesOn)) {
         // as in LaTeX, the name ends at the first non-letter: \int_0^1, \alpha^2, \sin(x)
         // (only the name as typed: an unknown one is a raw \name, not the closest suggestion)
         this.acceptPalette(undefined);
@@ -258,8 +354,7 @@ export class Palette {
         this.ed.o++;
         return true;
       }
-      p.query += k;
-      p.sel = 0;
+      this.queryType(k);
       return true;
     }
     return true;

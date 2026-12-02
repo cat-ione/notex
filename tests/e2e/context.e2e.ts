@@ -486,3 +486,81 @@ test('the math commands a note already uses come early in its palette', async ({
   await page.keyboard.press('Escape');
   await page.evaluate(() => { const e = (window as any).__nx.ed; e.updateConfig({ rememberCommands: true }); });
 });
+
+/** What's typed in the palette, its caret, and what's selected in it. */
+const query = (page: Page) => ed(page, (e) => [e.palette.query, e.palette.at, e.commands.querySel]);
+
+test('in the palette the arrows, home and end move the caret in what is typed, and typing goes there', async ({ page }) => {
+  await type(page, '\\');
+  await type(page, 'savepf');
+  await page.keyboard.press('ArrowLeft');
+  await type(page, 'd');
+  expect(await query(page)).toEqual(['savepdf', 6, null]);
+  await page.keyboard.press('Home');
+  await page.keyboard.press('Delete');
+  await page.keyboard.press('End');
+  await page.keyboard.press('Backspace');
+  expect(await query(page)).toEqual(['avepd', 5, null]);
+  // (the list still moves with up and down)
+  await page.keyboard.press('Control+a');
+  await type(page, 'savepdf');
+  expect(await page.locator('.palette .opt.sel .name').innerText()).toBe('savepdf');
+});
+
+test('in the palette shift selects in what is typed, ctrl moves by words, and typing replaces the selection', async ({ page }) => {
+  // (a link's palette, where a name has spaces)
+  await type(page, '[[');
+  expect(await ed(page, (e) => e.palette?.ctx)).toBe('note');
+  await type(page, 'add row');
+  await page.keyboard.press('Control+ArrowLeft');
+  expect(await query(page)).toEqual(['add row', 4, null]);
+  await page.keyboard.press('Shift+End');
+  expect(await query(page)).toEqual(['add row', 7, [4, 7]]);
+  await expect(page.locator('.palette .qsel')).toHaveText(['r', 'o', 'w']);
+  await type(page, 'column');
+  expect(await query(page)).toEqual(['add column', 10, null]);
+  await page.keyboard.press('Control+Shift+ArrowLeft');
+  await page.keyboard.press('ArrowLeft');
+  expect(await query(page)).toEqual(['add column', 4, null]);
+  await page.keyboard.press('Control+Backspace');
+  expect(await query(page)).toEqual(['column', 0, null]);
+  await page.keyboard.press('Control+a');
+  await page.keyboard.press('Backspace');
+  expect(await query(page)).toEqual(['', 0, null]);
+  // (with nothing typed, backspace closes it as before)
+  await page.keyboard.press('Backspace');
+  expect(await ed(page, (e) => e.mode)).toBe('text');
+});
+
+test('in the palette a click puts the caret in what is typed, a drag selects, a double-click selects a word', async ({ page }) => {
+  await type(page, '\\');
+  await type(page, 'loadpdf');
+  const ch = (i: number) => page.locator('.palette .qch').nth(i).boundingBox().then((b) => b!);
+  const b4 = await ch(4);
+  await page.mouse.click(b4.x + 1, b4.y + b4.height / 2);
+  expect(await query(page)).toEqual(['loadpdf', 4, null]);
+  const b0 = await ch(0);
+  await page.mouse.move(b4.x + 1, b4.y + b4.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(b0.x + 1, b0.y + b0.height / 2, { steps: 3 });
+  await page.mouse.up();
+  expect(await query(page)).toEqual(['loadpdf', 0, [0, 4]]);
+  await page.mouse.dblclick(b4.x + 2, b4.y + b4.height / 2);
+  expect(await query(page)).toEqual(['loadpdf', 7, [0, 7]]);
+  expect(await ed(page, (e) => e.mode)).toBe('palette');
+});
+
+test('in the palette ctrl+c copies what is selected in what is typed, and ctrl+v pastes into it', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await type(page, '\\');
+  await type(page, 'savepdf');
+  await page.keyboard.press('Shift+ArrowLeft');
+  await page.keyboard.press('Shift+ArrowLeft');
+  await page.keyboard.press('Shift+ArrowLeft');
+  await page.keyboard.press('Control+x');
+  expect(await query(page)).toEqual(['save', 4, null]);
+  await page.keyboard.press('Home');
+  await page.keyboard.press('Control+v');
+  expect(await query(page)).toEqual(['pdfsave', 3, null]);
+  expect(await text(page)).toBe('');
+});

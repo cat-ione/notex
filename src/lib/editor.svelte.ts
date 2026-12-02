@@ -193,7 +193,8 @@ export class Editor {
 
   /** `draw` is the drawing menu (Ctrl+D), available from text and math. */
   /** The palette open: what for, what's typed, which is chosen; for notes, the notes listed, and (`open`) whether picking one opens it rather than linking to it. */
-  palette = $state<{ ctx: PaletteCtx; query: string; sel: number; notes?: PaletteItem[]; open?: boolean } | null>(null);
+  /** (`at`: the caret in what's typed; `mark`: the other end of a selection in it, or null) */
+  palette = $state<{ ctx: PaletteCtx; query: string; sel: number; at: number; mark: number | null; notes?: PaletteItem[]; open?: boolean } | null>(null);
   /** Choosing a target: for an arrow (two phases) or a mark (one). */
   pick = $state<{ phase: 'from' | 'to'; loc: Loc; from?: Loc; purpose: 'arrow' | MarkKind; edit?: { id: Id; end: 'from' | 'to' | 'at' } } | null>(null);
   styling = $state<Id | null>(null);
@@ -1118,6 +1119,12 @@ export class Editor {
       this.sketch.copy(e, cut);
       return this.touch();
     }
+    // (what's selected in the palette's query)
+    if (this.mode === 'palette') {
+      const text = this.commands.queryCopy(cut);
+      if (text) e.clipboardData?.setData('text/plain', text);
+      return void e.preventDefault();
+    }
     const range = this.mathSelRange;
     if (this.mode === 'math' && range) {
       // Part of a formula: copy it as LaTeX, which pastes back as structure.
@@ -1178,6 +1185,8 @@ export class Editor {
     if (this.mode === 'sketch' && this.sketch.editing) return;
     e.preventDefault();
     if (this.mode === 'sketch') return void (this.sketch.paste(text), this.touch());
+    // (into the palette's query, on one line)
+    if (this.mode === 'palette') return void this.commands.queryType(text.replace(/\s*\r?\n\s*/g, ' ').trim());
     // an image (a screenshot, one copied from a page): as an image
     const files = [...(e.clipboardData?.files ?? [])].filter((f) => f.type.startsWith('image/'));
     if (files.length && !this.noteEd.note && this.mode !== 'math') return void this.insertImages(files);

@@ -431,6 +431,32 @@
     window.addEventListener('mousemove', move);
     window.addEventListener('mouseup', up);
   }
+  /** Where in the palette's query a point is: before the first letter whose middle is past it. */
+  function queryAt(el: HTMLElement, x: number): number {
+    const chs = [...el.querySelectorAll<HTMLElement>('.qch')];
+    const i = chs.findIndex((c) => {
+      const r = c.getBoundingClientRect();
+      return x < r.left + r.width / 2;
+    });
+    return i < 0 ? chs.length : i;
+  }
+  /** A press on the palette's query: the caret there (shift: the selection to it), a drag selects. */
+  function queryDown(e: MouseEvent) {
+    if (e.button !== 0 || !ed.palette) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const el = e.currentTarget as HTMLElement;
+    if (e.detail === 2) return ed.commands.queryWordAtCaret();
+    if (e.detail >= 3) return void ed.commands.paletteKey('C-a');
+    ed.commands.queryTo(queryAt(el, e.clientX), e.shiftKey);
+    const move = (m: MouseEvent) => ed.palette && ed.commands.queryTo(queryAt(el, m.clientX), true);
+    const up = () => {
+      window.removeEventListener('mousemove', move);
+      window.removeEventListener('mouseup', up);
+    };
+    window.addEventListener('mousemove', move);
+    window.addEventListener('mouseup', up);
+  }
   const SIGIL = { math: 'ƒ', text: '❯', draw: '✎', style: '✎', ref: '↗', note: '[[' };
   /** What the palette is for, shown before anything is typed (with the mouse), and before what's typed. */
   const WHAT: Record<string, [string, string]> = { draw: ['draw', ''], ref: ['refer to', 'refer to '], note: ['a note', ''] };
@@ -514,6 +540,7 @@
 {#snippet paletteBox_()}
       {#if ed.palette && ed.drawings.paletteAnchor}
         {@const at = ed.drawings.paletteAnchor}
+        {@const qs = ed.commands.querySel}
         <!-- (below the caret, or above when there's more room there; its list shrinks to fit between the bars) -->
         {@const y = (ed.page?.getBoundingClientRect().top ?? 0) + at.y}
         {@const below = window.innerHeight - (ed.config.ui.statusBar ? 30 : 8) - (y + at.h + 6)}
@@ -529,7 +556,8 @@
           onmousedown={(e) => (e.stopPropagation(), e.preventDefault())}
         >
           <!-- (typing filters it; opened by a click, it says what it is until something is typed) -->
-          <div class="prompt"><span class="sigil">{SIGIL[ed.palette.ctx]}</span> {#if ed.input === 'mouse' && !ed.palette.query}<span class="what">{ed.palette.ctx === 'note' && ed.palette.open ? 'open a note' : (WHAT[ed.palette.ctx]?.[0] ?? 'commands')}</span>{:else}{WHAT[ed.palette.ctx]?.[1] ?? '\\'}{ed.palette.query}<span class="blink">▏</span>{/if}</div>
+          <!-- svelte-ignore a11y_no_static_element_interactions -->
+          <div class="prompt" onmousedown={queryDown}><span class="sigil">{SIGIL[ed.palette.ctx]}</span> {#if ed.input === 'mouse' && !ed.palette.query}<span class="what">{ed.palette.ctx === 'note' && ed.palette.open ? 'open a note' : (WHAT[ed.palette.ctx]?.[0] ?? 'commands')}</span>{:else}{WHAT[ed.palette.ctx]?.[1] ?? '\\'}{#each [...ed.palette.query] as c, i (i)}{#if i === ed.palette.at}<span class="blink">▏</span>{/if}<span class="qch" class:qsel={qs && i >= qs[0] && i < qs[1]}>{c}</span>{/each}{#if ed.palette.at >= ed.palette.query.length}<span class="blink">▏</span>{/if}{/if}</div>
           <div class="opts" bind:this={paletteList} style:max-height="{room}px" role="listbox" aria-label={ed.palette.ctx === 'note' ? 'notes' : 'commands'}>
           {#each ed.commands.paletteItems as item, i (item.name)}
             {#if item.rule}<div class="rule"></div>{/if}
@@ -1492,6 +1520,18 @@
   .blink {
     color: var(--accent);
     animation: blink 1s steps(1) infinite;
+  }
+  /* (the caret in what's typed takes no room: the letters don't move as it does) */
+  .qch + .blink {
+    display: inline-block;
+    width: 0;
+  }
+  .prompt {
+    cursor: text;
+    user-select: none;
+  }
+  .qsel {
+    background: var(--text-sel);
   }
   .opts {
     max-height: 264px;
