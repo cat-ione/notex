@@ -9,6 +9,8 @@
   import { isDesktop, setWindowTitle } from '$lib/files';
   import { base } from '$app/paths';
   import NotePane from './NotePane.svelte';
+  import PdfPane from './PdfPane.svelte';
+  import { shownName, titleOf } from '$lib/library';
   import Tooltip from './Tooltip.svelte';
   import StatusLine from './StatusLine.svelte';
   import Toolbar from './Toolbar.svelte';
@@ -19,6 +21,24 @@
 
   const ws = new Workspace();
   const ed = $derived(ws.ed);
+
+  /** The bar between panes `k` and `k + 1` dragged: the two of them share their room differently. */
+  function barDown(e: PointerEvent, k: number) {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    const bar = e.currentTarget as HTMLElement;
+    bar.setPointerCapture(e.pointerId);
+    const a = bar.previousElementSibling!.getBoundingClientRect(), b = bar.nextElementSibling!.getBoundingClientRect();
+    const total = a.width + b.width, x0 = e.clientX;
+    let last = 0;
+    const move = (m: PointerEvent) => {
+      ws.resize(k, m.clientX - x0 - last, total);
+      last = m.clientX - x0;
+    };
+    const up = () => (bar.removeEventListener('pointermove', move), bar.removeEventListener('pointerup', up));
+    bar.addEventListener('pointermove', move);
+    bar.addEventListener('pointerup', up);
+  }
 
   /** Shown only when asked for (a note's history): loaded then, and once the page is idle. */
   const HistoryPanel = () => import('./HistoryPanel.svelte');
@@ -34,6 +54,9 @@
       // keys or the mouse, whichever was used last (bare modifiers, as for alt+drag, aren't typing)
       on('keydown', (e) => {
         if (!['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) ws.input = 'keys';
+        // (a PDF's pane active: no typing into the note beside it; but its keys (ctrl+o and the
+        // like) still go, and typing into what they open, the palette say)
+        if (ws.activePane?.kind === 'pdf' && (ws.ed.mode === 'text' || ws.ed.mode === 'math') && !e.ctrlKey && !e.metaKey && !e.altKey && !/^F\d/.test(e.key)) return;
         ws.ed.key(e);
       }),
       on('pointerdown', (e) => {
@@ -60,6 +83,13 @@
     // offline (see src/service-worker.ts): the built site in a browser, not the desktop app
     if (!import.meta.env.DEV && !isDesktop() && 'serviceWorker' in navigator) navigator.serviceWorker.register(`${base}/service-worker.js`).catch(() => {});
     setTimeout(() => ('requestIdleCallback' in window ? requestIdleCallback(() => void HistoryPanel(), { timeout: 5000 }) : HistoryPanel()), 3000);
+    // a press in a pane makes it the active one (heard on the way down: what it's on may stop it)
+    const press = (e: Event) => {
+      const id = (e.target as Element | null)?.closest?.('[data-pane]')?.getAttribute('data-pane');
+      if (id) ws.activate(id);
+    };
+    window.addEventListener('pointerdown', press, true);
+    offs.push(() => window.removeEventListener('pointerdown', press, true));
     return () => offs.forEach((off) => off());
   });
 
@@ -79,10 +109,29 @@
     <Toolbar {ed} />
   {/if}
   <div class="work">
-    {#each ws.panes as p (p.id)}
-      {#if p.kind === 'note'}
-        <NotePane ed={p.ed} />
+    {#each ws.panes as p, k (p.id)}
+      {#if k}
+        <!-- svelte-ignore a11y_no_static_element_interactions -->
+        <div class="bar" onpointerdown={(e) => barDown(e, k - 1)} data-tip="drag to share the room differently"></div>
       {/if}
+      <section class="pane" class:active={p.id === ws.activeId} class:printing={p.kind === 'note' && p.ed.paper.printing} data-pane={p.id} style:flex-grow={p.width} aria-label={p.kind === 'note' ? p.ed.file.name : p.name}>
+        {#if ws.panes.length > 1}
+          <div class="phead">
+            <span class="sigil">{p.kind === 'pdf' ? '▤' : '≡'}</span>
+            <span class="name">{p.kind === 'note' ? shownName({ name: p.ed.file.name, title: p.ed.file.name === 'untitled' ? titleOf(p.ed.doc) : '' }) || 'untitled' : p.name}</span>
+            {#if p.kind === 'note' && p.ed.dirty}<span class="dot">●</span>{/if}
+            <span class="what">{p.kind === 'pdf' ? `· ${p.pages.length} page${p.pages.length === 1 ? '' : 's'}` : ''}</span>
+            {#if p.kind === 'pdf' || ws.editors.length > 1}
+              <button class="close" data-tip="close this pane" aria-label="close this pane" onclick={() => ws.close(p.id)}>✕</button>
+            {/if}
+          </div>
+        {/if}
+        {#if p.kind === 'note'}
+          <NotePane ed={p.ed} />
+        {:else}
+          <PdfPane {ws} id={p.id} pages={p.pages} />
+        {/if}
+      </section>
     {/each}
   </div>
 
@@ -133,6 +182,77 @@
     flex: 1;
     display: flex;
     min-height: 0;
+  }
+  .pane {
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  .bar {
+    flex: none;
+    width: 5px;
+    margin: 0 -2px;
+    z-index: 3;
+    cursor: col-resize;
+    background: linear-gradient(to right, transparent 2px, var(--border) 2px, var(--border) 3px, transparent 3px);
+    touch-action: none;
+  }
+  .bar:hover {
+    background: color-mix(in srgb, var(--accent) 40%, transparent);
+  }
+  /* a pane's name over it, when there's more than one: the active one's in the accent */
+  .phead {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    height: 24px;
+    padding: 0 6px 0 12px;
+    border-bottom: 1px solid var(--border);
+    font-family: var(--mono);
+    font-size: 11.5px;
+    color: var(--muted);
+    white-space: nowrap;
+    overflow: hidden;
+  }
+  .pane.active .phead {
+    color: var(--fg);
+    box-shadow: inset 0 2px 0 var(--accent);
+  }
+  .pane.active .sigil {
+    color: var(--accent);
+  }
+  .phead .name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .phead .dot {
+    font-size: 8px;
+  }
+  .phead .what {
+    flex: 1;
+  }
+  .phead .close {
+    font: inherit;
+    color: var(--muted);
+    background: none;
+    border: none;
+    border-radius: 4px;
+    padding: 1px 6px;
+    cursor: pointer;
+  }
+  .phead .close:hover {
+    color: var(--fg);
+    background: var(--sel-bg);
+  }
+  /* on paper: the note being saved alone */
+  :global(html.nx-print) .work > :not(.printing) {
+    display: none !important;
+  }
+  :global(html.nx-print) .phead {
+    display: none;
   }
   .help-wrap {
     position: fixed;
@@ -187,6 +307,10 @@
     }
     .work {
       display: block;
+    }
+    .work > :not(.printing),
+    .phead {
+      display: none !important;
     }
   }
 </style>

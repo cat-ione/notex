@@ -112,6 +112,13 @@ export class Clipboard {
       void this.openDropped(note);
       return;
     }
+    // a PDF: its pages in a pane beside the note
+    const pdf = all.find((f) => f.type === 'application/pdf' || /\.pdf$/i.test(f.name));
+    if (pdf) {
+      e.preventDefault();
+      void this.ed.ws.openPdfFile(pdf);
+      return;
+    }
     const files = all.filter((f) => f.type.startsWith('image/'));
     if (!files.length) return;
     e.preventDefault();

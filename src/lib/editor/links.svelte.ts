@@ -52,6 +52,14 @@ export class Links {
     return true;
   }
 
+  /** A [[link]] at `pos` opened in a pane beside this one (shift+ctrl+click). False: no link to a note there. */
+  openLinkInPane(pos: Pos): boolean {
+    const l = this.linkAt(pos);
+    if (!l?.note) return false;
+    void this.ed.ws.openNoteInPane(l.to);
+    return true;
+  }
+
   /** The tag at a caret position (#calculus), if any. */
   tagAt(pos: Pos): Tag | null {
     const blk = this.ed.doc.blocks[pos.b];

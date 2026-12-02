@@ -168,8 +168,11 @@ export class NoteFiles {
   async deleteKept(id: string) {
     await L.deleteNote(id);
     this.ed.flash('deleted: “recently deleted” at the end of ctrl+o keeps it 30 days');
+    // (other panes with it open: closed)
+    for (const p of [...this.ed.ws.panes]) if (p.kind === 'note' && p.ed !== this.ed && p.ed.file.id === id) await this.ed.ws.close(p.id);
     if (id !== this.ed.file.id) return;
-    const next = (await L.listNotes())[0];
+    // (the next note not open in a pane already)
+    const next = (await L.listNotes()).find((n) => !this.ed.ws.paneWithNote({ id: n.id, path: null }, this.ed));
     const row = next ? await L.loadNote(next.id) : null;
     if (row) this.ed.load(row.doc, { path: null, name: row.name, id: row.id }, row.handle);
     else this.ed.load({ blocks: [block()], arrows: [], marks: [] }, { path: null, name: 'untitled', id: uid() });

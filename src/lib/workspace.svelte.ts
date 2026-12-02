@@ -4,6 +4,7 @@
 // and which way things were last done (keys or the mouse; a mouse, pen or finger).
 
 import * as C from './config';
+import * as F from './files';
 import { Editor } from './editor.svelte';
 import type { Page } from './slides';
 
@@ -79,6 +80,93 @@ export class Workspace {
       this.noteId = id;
       p.ed.applyTyping();
     }
+  }
+
+  // ── panes opened, closed and moved between ──
+
+  /** A pane put in after the active one, and made active. */
+  private add(p: Pane) {
+    const at = this.panes.findIndex((q) => q.id === this.activeId);
+    // (as wide as the one it's opened beside, which gives it half its room)
+    const beside = this.panes[at];
+    if (beside) p.width = beside.width = beside.width / 2;
+    this.panes.splice(at + 1, 0, p);
+    this.activate(p.id);
+  }
+
+  /** A new note pane beside the active one, with an empty note: its editor. */
+  newNotePane(): Editor {
+    const ed = new Editor(this);
+    this.add({ id: paneId(), width: 1, kind: 'note', ed });
+    return ed;
+  }
+
+  /** The note called `name` in a pane of its own beside this one (one made if there's none: see Links.openNoteNamed). */
+  async openNoteInPane(name: string) {
+    const ed = this.newNotePane();
+    await ed.links.openNoteNamed(name);
+    // (it was open already: that pane is active now, and the new one isn't wanted)
+    if (this.activeId !== this.paneOf(ed)?.id) this.close(this.paneOf(ed)!.id);
+  }
+
+  /** A PDF's pages in a pane beside the active one. */
+  openPdfPane(name: string, pages: Page[], pdf?: string) {
+    this.add({ id: paneId(), width: 1, kind: 'pdf', name, pages, pdf });
+  }
+
+  /** \pdfpane: a PDF (picked now) in a pane beside the note. */
+  async pickPdf() {
+    const [file] = await F.pickBrowserFiles('.pdf,application/pdf');
+    if (file) await this.openPdfFile(file);
+  }
+
+  /** A PDF file (picked, or dropped) read, and its pages put in a pane beside the note. */
+  async openPdfFile(file: File) {
+    const ed = this.ed;
+    try {
+      const { pdfPages } = await import('./slides');
+      const pages = await pdfPages(await file.arrayBuffer(), (k, n) => n > 2 && ed.flash(`reading the pages: ${k} of ${n}`));
+      this.openPdfPane(file.name.replace(/\.pdf$/i, ''), pages);
+      ed.flash(`${file.name} beside the note`);
+    } catch (e) {
+      ed.flash(`couldn't read that PDF: ${e}`);
+    }
+  }
+
+  /** The pane where this note is open, if one is (`but`: not that editor's). */
+  paneWithNote(file: { id?: string; path: string | null }, but?: Editor): Pane | undefined {
+    return this.panes.find((p) => p.kind === 'note' && p.ed !== but && ((file.id && p.ed.file.id === file.id) || (file.path && p.ed.file.path === file.path)));
+  }
+
+  /** A pane closed (its note saved first); the last note pane stays. */
+  async close(id: string) {
+    const at = this.panes.findIndex((p) => p.id === id);
+    const p = this.panes[at];
+    if (!p || (p.kind === 'note' && this.editors.length === 1)) return false;
+    if (p.kind === 'note') await p.ed.files.persist();
+    // (its room to the pane beside it)
+    const next = this.panes[at + 1] ?? this.panes[at - 1];
+    next.width += p.width;
+    this.panes.splice(at, 1);
+    if (this.activeId === id) this.activate(next.id);
+    return true;
+  }
+
+  /** The pane to the left (-1) or right (1) of the active one made active. */
+  moveFocus(dir: -1 | 1) {
+    const at = this.panes.findIndex((p) => p.id === this.activeId);
+    const to = this.panes[at + dir];
+    if (to) this.activate(to.id);
+  }
+
+  /** The bar between panes `k` and `k + 1` dragged by `dx` pixels (of `total`, the two panes' width). */
+  resize(k: number, dx: number, total: number) {
+    const a = this.panes[k], b = this.panes[k + 1];
+    if (!a || !b || total <= 0) return;
+    const both = a.width + b.width, most = total - 220;
+    const left = Math.max(220, Math.min(most, (a.width / both) * total + dx));
+    a.width = (left / total) * both;
+    b.width = both - a.width;
   }
 
   async loadConfig() {

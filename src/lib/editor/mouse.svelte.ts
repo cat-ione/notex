@@ -177,7 +177,8 @@ export class PointerInput {
       delete h.math;
     }
     // a link: ctrl+click opens it
-    if (!h.math && (e.ctrlKey || e.metaKey) && !e.shiftKey && this.ed.links.openLinkAt(h.pos)) return;
+    // (with shift, a link to a note opens in a pane beside this one)
+    if (!h.math && (e.ctrlKey || e.metaKey) && (e.shiftKey ? this.ed.links.openLinkInPane(h.pos) : this.ed.links.openLinkAt(h.pos))) return;
     // clicking away from a note being typed keeps it, as leaving a text field would
     if (this.ed.noteEd.note) this.ed.noteEd.commitNote();
     this.ed.styling = null;

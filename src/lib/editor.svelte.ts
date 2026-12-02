@@ -199,7 +199,7 @@ export class Editor {
   /** `draw` is the drawing menu (Ctrl+D), available from text and math. */
   /** The palette open: what for, what's typed, which is chosen; for notes, the notes listed, and (`open`) whether picking one opens it rather than linking to it. */
   /** (`at`: the caret in what's typed; `mark`: the other end of a selection in it, or null) */
-  palette = $state<{ ctx: PaletteCtx; query: string; sel: number; at: number; mark: number | null; notes?: PaletteItem[]; open?: boolean } | null>(null);
+  palette = $state<{ ctx: PaletteCtx; query: string; sel: number; at: number; mark: number | null; notes?: PaletteItem[]; open?: boolean | 'pane' } | null>(null);
   /** Choosing a target: for an arrow (two phases) or a mark (one). */
   pick = $state<{ phase: 'from' | 'to'; loc: Loc; from?: Loc; purpose: 'arrow' | MarkKind; edit?: { id: Id; end: 'from' | 'to' | 'at' } } | null>(null);
   styling = $state<Id | null>(null);
@@ -759,7 +759,13 @@ export class Editor {
     this.touch();
   }
 
-  load(doc: Doc, file: NoteFile, handle: FileSystemFileHandle | null = null) {
+  /** A note put in this editor, in place of the one it had. False: it's open in another pane, which is made active instead. */
+  load(doc: Doc, file: NoteFile, handle: FileSystemFileHandle | null = null): boolean {
+    const there = this.ws.paneWithNote(file, this);
+    if (there) {
+      this.ws.activate(there.id);
+      return false;
+    }
     // (the note being left: a version of it kept, as it is)
     void this.history.keep(false);
     // (a file read in, LaTeX: what it left out said once it's open)
@@ -783,6 +789,7 @@ export class Editor {
     this.styling = null;
     this.sketch.exit();
     this.setMode('text');
+    return true;
   }
 
   checkpoint(kind = 'edit') {
@@ -1313,6 +1320,17 @@ export class Editor {
       e.preventDefault();
       if (k === 'C-f' || k === 'C-h' || !this.find) this.finder.openFind(k === 'C-h');
       else this.finder.findGo(k === 'F3' ? 1 : -1);
+      return;
+    }
+    // panes: a note in a new one (ctrl+\, as in VS Code), and from one to the next
+    if (k === 'C-\\') {
+      e.preventDefault();
+      this.commands.openNotes('pane');
+      return;
+    }
+    if (k === 'C-A-Left' || k === 'C-A-Right') {
+      e.preventDefault();
+      this.ws.moveFocus(k === 'C-A-Left' ? -1 : 1);
       return;
     }
     if (k === 'C-S-o') {

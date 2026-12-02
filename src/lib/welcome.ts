@@ -265,6 +265,7 @@ export function welcomeDoc(): Doc {
             P('Once opened, notex works offline, and the browser can install it as an app.', 'li'),
           ]),
       P('\\newlecture and \\newproblemset start a note from a template, with today’s date filled in; \\savetemplate turns this note into one.', 'li'),
+      P('Ctrl+\\ opens another note in a pane beside this one, to write in both, and \\pdfpane a PDF, like a problem set, to read while you write. Ctrl+Alt+← and → go between them.', 'li'),
       P('\\loadpdf puts a PDF’s pages in the note to write on, like lecture slides or a paper: draw and highlight on each, and type your notes under it.', 'li'),
       P('\\history shows the note’s versions, kept every few minutes as you edit it; choose one to see it, and restore it if you like.', 'li'),
       P('\\savepdf or Ctrl+P saves it as a PDF file, drawings and all; \\pagebreak starts a new page in it.', 'li'),

@@ -147,7 +147,7 @@ export class Palette {
    * name in) or to open (`which`: the notes that link here). In the browser, the notes kept
    * here; on the desktop none are listed, a name is typed.
    */
-  openNotes(open: boolean, which?: 'backlinks') {
+  openNotes(open: boolean | 'pane', which?: 'backlinks') {
     this.openPalette('note');
     const p = this.ed.palette!;
     p.open = open;
@@ -373,6 +373,7 @@ export class Palette {
       // the note chosen, else the name as typed (a note to make)
       const to = (name ?? p.query).trim();
       if (!to) return;
+      if (p.open === 'pane') return void this.ed.ws.openNoteInPane(to);
       if (p.open) return void this.ed.links.openNoteNamed(to);
       return this.putLink(to, false);
     }
@@ -523,6 +524,9 @@ export class Palette {
         run: () => this.ed.refs.toggleHeadingNumbers(),
         tags: 'numbering setting section',
       },
+      { name: 'pane', desc: 'a note in a pane beside this one  ctrl+\\', run: () => this.openNotes('pane'), tags: 'split side beside open view' },
+      { name: 'pdfpane', desc: 'a PDF in a pane beside the note, to read while you write: a problem set, a paper', run: () => void this.ed.ws.pickPdf(), tags: 'split side beside open view pdf problem set' },
+      ...(this.ed.ws.panes.length > 1 ? [{ name: 'closepane', desc: 'close this pane (its note is kept)', run: () => void this.ed.ws.close(this.ed.ws.activeId), tags: 'split side' }] : []),
       { name: 'link', desc: 'link to a note with [[note name]] (web addresses become links on their own)', run: () => (this.ed.typeText('[[]]', 2), this.ed.config.suggestNotes && this.openNotes(false)) },
       ...(F.isDesktop() ? [] : [{ name: 'backlinks', desc: 'notes that link to this one (pick one to open it)', run: () => this.openNotes(true, 'backlinks'), tags: 'link' }]),
       { name: 'fold', desc: 'fold or unfold the section under this heading  ctrl+.', run: () => this.ed.sections.toggleFold() },

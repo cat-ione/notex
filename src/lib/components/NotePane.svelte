@@ -565,7 +565,7 @@
         >
           <!-- (typing filters it; opened by a click, it says what it is until something is typed) -->
           <!-- svelte-ignore a11y_no_static_element_interactions -->
-          <div class="prompt" onmousedown={queryDown}><span class="sigil">{SIGIL[ed.palette.ctx]}</span> {#if ed.input === 'mouse' && !ed.palette.query}<span class="what">{ed.palette.ctx === 'note' && ed.palette.open ? 'open a note' : (WHAT[ed.palette.ctx]?.[0] ?? 'commands')}</span>{:else}{WHAT[ed.palette.ctx]?.[1] ?? '\\'}{#each [...ed.palette.query] as c, i (i)}{#if i === ed.palette.at}<span class="blink">▏</span>{/if}<span class="qch" class:qsel={qs && i >= qs[0] && i < qs[1]}>{c}</span>{/each}{#if ed.palette.at >= ed.palette.query.length}<span class="blink">▏</span>{/if}{/if}</div>
+          <div class="prompt" onmousedown={queryDown}><span class="sigil">{SIGIL[ed.palette.ctx]}</span> {#if ed.input === 'mouse' && !ed.palette.query}<span class="what">{ed.palette.ctx === 'note' && ed.palette.open === 'pane' ? 'a note in a new pane' : ed.palette.ctx === 'note' && ed.palette.open ? 'open a note' : (WHAT[ed.palette.ctx]?.[0] ?? 'commands')}</span>{:else}{WHAT[ed.palette.ctx]?.[1] ?? '\\'}{#each [...ed.palette.query] as c, i (i)}{#if i === ed.palette.at}<span class="blink">▏</span>{/if}<span class="qch" class:qsel={qs && i >= qs[0] && i < qs[1]}>{c}</span>{/each}{#if ed.palette.at >= ed.palette.query.length}<span class="blink">▏</span>{/if}{/if}</div>
           <div class="opts" bind:this={paletteList} style:max-height="{room}px" role="listbox" aria-label={ed.palette.ctx === 'note' ? 'notes' : 'commands'}>
           {#each ed.commands.paletteItems as item, i (item.name)}
             {#if item.rule}<div class="rule"></div>{/if}
@@ -755,9 +755,12 @@
 
 <style>
   .pane-note {
+    container: pane / inline-size;
     position: relative;
     flex: 1;
     min-width: 0;
+    /* (no taller than its pane: the page scrolls inside it) */
+    min-height: 0;
     display: flex;
     flex-direction: column;
     background: var(--bg);
@@ -766,14 +769,15 @@
   .scroller {
     flex: 1;
     min-width: 0;
+    min-height: 0;
     cursor: text;
     overflow-y: auto;
     overflow-x: hidden;
     /* (its width, to the page's insides: how far a heading's #s can hang out) */
     container-type: inline-size;
   }
-  /* the outline open on a wide window: the page beside it, not under it */
-  @media (min-width: 980px) {
+  /* the outline open in a wide pane: the page beside it, not under it */
+  @container pane (min-width: 980px) {
     .scroller.outlined {
       padding-left: 256px;
     }
