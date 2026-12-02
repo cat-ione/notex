@@ -124,7 +124,7 @@ test('ctrl+p saves the PDF (there is no printing), and puts the screen back afte
   expect(await page.evaluate(() => document.documentElement.dataset.theme)).toBe('midnight');
 });
 
-test('\\pdf in the browser saves a PDF file (not the print dialog): every sheet a page of it', async ({ page }) => {
+test('\\savepdf in the browser saves a PDF file (not the print dialog): every sheet a page of it', async ({ page }) => {
   // (a long note's PDF takes a while to draw)
   test.setTimeout(120_000);
   await open(page);
@@ -139,7 +139,7 @@ test('\\pdf in the browser saves a PDF file (not the print dialog): every sheet 
     URL.createObjectURL = (b: Blob | MediaSource) => (((window as any).__blob = b), make(b));
   });
   const download = page.waitForEvent('download', { timeout: 60_000 });
-  await type(page, '\\pdf');
+  await type(page, '\\savepdf');
   await page.keyboard.press('Enter');
   expect((await download).suggestedFilename()).toBe('untitled.pdf');
   const pdf: string = await page.evaluate(() => (window as any).__blob.text());

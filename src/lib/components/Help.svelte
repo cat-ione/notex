@@ -12,7 +12,7 @@
       ['\\table   | a | b |', 'table: tab next cell, enter new row, ↓ on the last row leaves the table'],
       ['in a table', 'home / end go to the start / end of the cell, press again for the row; \\deletetable, or select all its cells and delete'],
       ['paste / drop / \\image', 'insert an image (type under it for a caption)'], ['alt+← →', 'image: resize (or drag its corner)'],
-      ['ctrl+f  F3  ctrl+h', 'find, find next, find and replace'], ['ctrl+= ctrl+- ctrl+0', 'zoom (or ctrl+wheel, a pinch)'], ['alt+↑ ↓', 'move paragraph up / down'], ['ctrl+z  ctrl+y', 'undo, redo (shows what changed when it’s off-screen, folded or a setting)'], ['ctrl+s  o  n', 'save, open, new'], ['\\pdf  ctrl+p', 'save as a PDF file (esc cancels)'], ['ctrl+,', 'settings, including this note’s own'], ['\\toolbar  \\statusbar', 'show / hide the bars'], ['F1', 'keyboard shortcuts'],
+      ['ctrl+f  F3  ctrl+h', 'find, find next, find and replace'], ['ctrl+= ctrl+- ctrl+0', 'zoom (or ctrl+wheel, a pinch)'], ['alt+↑ ↓', 'move paragraph up / down'], ['ctrl+z  ctrl+y', 'undo, redo (shows what changed when it’s off-screen, folded or a setting)'], ['ctrl+s  o  n', 'save, open, new'], ['\\savepdf  ctrl+p', 'save as a PDF file (esc cancels)'], ['ctrl+,', 'settings, including this note’s own'], ['\\toolbar  \\statusbar', 'show / hide the bars'], ['F1', 'keyboard shortcuts'],
     ]],
     ['structure', [
       ['[ ] ␣   [x] ␣', 'checkbox (also after -); ctrl+enter ticks it'],
@@ -31,7 +31,7 @@
       ['ctrl+.  \\foldall', 'fold the section under a heading (the ▾ in the margin too)'],
       ['ctrl+shift+o', 'the outline: headings and theorems; click to go there'],
       ['ctrl+o, then type', 'search notes by name or content'],
-      ['\\pages  (or open a PDF)', 'a PDF’s pages to write on (lecture slides, a paper, a worksheet): draw and highlight on each page, a line for notes after it'],
+      ['\\loadpdf  (or open a PDF)', 'a PDF’s pages to write on (lecture slides, a paper, a worksheet): draw and highlight on each page, a line for notes after it'],
       ['\\history', 'this note’s versions, kept every few minutes as you edit it: look back at one and restore it (ctrl+z undoes that)'],
       ['\\importnotes', 'in the browser: bring notes in from files, a zip of them or .ntx and .md files (also at the end of ctrl+o)'],
       ['\\markdown  \\copymarkdown', 'save / copy as markdown (.md files open too)'],

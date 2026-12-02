@@ -38,7 +38,7 @@
     toggle('highlightCode', 'Colour code blocks by their language: ```py, ```js, ```cpp, ```julia, ```r, ```matlab and more. A theme sets the colours (--code-kw, --code-str, …).'),
     toggle('sketch.snap', 'On: shapes in a diagram go to a grid, and a line ending on a box meets its edge. Off: they go where you put them (a line ending on a box still moves with it). Hold Alt while drawing to do the opposite.'),
     toggle('sketch.join', 'On: a line\'s end snaps to another line\'s end, onto a line or onto a box, and a shape you move snaps to the corners and ends of others. Lines that meet at a point stay joined: drag the point and they all follow. Off, or with ctrl held while dragging, everything goes exactly where you put it. Press s while drawing, or use the ring menu, to switch it.'),
-    { key: 'pdf.theme', tip: 'The colour theme used for PDFs (\\pdf, ctrl+p). Paper suits a PDF to print; any theme works.', step: (v, d) => cycle(allThemes(ed.globalConfig), v, d) },
+    { key: 'pdf.theme', tip: 'The colour theme used for PDFs (\\savepdf, ctrl+p). Paper suits a PDF to print; any theme works.', step: (v, d) => cycle(allThemes(ed.globalConfig), v, d) },
     { key: 'pdf.paper', tip: 'The paper size for PDFs and printing.', step: (v) => (v === 'A4' ? 'Letter' : 'A4') },
   ];
 

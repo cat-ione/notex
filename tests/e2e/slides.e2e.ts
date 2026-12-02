@@ -39,11 +39,11 @@ test.beforeEach(async ({ page }) => {
   await fresh(page);
 });
 
-test('\pages puts a PDF’s pages in the note: each a slide to draw on, a line for notes after it, kept with the note', async ({ page }) => {
+test('\loadpdf puts a PDF’s pages in the note: each a slide to draw on, a line for notes after it, kept with the note', async ({ page }) => {
   await type(page, 'Lecture 3');
   await page.keyboard.press('Enter');
   await willPick(page, 'lecture.pdf', twoSlides());
-  await type(page, B + 'pages');
+  await type(page, B + 'loadpdf');
   await page.keyboard.press('Enter');
   await expect(page.locator('svg.canvas image.slide')).toHaveCount(2, { timeout: 20000 });
   const kinds = await ed(page, (e) => e.doc.blocks.map((b: any) => [b.kind, b.w ?? null, b.h ?? null, typeof b.src === 'string' && b.src.startsWith('data:image/jpeg')]));
@@ -59,7 +59,7 @@ test('\pages puts a PDF’s pages in the note: each a slide to draw on, a line f
 
 test('a slide is drawn on as a diagram is: a pen stroke on it stays with it', async ({ page }) => {
   await willPick(page, 'lecture.pdf', twoSlides());
-  await type(page, B + 'pages');
+  await type(page, B + 'loadpdf');
   await page.keyboard.press('Enter');
   await expect(page.locator('svg.canvas image.slide')).toHaveCount(2, { timeout: 20000 });
   const slide = (await page.locator('svg.canvas').first().boundingBox())!;
