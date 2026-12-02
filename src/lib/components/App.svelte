@@ -67,6 +67,10 @@
         ws.input = 'mouse';
         ws.pointer = e.pointerType === 'pen' || e.pointerType === 'touch' ? e.pointerType : 'mouse';
       }),
+      // (a button focused by a click, not by tab: enter and space type into the note, see Editor.key)
+      on('focusin', (e) => {
+        if (e.target instanceof HTMLButtonElement) e.target.dataset.clicked = ws.input === 'mouse' ? '1' : '';
+      }),
       on('copy', (e) => ws.ed.clipboard.copy(e, false)),
       on('cut', (e) => ws.ed.clipboard.copy(e, true)),
       on('paste', (e) => ws.ed.clipboard.paste(e)),

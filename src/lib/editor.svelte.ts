@@ -1362,8 +1362,9 @@ export class Editor {
     // Text fields (settings, config editor) handle their own keys (not the one that takes a
     // touch keyboard's typing for the page: see NotePane.svelte, the keyboard's field)
     if ((e.target instanceof HTMLTextAreaElement && !e.target.dataset.sink) || e.target instanceof HTMLInputElement) return;
-    // (a button reached with tab: enter and space press it, as anywhere else)
-    if (e.target instanceof HTMLButtonElement && (e.key === 'Enter' || e.key === ' ')) return;
+    // (a button reached with tab: enter and space press it, as anywhere else; one just clicked
+    // keeps the focus too, but typing after a click goes on into the note: see App's focusin)
+    if (e.target instanceof HTMLButtonElement && !e.target.dataset.clicked && (e.key === 'Enter' || e.key === ' ')) return;
     const k = keyName(e);
     if (!k) return;
     this.keys++;
