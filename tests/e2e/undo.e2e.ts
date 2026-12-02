@@ -77,3 +77,25 @@ test('a new note over one still fading stays in the same place; the old one does
   const mids = await page.locator('.undonote').evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().x + e.getBoundingClientRect().width / 2)));
   expect(new Set(mids).size).toBe(1);
 });
+
+test('undo while typing a formula puts the caret back where it was in it, and redo too', async ({ page }) => {
+  await open(page);
+  await fresh(page);
+  await type(page, '$x^2');
+  await page.keyboard.press('ArrowRight');
+  await type(page, '+1');
+  // (a pause: what's typed next is an undo step of its own)
+  await page.waitForTimeout(1200);
+  await type(page, '+y');
+  const caret = () => ed(page, (e) => ({ mode: e.mode, path: e.mc.path.length, off: e.mc.off, tex: (window as any).__nx.formulas()[0] }));
+  const before = await caret();
+  expect(before).toMatchObject({ mode: 'math', path: 0, off: 6 });
+  await page.keyboard.press('Control+z');
+  // (the formula as it was, the caret where it was then: after the +1, still in the formula)
+  expect(await caret()).toEqual({ mode: 'math', path: 0, off: 4, tex: 'x^{2}+1' });
+  await page.keyboard.type('0');
+  expect((await caret()).tex).toBe('x^{2}+10');
+  await page.keyboard.press('Control+z');
+  await page.keyboard.press('Control+y');
+  expect(await caret()).toMatchObject({ mode: 'math', off: 5, tex: 'x^{2}+10' });
+});

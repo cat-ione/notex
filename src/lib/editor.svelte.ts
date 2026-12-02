@@ -105,7 +105,8 @@ export type PaletteItem = { name: string; desc: string; draw?: boolean; rule?: t
 export type Spacer = { above?: number; below?: number };
 type Hint = { label: string; rect: Rect; act: () => void };
 /** An undo step: the document as it was, the caret then, and (`what`) what the step did, if it can't be seen. */
-type Snap = { doc: Doc; b: number; o: number; what?: string };
+/** (`mc`: where the caret was in a formula, the caret in one then) */
+type Snap = { doc: Doc; b: number; o: number; what?: string; mc?: MCursor };
 
 
 export const STORAGE_KEY = 'notex.doc.v1';
@@ -760,17 +761,38 @@ export class Editor {
     this.lastKind = kind;
     this.lastTime = now;
     this.markDirty();
-    this.undoStack.push({ doc: this.snapshot(), b: this.b, o: this.o });
+    this.undoStack.push({ doc: this.snapshot(), b: this.b, o: this.o, ...this.caretInMath() });
     if (this.undoStack.length > 500) this.undoStack.shift();
     this.redoStack = [];
   }
 
+  /** Where the caret is in a formula, for an undo step (none: it isn't in one). */
+  private caretInMath(): { mc?: MCursor } {
+    return this.mode === 'math' && this.mathItem ? { mc: { path: this.mc.path.map((st) => ({ ...st })), off: this.mc.off } } : {};
+  }
+
+  /**
+   * A caret kept with an undo step, in the formula as it is now: its path as far as the formula
+   * still has it, its place clamped to that row (null: the formula isn't one).
+   */
+  private caretIn(item: Item | undefined, mc: MCursor): MCursor | null {
+    if (item?.t !== 'm') return null;
+    const path: MCursor['path'] = [];
+    let row = item.root;
+    for (const st of mc.path) {
+      const node = row[st.i];
+      if (node?.k !== 'cmd' || !node.slots[st.s]) break;
+      path.push({ ...st });
+      row = node.slots[st.s];
+    }
+    return { path, off: path.length === mc.path.length ? Math.min(mc.off, row.length) : row.length };
+  }
 
   private restore(from: Snap[], to: Snap[], what: string) {
     const s = from.pop();
     if (!s) return this.flash(`nothing to ${what}`);
     const before = this.snapshot();
-    to.push({ doc: before, b: this.b, o: this.o, what: s.what });
+    to.push({ doc: before, b: this.b, o: this.o, what: s.what, ...this.caretInMath() });
     // Keep the live blocks that are unchanged (same snapshot) so they don't re-render;
     // only the blocks that differ are replaced (by copies: snapshots stay pristine).
     const live = new Map<Block, Block>();
@@ -790,9 +812,15 @@ export class Editor {
     this.lastKind = '';
     this.dirty = true;
     this.edits++;
-    // (while drawing, undo keeps drawing; what's selected may be gone)
+    // (while drawing, undo keeps drawing; what's selected may be gone; typing in a formula, the
+    // caret back where it was in it)
+    const mc = s.mc && this.mode !== 'sketch' ? this.caretIn(this.blk.items[this.o], s.mc) : null;
     if (this.mode === 'sketch') this.sketch.sel = this.sketch.sel.filter((id) => this.sketch.shapes().some((x) => x.id === id));
-    else this.setMode('text');
+    else if (mc) {
+      this.msel = null;
+      this.mc = mc;
+      if (this.mode !== 'math') this.setMode('math');
+    } else this.setMode('text');
     this.touch();
     this.tellUndo(what === 'redo', before, s.doc, s.what);
   }
