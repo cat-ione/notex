@@ -38,7 +38,16 @@ const shapes = (page: Page) => ed(page, (e) => JSON.parse(JSON.stringify(e.doc.b
 async function diagram(page: Page) {
   await type(page, B + 'diagram');
   await page.keyboard.press('Enter');
-  return (await page.locator('svg.canvas').last().boundingBox())!;
+  // (where it comes to rest: the page scrolls smoothly to it)
+  const svg = page.locator('svg.canvas').last();
+  let last = '';
+  for (;;) {
+    const box = (await svg.boundingBox())!;
+    const at = `${box.x},${box.y}`;
+    if (at === last) return box;
+    last = at;
+    await page.waitForTimeout(80);
+  }
 }
 
 test('the pen’s side button tapped: the tools round the pen; tapping one takes it', async ({ page }) => {
@@ -182,3 +191,4 @@ test('a pen has no ctrl to hold: the ring switches snapping to shapes off, and a
   const l2 = (await shapes(page))[1];
   expect([l2.a.x, l2.a.y]).toEqual([203, 43]);
 });
+

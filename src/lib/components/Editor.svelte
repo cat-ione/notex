@@ -27,6 +27,9 @@
   import { base } from '$app/paths';
   import { BOX_NAME, isFigure, type Block, type Char, type Item } from '$lib/model';
   import { listLabels } from '$lib/numbering';
+  import Help from './Help.svelte';
+  import Settings from './Settings.svelte';
+  import NotesPanel from './NotesPanel.svelte';
   import { highlight, preload, whenReady, type Tk } from '$lib/highlight';
   import { cellSpans, findTables } from '$lib/tables';
 
@@ -148,18 +151,19 @@
   });
 
   /**
-   * What's shown only when asked for (the panels, a graph's window), loaded then: not part of
-   * what the page loads first. Once the page is idle they're loaded anyway, so they open at once.
+   * What's shown only when asked for (a graph's window, a note's history), loaded then: not part
+   * of what the page loads first. Once the page is idle they're loaded anyway, so they open at
+   * once. (Not the panels the keys go to as they open, settings and the notes: keys typed before
+   * one had loaded would be lost.)
    */
   const panels = {
-    Help: () => import('./Help.svelte'),
-    Settings: () => import('./Settings.svelte'),
-    NotesPanel: () => import('./NotesPanel.svelte'),
     GraphEditor: () => import('./GraphEditor.svelte'),
     HistoryPanel: () => import('./HistoryPanel.svelte'),
   };
   onMount(() => {
-    const idle = (f: () => void) => ('requestIdleCallback' in window ? requestIdleCallback(f, { timeout: 4000 }) : setTimeout(f, 1500));
+    // (a few seconds in, and then once nothing else is happening: loading them takes the page a
+    // moment, which shouldn't be the moment something's being opened or drawn)
+    const idle = (f: () => void) => setTimeout(() => ('requestIdleCallback' in window ? requestIdleCallback(f, { timeout: 5000 }) : f()), 3000);
     idle(() => {
       for (const load of Object.values(panels)) void load();
       // (and the highlighter, if the note has code to colour: it's asked for as it's drawn)
@@ -723,11 +727,11 @@
   {/if}
 
   {#if ed.showNotes}
-    {#await panels.NotesPanel() then P}<P.default {ed} />{/await}
+    <NotesPanel {ed} />
   {/if}
 
   {#if ed.showSettings}
-    {#await panels.Settings() then P}<P.default {ed} />{/await}
+    <Settings {ed} />
   {/if}
 
   {#if ed.history.open}
@@ -743,7 +747,7 @@
   {#if ed.showHelp}
     <!-- svelte-ignore a11y_no_static_element_interactions -->
     <div class="help-wrap" transition:fade={{ duration: 120 }} onmousedown={(e) => e.target === e.currentTarget && (ed.showHelp = false)}>
-      {#await panels.Help() then P}<P.default {ed} />{/await}
+      <Help {ed} />
     </div>
   {/if}
 </div>
