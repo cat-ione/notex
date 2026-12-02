@@ -4,7 +4,7 @@
 // What it plots is read again from its label and the note's definitions (functions can't be
 // sent); the triangles go back without being copied, when the page needs them.
 
-import { definitions } from '../math/evaluate';
+import { definitions } from '../math/definitions';
 import { parsePlot, solidOf, type Solid, type Table, type View } from './plot';
 import { buildMesh, type Mesh } from './mesh3d';
 import { drawGraph, makeContext, type Ctx } from './gl3d';

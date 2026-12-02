@@ -13,7 +13,7 @@ import { toLatex, toLatexWrapped, type Wraps } from './math/latex';
 import { CMDS } from './math/defs';
 import { noteRuns, noteTex } from './labels';
 import { diagramTikz } from './sketch/tikz';
-import { definitions } from './math/evaluate';
+import { definitions } from './math/definitions';
 
 const ESC: Record<string, string> = {
   '\\': '\\textbackslash{}', '{': '\\{', '}': '\\}', '#': '\\#', $: '\\$', '%': '\\%', '&': '\\&',

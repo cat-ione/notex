@@ -1,8 +1,7 @@
-// Working a formula out (ctrl+enter in it): 2^{10} = gives 1024, and with what the note
-// defines earlier (a = 2, f(x) = x^2, A = a matrix), f(a) + 1 = gives 5 and A^{-1} = its
-// inverse. Read by math/read.ts; the value is written back as LaTeX, a fraction when it's one.
+// What a note defines (a = 2, f(x) = x^2, A = a matrix), for its graphs to use. Read by
+// math/read.ts.
 
-import { readTokens, relations, tokens, type Defs, type Mat, type Tok, type Value } from './read';
+import { readTokens, relations, tokens, type Defs, type Tok, type Value } from './read';
 
 /** A formula's LaTeX, with := and \coloneqq read as = (a definition). */
 const plain = (tex: string) => tex.replace(/:=|\\coloneqq\b/g, '=');
@@ -94,50 +93,3 @@ export function definitions(formulas: string[]): Defs {
 /** The formulas each set of definitions was made from (to make them again elsewhere, as in a worker). */
 const sources = new WeakMap<Defs, string[]>();
 export const definedFrom = (defs: Defs | null | undefined): string[] | null => (defs && sources.get(defs)) ?? null;
-
-/** An expression worked out with the note's definitions: its value, or what's wrong. */
-export function evaluate(tex: string, defs: Defs): { value: Value } | { error: string } {
-  try {
-    const ts = tokens(plain(tex));
-    if (!ts.length) return { error: 'nothing to work out' };
-    const r = readTokens(ts, 0, ts.length, { defs, eval: true });
-    const value = r.m ? r.m({}) : r.f({});
-    const bad = typeof value === 'number' ? Number.isNaN(value) : value.flat().some(Number.isNaN);
-    if (bad) return { error: 'it has no value (not a number there)' };
-    return { value };
-  } catch (e) {
-    return { error: (e as Error).message };
-  }
-}
-
-/** A number as LaTeX: whole, a fraction when it's one with a small bottom (unless `decimal`), else ten significant figures. */
-export function numberTex(x: number, decimal = false): string {
-  if (!Number.isFinite(x)) return x > 0 ? '\\infty' : '-\\infty';
-  const near = (a: number, b: number) => Math.abs(a - b) <= 1e-10 * Math.max(1, Math.abs(a));
-  if (Math.abs(x) < 1e-14) return '0';
-  if (Math.abs(x) < 1e15 && Math.round(x) !== 0 && near(x, Math.round(x))) return String(Math.round(x));
-  if (!decimal && Math.abs(x) < 1e6)
-    for (let q = 2; q <= 1000; q++) {
-      const p = Math.round(x * q);
-      if (p && near(x, p / q)) return `${p < 0 ? '-' : ''}\\frac{${Math.abs(p)}}{${q}}`;
-    }
-  const s = x.toPrecision(10);
-  const [m, e] = s.split('e');
-  const mant = m.includes('.') ? m.replace(/0+$/, '').replace(/\.$/, '') : m;
-  return e ? `${mant}\\times 10^{${Number(e)}}` : mant;
-}
-
-/** Whether LaTeX is a value as valueTex writes one (a formula's value worked out before: 5, -\frac{3}{4}, a matrix of them). */
-export function isValueTex(tex: string): boolean {
-  const t = tex.replace(/\s+/g, '');
-  const num = /^-?(\d+(\.\d+)?(\\times10\^\{-?\d+\})?|\\frac\{\d+\}\{\d+\}|\\infty)$/;
-  const m = /^\\begin\{pmatrix\}(.*)\\end\{pmatrix\}$/.exec(t);
-  return m ? m[1].split(/\\\\|&/).every((x) => num.test(x)) : num.test(t);
-}
-
-/** A value as LaTeX: a number (see numberTex), or a matrix written out. */
-export function valueTex(v: Value, decimal = false): string {
-  if (typeof v === 'number') return numberTex(v, decimal);
-  const m = v as Mat;
-  return `\\begin{pmatrix}${m.map((r) => r.map((x) => numberTex(x, decimal)).join(' & ')).join(' \\\\ ')}\\end{pmatrix}`;
-}

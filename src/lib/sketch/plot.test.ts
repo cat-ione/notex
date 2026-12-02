@@ -502,7 +502,7 @@ describe('graphs with letters: sliders, the note’s values, points and vector f
     expect(parsePlot(R`$y=k_{1}x+\alpha $`).sliders!.map((s) => s.name)).toEqual(['k_1', R`\alpha`]);
   });
   it('a line giving a letter a value is known to the others, not drawn; so are the note’s own', async () => {
-    const { definitions } = await import('../math/evaluate');
+    const { definitions } = await import('../math/definitions');
     const spec = parsePlot('a = 2\ny = ax');
     expect(spec.fns).toHaveLength(1);
     expect(spec.sliders).toBeUndefined();
@@ -709,33 +709,33 @@ describe('more in 3D', () => {
 
 describe('what a graph uses of the note’s definitions', () => {
   it('only what its formulas name: another definition changing leaves it as it was', async () => {
-    const { definitions } = await import('../math/evaluate');
+    const { definitions } = await import('../math/definitions');
     const before = definitions(['a=1', 'b=2']), after = definitions(['a=1', 'b=3']);
     expect(defsKey('y = a x', before)).toBe(defsKey('y = a x', after));
     expect(defsKey('y = b x', before)).not.toBe(defsKey('y = b x', after));
   });
 
   it('a function it uses, and what that function uses in turn', async () => {
-    const { definitions } = await import('../math/evaluate');
+    const { definitions } = await import('../math/definitions');
     const a = definitions(['c=1', 'f(x)=x^{2}+c']), b = definitions(['c=2', 'f(x)=x^{2}+c']);
     expect(defsKey('y = f(x)', a)).not.toBe(defsKey('y = f(x)', b));
     expect(defsKey('y = f(x)', a)).toContain('f(x)=');
   });
 
   it('a name with a subscript or a Greek letter is found by the letter it starts with', async () => {
-    const { definitions } = await import('../math/evaluate');
+    const { definitions } = await import('../math/definitions');
     expect(defsKey('y = a_1 x', definitions(['a_1=2']))).toContain('a_1=2');
     expect(defsKey(String.raw`y = \alpha x`, definitions([String.raw`\alpha=3`]))).toContain('=3');
   });
 
   it('a graph’s lines as math, in $…$, with letters run together (ax) and commands', async () => {
-    const { definitions } = await import('../math/evaluate');
+    const { definitions } = await import('../math/definitions');
     const label = String.raw`$y=\sin \left(ax\right)$`;
     expect(defsKey(label, definitions(['a=2']))).not.toBe(defsKey(label, definitions(['a=3'])));
   });
 
   it('no definitions, or none it names: nothing', async () => {
-    const { definitions } = await import('../math/evaluate');
+    const { definitions } = await import('../math/definitions');
     expect(defsKey('y = x', null)).toBe('');
     expect(defsKey('$y=x$', definitions(['a=1']))).toBe('');
   });

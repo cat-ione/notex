@@ -14,7 +14,7 @@ import type { FineDone, FineJob } from './solid.worker';
 import { buildMesh, type Mesh } from './mesh3d';
 import { drawGraph, makeContext, type Ctx, type Look3d } from './gl3d';
 export type { Look3d } from './gl3d';
-import { definedFrom } from '../math/evaluate';
+import { definedFrom } from '../math/definitions';
 import type { Box } from './shapes';
 
 /** Patches along each side of a surface drawn this way (the svg's 32, four times over; `QUICK_N` as it changes). */

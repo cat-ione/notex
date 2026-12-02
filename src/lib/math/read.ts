@@ -1,7 +1,7 @@
 // Expressions as typed math writes them (LaTeX), or as older notes have them in plain text,
 // read into functions that work them out: a small recursive-descent parser (no eval, as notes
 // come from anywhere). Graphs plot what it reads (sketch/plot.ts), and formulas are worked
-// out with it (math/evaluate.ts).
+// out with it (math/definitions.ts).
 
 /** An axis of a graph. */
 export type Axis = 'x' | 'y' | 'z';

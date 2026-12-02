@@ -20,7 +20,7 @@
 
 import type { Box } from './shapes';
 import { read, readTokens, relations, tokens, tupleOf, type Axis, type Defs, type Ev, type Read, type ReadOpts, type Scope, type Tok, type Var } from '../math/read';
-import { define } from '../math/evaluate';
+import { define } from '../math/definitions';
 
 export type { Axis };
 

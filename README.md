@@ -21,8 +21,6 @@ with a lecture, and you can draw arrows, boxes and notes directly on parts of an
   references that keep their numbers up to date. Fold sections, see an outline, and search
   across all your notes. Link notes with `[[a note]]` and tag them with `#tag`, and open notes
   and PDFs (a problem set) in panes side by side.
-- **Work it out.** Ctrl+Enter in a formula gives its value, using what the note defines
-  before it (`a = 2`, `f(x) = x^2`, matrices).
 - **Tables, diagrams and graphs.** Markdown tables that work like a spreadsheet, simple
   diagrams and flowcharts whose lines snap together and stay joined, and graphs of the functions, equations and inequalities you type in,
   parametric and polar curves too, in 2D or 3D. A graph is edited in a big window, like a

@@ -29,7 +29,7 @@ import * as C from './config';
 import { inkRects, measure, relTo, union, type Rect } from './geom';
 import * as M from './math/edit';
 import { CMDS, MATH_PALETTE, MATRICES } from './math/defs';
-import { definitions } from './math/evaluate';
+import { definitions } from './math/definitions';
 import { type MCursor, type MSelRange, type Step } from './math/latex';
 import { Sketcher, type Tool } from './sketch/sketcher.svelte';
 import type { Workspace } from './workspace.svelte';
