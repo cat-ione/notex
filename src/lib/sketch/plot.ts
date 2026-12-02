@@ -215,6 +215,44 @@ export const curveColor = (i: number, c: string | undefined, colors?: (string | 
   return [c ? `var(--ink-${c})` : 'var(--accent)', 'var(--ink-red)', 'var(--ink-green)', 'var(--ink-purple)', 'var(--ink-blue)'][i % 5];
 };
 
+/**
+ * What of the note's definitions a graph's formulas use, as a key: each by name with what it is
+ * (and what a function uses in turn). A graph is drawn again when this changes, not whenever a
+ * definition anywhere in the note does: typing a formula with an = in it redefines things on
+ * every key, and every graph drawn again each time (a 3D one most of all) made typing lag.
+ */
+export function defsKey(src: string, defs: Defs | null | undefined): string {
+  if (!defs || (!defs.vals.size && !defs.fns.size)) return '';
+  /**
+   * The names a text could use: its commands (\alpha: alpha), its words and each of their letters
+   * (ax may be a times x). More than it uses is only drawing again when it needn't; fewer would
+   * leave a graph as it was when what it uses changed. (A graph's lines are math in $…$, which
+   * reading them as formulas wouldn't take.)
+   */
+  const names = (text: string) => {
+    const out = new Set<string>();
+    for (const m of text.matchAll(/\\([A-Za-z]+)|([A-Za-z]+)/g)) {
+      if (m[1]) out.add(m[1]);
+      else for (const w of [m[2], ...m[2]]) out.add(w);
+    }
+    return out;
+  };
+  // (a definition's name as written, a_1 or \alpha: the letter or command it starts with)
+  const base = (k: string) => k.replace(/^\\/, '').replace(/[_^{].*$/, '');
+  const want = names(src), used = new Set<string>(), parts: string[] = [];
+  for (let grew = true; grew; ) {
+    grew = false;
+    for (const [k, v] of defs.vals)
+      if (!used.has(k) && want.has(base(k))) used.add(k), parts.push(`${k}=${JSON.stringify(v)}`), (grew = true);
+    for (const [k, f] of defs.fns)
+      if (!used.has(k) && want.has(base(k))) {
+        used.add(k), parts.push(`${k}(${f.params.join(',')})=${f.body.tex}`), (grew = true);
+        for (const n of names(f.body.tex)) want.add(n);
+      }
+  }
+  return parts.sort().join(';');
+}
+
 /** A graph's label read: what each line plots (or what's wrong with it), its ranges if set; with z, a 3D one. */
 export function parsePlot(src: string, ctx: PlotCtx = {}): PlotSpec {
   const lines: { raw: string; text: string }[] = [];

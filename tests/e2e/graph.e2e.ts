@@ -390,6 +390,38 @@ test('a graph uses what the note defines: a = 2 written before it is no slider',
   await expect(page.locator('svg.canvas .perr')).toHaveCount(0);
 });
 
+test('a graph is drawn again when what it uses is redefined, and not when another formula with an = is typed', async ({ page }) => {
+  await type(page, '$a=2$');
+  await page.keyboard.press('Enter');
+  await graph(page);
+  // (a wave: a changes its shape, whatever range it's drawn in)
+  await page.keyboard.type('y = sin(a x');
+  await page.keyboard.press('Escape');
+  const curve = page.locator('svg.canvas .pcurve').first();
+  await expect(curve).toHaveCount(1);
+  const steep = await curve.getAttribute('d');
+  // an unrelated formula typed after it, a key at a time: the curve is the very same element, as it was
+  // (out of drawing, back to the text: a click at the end of the first line)
+  const first = (await page.locator('.block').first().boundingBox())!;
+  await page.mouse.click(first.x + first.width - 6, first.y + first.height / 2);
+  await expect.poll(() => mode(page)).toBe('text');
+  const el = await curve.elementHandle();
+  await page.keyboard.press('Control+End');
+  await page.keyboard.press('Enter');
+  await type(page, '$E=mc^2');
+  await page.keyboard.press('Escape');
+  expect(await curve.getAttribute('d')).toBe(steep);
+  expect(await el!.evaluate((e) => e.isConnected)).toBe(true);
+  // a = 3: drawn again
+  await page.keyboard.press('Control+Home');
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('End');
+  await page.keyboard.press('Backspace');
+  await page.keyboard.type('3');
+  await page.keyboard.press('Escape');
+  await expect.poll(() => curve.getAttribute('d')).not.toBe(steep);
+});
+
 test('a point is a dot, and a vector field is arrows', async ({ page }) => {
   await graph(page);
   await page.keyboard.type('(1,2');

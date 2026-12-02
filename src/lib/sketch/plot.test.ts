@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { compile, curveColor, niceRange, pan3d, parsePlot, plotGeometry, rangeLine, solidOf, ticks, zoom3d } from './plot';
+import { compile, curveColor, defsKey, niceRange, pan3d, parsePlot, plotGeometry, rangeLine, solidOf, ticks, zoom3d } from './plot';
 
 describe('expressions in x', () => {
   it.each([
@@ -704,5 +704,39 @@ describe('more in 3D', () => {
     // (on the circle x² + y² = 2, at z = 2)
     for (const q of segs) for (const p of q.p) (expect(p[0] ** 2 + p[1] ** 2).toBeCloseTo(2, 1), expect(p[2]).toBeCloseTo(2, 1));
     expect(meet(false)).toHaveLength(0);
+  });
+});
+
+describe('what a graph uses of the note’s definitions', () => {
+  it('only what its formulas name: another definition changing leaves it as it was', async () => {
+    const { definitions } = await import('../math/evaluate');
+    const before = definitions(['a=1', 'b=2']), after = definitions(['a=1', 'b=3']);
+    expect(defsKey('y = a x', before)).toBe(defsKey('y = a x', after));
+    expect(defsKey('y = b x', before)).not.toBe(defsKey('y = b x', after));
+  });
+
+  it('a function it uses, and what that function uses in turn', async () => {
+    const { definitions } = await import('../math/evaluate');
+    const a = definitions(['c=1', 'f(x)=x^{2}+c']), b = definitions(['c=2', 'f(x)=x^{2}+c']);
+    expect(defsKey('y = f(x)', a)).not.toBe(defsKey('y = f(x)', b));
+    expect(defsKey('y = f(x)', a)).toContain('f(x)=');
+  });
+
+  it('a name with a subscript or a Greek letter is found by the letter it starts with', async () => {
+    const { definitions } = await import('../math/evaluate');
+    expect(defsKey('y = a_1 x', definitions(['a_1=2']))).toContain('a_1=2');
+    expect(defsKey(String.raw`y = \alpha x`, definitions([String.raw`\alpha=3`]))).toContain('=3');
+  });
+
+  it('a graph’s lines as math, in $…$, with letters run together (ax) and commands', async () => {
+    const { definitions } = await import('../math/evaluate');
+    const label = String.raw`$y=\sin \left(ax\right)$`;
+    expect(defsKey(label, definitions(['a=2']))).not.toBe(defsKey(label, definitions(['a=3'])));
+  });
+
+  it('no definitions, or none it names: nothing', async () => {
+    const { definitions } = await import('../math/evaluate');
+    expect(defsKey('y = x', null)).toBe('');
+    expect(defsKey('$y=x$', definitions(['a=1']))).toBe('');
   });
 });

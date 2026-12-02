@@ -10,8 +10,6 @@
   const due = new Map<ShapeId, { key: string; release: () => void; timer?: ReturnType<typeof setTimeout> }>();
   /** (one more fine drawing is ready: the graphs are drawn again) */
   const fineReady = $state({ n: 0 });
-  /** The note's definitions the fine pictures were drawn with. */
-  const fineWith: { defs: unknown } = { defs: undefined };
 </script>
 
 <script lang="ts">
@@ -19,7 +17,7 @@
   // lines with their heads, boxes, ellipses, diamonds and their labels; the selection and its
   // handles; the shape being drawn and the selection rectangle; graphs of functions.
   import type { Id } from '$lib/model';
-  import { compile, curveColor, parsePlot, solidReady, type PlotSpec, type Table, type View, sliderName, sliderValue, plot3dGeometry, plotGeometry, VIEW, type Plot3dGeom, type PlotGeom, type Slider } from '$lib/sketch/plot';
+  import { compile, curveColor, defsKey, parsePlot, solidReady, type PlotSpec, type Table, type View, sliderName, sliderValue, plot3dGeometry, plotGeometry, VIEW, type Plot3dGeom, type PlotGeom, type Slider } from '$lib/sketch/plot';
   import type { Defs } from '$lib/math/read';
   import { onMount } from 'svelte';
   import { cssRgb, GL_N, OPACITY, QUICK_N, gl3d, hold, makeFine, onLook, paint3d, ratio, render3d, type Look3d } from '$lib/sketch/render3d';
@@ -103,12 +101,10 @@
   onMount(() => onLook(() => themed++));
   const plots = new Map<string, Laid>();
   const fine = fineDrawn as Map<string, Laid>;
-  /** The definitions the graphs kept were drawn with (others: drawn afresh). */
-  let drawnWith: Defs | null = null;
   function plotOf(s: Shape & { x: number; y: number; w: number; h: number; label?: string; view?: [number, number]; params?: Record<string, number>; colors?: (string | null)[]; opacity?: number; hidden?: boolean[]; tables?: Table[]; contours?: boolean; meets?: boolean }, turned = false): Laid {
     const read = () => parsePlot(s.label ?? '', { defs, values: s.params, hidden: s.hidden, tables: s.tables, meets: s.meets });
     const box = { x: s.x, y: s.y, w: s.w, h: s.h }, view = s.view ?? VIEW;
-    const key = `${s.label ?? ''}|${s.x},${s.y},${s.w},${s.h}|${s.view ?? ''}|${s.params ? JSON.stringify(s.params) : ''}|${s.color ?? ''}|${s.colors ?? ''}|${s.opacity ?? ''}|${s.hidden ?? ''}|${s.tables ? JSON.stringify(s.tables) : ''}|${s.contours ?? ''}|${s.meets ?? ''}|${themed}`;
+    const key = `${s.label ?? ''}|${s.x},${s.y},${s.w},${s.h}|${s.view ?? ''}|${s.params ? JSON.stringify(s.params) : ''}|${s.color ?? ''}|${s.colors ?? ''}|${s.opacity ?? ''}|${s.hidden ?? ''}|${s.tables ? JSON.stringify(s.tables) : ''}|${s.contours ?? ''}|${s.meets ?? ''}|${themed}|${defsKey(s.label ?? '', defs)}`;
     /** How a 3D graph is drawn: its functions' colours as the theme has them, and how see-through it is. */
     const look: Look3d = { rgb: (i) => cssRgb(curveColor(i, s.color, s.colors)), opacity: s.opacity ?? OPACITY, contours: s.contours ? 12 : 0 };
     /**
@@ -162,9 +158,8 @@
       const legend = spec.fns.flatMap((f, i) => (f.hidden ? [] : [{ line: f.line, i }])), sliders = spec.sliders ?? [];
       return spec.three ? three(spec, true) : { ...plotGeometry(spec, s), legend, sliders };
     }
-    if (defs !== drawnWith) plots.clear(), (drawnWith = defs);
-    // (the fine pictures, every diagram's: drawn again only once the note's definitions change)
-    if (defs !== fineWith.defs) fine.clear(), (fineWith.defs = defs);
+    // (kept, the plain ones and the fine pictures, every diagram's, by their key: it has the
+    // definitions they use, so they're drawn again only when those change)
     void fineReady.n;
     const done = fine.get(key);
     if (done) return done;

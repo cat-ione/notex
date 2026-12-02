@@ -267,14 +267,24 @@ export class MathTyping {
     return untrack(() => this.graphDefs());
   });
   private defsMemo: { edits: number; key: string; defs: Defs | null } | null = null;
+  /** Each formula's LaTeX, by its snapshot (shared while its line is unchanged: see Editor.snapshot). */
+  private texOf = new WeakMap<MRow, string>();
   private graphDefs(): Defs | null {
     const memo = this.defsMemo;
     if (memo?.edits === this.ed.edits) return memo.defs;
-    const graphs = this.ed.doc.blocks.some((b) => b.shapes?.some((s) => s.k === 'plot')) || !!this.ed.doc.ink?.some((s) => s.k === 'plot');
+    // (read from the note's snapshot: plain copies, only the lines edited copied afresh, which on
+    // every key is far quicker than reading every formula of the live note)
+    const doc = this.ed.snapshot();
+    const graphs = doc.blocks.some((b) => b.shapes?.some((s) => s.k === 'plot')) || !!doc.ink?.some((s) => s.k === 'plot');
     const fs: string[] = [];
     if (graphs)
-      for (const blk of this.ed.doc.blocks)
-        for (const it of blk.items) if (it.t === 'm' && it.root.some((n) => n.k === 'sym' && n.v === '=')) fs.push(toLatex(it.root));
+      for (const blk of doc.blocks)
+        for (const it of blk.items)
+          if (it.t === 'm' && it.root.some((n) => n.k === 'sym' && n.v === '=')) {
+            let tex = this.texOf.get(it.root);
+            if (tex === undefined) this.texOf.set(it.root, (tex = toLatex(it.root)));
+            fs.push(tex);
+          }
     const key = graphs ? fs.join('\n') : '';
     const defs = !graphs ? null : memo?.key === key && memo.defs ? memo.defs : definitions(fs);
     this.defsMemo = { edits: this.ed.edits, key, defs };
