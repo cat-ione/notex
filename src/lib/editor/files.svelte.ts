@@ -6,7 +6,8 @@ import * as F from '../files';
 import * as L from '../library';
 import { unzip } from '../zip';
 import { pdfPages, slideBlocks, slidesDoc, type Page } from '../slides';
-import { block, uid } from '../model';
+import { block, uid, type Doc } from '../model';
+import { docToMarkdown } from '../mdfile';
 import type { Editor } from '../editor.svelte';
 import { STORAGE_KEY } from '../editor.svelte';
 
@@ -264,5 +265,16 @@ export class NoteFiles {
   async newNote() {
     if (!(await this.okToReplace())) return;
     this.ed.load({ blocks: [block()], arrows: [], marks: [] }, { path: null, name: 'untitled', ...(F.isDesktop() ? {} : { id: uid() }) });
+  }
+
+  /** \markdown: a copy of the note saved as a markdown file (drawings aren't in it: said so). */
+  async saveMarkdownCopy() {
+    const { text, lost } = docToMarkdown($state.snapshot(this.ed.doc) as Doc, this.ed.numbering);
+    try {
+      const where = await F.saveMarkdown(this.ed.file.name, text);
+      if (where) this.ed.flash(`saved ${F.baseName(where)}.md${lost ? ` (without its ${lost === 1 ? 'drawing' : `${lost} drawings`}, which markdown can't hold)` : ''}`);
+    } catch (e) {
+      this.ed.flash(`couldn't save: ${e}`);
+    }
   }
 }

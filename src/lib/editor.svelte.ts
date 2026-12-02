@@ -18,15 +18,14 @@
 import { tick, untrack } from 'svelte';
 import { type ArrowGeo } from './arrows';
 import { INKS, type MarkGeo } from './marks';
-import { inlineItems, parsePaste, type PastedBlock } from './paste';
+import { inlineItems } from './paste';
 import { docToMarkdown } from './mdfile';
 import { BOLD, CODE, HIGHLIGHT, ITALIC, LINK, MARK, OBJ, STRIKE, TAG, closesFence, fenceOf, headingOf, parseInline, ruleBlock, unnumberedOf, type Link, type Tag } from './markdown';
 import { settingsOf, withMarkdown, type FileParts } from './format';
 import { welcomeDoc } from './welcome';
-import { imageSrc, pickImageFiles } from './images';
 import * as F from './files';
 import * as L from './library';
-import { cellSpans, findTables, isWall, rowMarkdown, separatorLine, wall } from './tables';
+import { cellSpans, findTables, isWall, wall } from './tables';
 import * as C from './config';
 import { inkRects, measure, relTo, union, type Rect } from './geom';
 import * as M from './math/edit';
@@ -50,9 +49,10 @@ import { Drawings } from './editor/drawings.svelte';
 import { Finder } from './editor/find.svelte';
 import { Links } from './editor/links.svelte';
 import { Sections } from './editor/sections.svelte';
+import { Clipboard } from './editor/clipboard.svelte';
 import { Tables } from './editor/tables.svelte';
 import { labelled } from './sketch/shapes';
-import { block, BOX_NAME, ch, chars, cloneRow, cmd, isFigure, isListKind, isRefItem, MAX_INDENT, math, plainCopy, NUMBERED_BOX, OWN_COUNT, sym, uid, type BoxKind, type MSym, type Attach, type Char, type Block, type Mark, type MarkKind, type BlockKind, type Doc, type Id, type Item, type MathItem, type MCmd, type MRow } from './model';
+import { block, BOX_NAME, ch, chars, cmd, isFigure, isListKind, isRefItem, MAX_INDENT, math, plainCopy, NUMBERED_BOX, OWN_COUNT, sym, uid, type BoxKind, type MSym, type Attach, type Char, type Block, type Mark, type MarkKind, type BlockKind, type Doc, type Id, type Item, type MathItem, type MCmd, type MRow } from './model';
 import { GIVEN, headingNumbers, numberLabels, parseMarker, type Numbering } from './numbering';
 
 export type Mode = 'text' | 'math' | 'pick' | 'style' | 'hint' | 'palette' | 'sketch';
@@ -164,6 +164,7 @@ export class Editor {
   finder = new Finder(this);
   links = new Links(this);
   sections = new Sections(this);
+  clipboard = new Clipboard(this);
   drawings = new Drawings(this);
   menus = new Menus(this);
   noteEd = new NoteTyping(this);
@@ -382,8 +383,6 @@ export class Editor {
   private lastTime = 0;
   private msgTimer: ReturnType<typeof setTimeout> | undefined;
   dragging = false;
-  /** Last internal copy, so pasting it back keeps math intact. */
-  private clip: { text: string; blocks: Item[][] } | null = null;
 
   constructor() {
     try {
@@ -1078,7 +1077,7 @@ export class Editor {
     this.o = p.o;
   }
 
-  private selectedItems(): Item[][] {
+  selectedItems(): Item[][] {
     const r = this.selection;
     if (!r) return [];
     const out: Item[][] = [];
@@ -1114,188 +1113,6 @@ export class Editor {
     this.setMode('text');
   }
 
-  // ───────────────────────── clipboard ─────────────────────────
-
-  /** Handle a DOM copy/cut event. */
-  copy(e: ClipboardEvent, cut: boolean) {
-    if (this.mode === 'sketch') {
-      if (this.sketch.editing) return;
-      this.sketch.copy(e, cut);
-      return this.touch();
-    }
-    // (what's selected in the palette's query)
-    if (this.mode === 'palette') {
-      const text = this.commands.queryCopy(cut);
-      if (text) e.clipboardData?.setData('text/plain', text);
-      return void e.preventDefault();
-    }
-    const range = this.mathSelRange;
-    if (this.mode === 'math' && range) {
-      // Part of a formula: copy it as LaTeX, which pastes back as structure.
-      const root = this.mathItem!.root;
-      const nodes = M.rowAt(root, range.path).slice(range.s, range.e);
-      e.clipboardData?.setData('text/plain', `$${toLatex(nodes)}$`);
-      e.preventDefault();
-      if (cut) {
-        this.checkpoint();
-        M.takeRange(root, this.mc, range.s, range.e);
-        this.msel = null;
-      }
-      this.touch();
-      return;
-    }
-    if (this.mode !== 'text' || !this.selection) return;
-    const blocks = this.selectedItems();
-    const r = this.selection;
-    const cs = this.tables.cellSelection;
-    const cellText = (items: Item[]) => itemsToText(items).replace(/\|/g, '\\|');
-    let text: string;
-    if (cs) {
-      // cells: a markdown table of them
-      const lines: string[] = [];
-      for (let b = cs.rows[0]; b <= cs.rows[1]; b++) {
-        const items = this.doc.blocks[b].items;
-        const cells = cellSpans(items).slice(cs.cols[0], cs.cols[1] + 1);
-        lines.push(`| ${cells.map(([s, e]) => cellText(items.slice(s, e))).join(' | ')} |`);
-        if (b === cs.rows[0]) lines.push(separatorLine((this.doc.blocks[cs.table].aligns ?? []).slice(cs.cols[0], cs.cols[1] + 1), cells.length));
-      }
-      text = lines.join('\n');
-    } else {
-      // whole rows among other lines: their markdown (a header with its separator line)
-      text = blocks
-        .map((items, i) => {
-          const blk = this.doc.blocks[r.s.b + i];
-          if (blk?.kind !== 'tr' || r.s.b === r.e.b) return itemsToText(items);
-          const line = rowMarkdown(blk.items, itemsToText);
-          return blk.head ? `${line}\n${separatorLine(blk.aligns ?? [], cellSpans(blk.items).length)}` : line;
-        })
-        .join('\n');
-    }
-    e.clipboardData?.setData('text/plain', text);
-    e.preventDefault();
-    // (tables paste back from their markdown)
-    const rows = cs || blocks.some((_, i) => this.doc.blocks[r.s.b + i]?.kind === 'tr');
-    this.clip = rows ? null : { text, blocks: $state.snapshot(blocks) as Item[][] };
-    if (cut) {
-      this.checkpoint();
-      this.deleteSelection();
-    }
-    this.touch();
-  }
-
-  /** Handle a DOM paste event. */
-  paste(e: ClipboardEvent) {
-    const text = e.clipboardData?.getData('text/plain') ?? '';
-    if (this.mode === 'sketch' && this.sketch.editing) return;
-    e.preventDefault();
-    if (this.mode === 'sketch') return void (this.sketch.paste(text), this.touch());
-    // (into the palette's query, on one line)
-    if (this.mode === 'palette') return void this.commands.queryType(text.replace(/\s*\r?\n\s*/g, ' ').trim());
-    // an image (a screenshot, one copied from a page): as an image
-    const files = [...(e.clipboardData?.files ?? [])].filter((f) => f.type.startsWith('image/'));
-    if (files.length && !this.noteEd.note && this.mode !== 'math') return void this.insertImages(files);
-    this.pasteText(text);
-  }
-
-  // ── images ──
-
-  /** Files dropped on the page: images go where they were dropped. */
-  dropFiles(e: DragEvent) {
-    const all = [...(e.dataTransfer?.files ?? [])];
-    // a note, a markdown or a LaTeX file dropped on the page: opened
-    const note = all.find((f) => F.isForeign(f.name) || f.name.toLowerCase().endsWith(`.${F.EXT}`));
-    if (note) {
-      e.preventDefault();
-      void this.openDropped(note);
-      return;
-    }
-    const files = all.filter((f) => f.type.startsWith('image/'));
-    if (!files.length) return;
-    e.preventDefault();
-    this.withFrame(() => {
-      if (this.noteEd.note) this.noteEd.commitNote();
-      if (this.mode !== 'text') this.setMode('text');
-      const h = this.mouse.hitTest(e.clientX, e.clientY);
-      if (h) (this.b = h.pos.b), (this.o = h.pos.o), (this.anchor = null);
-    });
-    void this.insertImages(files);
-  }
-
-  /** A note, markdown or LaTeX file dropped on the page: opened as a note (kept in the browser, or unsaved on the desktop). */
-  private async openDropped(f: File) {
-    let doc: Doc;
-    try {
-      doc = await F.readDoc(f.name, await f.text());
-    } catch (e) {
-      return this.flash(`couldn't open ${f.name}: ${e}`);
-    }
-    if (!(await this.files.okToReplace())) return;
-    this.load(doc, { path: null, name: F.baseName(f.name), ...(F.isDesktop() ? {} : { id: uid() }) });
-    if (!F.isDesktop()) await this.files.keepInBrowser();
-  }
-
-  /** \markdown: a copy of the note saved as a markdown file (drawings aren't in it: said so). */
-  async saveMarkdownCopy() {
-    const { text, lost } = docToMarkdown($state.snapshot(this.doc) as Doc, this.numbering);
-    try {
-      const where = await F.saveMarkdown(this.file.name, text);
-      if (where) this.flash(`saved ${F.baseName(where)}.md${lost ? ` (without its ${lost === 1 ? 'drawing' : `${lost} drawings`}, which markdown can't hold)` : ''}`);
-    } catch (e) {
-      this.flash(`couldn't save: ${e}`);
-    }
-  }
-
-  /** \image: choose image files to put in at the caret. */
-  async chooseImages() {
-    const files = await pickImageFiles();
-    if (files.length) await this.insertImages(files);
-  }
-
-  /**
-   * Put images in at the caret, each a block of its own (an empty line becomes them;
-   * a line with text is split around them), and carry on typing after them.
-   */
-  async insertImages(files: Blob[]) {
-    const got: { src: string; w: number }[] = [];
-    for (const f of files) {
-      try {
-        got.push(await imageSrc(f));
-      } catch {
-        this.flash("couldn't read that image");
-      }
-    }
-    if (!got.length || this.noteEd.note) return;
-    this.withFrame(() => {
-      if (this.mode === 'math') this.exitMath(true);
-      if (this.mode !== 'text') this.setMode('text');
-      this.checkpoint();
-      this.deleteSelection();
-      const blk = this.blk;
-      const imgs = got.map(({ src, w }) => Object.assign(block([], 'img'), { src, w }));
-      const blocks = this.doc.blocks;
-      if (!blk.items.length && !isFigure(blk.kind)) {
-        // an empty line: the images, then the line to go on typing on
-        blocks.splice(this.b, 0, ...imgs);
-        this.b += imgs.length;
-      } else if (this.o === 0 && !isFigure(blk.kind)) {
-        blocks.splice(this.b, 0, ...imgs);
-        this.b += imgs.length;
-      } else {
-        const rest = blk.items.splice(this.o);
-        blocks.splice(this.b + 1, 0, ...imgs, block(rest));
-        this.b += imgs.length + 1;
-        this.o = 0;
-      }
-      this.o = 0;
-      this.anchor = null;
-      this.touch();
-    });
-  }
-
-  /**
-   * Put a figure block (a diagram) at the caret: on an empty line, there; at a line's start,
-   * before it; otherwise the line is split round it. One undo step.
-   */
   /** Blocks put in after the caret's (in place of an empty line), the caret on the first line after the first (one undo step). */
   insertBlocks(blocks: Block[]) {
     if (!blocks.length) return;
@@ -1314,6 +1131,10 @@ export class Editor {
     });
   }
 
+  /**
+   * Put a figure block (a diagram) at the caret: on an empty line, there; at a line's start,
+   * before it; otherwise the line is split round it. One undo step.
+   */
   insertBlock(fig: Block) {
     this.withFrame(() => {
       if (this.mode === 'math') this.exitMath(true);
@@ -1348,80 +1169,6 @@ export class Editor {
     this.anchor = null;
   }
 
-  /** Width of an image block, by hand (the mouse on its corner, or Alt+← →). */
-  setImageWidth(b: number, w: number, step = false) {
-    const blk = this.doc.blocks[b];
-    if (blk?.kind !== 'img') return;
-    // (its width at no zoom: the page's too)
-    const max = (this.page?.clientWidth ?? 2000) / this.zoom;
-    this.withFrame(() => {
-      if (step) this.checkpoint('style');
-      blk.w = Math.round(Math.max(40, Math.min(max, w)));
-      this.touch();
-    });
-  }
-
-  /** Start resizing an image by hand: the caret goes to it (one undo step for the drag). */
-  beginImageResize(b: number) {
-    this.withFrame(() => {
-      if (this.noteEd.note) this.noteEd.commitNote();
-      this.setMode('text');
-      this.b = b;
-      this.o = this.doc.blocks[b].items.length;
-      this.anchor = null;
-      this.checkpoint();
-      this.touch();
-    });
-  }
-
-  /** Paste text at the caret (into the formula or note being edited, if any). */
-  pasteText(text: string) {
-    // a note is one line
-    if (this.noteEd.note) text = text.replace(/\s*\r?\n\s*/g, ' ');
-    if (this.mode === 'math') {
-      this.checkpoint();
-      const range = this.mathSelRange;
-      if (range) M.takeRange(this.mathItem!.root, this.mc, range.s, range.e);
-      this.msel = null;
-      M.insertParsed(this.mathItem!.root, this.mc, parseLatex(text));
-      this.touch();
-      return;
-    }
-    if (this.mode !== 'text') return;
-    this.checkpoint();
-    this.deleteSelection();
-    if (this.tables.tableRow()) return this.tables.pasteInTable(text);
-    if (this.blk.kind === 'p' && this.b !== NOTE_B && this.tables.pasteTable(text)) return;
-    // our own copy comes back as it was; anything else is read for its math and markdown
-    const blocks: PastedBlock[] =
-      this.blk.kind === 'code'
-        ? text.replace(/\r\n?/g, '\n').replace(/\t/g, '  ').split('\n').map((l) => ({ kind: 'p', items: chars(l) }))
-        : this.clip && this.clip.text === text
-          ? this.clip.blocks.map((items) => ({ kind: 'p', items: items.map(cloneItem) }))
-          : parsePaste(text);
-    const blk = this.blk;
-    // pasted onto an empty line: it takes the first pasted line's kind (a heading, a list item)
-    if (!blk.items.length && blocks.length > 1 && this.b !== NOTE_B) {
-      blk.kind = blocks[0].kind;
-      if (blocks[0].indent) blk.indent = blocks[0].indent;
-      if (blocks[0].marker) blk.marker = blocks[0].marker;
-    }
-    const tail = blk.items.splice(this.o);
-    blk.items.push(...blocks[0].items);
-    if (blocks.length === 1) {
-      this.o += blocks[0].items.length;
-      blk.items.push(...tail);
-    } else {
-      const rest = blocks.slice(1).map((p) => Object.assign(block(p.items, p.kind), p.indent ? { indent: p.indent } : {}, p.marker ? { marker: p.marker } : {}));
-      const last = rest[rest.length - 1];
-      this.o = last.items.length;
-      last.items.push(...tail);
-      this.doc.blocks.splice(this.b + 1, 0, ...rest);
-      this.b += rest.length;
-    }
-    this.derive(this.b - blocks.length, this.b + 1);
-    this.touch();
-  }
 
   // ───────────────────────── mouse ─────────────────────────
 
@@ -1705,7 +1452,7 @@ export class Editor {
       case 'Escape': this.anchor = null; return true;
       case 'A-Up': case 'A-Down': this.moveBlocks(k === 'A-Up' ? -1 : 1); return true;
       case 'A-Left': case 'A-Right':
-        if (blk.kind === 'img') this.setImageWidth(this.b, (blk.w ?? 400) * (k === 'A-Right' ? 1.1 : 1 / 1.1), true);
+        if (blk.kind === 'img') this.clipboard.setImageWidth(this.b, (blk.w ?? 400) * (k === 'A-Right' ? 1.1 : 1 / 1.1), true);
         return true;
       case 'C-a': this.selectAll(); return true;
       case 'C-z': this.undo(); return true;
@@ -2988,14 +2735,8 @@ export const SPACES = new Set(['\\,', '\\:', '\\;', '\\!', '\\ ', '\\quad', '\\q
 export const isSpace = (it: { t: string; ch?: string }) => it.t === 'c' && /\s/.test(it.ch!);
 export const cmpPos = (a: Pos, b: Pos) => a.b - b.b || a.o - b.o;
 
-const cloneItem = (it: Item): Item => (it.t === 'c' ? { ...it, id: uid() } : { ...it, id: uid(), root: cloneRow(it.root) });
-
 /** The characters of some items, with anything else as a NUL. */
 export const plainText = (items: Item[]) => items.map((i) => (i.t === 'c' ? i.ch : '\0')).join('');
-
-function itemsToText(items: Item[]): string {
-  return items.map((it) => (it.t === 'c' ? it.ch : it.display ? `$$${toLatex(it.root)}$$` : `$${toLatex(it.root)}$`)).join('');
-}
 
 /** Plain text where `$...$` / `$$...$$` spans become math items. */
 export const textWithMath = inlineItems;

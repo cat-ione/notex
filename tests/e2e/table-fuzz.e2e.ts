@@ -117,7 +117,7 @@ async function step(page: Page, r: () => number): Promise<string> {
     return `drag ${Math.round(pt.x)},${Math.round(pt.y)} → ${Math.round(to.x)},${Math.round(to.y)}`;
   }
   const text = pick(['pasted', 'two\nlines', 'a|b', '| p | q |\n| - | - |\n| 1 | 2 |']);
-  await page.evaluate((t) => (window as any).__nx.ed.paste({ clipboardData: { getData: (k: string) => (k === 'text/plain' ? t : ''), types: ['text/plain'], files: [] }, preventDefault() {} }), text);
+  await page.evaluate((t) => (window as any).__nx.ed.clipboard.paste({ clipboardData: { getData: (k: string) => (k === 'text/plain' ? t : ''), types: ['text/plain'], files: [] }, preventDefault() {} }), text);
   return `paste ${JSON.stringify(text)}`;
 }
 

@@ -466,11 +466,11 @@ test('shapes copy and paste as shapes, joined lines with them', async ({ page })
   await page.keyboard.press('Control+a');
   const copied = await page.evaluate(() => {
     let got = '';
-    (window as any).__nx.ed.copy({ clipboardData: { setData: (_: string, t: string) => (got = t) }, preventDefault() {} }, false);
+    (window as any).__nx.ed.clipboard.copy({ clipboardData: { setData: (_: string, t: string) => (got = t) }, preventDefault() {} }, false);
     return got;
   });
   expect(JSON.parse(copied).shapes).toHaveLength(3);
-  await page.evaluate((t) => (window as any).__nx.ed.paste({ clipboardData: { getData: () => t, files: [] }, preventDefault() {} }), copied);
+  await page.evaluate((t) => (window as any).__nx.ed.clipboard.paste({ clipboardData: { getData: () => t, files: [] }, preventDefault() {} }), copied);
   const list = await shapes(page);
   expect(list).toHaveLength(6);
   const line2 = list[5];

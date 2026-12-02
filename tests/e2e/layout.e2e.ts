@@ -118,12 +118,12 @@ test('after a long paste, the caret is drawn where it is, once what was pasted i
     const e = (window as any).__nx.ed;
     e.selectAll();
     let t = '';
-    e.copy({ clipboardData: { setData: (k: string, v: string) => void (k === 'text/plain' && (t = v)) }, preventDefault() {} }, false);
+    e.clipboard.copy({ clipboardData: { setData: (k: string, v: string) => void (k === 'text/plain' && (t = v)) }, preventDefault() {} }, false);
     return t;
   });
   expect(all.length).toBeGreaterThan(2000);
   await page.keyboard.press('Control+End');
-  await page.evaluate((t) => (window as any).__nx.ed.paste({ clipboardData: { getData: (k: string) => (k === 'text/plain' ? t : ''), types: ['text/plain'], files: [] }, preventDefault() {} }), all);
+  await page.evaluate((t) => (window as any).__nx.ed.clipboard.paste({ clipboardData: { getData: (k: string) => (k === 'text/plain' ? t : ''), types: ['text/plain'], files: [] }, preventDefault() {} }), all);
   // (the caret glides to where it goes; then it's on the character before it)
   const off = () =>
     page.evaluate(() => {

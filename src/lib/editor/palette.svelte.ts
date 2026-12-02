@@ -501,7 +501,7 @@ export class Palette {
       { name: 'graph', desc: 'insert a graph of functions or equations, like y = sin x or x^2 + y^2 = 1 (g in a diagram)', run: () => this.ed.sketch.insertGraph() },
       { name: 'sketch', desc: `${this.ed.sketch.on?.kind === 'free' ? 'stop drawing' : 'draw'} on the note (a pen always can)  ctrl+shift+d`, run: () => this.ed.sketch.toggleFree() },
       ...(this.ed.tables.tableRow() ? TABLE_ACTIONS.map(([what, name, desc]) => ({ name, desc, run: () => this.ed.tables.tableCommand(what), tags: 'table' })) : []),
-      { name: 'image', desc: 'insert an image (or paste / drop one)', run: () => void this.ed.chooseImages() },
+      { name: 'image', desc: 'insert an image (or paste / drop one)', run: () => void this.ed.clipboard.chooseImages() },
       { name: 'inlinecode', desc: 'inline code  ctrl+e', run: () => this.ed.toggleStyle('c'), keep: true },
       { name: 'strikethrough', desc: 'strike text out ~~…~~  ctrl+shift+x', run: () => this.ed.toggleStyle('s'), keep: true },
       { name: 'texthighlight', desc: 'highlight text ==…==  ctrl+shift+h', run: () => this.ed.toggleStyle('h'), keep: true },
@@ -537,7 +537,7 @@ export class Palette {
       { name: 'config', desc: 'edit the config file', run: () => this.ed.editConfig() },
       // (the LaTeX writer, TikZ for drawings and all: loaded when first asked for)
       { name: 'export', desc: 'copy the note as LaTeX', run: async () => this.ed.copyText((await import('../export')).docToLatex($state.snapshot(this.ed.doc) as Doc, this.ed.numbering), 'LaTeX') },
-      { name: 'markdown', desc: 'save a copy as markdown (.md), for Obsidian and the like', run: () => void this.ed.saveMarkdownCopy() },
+      { name: 'markdown', desc: 'save a copy as markdown (.md), for Obsidian and the like', run: () => void this.ed.files.saveMarkdownCopy() },
       { name: 'copymarkdown', desc: 'copy the note as markdown', run: () => this.ed.copyText(docToMarkdown($state.snapshot(this.ed.doc) as Doc, this.ed.numbering).text, 'markdown') },
       { name: 'savepdf', desc: 'save as a PDF file  ctrl+p', run: () => this.ed.paper.exportPdf(), tags: 'export print' },
       { name: 'json', desc: 'copy the note as JSON', run: () => this.ed.copyText(JSON.stringify($state.snapshot(this.ed.doc)), 'JSON') },

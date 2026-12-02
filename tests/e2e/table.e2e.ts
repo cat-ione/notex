@@ -29,7 +29,7 @@ const selected = (page: Page) =>
     return e.doc.blocks[s.s.b].items.slice(s.s.o, s.e.o).map((i: any) => i.ch).join('');
   });
 const paste = (page: Page, t: string) =>
-  page.evaluate((t) => (window as any).__nx.ed.paste({ clipboardData: { getData: (k: string) => (k === 'text/plain' ? t : ''), types: ['text/plain'], files: [] }, preventDefault() {} }), t);
+  page.evaluate((t) => (window as any).__nx.ed.clipboard.paste({ clipboardData: { getData: (k: string) => (k === 'text/plain' ? t : ''), types: ['text/plain'], files: [] }, preventDefault() {} }), t);
 
 /** Above, a table (a | b over 1 | 2 and 3 | 4), below; the caret in "a". */
 async function table(page: Page) {
@@ -276,7 +276,7 @@ test('copied cells paste as a markdown table', async ({ page }) => {
   const copied = await page.evaluate(() => {
     let out = '';
     const ev = { clipboardData: { setData: (_: string, t: string) => (out = t) }, preventDefault() {} };
-    (window as any).__nx.ed.copy(ev, false);
+    (window as any).__nx.ed.clipboard.copy(ev, false);
     return out;
   });
   expect(copied).toBe('| 1 | 2 |\n| --- | --- |\n| 3 | 4 |');

@@ -206,9 +206,9 @@
       on('pointerup', (e) => ed.sketch.pointerUp(e)),
       on('pointercancel', (e) => ed.sketch.pointerCancel(e)),
       on('pointerout', (e) => e.pointerType === 'pen' && !e.relatedTarget && ed.sketch.penHover(e, false)),
-      on('copy', (e) => ed.copy(e, false)),
-      on('cut', (e) => ed.copy(e, true)),
-      on('paste', (e) => ed.paste(e)),
+      on('copy', (e) => ed.clipboard.copy(e, false)),
+      on('cut', (e) => ed.clipboard.copy(e, true)),
+      on('paste', (e) => ed.clipboard.paste(e)),
       on('mousemove', (e) => ed.mouse.mouseMove(e)),
       on('mouseup', () => ed.mouse.mouseUp()),
       on('wheel', (e) => ed.mouse.wheel(e)),
@@ -421,9 +421,9 @@
     e.stopPropagation();
     const img = (e.currentTarget as HTMLElement).parentElement!.querySelector('img')!;
     const x0 = e.clientX, w0 = img.getBoundingClientRect().width;
-    ed.beginImageResize(b);
+    ed.clipboard.beginImageResize(b);
     // (its width kept as at no zoom)
-    const move = (m: MouseEvent) => ed.setImageWidth(b, (w0 + (m.clientX - x0) * 2) / ed.zoom);
+    const move = (m: MouseEvent) => ed.clipboard.setImageWidth(b, (w0 + (m.clientX - x0) * 2) / ed.zoom);
     const up = () => {
       window.removeEventListener('mousemove', move);
       window.removeEventListener('mouseup', up);
@@ -622,7 +622,7 @@
     oncontextmenu={(e) => ed.menus.openPageMenu(e)}
     onscroll={() => ed.pageLayout.scrolled()}
     ondragover={(e) => e.dataTransfer?.types.includes('Files') && e.preventDefault()}
-    ondrop={(e) => ed.dropFiles(e)}
+    ondrop={(e) => ed.clipboard.dropFiles(e)}
   >
     <div class="page" bind:this={page}>
       <MarkLayer {ed} under />

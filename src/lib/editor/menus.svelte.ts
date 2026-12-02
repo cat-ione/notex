@@ -150,7 +150,7 @@ export class Menus {
   private async pasteFromClipboard() {
     try {
       const text = await navigator.clipboard.readText();
-      this.ed.withFrame(() => { this.ed.pasteText(text); this.ed.touch(); });
+      this.ed.withFrame(() => { this.ed.clipboard.pasteText(text); this.ed.touch(); });
     } catch {
       this.ed.flash("can't read the clipboard, use ctrl+v");
     }
