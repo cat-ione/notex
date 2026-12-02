@@ -206,3 +206,34 @@ test('enter in a line with notes under it makes room for them at once, not some 
   await page.waitForTimeout(500);
   expect(await page.evaluate(() => (window as any).roomChanges)).toBe(n);
 });
+
+test('a heading’s #s and its fold mark never overlap, the window wide or narrow; with room, the #s hang in the margin', async ({ page }) => {
+  await open(page);
+  await page.keyboard.press('Control+n');
+  await page.keyboard.type('# Compactness');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('A set is compact when every open cover has a finite subcover.');
+  await page.keyboard.press('Control+Home');
+  await page.keyboard.press('End');
+  const seen = () =>
+    page.evaluate(() => {
+      const h = document.querySelector('.block.h1')!, mark = h.querySelector('.foldbtn')!.getBoundingClientRect();
+      const hash = [...h.querySelectorAll('.ch')].find((c) => c.textContent === '#')!.getBoundingClientRect();
+      const word = [...h.querySelectorAll('.ch')].find((c) => c.textContent === 'C')!.getBoundingClientRect();
+      const body = document.querySelectorAll('.block')[1].querySelector('.ch')!.getBoundingClientRect();
+      // (the mark itself is drawn in the middle of its box)
+      const glyph = { left: mark.left + mark.width / 2 - 5, right: mark.left + mark.width / 2 + 5 };
+      return { glyph, hash: { left: hash.left, right: hash.right }, word: word.left, body: body.left };
+    });
+  for (const w of [1100, 960, 900, 860, 820, 760, 640, 480]) {
+    await page.setViewportSize({ width: w, height: 400 });
+    await page.waitForTimeout(150);
+    const s = await seen();
+    expect(s.glyph.left, `${w}px: the mark on screen`).toBeGreaterThanOrEqual(0);
+    expect(s.glyph.right <= s.hash.left || s.glyph.left >= s.hash.right, `${w}px: the mark clear of the #`).toBe(true);
+    expect(s.hash.left, `${w}px: the # on screen`).toBeGreaterThanOrEqual(0);
+    // (hanging: the heading's words where the text's are; not: moved along for the #, all of it)
+    if (w >= 1100) expect(Math.abs(s.word - s.body), `${w}px: the #s hang`).toBeLessThan(2);
+    else if (Math.abs(s.word - s.body) >= 2) expect(s.hash.left - s.body, `${w}px: the # at the line's start`).toBeGreaterThan(-2);
+  }
+});

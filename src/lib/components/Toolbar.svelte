@@ -2,7 +2,7 @@
   // The toolbar: the things otherwise behind keys, each showing its keys when hovered. It
   // fades while you type and comes back when the mouse moves; it can be hidden (▴, the
   // settings, or \toolbar).
-  import { onMount } from 'svelte';
+  import { onMount, tick } from 'svelte';
   import type { Editor } from '$lib/editor.svelte';
   import { isDesktop } from '$lib/files';
   import { shownName } from '$lib/library';
@@ -11,6 +11,29 @@
 
   /** Faded while typing (until the mouse moves). */
   let quiet = $state(false);
+  let bar: HTMLElement | undefined = $state();
+
+  /**
+   * The buttons' words shown only while they all fit beside the note's name (else just their
+   * symbols): measured with the words in, at once taken out again if they don't fit, before
+   * anything is drawn.
+   */
+  function fit() {
+    if (!bar) return;
+    bar.classList.remove('compact');
+    const kids = [...bar.children] as HTMLElement[];
+    const style = getComputedStyle(bar);
+    const gap = parseFloat(style.columnGap) || 0;
+    const need = kids.reduce((w, k) => w + (k.classList.contains('spacer') ? 0 : k.getBoundingClientRect().width + parseFloat(getComputedStyle(k).marginLeft) + parseFloat(getComputedStyle(k).marginRight)), 0) + gap * (kids.length - 1) + parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
+    bar.classList.toggle('compact', need > bar.clientWidth + 0.5);
+  }
+  // (again when the name or the buttons change: a table's button says ▾ in a table)
+  $effect(() => {
+    void ed.file.name;
+    void ed.menus.inTable;
+    void ed.sketch.on;
+    tick().then(fit);
+  });
 
   type Button = { id: string; glyph: string; label?: string; tip: string; keys?: string; run: (at: DOMRect) => unknown };
   const left: Button[] = [
@@ -54,9 +77,13 @@
     const moved = () => (quiet = false);
     window.addEventListener('keydown', typed, true);
     window.addEventListener('mousemove', moved, true);
+    // (a wider or narrower window: the words fit, or don't)
+    const resized = new ResizeObserver(() => fit());
+    if (bar) resized.observe(bar);
     return () => {
       window.removeEventListener('keydown', typed, true);
       window.removeEventListener('mousemove', moved, true);
+      resized.disconnect();
     };
   });
 </script>
@@ -68,7 +95,7 @@
   </button>
 {/snippet}
 
-<header class="toolbar" class:quiet={quiet && ed.config.ui.fadeToolbar}>
+<header class="toolbar" class:quiet={quiet && ed.config.ui.fadeToolbar} bind:this={bar}>
   <button class="b note b-notes" onmousedown={(e) => press(e, { id: 'notes', glyph: '≡', tip: '', run: () => ed.files.openNote() })} onclick={(e) => e.preventDefault()} data-tip={`${isDesktop() ? 'open a note' : 'your notes'} · ${ed.files.savedWhere === 'not saved' ? 'this one is not saved yet' : `saved ${ed.files.savedWhere}`}`} data-tip-key="ctrl+o" aria-label="notes">
     <span class="g">≡</span><span class="name">{shownName({ name: ed.file.name, title: '' })}</span><span class="dot" class:off={!ed.dirty}>●</span>
   </button>
@@ -139,19 +166,15 @@
     background: var(--border);
   }
   .spacer { flex: 1; }
-  /* narrow windows: the glyphs only */
-  @media (max-width: 720px) {
-    .l { display: none; }
-    .note { max-width: 16ch; }
+  /* the words don't all fit (see fit): the symbols only, and what still doesn't fit (a phone)
+     a swipe along it away */
+  .toolbar:global(.compact) .l { display: none; }
+  .toolbar:global(.compact) .note { max-width: 16ch; }
+  .toolbar:global(.compact) {
+    overflow-x: auto;
+    scrollbar-width: none;
   }
-  /* a phone: what doesn't fit is a swipe along it away */
-  @media (max-width: 520px) {
-    .toolbar {
-      overflow-x: auto;
-      scrollbar-width: none;
-    }
-    .toolbar > :global(*) {
-      flex-shrink: 0;
-    }
+  .toolbar:global(.compact) > :global(*) {
+    flex-shrink: 0;
   }
 </style>

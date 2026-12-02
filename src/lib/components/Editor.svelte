@@ -860,6 +860,10 @@
     opacity: 0.55;
     transform: scaleY(1);
   }
+  /* (a heading with a fold mark: the mark shows where the caret is, in the bar's place) */
+  .block.current:has(> .foldbtn)::before {
+    opacity: 0;
+  }
   .block.h1 {
     font-family: var(--mono);
     font-size: 1.7em;
@@ -1035,7 +1039,8 @@
      the block's overflow-clip-margin: past it, the mark can't be seen or clicked.) */
   .foldbtn {
     position: absolute;
-    left: -40px;
+    /* (in a narrow window, no further out than its edge) */
+    left: max(-40px, (100% - 100cqw) / 2);
     top: 0;
     width: 24px;
     height: 1lh;
@@ -1048,12 +1053,11 @@
     transition: opacity 140ms ease;
     user-select: none;
   }
-  /* the caret on the heading: its #s hang where the mark was, so it goes to their left (as far
-     as they go: their own indent, see .block.hang), the clip margin reaching it there (a length:
-     one in ch isn't taken). In a narrow window, where the #s reach its edge, it stays on screen,
-     over them. */
+  /* the caret on the heading: its #s hang where the mark was, so it goes to their left, the
+     clip margin reaching it there (a length: one in ch isn't taken). In a window too narrow for
+     both, the #s don't hang (see .block.hang) and it stays where it was. */
   .block.hang > .foldbtn {
-    left: max(calc(max(var(--hang) * -1ch, (100% - 100cqw) / 2 + 4px) - 28px), (100% - 100cqw) / 2);
+    left: clamp(calc(var(--hang) * -1ch - 28px), calc(max(-40px, (100% - 100cqw) / 2) - var(--room)), max(-40px, (100% - 100cqw) / 2));
     z-index: 1;
     /* (not the heading's indent, which would move the mark out of its box) */
     text-indent: 0;
@@ -1427,10 +1431,13 @@
     background: none;
     padding: 0;
   }
-  /* a heading's #s hang in the margin, the heading where it always is */
-  /* (out in the margin as far as there's room: no further than the window's edge) */
+  /* a heading's #s hang in the margin, the heading where it always is, when the margin has room
+     for them and the fold mark left of them. In a narrower window they don't hang: the heading
+     makes room for them while they show, and nothing overlaps. (`--room`: that room, much
+     magnified, so it picks one or the other: positive, the #s hang; negative, they don't.) */
   .block.hang {
-    text-indent: max(calc(var(--hang) * -1ch), calc((100% - 100cqw) / 2 + 4px));
+    --room: calc(((100cqw - 100%) / 2 - var(--hang) * 1ch - 32px) * 1000);
+    text-indent: clamp(calc(var(--hang) * -1ch), calc(var(--hang) * -1ch - var(--room)), 0px);
   }
   .block.hang::before {
     opacity: 0;

@@ -293,3 +293,21 @@ test('focus mode with fading off in the settings only hides the bars', async ({ 
   await page.waitForTimeout(400);
   expect(await page.locator('.block').first().evaluate((e) => Number(getComputedStyle(e).opacity))).toBe(1);
 });
+
+test('the toolbar’s words show while they fit, and only its symbols when they don’t; nothing runs off it', async ({ page }) => {
+  await page.evaluate(() => ((window as any).__nx.ed.file.name = 'Lecture 7: compactness in metric spaces'));
+  for (const w of [1280, 1000, 900, 760, 620]) {
+    await page.setViewportSize({ width: w, height: 400 });
+    await page.mouse.move(w / 2, 200);
+    await page.waitForTimeout(150);
+    const { words, over } = await page.evaluate(() => {
+      const bar = document.querySelector('.toolbar')!, right = bar.getBoundingClientRect().right;
+      const words = [...bar.querySelectorAll('.l')].some((l) => (l as HTMLElement).offsetWidth > 0);
+      const over = [...bar.querySelectorAll('.b')].filter((b) => b.getBoundingClientRect().right > right + 0.5).map((b) => b.className);
+      return { words, over };
+    });
+    expect(over, `${w}px: buttons past the edge`).toEqual([]);
+    if (w >= 1280) expect(words, `${w}px: the words shown`).toBe(true);
+    if (w <= 760) expect(words, `${w}px: the symbols only`).toBe(false);
+  }
+});
