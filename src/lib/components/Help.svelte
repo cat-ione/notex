@@ -31,7 +31,7 @@
       ['ctrl+.  \\foldall', 'fold the section under a heading (the ▾ in the margin too)'],
       ['ctrl+shift+o', 'the outline: headings and theorems; click to go there'],
       ['ctrl+o, then type', 'search notes by name or content'],
-      ['\\slides  (or open a PDF)', 'lecture slides to write on: each page of a PDF a slide to draw and highlight on, a line for notes after it'],
+      ['\\pages  (or open a PDF)', 'a PDF’s pages to write on (lecture slides, a paper, a worksheet): draw and highlight on each page, a line for notes after it'],
       ['\\history', 'this note’s versions, kept every few minutes as you edit it: look back at one and restore it (ctrl+z undoes that)'],
       ['\\importnotes', 'in the browser: bring notes in from files, a zip of them or .ntx and .md files (also at the end of ctrl+o)'],
       ['\\markdown  \\copymarkdown', 'save / copy as markdown (.md files open too)'],

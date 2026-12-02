@@ -61,7 +61,7 @@ export class NoteFiles {
   /** A PDF's pages, read (what's done said as they're read), or null if it can't be. */
   private async readSlides(file: File): Promise<Page[] | null> {
     try {
-      const pages = await pdfPages(await file.arrayBuffer(), (k, n) => n > 2 && this.ed.flash(`reading the slides: ${k} of ${n}`));
+      const pages = await pdfPages(await file.arrayBuffer(), (k, n) => n > 2 && this.ed.flash(`reading the pages: ${k} of ${n}`));
       this.ed.flash(`${pages.length} slide${pages.length === 1 ? '' : 's'}: write on them, and under them`);
       return pages;
     } catch (e) {

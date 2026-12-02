@@ -458,7 +458,7 @@ export class Palette {
       { name: 'save', desc: 'save  ctrl+s', run: () => this.ed.files.saveNote() },
       { name: 'saveas', desc: 'save as…  ctrl+shift+s', run: () => this.ed.files.saveNoteAs() },
       { name: 'welcome', desc: 'open the welcome note', run: () => this.ed.openWelcome() },
-      { name: 'slides', desc: 'lecture slides from a PDF, to write on: each page a drawing, a line for notes after it', run: () => void this.ed.files.insertSlides() },
+      { name: 'pages', desc: 'a PDF’s pages to write on (slides, a paper, a worksheet), each a drawing with a line for notes after it', run: () => void this.ed.files.insertSlides(), tags: 'pdf slides lecture' },
       { name: 'history', desc: 'this note’s history: its versions, kept as you edit it, to look back at or restore', run: () => void this.ed.history.show() },
       { name: 'forget', desc: 'forget which commands you use most', run: () => (U.forget(), this.ed.flash('command order reset')) },
       { name: 'help', desc: 'keyboard shortcuts  F1', run: () => (this.ed.showHelp = !this.ed.showHelp) },
