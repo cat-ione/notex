@@ -413,6 +413,21 @@ test('the text tool: a click, then type; an empty text goes', async ({ page }) =
   expect(list).toHaveLength(1);
 });
 
+test('a new text shows only its field, the hint in full, and its frame once typed', async ({ page }) => {
+  const c = await diagram(page);
+  await page.keyboard.press('t');
+  await page.mouse.click(...c.at(300, 150));
+  const field = page.locator('.lbl-edit .field');
+  await expect(field).toBeVisible();
+  await expect(page.locator('.selbox')).toHaveCount(0);
+  // (the hint isn't cut short: the field is as wide as it)
+  expect(await field.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  expect((await field.boundingBox())!.width).toBeGreaterThan(110);
+  await page.keyboard.type('note');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.selbox')).toHaveCount(1);
+});
+
 test('a double-click on a box types its label; the keyboard alone makes and labels boxes', async ({ page }) => {
   const c = await diagram(page);
   await page.keyboard.press('Enter'); // nothing selected: a new box, its label to type

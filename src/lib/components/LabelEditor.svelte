@@ -85,6 +85,18 @@
     text-overflow: ellipsis;
     pointer-events: none;
   }
+  /* (a text has no size of its own yet: the hint, in the line after the caret, sizes the field) */
+  .text .field.empty::before {
+    content: none;
+  }
+  .text .field.empty::after {
+    content: attr(data-hint);
+    margin-left: 3px;
+    color: var(--muted);
+    font-family: var(--mono);
+    font-size: 12px;
+    pointer-events: none;
+  }
   .ch.b {
     font-weight: 700;
   }

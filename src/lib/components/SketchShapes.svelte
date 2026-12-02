@@ -480,7 +480,8 @@
 {#each shapes as s (s.id)}{@render one(s, false)}{/each}
 {#if draft}{@render one(draft, true)}{/if}
 
-{#if selBox && !draft}
+<!-- (a text being typed: its field is its outline, the box it had before being typed in only gets in the way) -->
+{#if selBox && !draft && !(editing && shapes.find((s) => s.id === editing)?.k === 'text')}
   <rect class="selbox" x={selBox.x - 4 / scale} y={selBox.y - 4 / scale} width={selBox.w + 8 / scale} height={selBox.h + 8 / scale} stroke-width={1 / scale} />
   {#each handles as h (h.h)}
     <circle class="handle" cx={h.p.x} cy={h.p.y} r={(big ? 8 : 4.5) / scale} stroke-width={1.2 / scale} />
