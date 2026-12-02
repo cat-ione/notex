@@ -65,6 +65,7 @@ browser tests drive the app through real keys and pointer events and read the st
 | `src/lib/export.ts`, `mdfile.ts`, `pdf.ts` | LaTeX, markdown, PDF (in the browser) |
 | `src/lib/files.ts`, `library.ts` | files on desktop and in the browser; notes kept in the browser |
 | `src/lib/config.ts` | settings, their defaults, themes |
+| `src/lib/pdfstore.ts` | the PDFs open in panes, kept in the browser so they come back after a reload |
 | `src/lib/history.ts` | each note's versions (IndexedDB), and which to keep |
 | `src/lib/slides.ts` | a PDF's pages as slides to write on (pdf.js, loaded when used) |
 | `src/lib/welcome.ts` | the welcome note: shows every feature, so new features go in it |
@@ -78,6 +79,11 @@ browser tests drive the app through real keys and pointer events and read the st
   flags (bold, mark, link…) come from `Editor.derive` / `deriveBlock` after an edit. Don't
   store what the text already says; do store what it can't (a list item's tick, a box, a
   fold).
+- **Panes**: the window (`Workspace`) holds panes side by side, each a note's `Editor` or a
+  PDF. Keys go to the active pane (`ws.ed`); a pane answers only to pointer gestures that start
+  in it. The note itself (text, file, undo, caches) is a `NoteDoc`: an editor's own, or shared
+  with a duplicate's (`\duplicate`), whose view follows the other's edits (`followTwin`). Each
+  pane keeps its own session backup (`writeBackup`), and the layout is kept beside them.
 - **Undo snapshots are cached per block** (`blockSnaps`). Any change to a block that isn't the
   one being typed in (a diagram's shapes, a tick, a box) must call `forget(blk)` /
   `forgetBlock(blk)`, or undo restores a stale copy.
