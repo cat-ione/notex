@@ -105,6 +105,7 @@ pnpm tauri dev     # desktop app
 pnpm check         # type-check
 pnpm test          # unit tests
 pnpm test:e2e      # browser tests (set CHROME=<path> to use your own Chrome)
+pnpm test:e2e:quiet   # the same, slower but lighter on the machine
 pnpm tauri build   # desktop installer
 ```
 

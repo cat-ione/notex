@@ -1,13 +1,24 @@
 // Browser tests: the built app, served as the site serves it. `pnpm test:e2e`
 // (set CHROME to a Chromium/Chrome executable to use your own instead of Playwright's).
 import { defineConfig } from '@playwright/test';
+import os from 'node:os';
 
 const PORT = 4173;
+// `pnpm test:e2e:quiet`: fewer browsers at once, all of them (and the build) at a lower priority
+// than what you're doing, so the machine stays usable while it runs. (The processes started from
+// here inherit the priority: on Windows from a below-normal parent, elsewhere by niceness.)
+const QUIET = !!process.env.QUIET;
+if (QUIET) {
+  try {
+    os.setPriority(os.constants.priority.PRIORITY_BELOW_NORMAL);
+  } catch {}
+}
 
 export default defineConfig({
   testDir: 'tests/e2e',
   testMatch: '**/*.e2e.ts',
   fullyParallel: true,
+  workers: QUIET ? Math.max(1, Math.floor(os.cpus().length / 4)) : undefined,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? [['github'], ['list']] : 'list',

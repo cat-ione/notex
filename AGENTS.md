@@ -34,6 +34,7 @@ pnpm dev                # the browser version, http://localhost:1420
 pnpm test               # unit tests (vitest), src/**/*.test.ts
 pnpm check              # svelte-check: must be 0 errors
 pnpm test:e2e           # browser tests (Playwright): builds, then serves on :4173
+pnpm test:e2e:quiet     # the same with a quarter of the cores, at low priority: use it for full runs
 pnpm exec playwright test table sketch   # some of them, by file name
 ```
 
