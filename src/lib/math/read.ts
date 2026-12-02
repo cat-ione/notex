@@ -668,13 +668,19 @@ export function readTokens(ts: Tok[], a: number, b: number, opts: ReadOpts = {})
       else if (isOp('^')) i++, (hi = limit());
     }
     if (!lo || !hi) throw new Error('an integral needs both limits, like \\int_0^1');
-    // its d (dx, dt…): the end of what it integrates
-    let depth = 0, k = i;
+    // its d (dx, dt…): the end of what it integrates (an integral in it, \int\int f\,dx\,dy,
+    // has the first d: its own is the one after)
+    let depth = 0, inner = 0, k = i;
     for (; k < end - 1; k++) {
       const t = ts[k];
       if (t.t === 'op' && '([{'.includes(t.v)) depth++;
       else if (t.t === 'op' && ')]}'.includes(t.v)) depth--;
-      else if (!depth && t.t === 'id' && t.v === 'd' && ts[k + 1].t === 'id' && (ts[k + 1] as { v: string }).v.length === 1) break;
+      else if (!depth && t.t === 'cmd' && t.v === 'int') inner++;
+      else if (!depth && t.t === 'id' && t.v === 'd' && ts[k + 1].t === 'id' && (ts[k + 1] as { v: string }).v.length === 1) {
+        if (!inner) break;
+        inner--;
+        k++;
+      }
     }
     if (k >= end - 1) throw new Error('an integral needs dx, dt or similar at the end');
     const v = (ts[k + 1] as { v: string }).v;
