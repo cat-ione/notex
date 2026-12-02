@@ -52,7 +52,7 @@ browser tests drive the app through real keys and pointer events and read the st
 |---|---|
 | `src/lib/model.ts` | the document: blocks of items (a character or a formula), arrows, marks, ink |
 | `src/lib/editor.svelte.ts` | the Editor class: every key, mode, typing in text and math, the mouse, undo |
-| `src/lib/editor/` | the Editor's parts, each a class holding the editor (`ed.mouse` for clicks, drags and the wheel, `ed.mathEd` for keys in a formula, `ed.tables`, `ed.finder`, `ed.drawings`, `ed.menus`, `ed.noteEd`, `ed.graphEd` for a graph's window, `ed.history` for a note's versions, `ed.pageLayout`, `ed.files`, `ed.paper`, `ed.commands` for the palette) |
+| `src/lib/editor/` | the Editor's parts, each a class holding the editor (`ed.mouse` for clicks, drags and the wheel, `ed.mathEd` for keys in a formula, `ed.tables`, `ed.finder`, `ed.drawings`, `ed.menus`, `ed.noteEd`, `ed.graphEd` for a graph's window, `ed.history` for a note's versions, `ed.pageLayout`, `ed.files`, `ed.paper`, `ed.commands` for the palette, `ed.clipboard` for copy, paste, dropped files and images, `ed.links` for links and tags, `ed.sections` for folding and the outline, `ed.refs` for numbering and references) |
 | `src/lib/components/Editor.svelte` | the page: blocks, caret, selection, menus, the touch keyboard's field |
 | `src/lib/teximport.ts`, `zip.ts` | a LaTeX file read in as a note; zip files (backups of the browser's notes) |
 | `src/lib/markdown.ts` | inline markdown (bold, links…), headings, fences, horizontal lines |
