@@ -309,7 +309,7 @@ export class NoteFiles {
     const { text, lost } = docToMarkdown($state.snapshot(this.ed.doc) as Doc, this.ed.numbering);
     try {
       const where = await F.saveMarkdown(this.ed.file.name, text);
-      if (where) this.ed.flash(`saved ${F.baseName(where)}.md${lost ? ` (without its ${lost === 1 ? 'drawing' : `${lost} drawings`}, which markdown can't hold)` : ''}`);
+      if (where) this.ed.flash(`saved ${F.baseName(where)}.md${lost ? ` (without ${lost === 1 ? 'the drawing' : `the ${lost} drawings`}, since markdown can't hold them)` : ''}`);
     } catch (e) {
       this.ed.flash(`couldn't save: ${e}`);
     }

@@ -59,7 +59,7 @@ test('a LaTeX file dropped on the page opens as a note: sections, theorems, numb
   await expect(page.locator('.ch.b').first()).toHaveCSS('font-weight', '700');
   // a box to tick, and what was left out said
   expect(await ed(page, (e) => e.doc.blocks[6].check)).toBe(false);
-  await expect.poll(() => ed(page, (e) => e.message)).toContain('without its tikz pictures');
+  await expect.poll(() => ed(page, (e) => e.message)).toContain('without the tikz pictures');
   // kept in the browser as a note of its own (not saved over the LaTeX)
   await saved(page);
   expect(await ed(page, (e) => e.files.savedWhere)).toBe('in this browser');
