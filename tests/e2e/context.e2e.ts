@@ -276,10 +276,13 @@ test('in math, every math command is there to scroll to', async ({ page }) => {
 
 test('typing narrows the list as an autocomplete does, the letters typed marked', async ({ page }) => {
   await type(page, '\\in');
-  expect(await names(page)).toEqual(['inlinecode']);
-  expect(await page.locator('.palette .opt .hit').allInnerTexts()).toEqual(['in']);
+  // (the best match first; others whose letters come in that order after it)
+  const first = page.locator('.palette .opt').first();
+  expect((await names(page))[0]).toBe('inlinecode');
+  expect(await first.locator('.hit').allInnerTexts()).toEqual(['in']);
   await type(page, 'c');
-  expect(await page.locator('.palette .opt .hit').allInnerTexts()).toEqual(['in', 'c']);
+  expect(await names(page)).toEqual(['inlinecode']);
+  expect(await first.locator('.hit').allInnerTexts()).toEqual(['in', 'c']);
 });
 
 test('in a short window the palette shrinks to fit, below the caret or above it', async ({ page }) => {

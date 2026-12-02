@@ -262,6 +262,7 @@ export function welcomeDoc(): Doc {
             P('\\importnotes brings notes in from files: a zip of them, or .ntx and .md files.', 'li'),
             P('Once opened, notex works offline, and the browser can install it as an app.', 'li'),
           ]),
+      P('\\slides puts a PDF’s pages in the note, lecture slides to write on: draw and highlight on each, and type your notes under it.', 'li'),
       P('\\history shows the note’s versions, kept every few minutes as you edit it; choose one to see it, and restore it if you like.', 'li'),
       P('\\pdf or Ctrl+P saves it as a PDF file, drawings and all.', 'li'),
       P('\\export copies it as LaTeX, drawings included; \\markdown saves it as markdown, and .md and .tex files open as notes.', 'li'),

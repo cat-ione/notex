@@ -474,14 +474,16 @@
       <span class="grip" onmousedown={(e) => resizeImage(e, b)} data-tip="drag to resize" data-tip-key="alt+← →"></span>
     </div>{:else if blk.kind === 'diagram'}{@const on = ed.sketch.isOn(blk.id)}<div class="figure diagram" class:on data-diagram={blk.id}>
       <!-- (its own coordinates, scaled down to fit a narrower page; a drawing on it is on the diagram) -->
-      <svg class="canvas" class:tool-select={on && ed.sketch.tool === 'select'} viewBox="0 0 {blk.w ?? 720} {blk.h ?? 280}" style:width="min(100%, calc({blk.w ?? 720}px * var(--zoom, 1)))" data-nx={blk.id} role="img" aria-label="diagram">
+      <svg class="canvas" class:tool-select={on && ed.sketch.tool === 'select'} viewBox="0 0 {blk.w ?? 720} {blk.h ?? 280}" style:width="min(100%, calc({blk.w ?? 720}px * var(--zoom, 1)))" data-nx={blk.id} role="img" aria-label={blk.src ? 'slide' : 'diagram'}>
+        <!-- (a slide: its page behind what's drawn on it, as it is however tall the diagram's made) -->
+        {#if blk.src}<image class="slide" href={blk.src} x="0" y="0" width={blk.w ?? 720} height={blk.h ?? 280} preserveAspectRatio="xMidYMin meet" />{/if}
         {#if on}
           <SketchShapes shapes={blk.shapes ?? []} defs={ed.plotDefs} onslide={(id, n, v, first) => ed.sketch.slide(id, n, v, first)} ontype={(id, n, v, r) => ed.sketch.typeSlider(id, n, v, r)} sel={ed.sketch.sel} draft={ed.sketch.draft} marquee={ed.sketch.marquee} lasso={ed.sketch.lasso} snapAt={ed.sketch.snapAt} handles={ed.sketch.handles()} selBox={ed.sketch.selBox} editing={ed.sketch.editing} live={ed.sketch.editing && ed.noteEd.liveLabel(ed.sketch.editing)} turning={ed.sketch.turning} big={ed.pointer !== 'mouse'} />
         {:else}
           <SketchShapes shapes={blk.shapes ?? []} defs={ed.plotDefs} onslide={(id, n, v, first) => ed.sketch.slide(id, n, v, first)} ontype={(id, n, v, r) => ed.sketch.typeSlider(id, n, v, r)} />
         {/if}
       </svg>
-      {#if !blk.shapes?.length && !on}<span class="dhint">{ed.input === 'mouse' ? 'an empty diagram: click it to draw' : 'an empty diagram: ctrl+shift+d to draw'}</span>{/if}
+      {#if !blk.shapes?.length && !on && !blk.src}<span class="dhint">{ed.input === 'mouse' ? 'an empty diagram: click it to draw' : 'an empty diagram: ctrl+shift+d to draw'}</span>{/if}
       <!-- svelte-ignore a11y_no_static_element_interactions -->
       <span class="dgrip" data-dgrip={blk.id} data-tip="drag to make it taller or shorter"></span>
     </div>{/if}{/snippet}

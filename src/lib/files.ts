@@ -134,7 +134,7 @@ type Permissions = {
 const pickers = () => window as unknown as FilePickers;
 const PICK: Picker = { types: [{ description: 'notex note', accept: { 'application/json': [`.${EXT}`] } }] };
 /** Opening: notes and markdown files. */
-const PICK_OPEN: Picker = { types: [{ description: 'notex note, markdown or LaTeX', accept: { 'application/json': [`.${EXT}`], 'text/markdown': ['.md', '.markdown'], 'application/x-tex': ['.tex'] } }] };
+const PICK_OPEN: Picker = { types: [{ description: 'notex note, markdown, LaTeX or slides (PDF)', accept: { 'application/json': [`.${EXT}`], 'text/markdown': ['.md', '.markdown'], 'application/x-tex': ['.tex'], 'application/pdf': ['.pdf'] } }] };
 
 /** Whether this browser can save to files on disk (else notes download). */
 export const canUseFiles = () => !isDesktop() && typeof window !== 'undefined' && 'showSaveFilePicker' in window;

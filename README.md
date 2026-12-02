@@ -28,7 +28,8 @@ with a lecture, and you can draw arrows, boxes and notes directly on parts of an
   graphing calculator: a formula a row, its sliders and ranges beside the graph, tables of
   points with curve fitting, and coordinates traced along a curve.
 - **Pen and touch.** Write and draw with a pen on a tablet, with a tool menu that opens where
-  the pen is.
+  the pen is. Open a PDF of lecture slides to draw and highlight on each page, with your notes
+  under it.
 - **Export and import.** Save a note as a PDF, copy it as LaTeX (drawings included), or save it as
   markdown. Open markdown and LaTeX files as notes.
 - **Make it yours.** Themes, fonts, text size, your own snippets and custom CSS.

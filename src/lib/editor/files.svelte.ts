@@ -5,6 +5,7 @@
 import * as F from '../files';
 import * as L from '../library';
 import { unzip } from '../zip';
+import { pdfPages, slideBlocks, slidesDoc, type Page } from '../slides';
 import { block, uid } from '../model';
 import type { Editor } from '../editor.svelte';
 import { STORAGE_KEY } from '../editor.svelte';
@@ -45,6 +46,29 @@ export class NoteFiles {
     }
   }
   private askedToKeep = false;
+
+  /**
+   * Lecture slides to write on, from a PDF (picked now): its pages after the caret, each a
+   * diagram with the page behind it and a line for notes after (see slides.ts).
+   */
+  async insertSlides() {
+    const [file] = await F.pickBrowserFiles('.pdf,application/pdf');
+    if (!file) return;
+    const pages = await this.readSlides(file);
+    if (pages?.length) this.ed.insertBlocks(slideBlocks(pages));
+  }
+
+  /** A PDF's pages, read (what's done said as they're read), or null if it can't be. */
+  private async readSlides(file: File): Promise<Page[] | null> {
+    try {
+      const pages = await pdfPages(await file.arrayBuffer(), (k, n) => n > 2 && this.ed.flash(`reading the slides: ${k} of ${n}`));
+      this.ed.flash(`${pages.length} slide${pages.length === 1 ? '' : 's'}: write on them, and under them`);
+      return pages;
+    } catch (e) {
+      this.ed.flash(`couldn't read that PDF: ${e}`);
+      return null;
+    }
+  }
 
   /** Browser: notes from files (a zip of them, as older versions' backups are, or .ntx and .md files), kept here as new notes. */
   async importNotes() {
@@ -104,6 +128,14 @@ export class NoteFiles {
       if (F.canUseFiles()) {
         const h = await F.pickOpenFile();
         if (!h) return;
+        // (a PDF: a new note of its slides, to write on)
+        if (/\.pdf$/i.test(h.name)) {
+          const pages = await this.readSlides(await h.getFile());
+          if (!pages) return;
+          this.ed.load(slidesDoc(pages), { path: null, name: F.baseName(h.name), id: uid() });
+          this.ed.showNotes = false;
+          return void (await this.keepInBrowser());
+        }
         const known = await L.noteForFile(h);
         if (known) return this.openKept(known);
         // (a markdown or LaTeX file is read in, not saved back to: a note isn't written over it)

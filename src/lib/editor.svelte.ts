@@ -1253,6 +1253,24 @@ export class Editor {
    * Put a figure block (a diagram) at the caret: on an empty line, there; at a line's start,
    * before it; otherwise the line is split round it. One undo step.
    */
+  /** Blocks put in after the caret's (in place of an empty line), the caret on the first line after the first (one undo step). */
+  insertBlocks(blocks: Block[]) {
+    if (!blocks.length) return;
+    this.withFrame(() => {
+      if (this.mode === 'math') this.exitMath(true);
+      if (this.mode !== 'text') this.setMode('text');
+      this.checkpoint();
+      const here = this.blk, at = !here.items.length && !isFigure(here.kind) && here.kind !== 'tr' ? this.b : this.b + 1;
+      this.doc.blocks.splice(at, at === this.b ? 1 : 0, ...blocks);
+      this.derive(at, at + blocks.length);
+      const next = blocks.findIndex((b, k) => k > 0 && !isFigure(b.kind));
+      this.b = at + (next < 0 ? 0 : next);
+      this.o = 0;
+      this.anchor = null;
+      this.touch();
+    });
+  }
+
   insertBlock(fig: Block) {
     this.withFrame(() => {
       if (this.mode === 'math') this.exitMath(true);
