@@ -167,6 +167,7 @@ export class NoteFiles {
   /** Browser: delete a kept note; deleting the open one opens the next (or a new one). */
   async deleteKept(id: string) {
     await L.deleteNote(id);
+    this.ed.flash('deleted: “recently deleted” at the end of ctrl+o keeps it 30 days');
     if (id !== this.ed.file.id) return;
     const next = (await L.listNotes())[0];
     const row = next ? await L.loadNote(next.id) : null;
@@ -176,6 +177,18 @@ export class NoteFiles {
       localStorage.setItem('notex.file', JSON.stringify({ ...this.ed.file, dirty: false }));
       localStorage.setItem(STORAGE_KEY, this.ed.docJSON(this.ed.snapshot()));
     } catch {}
+  }
+
+  /** Browser: a recently deleted note restored, and opened. */
+  async restoreKept(id: string) {
+    await L.restoreNote(id);
+    await this.openKept(id);
+    this.ed.flash('restored');
+  }
+
+  /** Browser: a recently deleted note gone for good. */
+  async forgetKept(id: string) {
+    await L.forgetNote(id);
   }
 
   /** Where the note is saved, for the status bar. */

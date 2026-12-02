@@ -66,7 +66,8 @@ right-click the app and choose "Open". You can also build it from source (see
 
 ## Files
 
-In the browser, every note is kept automatically; Ctrl+O lists them. Each note also keeps a
+In the browser, every note is kept automatically; Ctrl+O lists them, and a deleted note waits there
+30 days under "recently deleted" in case you want it back. Each note also keeps a
 history: `\history` shows the versions saved every few minutes as you edit it, and restores one.
 A browser can clear what a site keeps, so for notes you can't lose, Ctrl+S saves the note to a
 file as well, and keeps saving to it. `\importnotes` brings notes in from files.

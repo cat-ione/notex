@@ -259,7 +259,7 @@ export function welcomeDoc(): Doc {
       ...(isDesktop()
         ? [P('Ctrl+S saves the note as a .ntx file; from then on it saves itself as you type.', 'li')]
         : [
-            P('Every note is kept in this browser as you type; Ctrl+O lists them, Ctrl+N starts a new one.', 'li'),
+            P('Every note is kept in this browser as you type; Ctrl+O lists them, Ctrl+N starts a new one. A note you delete waits 30 days under “recently deleted” at the end of that list.', 'li'),
             P('Ctrl+S also saves the note to a .ntx file, and keeps saving to it.', 'li'),
             P('\\importnotes brings notes in from files: a zip of them, or .ntx and .md files.', 'li'),
             P('Once opened, notex works offline, and the browser can install it as an app.', 'li'),

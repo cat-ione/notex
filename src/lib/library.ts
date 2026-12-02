@@ -19,7 +19,9 @@ export type NoteMeta = {
   /** Its tags (#calculus: calculus), in lower case. */
   tags?: string[];
 };
-type Row = NoteMeta & { doc: string; handle?: FileSystemFileHandle };
+type Row = NoteMeta & { doc: string; handle?: FileSystemFileHandle; deleted?: number };
+/** How long a deleted note is kept, to be restored (ms): 30 days. */
+export const KEEP_DELETED = 30 * 24 * 3600 * 1000;
 
 const STORE = 'notes';
 let opened: Promise<IDBDatabase> | null = null;
@@ -90,10 +92,19 @@ function storedTags(r: Row): string[] {
 /** How a note is listed: its name, or for an untitled one its first line. */
 export const shownName = (n: Pick<NoteMeta, 'name' | 'title'>) => (n.name === 'untitled' && n.title ? n.title : n.name);
 
+/** Every note kept, deleted ones too. */
+const allRows = async () => (await done((await store('readonly')).getAll())) as Row[];
+/** The notes kept that aren't deleted. */
+const liveRows = async () => (await allRows()).filter((r) => !r.deleted);
+function metaOf(r: Row): NoteMeta {
+  const { doc: _, handle: __, deleted: ___, ...meta } = r;
+  return { ...meta, tags: meta.tags ?? storedTags(r) };
+}
+
 /** Every note, most recently saved first. */
 export async function listNotes(): Promise<NoteMeta[]> {
-  const rows = (await done((await store('readonly')).getAll())) as Row[];
-  return rows.map(({ doc: _, handle: __, ...meta }, k) => ({ ...meta, tags: meta.tags ?? storedTags(rows[k]) })).sort((a, b) => b.updated - a.updated);
+  const rows = await liveRows();
+  return rows.map(metaOf).sort((a, b) => b.updated - a.updated);
 }
 
 export async function loadNote(id: string): Promise<(NoteMeta & { doc: Doc; handle: FileSystemFileHandle | null }) | null> {
@@ -117,13 +128,42 @@ export async function renameNote(id: string, name: string) {
   if (r) await done(s.put({ ...r, name }));
 }
 
-export async function deleteNote(id: string) {
+/** Delete a note: kept a while among the recently deleted (see deletedNotes), to be restored. */
+export async function deleteNote(id: string, now = Date.now()) {
+  const s = await store('readwrite');
+  const r = (await done(s.get(id))) as Row | undefined;
+  if (r) await done(s.put({ ...r, deleted: now }));
+}
+
+/** The notes deleted lately, the latest first, with when; those deleted longer ago than KEEP_DELETED are gone for good. */
+export async function deletedNotes(now = Date.now()): Promise<(NoteMeta & { deleted: number })[]> {
+  const out: (NoteMeta & { deleted: number })[] = [];
+  for (const r of await allRows()) {
+    if (!r.deleted) continue;
+    if (now - r.deleted > KEEP_DELETED) await forgetNote(r.id);
+    else out.push({ ...metaOf(r), deleted: r.deleted });
+  }
+  return out.sort((a, b) => b.deleted - a.deleted);
+}
+
+/** A deleted note back among the others. */
+export async function restoreNote(id: string) {
+  const s = await store('readwrite');
+  const r = (await done(s.get(id))) as Row | undefined;
+  if (r) {
+    delete r.deleted;
+    await done(s.put(r));
+  }
+}
+
+/** A note gone for good. */
+export async function forgetNote(id: string) {
   await done((await store('readwrite')).delete(id));
 }
 
 /** The note already tied to this file, if one is. */
 export async function noteForFile(h: FileSystemFileHandle): Promise<string | null> {
-  const rows = (await done((await store('readonly')).getAll())) as Row[];
+  const rows = await liveRows();
   for (const r of rows) if (r.handle && (await r.handle.isSameEntry(h))) return r.id;
   return null;
 }
@@ -136,7 +176,7 @@ export async function searchNotes(q: string): Promise<Map<string, string>> {
   const want = q.trim().toLowerCase();
   const out = new Map<string, string>();
   if (want.length < 2) return out;
-  const rows = (await done((await store('readonly')).getAll())) as Row[];
+  const rows = await liveRows();
   for (const r of rows) {
     // (a quick look at the stored text first: most notes don't have it)
     if (!r.doc.toLowerCase().includes(want)) continue;
@@ -161,7 +201,7 @@ export async function linksTo(names: string[]): Promise<string[]> {
   const want = names.filter((n) => n.trim()).map(esc);
   if (!want.length) return [];
   const re = new RegExp(String.raw`\[\[\s*(?:${want.join('|')})\s*(?:[|#][^\]]*)?\]\]`);
-  const rows = (await done((await store('readonly')).getAll())) as Row[];
+  const rows = await liveRows();
   return rows.filter((r) => r.doc.includes('[[') && re.test(r.doc.toLowerCase())).map((r) => r.id);
 }
 
@@ -200,7 +240,7 @@ export const fileName = (s: string) => s.replace(/[\/:*?"<>|\x00-\x1f]+/g, '-').
  * `read`: a file's text as a note (markdown read as markdown); one it can't read is skipped.
  */
 export async function restoreFiles(files: { name: string; text: string }[], read: (name: string, text: string) => Doc | Promise<Doc>): Promise<{ added: number; same: number; bad: string[] }> {
-  const rows = (await done((await store('readonly')).getAll())) as Row[];
+  const rows = await liveRows();
   // (named as a backup names them: an untitled note by its first line)
   const have = new Set(rows.map((r) => `${fileName(shownName(r))}\n${r.doc}`));
   const out = { added: 0, same: 0, bad: [] as string[] };

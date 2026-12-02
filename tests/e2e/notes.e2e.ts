@@ -7,7 +7,7 @@ import type { Page } from '@playwright/test';
 
 type Kept = { id: string; name: string; title: string; file?: string };
 
-/** The notes kept in the browser's database, newest first. */
+/** The notes kept in the browser's database (not those deleted), newest first. */
 function kept(page: Page): Promise<Kept[]> {
   return page.evaluate(
     () =>
@@ -19,7 +19,7 @@ function kept(page: Page): Promise<Kept[]> {
           const all = r.result.transaction('notes', 'readonly').objectStore('notes').getAll();
           all.onsuccess = () => {
             r.result.close();
-            ok((all.result as any[]).sort((a, b) => b.updated - a.updated).map(({ id, name, title, file }) => ({ id, name, title, file })));
+            ok((all.result as any[]).filter((n) => !n.deleted).sort((a, b) => b.updated - a.updated).map(({ id, name, title, file }) => ({ id, name, title, file })));
           };
         };
       }),
@@ -156,7 +156,7 @@ test('deleting takes del twice; deleting the open note opens the next', async ({
   await expect(page.locator('.panel .warn')).toBeVisible();
   expect(await kept(page)).toHaveLength(2);
   await page.keyboard.press('Delete');
-  await expect(panelRows(page)).toHaveText(['keep me', '+ new note', 'open a file…', 'the welcome note', 'this note’s history…', 'import notes…']);
+  await expect(panelRows(page)).toHaveText(['keep me', '+ new note', 'open a file…', 'the welcome note', 'this note’s history…', 'import notes…', 'recently deleted…']);
   expect((await kept(page)).map((n) => n.title)).toEqual(['keep me']);
   expect(await text(page)).toBe('keep me');
 });
@@ -296,7 +296,7 @@ test('with the mouse: ✕ turns into a delete button, no key text; moving away c
   await row.hover();
   await row.locator('.icon.danger').click();
   await row.locator('.confirm').click();
-  await expect(panelRows(page)).toHaveText(['stays', '+ new note', 'open a file…', 'the welcome note', 'this note’s history…', 'import notes…']);
+  await expect(panelRows(page)).toHaveText(['stays', '+ new note', 'open a file…', 'the welcome note', 'this note’s history…', 'import notes…', 'recently deleted…']);
   expect((await kept(page)).map((n) => n.title)).toEqual(['stays']);
 });
 
@@ -463,4 +463,69 @@ test('\\savetemplate keeps this note as a template, and its own \\new… command
   await type(page, String.raw`\newlabreport`);
   await page.keyboard.press('Enter');
   await expect.poll(() => text(page)).toBe('# Lab report\nAim:\n');
+});
+
+test('a deleted note waits under “recently deleted”: enter restores and opens it, del twice deletes it for good', async ({ page }) => {
+  await open(page);
+  for (const t of ['stays', 'oops', 'gone']) {
+    await fresh(page);
+    await type(page, t);
+    await saved(page);
+  }
+  await page.keyboard.press('Control+o');
+  for (const t of ['oops', 'gone']) {
+    await page.locator('.panel input').fill(t);
+    await page.keyboard.press('Delete');
+    await page.keyboard.press('Delete');
+    await expect(panelRows(page).first()).not.toHaveText(t);
+  }
+  await page.locator('.panel input').fill('');
+  await expect(panelRows(page).last()).toHaveText('recently deleted…');
+  await expect(page.locator('.panel .row').last()).toContainText('2 notes');
+  await panelRows(page).last().click();
+  await expect(page.locator('.panel .title')).toContainText('recently deleted');
+  await expect(panelRows(page)).toHaveText(['gone', 'oops', '‹ back to the notes']);
+  // del twice: gone for good
+  await page.keyboard.press('Delete');
+  await expect(page.locator('.panel .warn')).toHaveText('del again to delete for good');
+  await page.keyboard.press('Delete');
+  await expect(panelRows(page)).toHaveText(['oops', '‹ back to the notes']);
+  // enter: back among the notes, and open
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.panel')).toHaveCount(0);
+  await expect.poll(() => text(page)).toBe('oops');
+  expect((await kept(page)).map((n) => n.title).sort()).toEqual(['oops', 'stays']);
+  await page.keyboard.press('Control+o');
+  await expect(panelRows(page).last()).toHaveText('import notes…');
+});
+
+test('a note deleted more than 30 days ago is gone for good', async ({ page }) => {
+  await open(page);
+  await fresh(page);
+  await type(page, 'old');
+  await saved(page);
+  await page.evaluate(async () => {
+    const r = indexedDB.open('notex', 1);
+    await new Promise((ok) => (r.onsuccess = ok));
+    const s = r.result.transaction('notes', 'readwrite').objectStore('notes');
+    const all = s.getAll();
+    await new Promise((ok) => (all.onsuccess = ok));
+    for (const n of all.result as any[]) s.put({ ...n, deleted: Date.now() - 31 * 24 * 3600 * 1000 });
+    await new Promise((ok) => (s.transaction.oncomplete = ok));
+    r.result.close();
+  });
+  await fresh(page);
+  await page.keyboard.press('Control+o');
+  await expect(panelRows(page).last()).toHaveText('import notes…');
+  const left = await page.evaluate(
+    () =>
+      new Promise<number>((ok) => {
+        const r = indexedDB.open('notex', 1);
+        r.onsuccess = () => {
+          const all = r.result.transaction('notes', 'readonly').objectStore('notes').getAll();
+          all.onsuccess = () => (ok((all.result as any[]).filter((n) => n.title === 'old').length), r.result.close());
+        };
+      }),
+  );
+  expect(left).toBe(0);
 });

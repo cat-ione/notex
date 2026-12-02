@@ -3,17 +3,22 @@
   // files from disk, and the welcome note. Type to filter (by name, and by what the notes
   // say: the line it's in shows, and opening the note finds it there; #tag: the notes with it); ↑ ↓ and Enter open;
   // F2 renames; del twice deletes. With the mouse: click to open, ✎ renames, ✕ then
-  // "delete" deletes. At the end, backing them all up to a zip and restoring from one.
+  // "delete" deletes. At the end, backing them all up to a zip and restoring from one, and the
+  // notes deleted lately (kept 30 days): enter restores one, del twice deletes it for good.
   import { onMount, tick } from 'svelte';
   import { fly } from 'svelte/transition';
   import { cubicOut } from 'svelte/easing';
   import type { Editor } from '$lib/editor.svelte';
-  import { keptForGood, listNotes, searchNotes, shownName, type NoteMeta } from '$lib/library';
+  import { deletedNotes, keptForGood, listNotes, searchNotes, shownName, type NoteMeta } from '$lib/library';
   import { canUseFiles } from '$lib/files';
 
   let { ed }: { ed: Editor } = $props();
 
   let notes = $state<NoteMeta[]>([]);
+  /** The notes deleted lately, with when. */
+  let deleted = $state<(NoteMeta & { deleted: number })[]>([]);
+  /** The list shown: the notes, or those deleted lately. */
+  let view = $state<'notes' | 'deleted'>('notes');
   let query = $state('');
   let sel = $state(0);
   /** The note being renamed, and its new name. */
@@ -24,7 +29,7 @@
   let input: HTMLInputElement | undefined = $state();
   let nameInput: HTMLInputElement | undefined = $state();
 
-  type Row = { kind: 'note'; note: NoteMeta } | { kind: 'new' } | { kind: 'file' } | { kind: 'welcome' } | { kind: 'history' } | { kind: 'import' };
+  type Row = { kind: 'note'; note: NoteMeta } | { kind: 'new' } | { kind: 'file' } | { kind: 'welcome' } | { kind: 'history' } | { kind: 'import' } | { kind: 'deleted' } | { kind: 'gone'; note: NoteMeta & { deleted: number } } | { kind: 'back' };
   /** Whether the browser keeps the notes for good (else it may clear them when the disk runs low). */
   let safe = $state<boolean | null>(null);
   /** The notes whose text has what's typed, with the line it's in. */
@@ -62,10 +67,16 @@
     const q = text, at = line.toLowerCase().indexOf(q);
     return at < 0 ? [[line, false]] : [[line.slice(0, at), false], [line.slice(at, at + q.length), true], [line.slice(at + q.length), false]];
   }
-  const rows = $derived<Row[]>([...shown.map((note) => ({ kind: 'note' as const, note })), { kind: 'new' }, { kind: 'file' }, { kind: 'welcome' }, { kind: 'history' }, { kind: 'import' }]);
+  const rows = $derived<Row[]>(
+    view === 'deleted'
+      ? [...deleted.map((note) => ({ kind: 'gone' as const, note })), { kind: 'back' }]
+      : [...shown.map((note) => ({ kind: 'note' as const, note })), { kind: 'new' }, { kind: 'file' }, { kind: 'welcome' }, { kind: 'history' }, { kind: 'import' }, ...(deleted.length ? [{ kind: 'deleted' as const }] : [])],
+  );
 
   async function refresh() {
     notes = await listNotes();
+    deleted = await deletedNotes();
+    if (!deleted.length) view = 'notes';
     // the open note may not be saved yet (an empty new one): list it anyway
     if (ed.file.id && !notes.some((n) => n.id === ed.file.id)) notes.unshift({ id: ed.file.id, name: ed.file.name, title: '', updated: Date.now() });
     sel = Math.max(0, Math.min(sel, rows.length - 1));
@@ -84,7 +95,16 @@
     else if (r.kind === 'welcome') await ed.openWelcome();
     else if (r.kind === 'history') (close(), await ed.history.show());
     else if (r.kind === 'import') await ed.files.importNotes();
+    else if (r.kind === 'deleted' || r.kind === 'back') showView(r.kind === 'deleted' ? 'deleted' : 'notes');
+    else if (r.kind === 'gone') await ed.files.restoreKept(r.note.id);
     else await ed.files.openFromDisk();
+  }
+
+  function showView(v: 'notes' | 'deleted') {
+    view = v;
+    sel = 0;
+    deleting = null;
+    input?.focus();
   }
 
   async function startRename(n: NoteMeta) {
@@ -105,7 +125,8 @@
   async function remove(n: NoteMeta, by: 'keys' | 'mouse') {
     if (deleting?.id !== n.id) return void (deleting = { id: n.id, by });
     deleting = null;
-    await ed.files.deleteKept(n.id);
+    if (view === 'deleted') await ed.files.forgetKept(n.id);
+    else await ed.files.deleteKept(n.id);
     await refresh();
     input?.focus();
   }
@@ -120,7 +141,7 @@
       return;
     }
     switch (e.key) {
-      case 'Escape': deleting ? (deleting = null) : close(); break;
+      case 'Escape': deleting ? (deleting = null) : view === 'deleted' ? showView('notes') : close(); break;
       case 'ArrowDown': sel = (sel + 1) % rows.length; deleting = null; break;
       case 'ArrowUp': sel = (sel - 1 + rows.length) % rows.length; deleting = null; break;
       case 'Enter': if (r) act(r); break;
@@ -129,7 +150,7 @@
         // (in the filter, del first deletes what's after its caret)
         const t = e.target as HTMLInputElement;
         const atEnd = t !== input || (t.selectionStart === t.value.length && t.selectionEnd === t.value.length);
-        if (r?.kind === 'note' && atEnd) remove(r.note, 'keys');
+        if ((r?.kind === 'note' || r?.kind === 'gone') && atEnd) remove(r.note, 'keys');
         else return;
         break;
       }
@@ -175,7 +196,11 @@
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 <div class="scrim" onmousedown={(e) => e.target === e.currentTarget && close()}>
   <div class="panel" role="dialog" aria-modal="true" aria-label="notes" tabindex="-1" transition:fly={{ y: 8, duration: 180, easing: cubicOut }} onkeydown={onKey}>
-    <div class="title">notes <span>· kept in this browser{#if safe === false}, which may clear them: back them up{/if}</span></div>
+    {#if view === 'deleted'}
+      <div class="title">recently deleted <span>· kept 30 days, then gone for good</span></div>
+    {:else}
+      <div class="title">notes <span>· kept in this browser{#if safe === false}, which may clear them: back them up{/if}</span></div>
+    {/if}
     <div class="search"><span class="sigil">/</span><input bind:this={input} bind:value={query} placeholder="filter, or #tag" spellcheck="false" aria-label="filter notes" /></div>
     {#if words.at(-1)?.startsWith('#') && allTags.length}
       <!-- (the tags that go with what's typed: a click picks one) -->
@@ -183,7 +208,7 @@
       <div class="alltags">{#each allTags.filter(([t]) => t.startsWith(start) && t !== start).slice(0, 12) as [t, k] (t)}<button class="tag" onclick={() => ((query = [...words.slice(0, -1), `#${t}`].join(' ') + ' '), input?.focus())}>#{t} <span>{k}</span></button>{/each}</div>
     {/if}
     <div class="list" role="listbox" aria-label="notes">
-      {#each rows as r, i (r.kind === 'note' ? r.note.id : r.kind)}
+      {#each rows as r, i (r.kind === 'note' || r.kind === 'gone' ? r.note.id : r.kind)}
         <div
           class="row"
           role="option"
@@ -192,7 +217,7 @@
           class:sel={i === sel}
           class:action={r.kind !== 'note'}
           onmousemove={() => (sel = i)}
-          onmouseleave={() => deleting?.by === 'mouse' && r.kind === 'note' && deleting.id === r.note.id && (deleting = null)}
+          onmouseleave={() => deleting?.by === 'mouse' && (r.kind === 'note' || r.kind === 'gone') && deleting.id === r.note.id && (deleting = null)}
           onclick={() => renaming !== (r.kind === 'note' ? r.note.id : '') && act(r)}
         >
           {#if r.kind === 'note'}
@@ -229,13 +254,31 @@
             <span class="name">the welcome note</span><span class="when">everything notex does</span>
           {:else if r.kind === 'history'}
             <span class="name">this note’s history…</span><span class="when">its versions, kept as you edit it</span>
-          {:else}
+          {:else if r.kind === 'import'}
             <span class="name">import notes…</span><span class="when">a zip, or .ntx and .md files</span>
+          {:else if r.kind === 'deleted'}
+            <span class="name">recently deleted…</span><span class="when">{deleted.length} {deleted.length === 1 ? 'note' : 'notes'}, to restore</span>
+          {:else if r.kind === 'back'}
+            <span class="name">‹ back to the notes</span>
+          {:else}
+            {@const n = r.note}
+            <span class="name">{shownName(n) || 'untitled'}</span>
+            {#if deleting?.id === n.id && deleting.by === 'keys'}
+              <span class="warn">del again to delete for good</span>
+            {:else}
+              <span class="when">deleted {ago(n.deleted)}</span>
+            {/if}
+            <button class="icon" title="restore (enter)" aria-label="restore" onclick={(e) => (e.stopPropagation(), act(r))}>↺</button>
+            {#if deleting?.id === n.id && deleting.by === 'mouse'}
+              <button class="confirm" aria-label="delete this note for good" onclick={(e) => (e.stopPropagation(), remove(n, 'mouse'))}>delete for good</button>
+            {:else}
+              <button class="icon danger" title="delete for good (del twice)" aria-label="delete for good" onclick={(e) => (e.stopPropagation(), remove(n, 'mouse'))}>✕</button>
+            {/if}
           {/if}
         </div>
       {/each}
     </div>
-    {#if ed.input === 'keys'}<div class="foot">⏎ open · F2 rename · del twice to delete · esc close</div>{/if}
+    {#if ed.input === 'keys'}<div class="foot">{view === 'deleted' ? '⏎ restore · del twice to delete for good · esc back' : '⏎ open · F2 rename · del twice to delete · esc close'}</div>{/if}
   </div>
 </div>
 
