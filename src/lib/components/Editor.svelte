@@ -5,7 +5,7 @@
   import { Editor, plainText } from '$lib/editor.svelte';
   import { marked } from '$lib/match';
   import { mouseMoved } from '$lib/geom';
-  import { headingOf, ruleBlock } from '$lib/markdown';
+  import { headingOf, pageBreakBlock, ruleBlock } from '$lib/markdown';
   import MathView from './MathView.svelte';
   import ArrowLayer from './ArrowLayer.svelte';
   import MarkLayer from './MarkLayer.svelte';
@@ -652,6 +652,7 @@
           class:veiled={veiled(b)}
           class:empty={!blk.items.length}
           class:rule={ruleBlock(blk)}
+          class:pagebreak={pageBreakBlock(blk)}
           class:task={blk.kind === 'li' && blk.check !== undefined}
           class:done={blk.kind === 'li' && blk.check === true}
           class:boxed={!!blk.box}
@@ -1345,6 +1346,31 @@
   .block.rule.current::after {
     left: 3.5em;
     opacity: 0.6;
+  }
+  /* a page break (\newpage alone on a line): a dashed line saying so, its text where the caret is */
+  /* (the line and its words both in ::after: ::before is the current line's mark) */
+  .block.pagebreak::after {
+    content: 'page break';
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 50%;
+    transform: translateY(-50%);
+    text-align: right;
+    font-family: var(--mono);
+    font-size: 0.75em;
+    line-height: 1;
+    color: var(--muted);
+    background: repeating-linear-gradient(90deg, var(--border) 0 4px, transparent 4px 8px) left center / calc(100% - 9em) 1px no-repeat;
+    pointer-events: none;
+  }
+  .block.pagebreak.current::after {
+    left: 9em;
+    opacity: 0.6;
+  }
+  /* (on paper the next page is the break: nothing of it drawn) */
+  :global(html.nx-print) .block.pagebreak {
+    visibility: hidden;
   }
   .ch.mk:not(:global(.show)) {
     display: none;

@@ -295,4 +295,8 @@ Next.`);
     expect(tex).toContain('see \\url{https://a.b/c_d} and \\href{https://x.y/\\%7E}{docs} and Fourier.');
     expect(tex).toContain('\\usepackage{hyperref}');
   });
+
+  it('a page break is \\newpage', () => {
+    expect(docToLatex(doc([block(chars('one')), block(chars('\\newpage')), block(chars('two'))]))).toBe('one\n\n\\newpage\n\ntwo\n');
+  });
 });

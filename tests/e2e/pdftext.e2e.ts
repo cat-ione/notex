@@ -84,3 +84,22 @@ test('a reference goes to the page of what it refers to; a numbered formula’s 
   // and the formula's LaTeX, there too
   expect(pages[at].text.map((t) => t.text).join('')).toContain(String.raw`\sum _{n\in \mathbb{Z}}`);
 });
+
+test('\\pagebreak starts a new page in the PDF: what follows it is on the next sheet, and the break itself nowhere', async ({ page }) => {
+  test.setTimeout(120_000);
+  await open(page);
+  await fresh(page);
+  await type(page, 'Problem one.');
+  await page.keyboard.press('Enter');
+  await type(page, String.raw`\pagebreak`);
+  await page.keyboard.press('Enter');
+  await type(page, 'Problem two.');
+  await expect.poll(() => page.locator('.block.pagebreak').count()).toBe(1);
+  const pages = await pdfText(page);
+  expect(pages.length).toBe(2);
+  const on = (k: number) => pages[k].text.map((t) => t.text).join('');
+  expect(on(0)).toContain('Problem one.');
+  expect(on(0)).not.toContain('Problem two.');
+  expect(on(1)).toContain('Problem two.');
+  expect(on(0) + on(1)).not.toContain('newpage');
+});

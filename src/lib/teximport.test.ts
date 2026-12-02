@@ -27,6 +27,10 @@ describe('LaTeX import', () => {
     expect(lines(doc('First line\nsame paragraph.\n\nSecond paragraph.'))).toEqual(['First line same paragraph.', 'Second paragraph.']);
   });
 
+  it('reads \\newpage, \\clearpage and \\pagebreak as a page break', () => {
+    expect(lines(doc('One.\n\\newpage\nTwo.\n\n\\clearpage\n\nThree.'))).toEqual(['One.', '\\newpage', 'Two.', '\\newpage', 'Three.']);
+  });
+
   it('reads sections as headings, and the title where \\maketitle puts it', () => {
     const d = latexToDoc('\\title{Group theory}\n\\begin{document}\n\\maketitle\n\\section{Groups}\ntext\n\\subsection*{Subgroups}\n\\subsubsection{Cosets}\n\\end{document}');
     expect(lines(d)).toEqual(['# Group theory {-}', '# Groups', 'text', '## Subgroups {-}', '### Cosets']);

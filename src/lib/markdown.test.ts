@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BOLD, CODE, HIGHLIGHT, ITALIC, LINK, MARK, STRIKE, TAG, closesFence, tagsOf, fenceOf, headingOf, parseInline } from './markdown';
+import { BOLD, CODE, HIGHLIGHT, ITALIC, LINK, MARK, STRIKE, TAG, closesFence, tagsOf, fenceOf, headingOf, parseInline, isPageBreak } from './markdown';
 
 /** Each character as: m marker, B bold, I italic, # both, C code, . plain. */
 const show = (text: string) =>
@@ -81,5 +81,10 @@ describe('block markdown', () => {
     expect(fenceOf('``` x y')).toBeNull();
     expect(closesFence('```')).toBe(true);
     expect(closesFence('```py')).toBe(false);
+  });
+
+  it('reads \\newpage alone on a line as a page break (\\pagebreak and \\clearpage too)', () => {
+    for (const t of ['\\newpage', '  \\pagebreak ', '\\clearpage']) expect(isPageBreak(t), t).toBe(true);
+    for (const t of ['\\newpage x', 'newpage', '\\newpages']) expect(isPageBreak(t), t).toBe(false);
   });
 });

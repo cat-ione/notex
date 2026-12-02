@@ -265,7 +265,7 @@ export function welcomeDoc(): Doc {
           ]),
       P('\\loadpdf puts a PDF’s pages in the note to write on, like lecture slides or a paper: draw and highlight on each, and type your notes under it.', 'li'),
       P('\\history shows the note’s versions, kept every few minutes as you edit it; choose one to see it, and restore it if you like.', 'li'),
-      P('\\pdf or Ctrl+P saves it as a PDF file, drawings and all.', 'li'),
+      P('\\savepdf or Ctrl+P saves it as a PDF file, drawings and all; \\pagebreak starts a new page in it.', 'li'),
       P('\\export copies it as LaTeX, drawings included; \\markdown saves it as markdown, and .md and .tex files open as notes.', 'li'),
       P('Press F1 for every shortcut, and type \\welcome to bring this note back.'),
     ],

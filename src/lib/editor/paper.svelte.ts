@@ -86,6 +86,18 @@ export class Paper {
       spacers = [];
       const top = page.getBoundingClientRect().top;
       for (const e of els) {
+        // a page break (\newpage): what follows starts the next page
+        if (e.classList.contains('pagebreak')) {
+          const b = e.getBoundingClientRect().bottom - top;
+          const rest = Math.ceil(b / height) * height - b;
+          if (rest < 1) continue;
+          const sp = document.createElement('div');
+          sp.className = 'nx-page-push';
+          sp.style.height = `${rest}px`;
+          e.after(sp);
+          spacers.push(sp);
+          continue;
+        }
         // (a formula's limits can reach out of its block's box and its own, and glyphs a little beyond theirs)
         const rs = [e, ...e.querySelectorAll('.math'), ...e.querySelectorAll('.math.display .katex-html span')]
           .map((x) => x.getBoundingClientRect())

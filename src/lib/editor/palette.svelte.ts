@@ -495,6 +495,7 @@ export class Palette {
       { name: 'code', desc: 'code block  ```', run: setKind('code'), keep: true },
       { name: 'table', desc: 'insert a table (tab moves to the next cell, enter adds a row)', run: () => this.ed.tables.insertTable() },
       // (characters that typed would make something else)
+      { name: 'pagebreak', desc: 'start a new page here in the PDF (a line saying \\newpage)', run: () => this.ed.insertPageBreak(), tags: 'newpage page break pdf print' },
       { name: 'dollar', desc: 'type a $ (not a formula)', run: () => this.ed.typeText('$') },
       { name: 'backslash', desc: 'type a \\ (not the palette)', run: () => this.ed.typeText('\\') },
       { name: 'diagram', desc: 'insert a diagram: boxes, arrows, pen (ctrl+shift+d draws in it)', run: () => this.ed.sketch.insertDiagram() },

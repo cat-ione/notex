@@ -19,7 +19,7 @@ import { tick } from 'svelte';
 import { type ArrowGeo } from './arrows';
 import { INKS, type MarkGeo } from './marks';
 import { inlineItems } from './paste';
-import { BOLD, CODE, HIGHLIGHT, ITALIC, LINK, MARK, OBJ, STRIKE, TAG, closesFence, fenceOf, headingOf, parseInline, ruleBlock, unnumberedOf } from './markdown';
+import { BOLD, CODE, HIGHLIGHT, ITALIC, LINK, MARK, OBJ, STRIKE, TAG, closesFence, fenceOf, headingOf, pageBreakBlock, parseInline, ruleBlock, unnumberedOf } from './markdown';
 import { settingsOf, withMarkdown, type FileParts } from './format';
 import { welcomeDoc } from './welcome';
 import * as F from './files';
@@ -1117,6 +1117,11 @@ export class Editor {
     this.setMode('text');
   }
 
+  /** \pagebreak: a page break after the caret's line (or in place of an empty one), and a line after it to go on typing. */
+  insertPageBreak() {
+    this.insertBlocks([block(chars('\\newpage')), block()]);
+  }
+
   /** Blocks put in after the caret's (in place of an empty line), the caret on the first line after the first (one undo step). */
   insertBlocks(blocks: Block[]) {
     if (!blocks.length) return;
@@ -1834,7 +1839,7 @@ export class Editor {
       // (a heading's {-}, leaving it unnumbered: a marker too)
       if (h) suffix = Math.max(prefix, items.length - unnumberedOf(text));
       // (a horizontal line: all of it markers, a line drawn in their place)
-      if (ruleBlock(blk)) prefix = items.length;
+      if (ruleBlock(blk) || pageBreakBlock(blk)) prefix = items.length;
     }
     const code = blk.kind === 'code' || blk.kind === 'fence';
     const flags = code ? null : parseInline(text).flags;
@@ -1945,7 +1950,7 @@ export class Editor {
       // a problem's given number, (4.12)
       const given = this.givenAt(this.b);
       for (let k = 0; k < given; k++) shown.add(k);
-      if (ruleBlock(blk)) for (let k = 0; k < blk.items.length; k++) shown.add(k);
+      if (ruleBlock(blk) || pageBreakBlock(blk)) for (let k = 0; k < blk.items.length; k++) shown.add(k);
     }
     if (!shown.size && !code) return null;
     return { b: this.b, shown, hang, code };

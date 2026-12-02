@@ -20,6 +20,7 @@
       ['\\problem  \\exercise', 'a box with its own numbering (Problem 1, 2…); type (4.12) at its start to give it that number'],
       ['> ␣', 'a quote'],
       ['---', 'a horizontal line (alone on a line; *** and ___ too)'],
+      ['\\pagebreak', 'start a new page in the PDF (the line says \\newpage, as in LaTeX)'],
       ['\\number', 'number the display formula (1), (2)…'],
       ['\\ref', 'refer to a formula or theorem, like (3) or Theorem 2 (it gets a number if it has none)'],
       ['\\numberheadings', 'number this note’s headings 1, 1.1, 1.1.1 (add {-} to a heading to skip it)'],

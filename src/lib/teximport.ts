@@ -279,6 +279,13 @@ function blocks(s: string, st: State, depth: number, inBox: boolean): string[] {
         i = after;
         continue;
       }
+      // a page break: a line of its own (\newpage, as the note writes one)
+      if (/^(newpage|clearpage|cleardoublepage|pagebreak)$/.test(name) && !depth && !inBox) {
+        flush();
+        out.push('\\newpage');
+        i += whole.length;
+        continue;
+      }
       if (name === 'item' && !star) {
         // (an \item outside a list: a line of its own)
         flush();

@@ -6,7 +6,7 @@
 // \tikzmarknode{...}{...} and is drawn in a tikz overlay after the paragraph.
 
 import { BOX_NAME, NUMBERED_BOX, OWN_COUNT, isRefItem, type Arrow, type Block, type Box, type BoxKind, type Doc, type Id, type Item, type ListMarker, type Mark, type MRow, type MSym } from './model';
-import { OBJ, parseInline, ruleBlock, type Link } from './markdown';
+import { OBJ, pageBreakBlock, parseInline, ruleBlock, type Link } from './markdown';
 import { cellSpans, findTables } from './tables';
 import { GIVEN, givenNumber, numberingOf, unnumbered, type Numbering } from './numbering';
 import { toLatex, toLatexWrapped, type Wraps } from './math/latex';
@@ -383,6 +383,7 @@ export function docToLatex(doc: Doc, num: Numbering = numberingOf(doc.settings))
       out.push(...openBox(box, given, named?.[1]));
     }
     if (ruleBlock(blk)) out.push('\\noindent\\rule{\\linewidth}{0.4pt}\n');
+    else if (pageBreakBlock(blk)) out.push('\\newpage\n');
     else if (blk.kind === 'h1' || blk.kind === 'h2' || blk.kind === 'h3') {
       // numbered headings numbered by LaTeX (but those with {-}, whose {-} are markers: not in
       // the body); unnumbered # headings still count as sections when numbers are within them
