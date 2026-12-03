@@ -83,6 +83,16 @@ test('ctrl+o lists the notes; untitled ones by their first line', async ({ page 
   await expect(page.locator('.panel .row.sel .name')).toHaveText('first note');
 });
 
+test('an untitled note’s formulas are in its name as plain text, as they’d be typed', async ({ page }) => {
+  await open(page);
+  await fresh(page);
+  await type(page, 'Let $f(x) = x^2 + 1$ and $\\sqrt 2$ here');
+  await saved(page);
+  await fresh(page);
+  await page.keyboard.press('Control+o');
+  await expect(panelRows(page).filter({ hasText: 'Let' })).toHaveText('Let f(x)=x²+1 and √2 here');
+});
+
 test('opening another note from the list, by keys', async ({ page }) => {
   await open(page, '', { welcome: true });
   await fresh(page);

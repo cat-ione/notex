@@ -4,6 +4,7 @@
 // whose handle is kept with it so it goes on saving there.
 
 import type { Doc } from './model';
+import { plainMath } from './math/plain';
 import { deserialize, serialize, type FileParts } from './format';
 
 export type NoteMeta = {
@@ -80,11 +81,14 @@ export function onNotesChange(f: () => void): () => void {
   return () => listeners.delete(f);
 }
 
+const shortMath = (s: string) => ([...s].length > 24 ? [...s].slice(0, 23).join('') + '…' : s || '…');
+
 /** The text of a note's first line with words in it, without its markdown. */
 export function titleOf(doc: Doc): string {
   for (const b of doc.blocks) {
     const s = b.items
-      .map((i) => (i.t === 'c' ? i.ch : ' … '))
+      // (a formula as plain text, as short as it would be typed: x²+1; a long one cut short)
+      .map((i) => (i.t === 'c' ? i.ch : shortMath(plainMath(i.root))))
       .join('')
       .replace(/^#{1,3}\s+/, '')
       .replace(/^```.*/, '')
