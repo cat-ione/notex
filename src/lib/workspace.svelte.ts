@@ -35,8 +35,8 @@ export class Workspace {
   settingsTab = $state<'app' | 'all' | 'note'>('all');
   /** Browser: the list of notes is open (ctrl+o). */
   showNotes = $state(false);
-  /** What the list of notes opens filtered by (a tag clicked: #calculus), once. */
-  notesQuery = $state('');
+  /** The note to put in another folder as the list of notes opens (\move), once. */
+  notesMove = $state<string | null>(null);
   /** Focus mode (ctrl+shift+f, \focus): the bars hidden, and (ui.focusFade) all but the caret's paragraph faded. */
   focus = $state(false);
   /** What was used last, keys or the mouse: hints show the way that fits (keys, or what to click). */

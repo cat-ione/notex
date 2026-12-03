@@ -20,9 +20,9 @@ export type MRow = MNode[];
 /**
  * A character of text. Its meaning in the markdown, read from the text (Editor.derive):
  * `b` / `i` / `c` bold, italic, inline code; `s` / `h` struck, highlighted; `l` a link's
- * text; `tg` a tag's (#calculus); `m` one of the markers (** ` # ~~ == [[ …).
+ * text; `m` one of the markers (** ` # ~~ == [[ …).
  */
-export type Char = { t: 'c'; id: Id; ch: string; b?: true; i?: true; c?: true; m?: true; s?: true; h?: true; l?: true; tg?: true; fn?: true; cn?: true; cell?: true };
+export type Char = { t: 'c'; id: Id; ch: string; b?: true; i?: true; c?: true; m?: true; s?: true; h?: true; l?: true; fn?: true; cn?: true; cell?: true };
 /** A formula; `num`: a display formula with a number, (1), (2)… */
 export type MathItem = { t: 'm'; id: Id; root: MRow; display: boolean; num?: true };
 export type Item = Char | MathItem;

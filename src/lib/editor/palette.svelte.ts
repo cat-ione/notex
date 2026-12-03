@@ -40,7 +40,7 @@ export class Palette {
     const rankDraws = () => find(draws.map((c) => c.name), (n) => `${draws.find((c) => c.name === n)!.desc} draw drawing shape`).map((n) => draws.find((c) => c.name === n)!);
     if (p.ctx === 'draw') return rankDraws();
     if (p.ctx === 'note') {
-      // (by name, or by a word of what's under it: its tags)
+      // (by name, or by a word of what's under it: its folder, its first line)
       const ns = p.notes ?? [];
       return (q ? rank(ns.map((n) => n.name), q, () => 0, (n) => ns.find((m) => m.name === n)!.desc) : ns.map((n) => n.name)).map((n) => ns.find((m) => m.name === n)!);
     }
@@ -160,7 +160,9 @@ export class Palette {
       // (this note too, for a pane: another view of it)
       let ns = all.filter((n) => open === 'pane' || n.id !== here.id);
       if (which === 'backlinks') {
-        const from = new Set(await L.linksTo([here.name, L.titleOf(this.ed.doc)]));
+        // (by its name, or by its folder and name: [[math/limits]])
+        const names = [here.name, L.titleOf(this.ed.doc)];
+        const from = new Set(await L.linksTo(here.folder ? [...names, ...names.map((n) => `${here.folder}/${n}`)] : names));
         ns = ns.filter((n) => from.has(n.id));
         if (!ns.length) {
           if (this.ed.palette?.ctx === 'note') this.closePalette();
@@ -169,9 +171,12 @@ export class Palette {
       }
       // (the palette may have been closed, or another opened, meanwhile)
       if (this.ed.palette !== p && this.ed.palette?.ctx !== 'note') return;
-      // (each name once: a link names a note by it)
-      ns = ns.filter((n, k) => ns.findIndex((m) => named(m) === named(n)) === k);
-      this.ed.palette!.notes = ns.map((n) => ({ name: named(n), desc: n.tags?.length ? n.tags.map((t) => `#${t}`).join(' ') : n.title !== named(n) ? n.title : '' }));
+      // (a link names a note by its name: one whose name another note has too, by its folder's
+      // path and its name, [[math/limits]]; each once)
+      const shared = (n: L.NoteMeta) => ns.some((m) => m !== n && named(m).toLowerCase() === named(n).toLowerCase());
+      const linkName = (n: L.NoteMeta) => (n.folder && shared(n) ? `${n.folder}/${named(n)}` : named(n));
+      ns = ns.filter((n, k) => ns.findIndex((m) => linkName(m) === linkName(n)) === k);
+      this.ed.palette!.notes = ns.map((n) => ({ name: linkName(n), desc: [n.folder && `in ${n.folder}`, n.title !== named(n) ? n.title : ''].filter(Boolean).join(' · ') }));
     })();
   }
 
@@ -596,6 +601,7 @@ export class Palette {
         : [
             { name: 'notes', desc: 'your notes  ctrl+o', run: () => this.ed.files.openNote() },
             { name: 'importnotes', desc: 'import notes from a zip, .ntx or .md files', run: () => void this.ed.files.importNotes() },
+            { name: 'move', desc: 'move this note to another folder', run: () => this.ed.files.moveThis(), tags: 'folder file organize' },
           ]),
       { name: 'save', desc: 'save  ctrl+s', run: () => this.ed.files.saveNote() },
       { name: 'saveas', desc: 'save as…  ctrl+shift+s', run: () => this.ed.files.saveNoteAs() },

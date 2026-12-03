@@ -34,7 +34,7 @@ export class NoteFiles {
     const doc = this.ed.snapshot();
     const id = (this.ed.file.id ??= uid());
     try {
-      await L.saveNote({ id, name: this.ed.file.name, doc, handle: this.ed.handle }, this.ed.fileParts);
+      await L.saveNote({ id, name: this.ed.file.name, doc, handle: this.ed.handle, folder: this.ed.file.folder }, this.ed.fileParts);
       if (this.ed.handle && (await F.mayWrite(this.ed.handle, false))) await F.writeFile(this.ed.handle, doc, this.ed.fileParts);
       if (edits === this.ed.edits) this.ed.dirty = false;
       this.ed.writeBackup(true);
@@ -105,7 +105,7 @@ export class NoteFiles {
     if (F.isDesktop()) return;
     try {
       const row = this.ed.file.id ? await L.loadNote(this.ed.file.id) : null;
-      if (row) this.ed.handle = row.handle;
+      if (row) (this.ed.handle = row.handle), (this.ed.file.folder = row.folder);
       // (not the welcome note, or an empty one, till they're edited: nothing of the user's yet)
       else if (this.ed.dirty || (this.ed.file.name !== 'welcome' && !this.empty())) await this.keepInBrowser();
     } catch {}
@@ -123,12 +123,12 @@ export class NoteFiles {
     await this.persist();
     const row = await L.loadNote(id);
     if (!row) return this.ed.flash('that note is gone');
-    this.ed.load(row.doc, { path: null, name: row.name, id }, row.handle);
+    this.ed.load(row.doc, { path: null, name: row.name, id, folder: row.folder }, row.handle);
     this.ed.showNotes = false;
   }
 
-  /** Browser: open a note file from disk (kept here from then on, and saved back to it). */
-  async openFromDisk() {
+  /** Browser: open a note file from disk (kept here from then on, in `folder`, and saved back to it). */
+  async openFromDisk(folder = this.ed.file.folder ?? '') {
     await this.persist();
     try {
       if (F.canUseFiles()) {
@@ -138,18 +138,18 @@ export class NoteFiles {
         if (/\.pdf$/i.test(h.name)) {
           const pages = await this.readSlides(await h.getFile());
           if (!pages) return;
-          this.ed.load(slidesDoc(pages), { path: null, name: F.baseName(h.name), id: uid() });
+          this.ed.load(slidesDoc(pages), { path: null, name: F.baseName(h.name), id: uid(), folder });
           this.ed.showNotes = false;
           return void (await this.keepInBrowser());
         }
         const known = await L.noteForFile(h);
         if (known) return this.openKept(known);
         // (a markdown or LaTeX file is read in, not saved back to: a note isn't written over it)
-        this.ed.load(await F.readFile(h), { path: null, name: F.baseName(h.name), id: uid() }, F.isForeign(h.name) ? null : h);
+        this.ed.load(await F.readFile(h), { path: null, name: F.baseName(h.name), id: uid(), folder }, F.isForeign(h.name) ? null : h);
       } else {
         const r = await F.openNote();
         if (!r) return;
-        this.ed.load(r.doc, { path: null, name: r.name, id: uid() });
+        this.ed.load(r.doc, { path: null, name: r.name, id: uid(), folder });
       }
       this.ed.showNotes = false;
       await this.keepInBrowser();
@@ -171,15 +171,58 @@ export class NoteFiles {
   async deleteKept(id: string) {
     await L.deleteNote(id);
     this.ed.flash('note deleted; you can restore it from recently deleted (ctrl+o) for 30 days');
-    // (other panes with it open: closed)
-    for (const p of [...this.ed.ws.panes]) if (p.kind === 'note' && p.ed !== this.ed && p.ed.file.id === id) await this.ed.ws.close(p.id);
-    if (id !== this.ed.file.id) return;
+    await this.closeDeleted([id], this.ed.file.folder);
+  }
+
+  /**
+   * Browser: the notes just deleted closed where they're open; this pane's, if one is, put in
+   * its place the next (or a new one, in `folder`).
+   */
+  private async closeDeleted(ids: string[], folder?: string) {
+    const gone = new Set(ids);
+    for (const p of [...this.ed.ws.panes]) if (p.kind === 'note' && p.ed !== this.ed && p.ed.file.id && gone.has(p.ed.file.id)) await this.ed.ws.close(p.id);
+    if (!this.ed.file.id || !gone.has(this.ed.file.id)) return;
     // (the next note not open in a pane already)
     const next = (await L.listNotes()).find((n) => !this.ed.ws.paneWithNote({ id: n.id, path: null }, this.ed));
     const row = next ? await L.loadNote(next.id) : null;
-    if (row) this.ed.load(row.doc, { path: null, name: row.name, id: row.id }, row.handle);
-    else this.ed.load({ blocks: [block()], arrows: [], marks: [] }, { path: null, name: 'untitled', id: uid() });
+    if (row) this.ed.load(row.doc, { path: null, name: row.name, id: row.id, folder: row.folder }, row.handle);
+    else this.ed.load({ blocks: [block()], arrows: [], marks: [] }, { path: null, name: 'untitled', id: uid(), folder });
     this.ed.writeBackup();
+  }
+
+  /** Browser: a new folder, kept even while it's empty. */
+  async makeFolder(path: string) {
+    await L.makeFolder(path);
+  }
+
+  /** Browser: a kept note put in another folder (where it's open, it's there now too). */
+  async moveKept(id: string, folder: string) {
+    // (the open note saved first, so the move isn't undone by saving it after)
+    if (id === this.ed.file.id) await this.keepInBrowser();
+    await L.moveNote(id, folder);
+    for (const e of this.ed.ws.editors) if (e.file.id === id) e.file.folder = folder;
+    this.ed.flash(`moved to ${folder || 'the top folder'}`);
+  }
+
+  /** Browser: \move, the list of notes opened to pick a folder for the open note (kept first, if it's new). */
+  async moveThis() {
+    if (!this.ed.file.id) return;
+    await this.keepInBrowser();
+    this.ed.notesMove = this.ed.file.id;
+    this.ed.showNotes = true;
+  }
+
+  /** Browser: a folder renamed or put in another, the notes in it with it. */
+  async moveFolder(from: string, to: string) {
+    await L.moveFolder(from, to);
+    for (const e of this.ed.ws.editors) if (e.file.folder && L.within(e.file.folder, from)) e.file.folder = to + e.file.folder.slice(from.length);
+  }
+
+  /** Browser: a folder deleted with every note in it (they can be restored from recently deleted). */
+  async deleteFolder(path: string) {
+    const gone = await L.deleteFolder(path);
+    this.ed.flash(gone.length ? `folder deleted with its ${gone.length === 1 ? 'note' : `${gone.length} notes`}; you can restore them from recently deleted for 30 days` : 'folder deleted');
+    await this.closeDeleted(gone, L.parentOf(path));
   }
 
   /** Browser: a recently deleted note restored, and opened. */
@@ -280,9 +323,10 @@ export class NoteFiles {
     }
   }
 
-  async newNote() {
+  /** A new note (in the browser, in `folder`: the open note's, unless said). */
+  async newNote(folder = this.ed.file.folder) {
     if (!(await this.okToReplace())) return;
-    this.ed.load({ blocks: [block()], arrows: [], marks: [] }, { path: null, name: 'untitled', ...(F.isDesktop() ? {} : { id: uid() }) });
+    this.ed.load({ blocks: [block()], arrows: [], marks: [] }, { path: null, name: 'untitled', ...(F.isDesktop() ? {} : { id: uid(), folder }) });
   }
 
   /** A new note from a template (\newlecture): today's date in it, the caret where the template says. */
@@ -290,7 +334,7 @@ export class NoteFiles {
     const text = this.ed.config.templates[name];
     if (text === undefined || !(await this.okToReplace())) return;
     const t = fromTemplate(text);
-    this.ed.load(t.doc, { path: null, name: 'untitled', ...(F.isDesktop() ? {} : { id: uid() }) });
+    this.ed.load(t.doc, { path: null, name: 'untitled', ...(F.isDesktop() ? {} : { id: uid(), folder: this.ed.file.folder }) });
     this.ed.placeCaret(t.b, t.o);
     this.ed.touch();
   }

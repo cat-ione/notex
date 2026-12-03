@@ -3,11 +3,11 @@
 // from the text after every edit (Editor.derive). Shown or hidden is the renderer's call.
 
 /**
- * A character's meaning: bold, italic, code, struck, highlighted, a link's, a tag's, whether
- * it's one of the markers; a footnote's label ([^1]); a citation's first bracket, which shows
- * its number ([@rudin] as [1]).
+ * A character's meaning: bold, italic, code, struck, highlighted, a link's, whether it's one
+ * of the markers; a footnote's label ([^1]); a citation's first bracket, which shows its
+ * number ([@rudin] as [1]).
  */
-export const BOLD = 1, ITALIC = 2, CODE = 4, MARK = 8, STRIKE = 16, HIGHLIGHT = 32, LINK = 64, TAG = 128, FOOT = 256, CITE = 512;
+export const BOLD = 1, ITALIC = 2, CODE = 4, MARK = 8, STRIKE = 16, HIGHLIGHT = 32, LINK = 64, FOOT = 256, CITE = 512;
 
 /** One styled span: items start..end (exclusive), the first `open` and last `close` of them markers. */
 export type Span = { start: number; end: number; open: number; close: number };
@@ -24,16 +24,6 @@ export type Link = { start: number; end: number; open: number; close: number; to
  */
 export type Ref = { start: number; end: number; kind: 'foot' | 'cite'; key: string; def: boolean; cites: Cite[] };
 export type Cite = { key: string; loc: string };
-/** A tag: #calculus, from its # to its end (exclusive), and its name (without the #). */
-export type Tag = { start: number; end: number; name: string };
-
-/** A tag in text: a # after a space (or at the start), then a letter, then letters, digits, _ - / (not a heading: that has a space after its #s). */
-const TAG_RE = /(^|[\s(])#(\p{L}[\p{L}\p{N}_\/-]*)/gu;
-
-/** The tags in a text (each once, in lower case, in the order they first come). */
-export function tagsOf(text: string): string[] {
-  return [...new Set([...text.matchAll(TAG_RE)].map((m) => m[2].replace(/[\/-]+$/, '').toLowerCase()))];
-}
 
 /** What isn't a character (a formula) in the text handed to these. */
 export const OBJ = '￼';
@@ -47,9 +37,9 @@ const wordChar = (c: string | undefined) => c !== undefined && /[\p{L}\p{N}]/u.t
  * (exact runs, no space just inside; underscores not inside words). Code holds no markers or
  * formulas; emphasis may hold code, formulas and emphasis of the other kind. Links:
  * [[a note]], [[a note|what shows]], [text](address) and bare https:// addresses (not in
- * code). Tags: #a-word after a space. Flags per character, the spans, the links and the tags.
+ * code). Flags per character, the spans and the links.
  */
-export function parseInline(text: string): { flags: Uint16Array; spans: Span[]; links: Link[]; tags: Tag[]; refs: Ref[] } {
+export function parseInline(text: string): { flags: Uint16Array; spans: Span[]; links: Link[]; refs: Ref[] } {
   const n = text.length;
   const flags = new Uint16Array(n);
   const spans: Span[] = [];
@@ -144,15 +134,6 @@ export function parseInline(text: string): { flags: Uint16Array; spans: Span[]; 
     refs.push({ start: a, end, kind: foot ? 'foot' : 'cite', key: m[2], def, cites: foot ? [{ key: m[2], loc: '' }] : citesOf(text.slice(a + 1, end - 1)) });
   }
 
-  // tags: #calculus (not in code or a link; its # stays in sight)
-  const tags: Tag[] = [];
-  for (const m of text.matchAll(TAG_RE)) {
-    const a = m.index! + m[1].length, name = m[2].replace(/[\/-]+$/, ''), z = a + 1 + name.length;
-    if (!free(a, z)) continue;
-    for (let k = a; k < z; k++) (flags[k] |= TAG), (used[k] = 1);
-    tags.push({ start: a, end: z, name: name.toLowerCase() });
-  }
-
   const kinds: [string, number, number][] = [
     ['*', 3, BOLD | ITALIC],
     ['*', 2, BOLD],
@@ -191,7 +172,7 @@ export function parseInline(text: string): { flags: Uint16Array; spans: Span[]; 
       spans.push({ start: i, end: close + L, open: L, close: L });
       i = close + L - 1;
     }
-  return { flags, spans, links, tags, refs };
+  return { flags, spans, links, refs };
 }
 
 /** A heading line: `# ` to `###### ` at its start (the #s and the space are its prefix). */

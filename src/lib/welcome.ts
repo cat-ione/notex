@@ -208,7 +208,7 @@ export function welcomeDoc(): Doc {
       P('\\theorem, \\definition, \\proof… put a line in a box, numbered as in a book; \\problem and \\exercise are numbered separately, and starting one with (3) uses the number from the book. Enter adds a line to a box, Enter on an empty line leaves it, and > makes a quote. \\ref references a box or a numbered formula (\\number), and the number stays up to date; \\numberwithin restarts numbering at each # heading, like (2.5) and Theorem 2.3, for a long note, and \\numberheadings numbers the headings (a heading ending in {-} is skipped).'),
       done,
       todo,
-      P('[ ] makes a checkbox, and Ctrl+Enter ticks it. [[A note]] links to another note (typing [[ lists your notes, and \\backlinks the notes that link here), and an https:// address links itself: Ctrl+click opens either. A word like #fourier is a tag: Ctrl+click lists the notes with it. `[^1]` is a footnote and `[@rudin]` a citation: a line starting `[^1]:` or `[@rudin]:` says what it is, and citations are numbered as they come. `[@rudin, p. 12]` gives a page, and `[@a; @b]` cites two. \\importbib reads a .bib file, and then typing [@ lists its sources: picking one writes it out under References. Ctrl+. folds the section under a heading, Ctrl+Shift+O shows the outline, and Ctrl+H finds and replaces.'),
+      P('[ ] makes a checkbox, and Ctrl+Enter ticks it. [[A note]] links to another note (typing [[ lists your notes, and \\backlinks the notes that link here), and an https:// address links itself: Ctrl+click opens either. `[^1]` is a footnote and `[@rudin]` a citation: a line starting `[^1]:` or `[@rudin]:` says what it is, and citations are numbered as they come. `[@rudin, p. 12]` gives a page, and `[@a; @b]` cites two. \\importbib reads a .bib file, and then typing [@ lists its sources: picking one writes it out under References. Ctrl+. folds the section under a heading, Ctrl+Shift+O shows the outline, and Ctrl+H finds and replaces.'),
 
       P('Type math the way you say it', 'h2'),
       P('$ starts a formula and $$ a centred one; $, → or Esc goes back to text. While typing:'),
@@ -259,7 +259,7 @@ export function welcomeDoc(): Doc {
       ...(isDesktop()
         ? [P('Ctrl+S saves the note as a .ntx file; from then on it saves itself as you type.', 'li')]
         : [
-            P('Every note is saved in this browser as you type; Ctrl+O lists them, and Ctrl+N starts a new one. Deleted notes stay under “recently deleted”, at the end of that list, for 30 days.', 'li'),
+            P('Every note is saved in this browser as you type; Ctrl+O lists them, and Ctrl+N starts a new one. Keep them in folders: “+ new folder” in that list makes one, Ctrl+M (or \\move) moves a note to another, and you can drag a note onto a folder too. Deleted notes stay under “recently deleted”, at the end of that list, for 30 days.', 'li'),
             P('Ctrl+S also saves the note to a .ntx file, and keeps saving to it.', 'li'),
             P('\\importnotes imports notes from a zip, .ntx or .md files.', 'li'),
             P('Once opened, notex works offline, and the browser can install it as an app.', 'li'),

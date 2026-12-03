@@ -1,9 +1,9 @@
-// Links and tags in the text: a web address opened in the browser, [[a note]] opened (made if
-// there's none yet), a #tag's notes listed. Part of the Editor (see editor.svelte.ts).
+// Links in the text: a web address opened in the browser, [[a note]] opened (made if there's
+// none yet). Part of the Editor (see editor.svelte.ts).
 
 import * as F from '../files';
 import * as L from '../library';
-import { parseInline, type Link, type Tag } from '../markdown';
+import { parseInline, type Link } from '../markdown';
 import { block, chars, uid, type Doc } from '../model';
 import type { Editor, Pos } from '../editor.svelte';
 import { plainText } from '../editor.svelte';
@@ -21,7 +21,7 @@ export class Links {
   /** Open the link at `pos`: a web address in the browser, [[a note]] by its name. False: none there. */
   openLinkAt(pos: Pos): boolean {
     const l = this.linkAt(pos);
-    if (!l) return this.openTagAt(pos) || this.followNoteAt(pos);
+    if (!l) return this.followNoteAt(pos);
     if (l.note) void this.openNoteNamed(l.to);
     else void F.openUrl(l.to);
     return true;
@@ -60,31 +60,6 @@ export class Links {
     return true;
   }
 
-  /** The tag at a caret position (#calculus), if any. */
-  tagAt(pos: Pos): Tag | null {
-    const blk = this.ed.doc.blocks[pos.b];
-    if (!blk || blk.kind === 'code' || blk.kind === 'fence') return null;
-    return parseInline(plainText(blk.items)).tags.find((t) => t.start <= pos.o && pos.o <= t.end) ?? null;
-  }
-
-  /**
-   * A tag clicked: the notes with it (in the browser, the list of notes filtered by it; on the
-   * desktop, where else it is in this note). False: no tag there.
-   */
-  openTagAt(pos: Pos): boolean {
-    const t = this.tagAt(pos);
-    if (!t) return false;
-    this.showTag(t.name);
-    return true;
-  }
-
-  /** The notes with a tag: the list of notes, filtered by it (on the desktop, finding it in this note). */
-  showTag(name: string) {
-    if (F.isDesktop()) return void this.ed.finder.findText(`#${name}`);
-    this.ed.notesQuery = `#${name}`;
-    this.ed.showNotes = true;
-  }
-
   /**
    * [[a note]]: the note of that name (in the browser, one kept here, made if there's none
    * yet; on the desktop, its file next to this note's).
@@ -121,15 +96,22 @@ export class Links {
       this.ed.load(doc, { path, name: F.baseName(path) });
       return;
     }
-    const notes = await L.listNotes();
-    const hit = notes.find((n) => n.name.toLowerCase() === want) ?? notes.find((n) => L.shownName(n).toLowerCase() === want || n.title.toLowerCase() === want);
+    // ([[a folder/a note]]: the one in that folder; a name alone, the one nearest this note's folder)
+    const slash = want.lastIndexOf('/'), folder = slash < 0 ? null : want.slice(0, slash), bare = want.slice(slash + 1).trim();
+    const here = this.ed.file.folder ?? '';
+    const notes = (await L.listNotes())
+      .filter((n) => folder === null || n.folder.toLowerCase() === folder)
+      .sort((a, b) => Number(b.folder === here) - Number(a.folder === here));
+    const hit = notes.find((n) => n.name.toLowerCase() === bare) ?? notes.find((n) => L.shownName(n).toLowerCase() === bare || n.title.toLowerCase() === bare);
     if (hit) return void (await this.ed.files.openKept(hit.id));
     await this.ed.files.persist();
-    this.ed.load({ blocks: [block(chars('# ' + name.trim())), block()], arrows: [], marks: [] }, { path: null, name: name.trim(), id: uid() });
+    const named = name.trim().slice(slash + 1).trim();
+    const into = folder === null ? here : (await L.listFolders()).find((f) => f.toLowerCase() === folder) ?? L.cleanPath(name.trim().slice(0, slash));
+    this.ed.load({ blocks: [block(chars('# ' + named)), block()], arrows: [], marks: [] }, { path: null, name: named, id: uid(), folder: into });
     this.ed.b = 1;
     this.ed.o = 0;
     this.ed.touch();
     await this.ed.files.keepInBrowser();
-    this.ed.flash(`new note “${name.trim()}”`);
+    this.ed.flash(`new note “${named}”${into ? ` in ${into}` : ''}`);
   }
 }

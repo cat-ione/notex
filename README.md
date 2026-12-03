@@ -21,7 +21,7 @@ with a lecture, and you can draw arrows, boxes and notes directly on parts of an
   sources you cite are written out under References and become a bibliography in LaTeX.
 - **Built for lecture notes.** Theorem, definition and proof boxes, numbered equations, and
   references that keep their numbers up to date. Fold sections, see an outline, and search
-  across all your notes. Link notes with `[[a note]]` and tag them with `#tag`, and open notes
+  across all your notes. Keep notes in folders, link them with `[[a note]]`, and open notes
   and PDFs (a problem set) in panes side by side.
 - **Tables, diagrams and graphs.** Markdown tables that work like a spreadsheet, simple
   diagrams and flowcharts whose lines snap together and stay joined, and graphs of the functions, equations and inequalities you type in,
@@ -69,7 +69,8 @@ right-click the app and choose "Open". You can also build it from source (see
 
 ## Files
 
-In the browser, every note is kept automatically; Ctrl+O lists them, and a deleted note waits there
+In the browser, every note is kept automatically; Ctrl+O lists them in folders (new folders,
+moving notes and folders, renaming them, all from there), and a deleted note waits there
 30 days under "recently deleted" in case you want it back. Each note also keeps a
 history: `\history` shows the versions saved every few minutes as you edit it, and restores one.
 A browser can clear what a site keeps, so for notes you can't lose, Ctrl+S saves the note to a

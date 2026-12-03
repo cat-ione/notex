@@ -1,10 +1,9 @@
 // Notes kept in the browser (the web version has no folder of files): every note, saved as
-// you type, in IndexedDB. A note can also be tied to a file on disk (see files.ts), whose
-// handle is kept with it so it goes on saving there.
+// you type, in IndexedDB, in folders of their own. A note can also be tied to a file on disk
+// (see files.ts), whose handle is kept with it so it goes on saving there.
 
 import type { Doc } from './model';
 import { deserialize, serialize, type FileParts } from './format';
-import { OBJ, parseInline, tagsOf } from './markdown';
 
 export type NoteMeta = {
   id: string;
@@ -16,21 +15,32 @@ export type NoteMeta = {
   updated: number;
   /** The name of the file it's tied to, if any. */
   file?: string;
-  /** Its tags (#calculus: calculus), in lower case. */
-  tags?: string[];
+  /** The folder it's in: a path of folder names ("math/analysis"), '' for none. */
+  folder: string;
 };
 type Row = NoteMeta & { doc: string; handle?: FileSystemFileHandle; deleted?: number };
 /** How long a deleted note is kept, to be restored (ms): 30 days. */
 export const KEEP_DELETED = 30 * 24 * 3600 * 1000;
 
 const STORE = 'notes';
+/** The folders made (a folder with notes in it is there anyway): each by its path. */
+const FOLDERS = 'folders';
 let opened: Promise<IDBDatabase> | null = null;
 
 function db(): Promise<IDBDatabase> {
   return (opened ??= new Promise((ok, fail) => {
-    const r = indexedDB.open('notex', 1);
-    r.onupgradeneeded = () => r.result.createObjectStore(STORE, { keyPath: 'id' });
-    r.onsuccess = () => ok(r.result);
+    // (version 2: folders)
+    const r = indexedDB.open('notex', 2);
+    r.onupgradeneeded = () => {
+      const names = r.result.objectStoreNames;
+      if (!names.contains(STORE)) r.result.createObjectStore(STORE, { keyPath: 'id' });
+      if (!names.contains(FOLDERS)) r.result.createObjectStore(FOLDERS, { keyPath: 'path' });
+    };
+    r.onsuccess = () => {
+      // (another tab opening a newer version: this one lets go, and opens it again when next asked)
+      r.result.onversionchange = () => (r.result.close(), (opened = null));
+      ok(r.result);
+    };
     r.onerror = () => {
       opened = null;
       fail(r.error);
@@ -44,8 +54,8 @@ const done = <T>(r: IDBRequest<T>) =>
     r.onerror = () => fail(r.error);
   });
 
-async function store(mode: IDBTransactionMode) {
-  return (await db()).transaction(STORE, mode).objectStore(STORE);
+async function store(mode: IDBTransactionMode, name = STORE) {
+  return (await db()).transaction(name, mode).objectStore(name);
 }
 
 /** The text of a note's first line with words in it, without its markdown. */
@@ -63,32 +73,6 @@ export function titleOf(doc: Doc): string {
   return '';
 }
 
-/** A note's tags, each once (not in code). */
-export function docTags(doc: Doc): string[] {
-  const out = new Set<string>();
-  for (const b of doc.blocks) {
-    if (b.kind === 'code' || b.kind === 'fence') continue;
-    const text = b.items.map((i) => (i.t === 'c' ? i.ch : OBJ)).join('');
-    if (text.includes('#')) for (const t of parseInline(text).tags) out.add(t.name);
-  }
-  return [...out];
-}
-
-/** A note saved before tags were kept: its tags read from its stored text (a quick look, without reading it as a note). */
-function storedTags(r: Row): string[] {
-  if (!r.doc.includes('#')) return [];
-  try {
-    const file = JSON.parse(r.doc) as { blocks?: { kind?: string; content?: unknown[] }[] };
-    const text = (file.blocks ?? [])
-      .filter((b) => b.kind !== 'code' && b.kind !== 'fence')
-      .map((b) => (b.content ?? []).map((c) => (typeof c === 'string' ? c : c && typeof c === 'object' && 's' in c ? String((c as { s: string }).s) : ' ')).join(''))
-      .join('\n');
-    return tagsOf(text);
-  } catch {
-    return [];
-  }
-}
-
 /** How a note is listed: its name, or for an untitled one its first line. */
 export const shownName = (n: Pick<NoteMeta, 'name' | 'title'>) => (n.name === 'untitled' && n.title ? n.title : n.name);
 
@@ -97,8 +81,8 @@ const allRows = async () => (await done((await store('readonly')).getAll())) as 
 /** The notes kept that aren't deleted. */
 const liveRows = async () => (await allRows()).filter((r) => !r.deleted);
 function metaOf(r: Row): NoteMeta {
-  const { doc: _, handle: __, deleted: ___, ...meta } = r;
-  return { ...meta, tags: meta.tags ?? storedTags(r) };
+  const { doc: _, handle: __, deleted: ___, tags: ____, ...meta } = r as Row & { tags?: unknown };
+  return { ...meta, folder: meta.folder ?? '' };
 }
 
 /** Every note, most recently saved first. */
@@ -111,15 +95,19 @@ export async function loadNote(id: string): Promise<(NoteMeta & { doc: Doc; hand
   const r = (await done((await store('readonly')).get(id))) as Row | undefined;
   if (!r) return null;
   const { doc, handle, ...meta } = r;
-  return { ...meta, doc: deserialize(doc), handle: handle ?? null };
+  return { ...meta, folder: meta.folder ?? '', doc: deserialize(doc), handle: handle ?? null };
 }
 
-/** Save a note (all of it: its file's handle too, or none). */
-/** (`parts`: see FileParts; for a snapshot of the editor's) */
-export async function saveNote(n: { id: string; name: string; doc: Doc; handle: FileSystemFileHandle | null }, parts?: FileParts) {
-  const row: Row = { id: n.id, name: n.name, title: titleOf(n.doc), updated: Date.now(), doc: serialize(n.doc, parts), tags: docTags(n.doc) };
+/**
+ * Save a note (all of it: its file's handle too, or none). It stays in its folder; `folder` is
+ * where a new one goes. (`parts`: see FileParts; for a snapshot of the editor's)
+ */
+export async function saveNote(n: { id: string; name: string; doc: Doc; handle: FileSystemFileHandle | null; folder?: string }, parts?: FileParts) {
+  const s = await store('readwrite');
+  const was = (await done(s.get(n.id))) as Row | undefined;
+  const row: Row = { id: n.id, name: n.name, title: titleOf(n.doc), updated: Date.now(), doc: serialize(n.doc, parts), folder: was ? (was.folder ?? '') : (n.folder ?? '') };
   if (n.handle) (row.handle = n.handle), (row.file = n.handle.name);
-  await done((await store('readwrite')).put(row));
+  await done(s.put(row));
 }
 
 export async function renameNote(id: string, name: string) {
@@ -205,6 +193,82 @@ export async function linksTo(names: string[]): Promise<string[]> {
   return rows.filter((r) => r.doc.includes('[[') && re.test(r.doc.toLowerCase())).map((r) => r.id);
 }
 
+// ── folders: a note's `folder` is a path of names, "math/analysis"; '' is the top ──
+
+/** The folder a folder is in ('' for the top). */
+export const parentOf = (path: string) => path.slice(0, Math.max(0, path.lastIndexOf('/')));
+/** A folder's own name, the last of its path. */
+export const folderName = (path: string) => path.slice(path.lastIndexOf('/') + 1);
+/** Whether `path` is `folder` or in it, however deep. */
+export const within = (path: string, folder: string) => !folder || path === folder || path.startsWith(folder + '/');
+/** A folder's path, with `name` in `parent` (its slashes and spaces at the ends taken out). */
+export const folderPath = (parent: string, name: string) => {
+  const n = name.replace(/\//g, '-').replace(/[\x00-\x1f]+/g, '').trim();
+  return n ? (parent ? `${parent}/${n}` : n) : '';
+};
+
+/** A path typed or read from a zip, each of its folders' names cleaned up ("a / b/" is "a/b"). */
+export const cleanPath = (path: string) =>
+  path
+    .split('/')
+    .map((n) => folderPath('', n))
+    .filter(Boolean)
+    .join('/');
+
+/** Every folder, made or with notes in it (and those they're in), sorted. */
+export async function listFolders(): Promise<string[]> {
+  const out = new Set<string>();
+  const made = (await done((await store('readonly', FOLDERS)).getAllKeys())) as string[];
+  for (const r of await liveRows()) if (r.folder) made.push(r.folder);
+  for (let f of made) for (; f; f = parentOf(f)) out.add(f);
+  return [...out].sort((a, b) => a.localeCompare(b));
+}
+
+/** A new folder (none made if it's there already). */
+export async function makeFolder(path: string) {
+  if (path) await done((await store('readwrite', FOLDERS)).put({ path }));
+}
+
+/** A note put in another folder. */
+export async function moveNote(id: string, folder: string) {
+  const s = await store('readwrite');
+  const r = (await done(s.get(id))) as Row | undefined;
+  if (r) await done(s.put({ ...r, folder }));
+}
+
+/**
+ * A folder renamed or put in another (`to` its new path): the notes and folders in it go with
+ * it, the notes deleted from it too (restored, they go back there).
+ */
+export async function moveFolder(from: string, to: string) {
+  if (!from || !to || from === to || within(to, from)) return;
+  const moved = (p: string) => to + p.slice(from.length);
+  const s = await store('readwrite');
+  for (const r of (await done(s.getAll())) as Row[]) if (r.folder && within(r.folder, from)) await done(s.put({ ...r, folder: moved(r.folder) }));
+  const fs = await store('readwrite', FOLDERS);
+  for (const f of (await done(fs.getAllKeys())) as string[])
+    if (within(f, from)) {
+      await done(fs.delete(f));
+      await done(fs.put({ path: moved(f) }));
+    }
+  await makeFolder(to);
+}
+
+/** A folder deleted, and every note in it (among the recently deleted, to be restored). The notes deleted. */
+export async function deleteFolder(path: string, now = Date.now()): Promise<string[]> {
+  if (!path) return [];
+  const gone: string[] = [];
+  const s = await store('readwrite');
+  for (const r of (await done(s.getAll())) as Row[])
+    if (!r.deleted && r.folder && within(r.folder, path)) {
+      await done(s.put({ ...r, deleted: now }));
+      gone.push(r.id);
+    }
+  const fs = await store('readwrite', FOLDERS);
+  for (const f of (await done(fs.getAllKeys())) as string[]) if (within(f, path)) await done(fs.delete(f));
+  return gone;
+}
+
 // ── keeping notes safe: the browser may clear them, so they can be kept for good and backed up ──
 
 /**
@@ -235,8 +299,9 @@ export async function keptForGood(): Promise<boolean | null> {
 export const fileName = (s: string) => s.replace(/[\/:*?"<>|\x00-\x1f]+/g, '-').replace(/^[\s.]+|[\s.]+$/g, '').slice(0, 80) || 'untitled';
 
 /**
- * Notes from a backup (or any note files), each kept as a new note. One already here (the
- * same name and the very same file) is left out, so restoring a backup twice adds nothing.
+ * Notes from a backup (or any note files), each kept as a new note, in the folders it has
+ * them in. One already here (the same name and the very same file) is left out, so restoring
+ * a backup twice adds nothing.
  * `read`: a file's text as a note (markdown read as markdown); one it can't read is skipped.
  */
 export async function restoreFiles(files: { name: string; text: string }[], read: (name: string, text: string) => Doc | Promise<Doc>): Promise<{ added: number; same: number; bad: string[] }> {
@@ -261,8 +326,9 @@ export async function restoreFiles(files: { name: string; text: string }[], read
       continue;
     }
     // (named by its first line, it was untitled; the backup's order kept: its first file the latest)
-    const title = titleOf(doc);
-    const row: Row = { id: crypto.randomUUID(), name: title && name === fileName(title) ? 'untitled' : name, title, updated: now - i, doc: text };
+    // (in a folder in the zip: in that folder here)
+    const title = titleOf(doc), folder = cleanPath(f.name.replace(/\\/g, '/').split('/').slice(0, -1).join('/'));
+    const row: Row = { id: crypto.randomUUID(), name: title && name === fileName(title) ? 'untitled' : name, title, updated: now - i, doc: text, folder };
     await done((await store('readwrite')).put(row));
     have.add(`${name}\n${text}`);
     out.added++;

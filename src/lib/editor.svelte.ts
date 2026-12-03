@@ -19,7 +19,7 @@ import { tick, untrack } from 'svelte';
 import { type ArrowGeo } from './arrows';
 import { INKS, type MarkGeo } from './marks';
 import { inlineItems } from './paste';
-import { BOLD, CITE, CODE, FOOT, HIGHLIGHT, ITALIC, LINK, MARK, OBJ, STRIKE, TAG, citationNumbers, closesFence, fenceOf, headingOf, pageBreakBlock, parseInline, ruleBlock, unnumberedOf } from './markdown';
+import { BOLD, CITE, CODE, FOOT, HIGHLIGHT, ITALIC, LINK, MARK, OBJ, STRIKE, citationNumbers, closesFence, fenceOf, headingOf, pageBreakBlock, parseInline, ruleBlock, unnumberedOf } from './markdown';
 import { settingsOf, withMarkdown, type FileParts } from './format';
 import { welcomeDoc } from './welcome';
 import * as F from './files';
@@ -152,7 +152,8 @@ export const gridActions = (name: string) =>
   MATRIX_ACTIONS.filter(([what]) => (what.startsWith('align:') ? name === 'array' : !(what === 'T' || what.startsWith('kind:')) || (MATRICES.includes(name) && what !== `kind:${name}`)));
 /** A matrix of a chosen size (pmatrix3x3): found when typed, not listed with nothing typed. */
 export const SIZED = /\dx\d$/;
-type NoteFile = { path: string | null; name: string; id?: string };
+/** A note's file; `folder`, in the browser, the folder it's kept in (none for the top). */
+type NoteFile = { path: string | null; name: string; id?: string; folder?: string };
 /** Most room (px) a line or formula is ever pushed by, so a feedback bug can't run away. */
 export const MAX_ROOM = 400;
 
@@ -456,8 +457,8 @@ export class Editor {
   set settingsTab(v: 'app' | 'all' | 'note') { this.ws.settingsTab = v; }
   get showNotes() { return this.ws.showNotes; }
   set showNotes(v: boolean) { this.ws.showNotes = v; }
-  get notesQuery() { return this.ws.notesQuery; }
-  set notesQuery(v: string) { this.ws.notesQuery = v; }
+  get notesMove() { return this.ws.notesMove; }
+  set notesMove(v: string | null) { this.ws.notesMove = v; }
   get focus() { return this.ws.focus; }
   set focus(v: boolean) { this.ws.focus = v; }
   get input() { return this.ws.input; }
@@ -2028,8 +2029,8 @@ export class Editor {
       const it = items[o];
       if (it.t !== 'c') continue;
       const f = !flags ? 0 : o < prefix || o >= suffix ? MARK : flags[o];
-      const want = [!!(f & BOLD), !!(f & ITALIC), !!(f & CODE), !!(f & MARK), !!(f & STRIKE), !!(f & HIGHLIGHT), !!(f & LINK), !!(f & TAG), !!(f & FOOT), !!(f & CITE)];
-      const keys = ['b', 'i', 'c', 'm', 's', 'h', 'l', 'tg', 'fn', 'cn'] as const;
+      const want = [!!(f & BOLD), !!(f & ITALIC), !!(f & CODE), !!(f & MARK), !!(f & STRIKE), !!(f & HIGHLIGHT), !!(f & LINK), !!(f & FOOT), !!(f & CITE)];
+      const keys = ['b', 'i', 'c', 'm', 's', 'h', 'l', 'fn', 'cn'] as const;
       for (let k = 0; k < keys.length; k++)
         if (!!it[keys[k]] !== want[k]) {
           changed = true;

@@ -314,7 +314,6 @@
       if (it.s) c += ' s';
       if (it.h) c += ' hl';
       if (it.l) c += ' ln';
-      if (it.tg) c += ' tg';
       if (it.fn) c += ' fn';
     }
     if (it.cn) c += ' cn';
@@ -517,7 +516,7 @@
 {#snippet ch(blk: Block, it: Char, o: number)}<span
       class={chClass(blk.items, it, o)}
       data-tk={blk.kind === 'code' ? codeTokens[blk.id]?.[o] : undefined}
-      title={it.l && !it.m ? 'ctrl+click to open' : it.tg ? 'ctrl+click: the notes with this tag' : it.cn ? ed.cites.tip(blk.items, o) : it.fn ? 'ctrl+click: where it’s written out, and back' : undefined}
+      title={it.l && !it.m ? 'ctrl+click to open' : it.cn ? ed.cites.tip(blk.items, o) : it.fn ? 'ctrl+click: where it’s written out, and back' : undefined}
       data-n={it.cn ? ed.cites.label(blk.items, o) : undefined}
       data-nx={it.id}>{it.ch}</span>{/snippet}
 
@@ -1197,12 +1196,6 @@
   .block.refdef {
     font-size: 0.88em;
     color: color-mix(in srgb, var(--fg) 80%, var(--muted));
-  }
-  /* a tag (#calculus): in the accent, on a faint tint */
-  .ch.tg {
-    color: var(--accent);
-    background: color-mix(in srgb, var(--accent) 12%, transparent);
-    cursor: pointer;
   }
   /* inline code: a tinted run in the mono font (see-through, so selections show under it) */
   .ch.c {

@@ -584,14 +584,6 @@ test.describe('linking notes', () => {
   });
 });
 
-test.describe('tags', () => {
-  test('#a-tag in text is one: shown as a tag (not in code, and not a heading)', async ({ page }) => {
-    await type(page, '# Title\nabout #calculus and `#not` here');
-    await page.keyboard.press('Home');
-    await expect(page.locator('.ch.tg')).toHaveCount('#calculus'.length);
-  });
-});
-
 test.describe('footnotes and citations', () => {
   async function write(page: Page) {
     await type(page, 'Compact sets are closed[^1], see [@rudin] and [@munkres].');
