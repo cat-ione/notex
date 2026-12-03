@@ -17,6 +17,11 @@ test('scripts take one thing, as in LaTeX', async ({ page }) => {
   expect(await formulas(page)).toEqual(['x^{2}+1']);
 });
 
+test('a space after a squared denominator leaves the fraction, as it does after a plain one', async ({ page }) => {
+  await formula(page, '\\sum_(n=1)^\\infty 1/n^2 = \\pi^2/6');
+  expect(await formulas(page)).toEqual(['\\sum _{n=1}^{\\infty }\\frac{1}{n^{2}}=\\frac{\\pi ^{2}}{6}']);
+});
+
 test('a slash makes a fraction of what came before', async ({ page }) => {
   await formula(page, 'a/b');
   expect(await formulas(page)).toEqual(['\\frac{a}{b}']);

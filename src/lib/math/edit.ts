@@ -560,6 +560,14 @@ export function space(root: MRow, cur: MCursor): boolean {
     cur.off = rowAt(root, cur.path).length;
     return true;
   }
+  // a LaTeX-style script, which already looks closed: the space is for the box it's in, so
+  // 1/n^2 ␣ + 1 leaves the denominator as 1/n ␣ + 1 does
+  if (top && !top.grouped && samePath(top.path, cur.path) && r.length && def(p.node)?.script) {
+    exitAfter(root, cur);
+    cur.auto!.pop();
+    if (!cur.auto!.length) cur.auto = undefined;
+    return parentOf(root, cur) ? space(root, cur) : true;
+  }
   // after a name that takes what follows (1/sin x, del f / del x): between words
   const prev = r[cur.off - 1];
   if (!def(p.node)?.script && takesArg(prev)) return stay();

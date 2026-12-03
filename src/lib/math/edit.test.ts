@@ -110,6 +110,13 @@ describe('LaTeX-style scripts', () => {
     ['1/pi', '\\frac{1}{\\pi }'],
     ['max f', '\\max f'],
     ['sgn x', '\\operatorname{sgn}x'],
+    // a script that closed itself: the space leaves the box around it too
+    ['1/n^2 + 1', '\\frac{1}{n^{2}}+1'],
+    ['1/n^2 = 3', '\\frac{1}{n^{2}}=3'],
+    ['1/x_1 + 1', '\\frac{1}{x_{1}}+1'],
+    ['sqrt x^2 + 1', '\\sqrt{x^{2}}+1'],
+    ['e^(x^2 + 1)', 'e^{x^{2}+1}'],
+    ['(a_n^2 + 1)/2', '\\frac{a_{n}^{2}+1}{2}'],
   ])('%s → %s', (keys, tex) => {
     expect(typed(keys.replace(/ /g, '␣')).tex).toBe(tex);
   });
