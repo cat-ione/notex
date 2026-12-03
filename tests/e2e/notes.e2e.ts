@@ -416,7 +416,16 @@ test('once a note is kept, the browser is asked to keep the notes for good', asy
   await expect.poll(() => page.evaluate(() => (window as any).__asked)).toBe(1);
   // (when the browser said no, the list says so)
   await page.keyboard.press('Control+o');
-  await expect(page.locator('.panel .title')).toContainText('this browser may clear them, so back them up');
+  const title = page.locator('.panel .title');
+  await expect(title).toHaveText('recent notes · this browser may clear them, so keep them in a folder');
+  // (that's a button: it asks for the folder, as the file menu's "notes folder" does)
+  await page.evaluate(() => {
+    (window as any).__picked = 0;
+    (window as any).showDirectoryPicker = async () => ((window as any).__picked++, Promise.reject(new DOMException('', 'AbortError')));
+  });
+  await title.getByRole('button', { name: 'keep them in a folder' }).click();
+  await expect(page.locator('.panel')).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => (window as any).__picked)).toBe(1);
 });
 
 /** A note made and kept, with this text. */
