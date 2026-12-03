@@ -17,6 +17,33 @@ test('plain text, undo and redo', async ({ page }) => {
   expect(await text(page)).toBe('Lecture 3: groups\nsecond line');
 });
 
+test('home and end go to the start and end of the line on the screen, and pressed again, of the paragraph', async ({ page }) => {
+  const words = Array.from({ length: 60 }, (_, i) => `word${i}`).join(' ');
+  await type(page, words);
+  const at = () => ed(page, (e) => e.o);
+  const top = (o: number) => page.evaluate((o) => { const e = (window as any).__nx.ed; return e.stopRect(e.b, Math.min(o, e.blk.items.length - 1)).top; }, o);
+  // (a long paragraph, over several lines: the caret on its last line)
+  expect(await top(0)).toBeLessThan(await top(words.length));
+  await page.keyboard.press('Home');
+  const lineStart = await at();
+  expect(lineStart).toBeGreaterThan(0);
+  expect(words[lineStart - 1]).toBe(' ');
+  await page.keyboard.press('Home');
+  expect(await at()).toBe(0);
+  // the first line's end: before the space it wrapped after; again, the paragraph's end
+  await page.keyboard.press('End');
+  const lineEnd = await at();
+  expect(words[lineEnd]).toBe(' ');
+  expect(await top(lineEnd - 1)).toBe(await top(0));
+  expect(await top(lineEnd + 1)).toBeGreaterThan(await top(0));
+  await page.keyboard.press('End');
+  expect(await at()).toBe(words.length);
+  // shift+home selects to the line's start
+  await page.keyboard.press('Shift+Home');
+  expect(await ed(page, (e) => e.anchor?.o)).toBe(words.length);
+  expect(await at()).toBe(lineStart);
+});
+
 test('headings, bullets, numbered lists and nesting', async ({ page }) => {
   await type(page, '# Title');
   await page.keyboard.press('Enter');

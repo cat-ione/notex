@@ -1530,6 +1530,35 @@ export class Editor {
     return { b, o };
   }
 
+  /**
+   * Home / End: the start or end of the line the caret is on, as the paragraph wraps on the
+   * page; pressed again there, the start or end of the whole paragraph.
+   */
+  private lineEdge(dir: 1 | -1): number {
+    const items = this.blk.items, n = items.length, o = Math.min(this.o, n);
+    const whole = dir === 1 ? n : 0;
+    if (!n) return 0;
+    // (the line: the character after the caret's, or at the paragraph's end the one before)
+    const here = this.stopRect(this.b, o < n ? o : o - 1);
+    if (!here) return whole;
+    const mid = (r: DOMRect) => r.top + r.height / 2;
+    // (one on the same line: either's middle within the other's height, so a tall formula counts;
+    // a hidden one, as markdown's ** away from the caret, goes with the line it's in)
+    const on = (k: number) => {
+      const r = this.stopRect(this.b, k);
+      return !r || (mid(r) > here.top && mid(r) < here.bottom) || (mid(here) > r.top && mid(here) < r.bottom);
+    };
+    let k = o;
+    if (dir === -1) {
+      while (k > 0 && on(k - 1)) k--;
+    } else {
+      while (k < n && on(k)) k++;
+      // (wrapped after a space: the caret before it, as after it would be the next line's start)
+      if (k < n && k > o && isSpace(items[k - 1])) k--;
+    }
+    return k === o ? whole : k;
+  }
+
   /** Position one visual line up/down, keeping a goal column. */
   private verticalPos(dir: 1 | -1): Pos {
     const nb = this.doc.blocks.length;
@@ -1635,8 +1664,8 @@ export class Editor {
         this.moveTo(end, shift);
         return true;
       }
-      case 'Home': this.moveTo({ b: this.b, o: 0 }, shift); return true;
-      case 'End': this.moveTo({ b: this.b, o: blk.items.length }, shift); return true;
+      case 'Home': this.moveTo({ b: this.b, o: this.lineEdge(-1) }, shift); return true;
+      case 'End': this.moveTo({ b: this.b, o: this.lineEdge(1) }, shift); return true;
       case 'C-Home': this.moveTo({ b: 0, o: 0 }, shift); return true;
       case 'C-End': {
         const l = this.doc.blocks.length - 1;
