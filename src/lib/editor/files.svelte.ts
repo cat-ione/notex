@@ -246,8 +246,9 @@ export class NoteFiles {
     this.ed.flash('restored');
   }
 
-  /** Browser: a recently deleted note gone for good. */
+  /** Browser: a recently deleted note (or one never written in) gone for good. */
   async forgetKept(id: string) {
+    if (vault.on) await vault.unplace(id);
     await L.forgetNote(id);
   }
 

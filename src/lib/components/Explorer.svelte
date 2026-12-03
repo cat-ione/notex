@@ -209,13 +209,30 @@
 
   /** Once the new note's named: the keys to it, to write. */
   let afterNaming = false;
+  /** The note just made by a double click, and the one open before it: left unnamed (esc, or a click elsewhere), it's dropped and that one opened again. */
+  let unnamed: { id: string; back: string | undefined } | null = null;
+
+  /** The new note dropped, nothing having been typed for its name: back to the note open before. */
+  async function dropUnnamed() {
+    const u = unnamed;
+    unnamed = null;
+    afterNaming = false;
+    if (!u) return;
+    renaming = null;
+    if (u.back) await ed.files.openKept(u.back);
+    await ed.files.forgetKept(u.id);
+    sel = u.back ?? '';
+    await refresh();
+  }
   /** A double click on the explorer's empty space: a new note in the folder picked, named here first. */
   async function newNamedNote() {
+    const back = ed.file.id;
     await newNote();
     const id = ed.file.id;
     if (!id) return;
     sel = id;
     afterNaming = true;
+    unnamed = { id, back };
     await startRename({ kind: 'note', id });
     // (named nothing: still untitled, its first line names it)
     newName = '';
@@ -295,10 +312,22 @@
     e.preventDefault();
     e.stopPropagation();
   }
+  /** A name box left (a click elsewhere): the name kept, or a new note left unnamed dropped. */
+  function nameLeft() {
+    if (unnamed && !newName.trim()) return void dropUnnamed();
+    afterNaming = false;
+    unnamed = null;
+    void finishRename();
+  }
+
   function onNameKey(e: KeyboardEvent) {
     e.stopPropagation();
-    if (e.key === 'Enter') (e.preventDefault(), void finishRename(!afterNaming).then(() => afterNaming && ((afterNaming = false), leave())));
-    else if (e.key === 'Escape') (e.preventDefault(), (renaming = null), nav?.focus());
+    if (e.key === 'Enter') (e.preventDefault(), (unnamed = null), void finishRename(!afterNaming).then(() => afterNaming && ((afterNaming = false), leave())));
+    else if (e.key === 'Escape') {
+      e.preventDefault();
+      if (unnamed) void dropUnnamed().then(() => nav?.focus());
+      else (renaming = null), nav?.focus();
+    }
   }
 
   // the picked row kept in sight
@@ -345,7 +374,7 @@
       {#if r.kind === 'naming'}
         <div class="row naming" style:--depth={r.depth}>
           <span class="twisty">▸</span>
-          <input class="rename" bind:this={nameInput} bind:value={newName} onblur={() => ((afterNaming = false), finishRename())} onkeydown={onNameKey} placeholder="folder name" aria-label="folder name" />
+          <input class="rename" bind:this={nameInput} bind:value={newName} onblur={nameLeft} onkeydown={onNameKey} placeholder="folder name" aria-label="folder name" />
         </div>
       {:else}
         <!-- svelte-ignore a11y_click_events_have_key_events -->
@@ -369,7 +398,7 @@
         >
           {#if (r.kind === 'note' && renaming?.kind === 'note' && renaming.id === r.note.id) || (r.kind === 'folder' && renaming?.kind === 'folder' && renaming.path === r.path)}
             <span class="twisty">{r.kind === 'folder' ? '▸' : ''}</span>
-            <input class="rename" bind:this={nameInput} bind:value={newName} onblur={() => ((afterNaming = false), finishRename())} onkeydown={onNameKey} onclick={(e) => e.stopPropagation()} aria-label="new name" />
+            <input class="rename" bind:this={nameInput} bind:value={newName} onblur={nameLeft} onkeydown={onNameKey} onclick={(e) => e.stopPropagation()} aria-label="new name" />
           {:else}
             {@const k = r.kind === 'folder' ? count(r.path) : 0}
             <span class="twisty">{r.kind === 'folder' ? (open.has(r.path) ? '▾' : '▸') : ''}</span>

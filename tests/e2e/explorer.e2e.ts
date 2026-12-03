@@ -301,3 +301,24 @@ test('after typing in the explorer, a click in the note sends the keys there aga
   await type(page, '?');
   await expect.poll(() => text(page)).toBe('Alpha!?');
 });
+
+test('a note made by a double click and left unnamed (a click elsewhere, or esc) is dropped, and the note before it opened again', async ({ page }) => {
+  await open(page);
+  await note(page, 'Alpha');
+  await page.locator('.toolbar .b-explorer').click();
+  await page.locator('.explorer .list').dblclick({ position: { x: 100, y: 300 } });
+  await expect(page.locator('.explorer .rename')).toBeFocused();
+  await expect(page.locator('.explorer .row')).toHaveCount(2);
+  // a click in the note
+  const at = (await page.locator('.block').first().boundingBox())!;
+  await page.mouse.click(at.x + 5, at.y + at.height / 2);
+  await expect(rows(page)).toHaveText(['Alpha']);
+  await expect.poll(() => text(page)).toBe('Alpha');
+  // esc
+  await page.locator('.explorer .list').dblclick({ position: { x: 100, y: 300 } });
+  await expect(page.locator('.explorer .rename')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(rows(page)).toHaveText(['Alpha']);
+  await expect.poll(() => text(page)).toBe('Alpha');
+  expect((await page.evaluate(() => (window as any).__nx.ws.panes.length))).toBe(1);
+});
