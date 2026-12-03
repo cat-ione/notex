@@ -178,3 +178,64 @@ test('a press in the explorer closes an open menu (the files menu too)', async (
   await page.locator('.toolbar .b-files').click();
   await expect(page.locator('.dmenu')).toHaveCount(0);
 });
+
+/** The panes: each one's text, and which is active. */
+const panes = (page: Page) =>
+  page.evaluate(() =>
+    (window as any).__nx.ws.panes.map((p: any) => ({
+      text: p.kind === 'note' ? p.ed.doc.blocks.map((b: any) => b.items.map((i: any) => i.ch ?? '$').join('')).join('\n') : p.name,
+      active: p.id === (window as any).__nx.ws.activeId,
+    })),
+  );
+
+/** A note in the explorer dragged onto a pane, at a share of its width (0 its left edge, 1 its right). */
+async function dragOnto(page: Page, name: string, pane: number, x: number) {
+  const target = page.locator('.pane').nth(pane);
+  const box = (await target.boundingBox())!;
+  await page.locator('.explorer .row', { hasText: name }).dragTo(target, { targetPosition: { x: box.width * x, y: box.height / 2 } });
+}
+
+test('a note dragged from the explorer onto a pane’s right or left side opens in a new pane there; onto its middle, in that pane', async ({ page }) => {
+  await open(page);
+  for (const t of ['Alpha', 'Beta', 'Gamma']) await note(page, t);
+  await page.locator('.toolbar .b-explorer').click();
+  await dragOnto(page, 'Alpha', 0, 0.9);
+  await expect.poll(() => panes(page)).toEqual([
+    { text: 'Gamma', active: false },
+    { text: 'Alpha', active: true },
+  ]);
+  await dragOnto(page, 'Beta', 0, 0.1);
+  await expect.poll(() => panes(page)).toEqual([
+    { text: 'Beta', active: true },
+    { text: 'Gamma', active: false },
+    { text: 'Alpha', active: false },
+  ]);
+  // onto a middle, a note open in a pane already: that pane, made active
+  await dragOnto(page, 'Gamma', 2, 0.5);
+  await expect.poll(() => panes(page)).toEqual([
+    { text: 'Beta', active: false },
+    { text: 'Gamma', active: true },
+    { text: 'Alpha', active: false },
+  ]);
+  expect(await page.locator('.pane .dropzone').count()).toBe(0);
+});
+
+test('a note dragged onto the middle of a pane opens there; the open note dragged to a side opens a second view of it', async ({ page }) => {
+  await open(page);
+  for (const t of ['Alpha', 'Beta']) await note(page, t);
+  await page.locator('.toolbar .b-explorer').click();
+  await dragOnto(page, 'Alpha', 0, 0.5);
+  await expect.poll(() => panes(page)).toEqual([{ text: 'Alpha', active: true }]);
+  await dragOnto(page, 'Alpha', 0, 0.9);
+  await expect.poll(() => panes(page)).toEqual([
+    { text: 'Alpha', active: false },
+    { text: 'Alpha', active: true },
+  ]);
+  // (the same note: typing in one shows in both)
+  await page.keyboard.press('Control+End');
+  await type(page, '!');
+  await expect.poll(() => panes(page)).toEqual([
+    { text: 'Alpha!', active: false },
+    { text: 'Alpha!', active: true },
+  ]);
+});

@@ -10,6 +10,7 @@
   import type { Workspace } from '$lib/workspace.svelte';
   import { folderName, folderPath, listFolders, listNotes, onNotesChange, parentOf, shownName, within, type NoteMeta } from '$lib/library';
   import { vault } from '$lib/vault.svelte';
+  import { NOTE_DRAG } from '$lib/workspace.svelte';
 
   let { ws }: { ws: Workspace } = $props();
   const ed = $derived(ws.ed);
@@ -200,13 +201,15 @@
     await refresh();
   }
 
-  // ── dragging a note or folder onto a folder ('' the top) ──
+  // ── dragging a note or folder onto a folder ('' the top), or a note onto a pane ──
   function dragStart(e: DragEvent, r: Row) {
     if (r.kind === 'note') dragging = { kind: 'note', id: r.note.id };
     else if (r.kind === 'folder') dragging = { kind: 'folder', path: r.path };
     else return;
     e.dataTransfer?.setData('text/plain', r.kind === 'note' ? named(r.note) : r.path);
-    if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move';
+    // (a note: dropped on a pane, opened beside it, or in it: see App)
+    if (r.kind === 'note') e.dataTransfer?.setData(NOTE_DRAG, r.note.id);
+    if (e.dataTransfer) e.dataTransfer.effectAllowed = 'copyMove';
   }
   function takes(to: string) {
     const d = dragging;

@@ -172,13 +172,13 @@ export class Workspace {
 
   // ── panes opened, closed and moved between ──
 
-  /** A pane put in after the active one, and made active. */
-  private add(p: Pane) {
-    const at = this.panes.findIndex((q) => q.id === this.activeId);
+  /** A pane put in after the active one (or before or after pane `next`), and made active. */
+  private add(p: Pane, next = this.activeId, before = false) {
+    const at = this.panes.findIndex((q) => q.id === next);
     // (as wide as the one it's opened beside, which gives it half its room)
     const beside = this.panes[at];
     if (beside) p.width = beside.width = beside.width / 2;
-    this.panes.splice(at + 1, 0, p);
+    this.panes.splice(before ? Math.max(0, at) : at + 1, 0, p);
     this.activate(p.id);
     if (p.kind === 'note') p.ed.writeBackup();
     this.saveLayout();
@@ -250,6 +250,28 @@ export class Workspace {
     await ed.links.openNoteNamed(name);
     // (it was open already: that pane is active now, and the new one isn't wanted)
     if (this.activeId !== this.paneOf(ed)?.id) this.close(this.paneOf(ed)!.id);
+  }
+
+  /**
+   * A kept note (dragged from the explorer) opened by pane `at`: in a new pane to its left or
+   * right, or in it (`here`). One open in a pane already: to a side, another view of it there
+   * (as \duplicate makes); in a pane, that pane made active.
+   */
+  async openKeptBy(id: string, at: string, side: 'left' | 'right' | 'here') {
+    const there = this.panes.find((p) => p.kind === 'note' && p.ed.file.id === id);
+    const target = this.panes.find((p) => p.id === at);
+    if (side === 'here') {
+      if (there) return void this.activate(there.id);
+      if (target?.kind !== 'note') return;
+      this.activate(at);
+      return void (await target.ed.files.openKept(id));
+    }
+    const pid = paneId();
+    const ed = new Editor(this, pid);
+    if (there?.kind === 'note') ed.note = there.ed.note;
+    this.add({ id: pid, width: 1, kind: 'note', ed }, at, side === 'left');
+    if (there) ed.touch();
+    else await ed.files.openKept(id);
   }
 
   /** A PDF's pages in a pane beside the active one. */
@@ -330,6 +352,9 @@ export class Workspace {
     if (error) this.ed.flash(error);
   }
 }
+
+/** What a note dragged from the explorer carries: its id. */
+export const NOTE_DRAG = 'application/x-notex-note';
 
 /** Where the panes are kept for next time (see Workspace.saveLayout). */
 const LAYOUT_KEY = 'notex.panes';

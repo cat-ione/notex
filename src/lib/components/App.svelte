@@ -5,7 +5,7 @@
   // it's pressed in.
   import { onMount } from 'svelte';
   import { fade } from 'svelte/transition';
-  import { Workspace } from '$lib/workspace.svelte';
+  import { NOTE_DRAG, Workspace } from '$lib/workspace.svelte';
   import { keyName } from '$lib/editor.svelte';
   import * as C from '$lib/config';
   import { isDesktop, setWindowTitle } from '$lib/files';
@@ -44,6 +44,32 @@
     bar.addEventListener('pointerup', up);
   }
 
+  /**
+   * A note dragged from the explorer over a pane: where it would open, by the pane's third it's
+   * over (the left or right one: a new pane on that side; the middle: in that pane; a PDF's
+   * pane: beside it, on the nearer side).
+   */
+  let dropAt = $state<{ pane: string; side: 'left' | 'right' | 'here' } | null>(null);
+  function noteOver(e: DragEvent, p: { id: string; kind: string }) {
+    if (!e.dataTransfer?.types.includes(NOTE_DRAG)) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'copy';
+    const r = (e.currentTarget as HTMLElement).getBoundingClientRect(), x = (e.clientX - r.left) / r.width;
+    const side = x < 1 / 3 || (p.kind !== 'note' && x < 0.5) ? 'left' : x > 2 / 3 || p.kind !== 'note' ? 'right' : 'here';
+    if (dropAt?.pane !== p.id || dropAt.side !== side) dropAt = { pane: p.id, side };
+  }
+  function noteDrop(e: DragEvent, id: string) {
+    const note = e.dataTransfer?.getData(NOTE_DRAG), at = dropAt;
+    dropAt = null;
+    if (!note || at?.pane !== id) return;
+    e.preventDefault();
+    e.stopPropagation();
+    // (the keys to the note, not the explorer row the drag started on)
+    if (document.activeElement instanceof HTMLElement && document.activeElement.closest('.explorer')) document.activeElement.blur();
+    ws.explorerFocused = false;
+    void ws.openKeptBy(note, id, at.side);
+  }
+
   /** Shown only when asked for (a note's history): loaded then, and once the page is idle. */
   const HistoryPanel = () => import('./HistoryPanel.svelte');
 
@@ -74,6 +100,8 @@
       on('focusin', (e) => {
         if (e.target instanceof HTMLButtonElement) e.target.dataset.clicked = ws.input === 'mouse' ? '1' : '';
       }),
+      // (a drag over: no pane shown as where it would land)
+      on('dragend', () => (dropAt = null)),
       on('copy', (e) => ws.ed.clipboard.copy(e, false)),
       on('cut', (e) => ws.ed.clipboard.copy(e, true)),
       on('paste', (e) => ws.ed.clipboard.paste(e)),
@@ -151,7 +179,21 @@
         <!-- svelte-ignore a11y_no_static_element_interactions -->
         <div class="bar" onpointerdown={(e) => barDown(e, k - 1)} data-tip="drag to share the room differently"></div>
       {/if}
-      <section class="pane" class:active={p.id === ws.activeId} class:printing={p.kind === 'note' && p.ed.paper.printing} data-pane={p.id} style:flex-grow={p.width} aria-label={p.kind === 'note' ? p.ed.file.name : p.name}>
+      <section
+        class="pane"
+        class:active={p.id === ws.activeId}
+        class:printing={p.kind === 'note' && p.ed.paper.printing}
+        data-pane={p.id}
+        style:flex-grow={p.width}
+        aria-label={p.kind === 'note' ? p.ed.file.name : p.name}
+        ondragover={(e) => noteOver(e, p)}
+        ondragleave={(e) => dropAt?.pane === p.id && !(e.currentTarget as HTMLElement).contains(e.relatedTarget as Node | null) && (dropAt = null)}
+        ondrop={(e) => noteDrop(e, p.id)}
+      >
+        {#if dropAt?.pane === p.id}
+          <!-- (where the note dragged from the explorer would open) -->
+          <div class="dropzone {dropAt.side}"></div>
+        {/if}
         {#if ws.panes.length > 1}
           <div class="phead">
             <span class="sigil">{p.kind === 'pdf' ? '▤' : '≡'}</span>
@@ -230,12 +272,27 @@
     min-height: 0;
   }
   .pane {
+    position: relative;
     flex: 1 1 0;
     min-width: 0;
     min-height: 0;
     display: flex;
     flex-direction: column;
   }
+  /* where a note dragged from the explorer would open: a half of the pane, or all of it */
+  .dropzone {
+    position: absolute;
+    z-index: 30;
+    top: 0;
+    bottom: 0;
+    pointer-events: none;
+    background: color-mix(in srgb, var(--accent) 16%, transparent);
+    border: 2px solid color-mix(in srgb, var(--accent) 60%, transparent);
+    border-radius: 4px;
+  }
+  .dropzone.left { left: 0; width: 50%; }
+  .dropzone.right { right: 0; width: 50%; }
+  .dropzone.here { left: 0; right: 0; }
   .bar {
     flex: none;
     width: 5px;
