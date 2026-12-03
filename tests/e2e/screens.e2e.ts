@@ -104,7 +104,9 @@ test('the right-click menu is as wide near the window’s right edge as anywhere
 });
 
 test('a phone: the menu bar swipes; the help is one column', async ({ page }) => {
-  await page.setViewportSize({ width: 380, height: 640 });
+  // (the narrowest phones: at 380 the bar was only a few pixels too wide, and another system's
+  // fonts made it fit)
+  await page.setViewportSize({ width: 320, height: 640 });
   const scrolls = await page.locator('.toolbar').evaluate((t) => t.scrollWidth > t.clientWidth && getComputedStyle(t).overflowX === 'auto');
   expect(scrolls).toBe(true);
   await page.keyboard.press('F1');
