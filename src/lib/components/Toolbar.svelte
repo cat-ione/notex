@@ -9,8 +9,8 @@
 
   let { ed }: { ed: Editor } = $props();
 
-  /** Faded while typing (until the mouse moves). */
-  let quiet = $state(false);
+  /** Faded while typing (until the mouse moves): the explorer too (ws.quiet). */
+  const quiet = $derived(ed.ws.quiet);
   let bar: HTMLElement | undefined = $state();
 
   /**
@@ -68,9 +68,9 @@
 
   onMount(() => {
     const typed = (e: KeyboardEvent) => {
-      if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey && !(e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement)) quiet = true;
+      if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey && !(e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) && !ed.ws.explorerFocused) ed.ws.quiet = true;
     };
-    const moved = () => (quiet = false);
+    const moved = () => (ed.ws.quiet = false);
     window.addEventListener('keydown', typed, true);
     window.addEventListener('mousemove', moved, true);
     // (a wider or narrower window: the words fit, or don't)

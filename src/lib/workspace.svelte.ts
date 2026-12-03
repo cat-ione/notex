@@ -38,6 +38,8 @@ export class Workspace {
   showNotes = $state(false);
   /** Browser: the notes explorer, a tree of the folders and notes down the left (ctrl+shift+e); kept across visits. */
   showExplorer = $state(readFlag('notex.explorer'));
+  /** Typing (the toolbar, and the explorer with it, fade till the mouse moves: see Toolbar). */
+  quiet = $state(false);
   /** The keys are in the explorer (not the note). */
   explorerFocused = $state(false);
   /** The explorer shown or hidden (`focus`: the keys go to it as it shows). */
@@ -318,10 +320,10 @@ export class Workspace {
       if (!usesLibrary() && !this.twinsOf(p.ed).length && !(await p.ed.files.okToReplace())) return false;
       p.ed.dropBackup();
     } else if (p.pdf) void forgetPdf(p.pdf).catch(() => {});
-    // (its room to the pane beside it)
+    // (the rest share the room equally)
     const next = this.panes[at + 1] ?? this.panes[at - 1];
-    next.width += p.width;
     this.panes.splice(at, 1);
+    for (const q of this.panes) q.width = 1;
     if (this.activeId === id) this.activate(next.id);
     this.saveLayout();
     return true;

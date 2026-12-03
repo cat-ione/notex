@@ -239,3 +239,65 @@ test('a note dragged onto the middle of a pane opens there; the open note dragge
     { text: 'Alpha!', active: true },
   ]);
 });
+
+test('closing one of three panes shares the room equally between the two left', async ({ page }) => {
+  await open(page);
+  for (const t of ['Alpha', 'Beta', 'Gamma']) await note(page, t);
+  await page.locator('.toolbar .b-explorer').click();
+  await dragOnto(page, 'Alpha', 0, 0.9);
+  await dragOnto(page, 'Beta', 1, 0.9);
+  await expect(page.locator('.pane')).toHaveCount(3);
+  await page.locator('.pane').nth(1).locator('.phead .close').click();
+  await expect(page.locator('.pane')).toHaveCount(2);
+  const [a, b] = await page.locator('.pane').evaluateAll((ps) => ps.map((p) => p.getBoundingClientRect().width));
+  expect(Math.abs(a - b)).toBeLessThan(2);
+});
+
+test('the explorer fades with the toolbar while typing, and comes back when the mouse moves', async ({ page }) => {
+  await open(page);
+  await note(page, 'Alpha');
+  await page.locator('.toolbar .b-explorer').click();
+  await type(page, ' more');
+  await expect(page.locator('.explorer.quiet')).toHaveCount(1);
+  await expect(page.locator('.toolbar.quiet')).toHaveCount(1);
+  await page.mouse.move(400, 300);
+  await page.mouse.move(420, 320);
+  await expect(page.locator('.explorer.quiet')).toHaveCount(0);
+});
+
+test('a double click on the explorer’s empty space makes a note and names it; enter goes on to write in it', async ({ page }) => {
+  await open(page);
+  await note(page, 'Alpha');
+  await page.locator('.toolbar .b-explorer').click();
+  await page.locator('.explorer .list').dblclick({ position: { x: 100, y: 300 } });
+  await expect(page.locator('.explorer .rename')).toBeFocused();
+  // (nothing picked as words by the double click)
+  expect(await page.evaluate(() => String(getSelection()))).toBe('');
+  await page.keyboard.type('Beta');
+  await page.keyboard.press('Enter');
+  await expect.poll(() => ed(page, (e) => e.file.name)).toBe('Beta');
+  await expect(rows(page)).toHaveText(['Alpha', 'Beta']);
+  await type(page, 'written');
+  await expect.poll(() => text(page)).toBe('written');
+});
+
+test('after typing in the explorer, a click in the note sends the keys there again', async ({ page }) => {
+  await open(page);
+  await note(page, 'Alpha');
+  await page.keyboard.press('Control+Shift+e');
+  await expect(page.locator('.explorer')).toBeFocused();
+  // renaming, then a click in the note (the name kept)
+  await page.keyboard.press('F2');
+  await page.keyboard.type('First');
+  const at = (await page.locator('.block').first().boundingBox())!;
+  await page.mouse.click(at.x + at.width - 5, at.y + at.height / 2);
+  await expect.poll(() => ed(page, (e) => e.file.name)).toBe('First');
+  await type(page, '!');
+  await expect.poll(() => text(page)).toBe('Alpha!');
+  // the keys in the explorer (arrows), then a click in the note
+  await page.keyboard.press('Control+Shift+e');
+  await page.keyboard.press('ArrowUp');
+  await page.mouse.click(at.x + at.width - 5, at.y + at.height / 2);
+  await type(page, '?');
+  await expect.poll(() => text(page)).toBe('Alpha!?');
+});

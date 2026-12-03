@@ -3,9 +3,10 @@
   // here as a tree down the left of the window. A click on a folder opens or closes it, on a
   // note opens it in the active pane (ctrl+click: in a pane beside). Drag a note or folder onto
   // a folder (or the empty space below, for the top) to move it. ✎ renames, ✕ then "delete"
-  // deletes (a folder with its notes). With the keys in it: ↑ ↓ move, → opens a folder, ←
-  // closes it or goes to the one it's in, enter opens, F2 renames, del twice deletes, esc goes
-  // back to the note. Which folders are open is kept for next time.
+  // deletes (a folder with its notes); a double click on its empty space makes a note, named
+  // there first. It fades with the toolbar while typing. With the keys in it: ↑ ↓ move, →
+  // opens a folder, ← closes it or goes to the one it's in, enter opens, F2 renames, del twice
+  // deletes, esc goes back to the note. Which folders are open is kept for next time.
   import { onMount, tick, untrack } from 'svelte';
   import type { Workspace } from '$lib/workspace.svelte';
   import { folderName, folderPath, listFolders, listNotes, onNotesChange, parentOf, shownName, within, type NoteMeta } from '$lib/library';
@@ -91,7 +92,11 @@
       clearTimeout(later);
       later = setTimeout(() => void refresh(), 150);
     });
-    return () => (off(), clearTimeout(later), (ws.explorerFocused = false));
+    // a press anywhere else (the note): the keys go there, not on to the explorer (the note
+    // keeps the browser's focus where it was, so the explorer would go on hearing them)
+    const away = (e: PointerEvent) => !nav?.contains(e.target as Node) && ws.explorerFocused && leave();
+    window.addEventListener('pointerdown', away, true);
+    return () => (off(), clearTimeout(later), window.removeEventListener('pointerdown', away, true), (ws.explorerFocused = false));
   });
 
   // the open note's folders opened, so it's in sight, and it picked
@@ -159,11 +164,12 @@
     nameInput?.select();
   }
 
-  async function finishRename() {
+  /** The name typed kept (`stay`: enter, the keys back in the explorer; else it was left, by a click elsewhere). */
+  async function finishRename(stay = false) {
     const r = renaming;
     if (!r) return;
     renaming = null;
-    nav?.focus();
+    if (stay) nav?.focus();
     if (r.kind === 'note') await ed.files.renameKept(r.id, newName);
     else if (r.kind === 'newfolder') {
       const path = folderPath(r.parent, newName);
@@ -199,6 +205,20 @@
   async function newNote() {
     await ed.files.newNote(folderAt(sel));
     await refresh();
+  }
+
+  /** Once the new note's named: the keys to it, to write. */
+  let afterNaming = false;
+  /** A double click on the explorer's empty space: a new note in the folder picked, named here first. */
+  async function newNamedNote() {
+    await newNote();
+    const id = ed.file.id;
+    if (!id) return;
+    sel = id;
+    afterNaming = true;
+    await startRename({ kind: 'note', id });
+    // (named nothing: still untitled, its first line names it)
+    newName = '';
   }
 
   // ── dragging a note or folder onto a folder ('' the top), or a note onto a pane ──
@@ -277,7 +297,7 @@
   }
   function onNameKey(e: KeyboardEvent) {
     e.stopPropagation();
-    if (e.key === 'Enter') (e.preventDefault(), finishRename());
+    if (e.key === 'Enter') (e.preventDefault(), void finishRename(!afterNaming).then(() => afterNaming && ((afterNaming = false), leave())));
     else if (e.key === 'Escape') (e.preventDefault(), (renaming = null), nav?.focus());
   }
 
@@ -299,6 +319,8 @@
   onfocusout={(e) => !nav?.contains(e.relatedTarget as Node | null) && (ws.explorerFocused = false)}
   onkeydown={onKey}
   class:keys={ws.explorerFocused}
+  class:quiet={ws.quiet && ed.config.ui.fadeToolbar && ed.config.ui.toolbar}
+  ondblclick={(e) => !(e.target as Element).closest('.row, button, input') && void newNamedNote()}
 >
   <div class="top">
     <!-- (the notes folder on disk, once there is one: its name) -->
@@ -323,7 +345,7 @@
       {#if r.kind === 'naming'}
         <div class="row naming" style:--depth={r.depth}>
           <span class="twisty">▸</span>
-          <input class="rename" bind:this={nameInput} bind:value={newName} onblur={finishRename} onkeydown={onNameKey} placeholder="folder name" aria-label="folder name" />
+          <input class="rename" bind:this={nameInput} bind:value={newName} onblur={() => ((afterNaming = false), finishRename())} onkeydown={onNameKey} placeholder="folder name" aria-label="folder name" />
         </div>
       {:else}
         <!-- svelte-ignore a11y_click_events_have_key_events -->
@@ -347,7 +369,7 @@
         >
           {#if (r.kind === 'note' && renaming?.kind === 'note' && renaming.id === r.note.id) || (r.kind === 'folder' && renaming?.kind === 'folder' && renaming.path === r.path)}
             <span class="twisty">{r.kind === 'folder' ? '▸' : ''}</span>
-            <input class="rename" bind:this={nameInput} bind:value={newName} onblur={finishRename} onkeydown={onNameKey} onclick={(e) => e.stopPropagation()} aria-label="new name" />
+            <input class="rename" bind:this={nameInput} bind:value={newName} onblur={() => ((afterNaming = false), finishRename())} onkeydown={onNameKey} onclick={(e) => e.stopPropagation()} aria-label="new name" />
           {:else}
             {@const k = r.kind === 'folder' ? count(r.path) : 0}
             <span class="twisty">{r.kind === 'folder' ? (open.has(r.path) ? '▾' : '▸') : ''}</span>
@@ -376,6 +398,9 @@
   .explorer {
     flex: none;
     width: 236px;
+    /* (no words picked by a double click: that makes a note) */
+    user-select: none;
+    transition: opacity 400ms ease;
     display: flex;
     flex-direction: column;
     min-height: 0;
@@ -384,6 +409,11 @@
     background: var(--panel);
     border-right: 1px solid var(--border);
     outline: none;
+  }
+  /* faded with the toolbar while typing */
+  .explorer.quiet {
+    opacity: 0;
+    transition-duration: 900ms;
   }
   .top {
     display: flex;
@@ -476,10 +506,16 @@
   }
   .twisty {
     flex: none;
-    width: 12px;
+    width: 14px;
     text-align: center;
-    font-size: 10px;
-    color: var(--muted);
+    font-size: 13px;
+    line-height: 1;
+    color: var(--fg);
+    opacity: 0.75;
+  }
+  .row.folder:hover .twisty {
+    color: var(--accent);
+    opacity: 1;
   }
   .name {
     flex: 1;
