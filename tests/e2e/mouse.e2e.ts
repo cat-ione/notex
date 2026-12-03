@@ -91,13 +91,36 @@ test('settings: the keys footer and ⏎ only after keys', async ({ page }) => {
 
 test('help: how to close it fits, and the welcome note is a click away', async ({ page }) => {
   await page.keyboard.press('F1');
-  await expect(page.locator('.help .foot')).toContainText('F1 or esc');
+  await expect(page.locator('.help .foot')).toContainText('esc to close');
   await page.locator('.help .title').click();
   await expect(page.locator('.help .foot')).toContainText('click outside');
   await page.locator('.help .welcome').click();
   await expect(page.locator('.help')).toHaveCount(0);
   await expect(page.locator('.block.h1')).toContainText('notex');
   expect(await ed(page, (e) => e.file.name)).toBe('welcome');
+});
+
+test('help: typing finds a key, esc clears what was typed and then closes it, and typing goes on in the note', async ({ page }) => {
+  await page.keyboard.press('F1');
+  await type(page, 'fold section');
+  const rows = page.locator('.help .row');
+  await expect(rows.first()).toContainText('ctrl+.');
+  for (const t of await rows.allTextContents()) expect(t.toLowerCase()).toContain('fold');
+  // every word, anywhere in the row
+  await page.keyboard.press('Control+a');
+  await type(page, 'matrix row');
+  await expect(rows.filter({ hasText: '\\addrow' })).toHaveCount(1);
+  await type(page, 'zzz');
+  await expect(rows).toHaveCount(0);
+  await expect(page.locator('.help .none')).toBeVisible();
+  // (the backslashes LaTeX names start with are shown)
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.help .search input')).toHaveValue('');
+  await expect(page.locator('.help')).toContainText('$$\\aligned');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.help')).toHaveCount(0);
+  await type(page, 'after');
+  expect(await ed(page, (e) => e.blk.items.map((i: any) => i.ch).join(''))).toBe('after');
 });
 
 test('\\welcome brings the welcome note back too', async ({ page }) => {

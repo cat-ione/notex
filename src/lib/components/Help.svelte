@@ -12,7 +12,7 @@
       ['\\table   | a | b |', 'table: tab next cell, enter new row, ↓ on the last row leaves the table'],
       ['in a table', 'home / end go to the start / end of the cell, press again for the row; to delete a table, \\deletetable or select every cell and delete'],
       ['paste / drop / \\image', 'insert an image (type under it for a caption)'], ['alt+← →', 'resize an image (or drag a corner)'],
-      ['ctrl+f  F3  ctrl+h', 'find, find next, find and replace'], ['ctrl+= ctrl+- ctrl+0', 'zoom (or ctrl+wheel, a pinch)'], ['alt+↑ ↓', 'move paragraph up / down'], ['ctrl+z  ctrl+y', 'undo, redo (shows what changed when it’s off-screen, folded or a setting)'], ['ctrl+s  o  n', 'save (the first time, pick a folder on disk for all your notes), open, new'], ['\\newlecture  \\savetemplate', 'new note from a template, with today’s date filled in (\\newproblemset too); save this note as a template; edit templates with \\config'], ['\\savepdf  ctrl+p', 'save as a PDF file (esc cancels)'], ['ctrl+,', 'settings, for the app, all notes, or this note'], ['\\toolbar  \\statusbar', 'show / hide the bars'], ['ctrl+shift+f  \\focus', 'focus mode, which hides the bars and fades other paragraphs (press again to leave)'], ['alt+shift+z  \\screenreader', 'screen reader support, which reads aloud the letter, word or line the caret reaches (formulas in words)'], ['F1', 'keyboard shortcuts'],
+      ['ctrl+f  F3  ctrl+h', 'find, find next, find and replace'], ['ctrl+= ctrl+- ctrl+0', 'zoom (or ctrl+wheel, a pinch)'], ['alt+↑ ↓', 'move paragraph up / down'], ['ctrl+z  ctrl+y', 'undo, redo (shows what changed when it’s off-screen, folded or a setting)'], ['ctrl+s  o  n', 'save (the first time, pick a folder on disk for all your notes), open, new'], ['\\newlecture  \\savetemplate', 'new note from a template, with today’s date filled in (\\newproblemset too); save this note as a template; edit templates with \\config'], ['\\savepdf  ctrl+p', 'save as a PDF file (esc cancels)'], ['ctrl+,', 'settings, for the app, all notes, or this note'], ['\\toolbar  \\statusbar', 'show / hide the bars'], ['ctrl+shift+f  \\focus', 'focus mode, which hides the bars and fades other paragraphs (press again to leave)'], ['alt+shift+z  \\screenreader', 'screen reader support, which reads aloud the letter, word or line the caret reaches (formulas in words)'], ['F1', 'keyboard shortcuts (type to find one)'],
     ]],
     ['structure', [
       ['[ ] ␣   [x] ␣', 'checkbox (also after -); ctrl+enter ticks it'],
@@ -54,7 +54,7 @@
       ['\\int  \\sum  \\lim', 'inserted with empty limits: space moves from the lower limit to the upper, then out (\\intop and \\sumop have no limits)'], ['-> => <= != +-', '→ ⇒ ≤ ≠ ±'],
       ['space / tab', 'leave the slot / next slot'],
       ['backspace right after', 'undoes an automatic conversion, so a/ stays a slash and xx stays xx (ctrl+z works too, and in text it undoes -> and - as well)'], ['\\slash  \\dollar', 'a literal / or $ (in text: \\dollar, \\backslash)'],
-      ['ctrl+← →', 'move by word (with shift, select)'], ['& enter', 'matrix: new column / row'], ['$$\aligned   & enter', 'equations in columns: each & starts a new column (two & for a third), enter a new line; a column left empty shows nothing'], ['\array   \alignleft \aligncenter \alignright', 'columns, each aligned left, center or right (left by default)'], ['\\dsum \\dint \\dlim …', 'a full-size operator in a sentence, limits above and below (like \\dfrac)'], ['\\pmatrix2x3', 'a matrix of any size (bmatrix, vmatrix, Bmatrix, Vmatrix, matrix too)'], ['\\transpose  \\brackets  \\parens …', 'in a matrix: transpose it, change the brackets'], ['\\union  \\integral …', 'the palette also finds symbols by meaning: \\union finds ∪'], ['\\addrow \\deleterow \\addcolumn \\deletecolumn', 'in a matrix (or right-click it); backspace in an empty row or column removes it'], ['shift+← → / ctrl+a', 'select'], ['/  (  \\cmd', 'wrap the selection'], ['$  →  esc', 'exit math'],
+      ['ctrl+← →', 'move by word (with shift, select)'], ['& enter', 'matrix: new column / row'], ['$$\\aligned   & enter', 'equations in columns: each & starts a new column (two & for a third), enter a new line; a column left empty shows nothing'], ['\\array   \\alignleft \\aligncenter \\alignright', 'columns, each aligned left, center or right (left by default)'], ['\\dsum \\dint \\dlim …', 'a full-size operator in a sentence, limits above and below (like \\dfrac)'], ['\\pmatrix2x3', 'a matrix of any size (bmatrix, vmatrix, Bmatrix, Vmatrix, matrix too)'], ['\\transpose  \\brackets  \\parens …', 'in a matrix: transpose it, change the brackets'], ['\\union  \\integral …', 'the palette also finds symbols by meaning: \\union finds ∪'], ['\\addrow \\deleterow \\addcolumn \\deletecolumn', 'in a matrix (or right-click it); backspace in an empty row or column removes it'], ['shift+← → / ctrl+a', 'select'], ['/  (  \\cmd', 'wrap the selection'], ['$  →  esc', 'exit math'],
     ]],
     ['drawing  (\\arrow  \\circle  \\box …)', [
       ['ctrl+d', 'draw menu'],
@@ -109,23 +109,64 @@
       ['⋯ beside a selection', '(with a pen or finger) more actions'],
     ]],
   ];
+
+  // Typing filters the rows: each word typed is somewhere in the key or what it does (or the
+  // section's name, so "math" lists the math section)
+  let query = $state('');
+  const shown = $derived.by(() => {
+    const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+    if (!words.length) return sections;
+    return sections
+      .map(([name, rows]) => [name, rows.filter(([k, d]) => words.every((w) => `${name} ${k} ${d}`.toLowerCase().includes(w)))] as [string, [string, string][]])
+      .filter(([, rows]) => rows.length);
+  });
+  // (not on a touch screen: focusing the field would bring up its keyboard over the list)
+  const focus = (el: HTMLInputElement) => {
+    if (ed.pointer !== 'touch') el.focus();
+  };
+  // (the field's own keys: editing what's typed in it)
+  const EDITING = /^(a|c|v|x|z|y|Backspace|Delete|ArrowLeft|ArrowRight|Home|End|Control|Shift|Alt|Meta)$/i;
+  function close(field: HTMLInputElement) {
+    // (out of the field first: it stays a moment as the help fades, and keys typed into a
+    // field don't reach the note)
+    field.blur();
+    ed.showHelp = false;
+  }
+  function onkey(e: KeyboardEvent) {
+    const field = e.currentTarget as HTMLInputElement;
+    // esc clears what's typed, then closes; F1 closes as it opened it
+    if (e.key === 'Escape' && query) query = '';
+    else if (e.key === 'Escape' || e.key === 'F1') close(field);
+    else if ((e.ctrlKey || e.metaKey || e.altKey) && !EDITING.test(e.key)) {
+      // the app's keys (ctrl+o, ctrl+n…): the help closes, and they go on as they would from the note
+      close(field);
+      window.dispatchEvent(new KeyboardEvent('keydown', e));
+    } else return;
+    e.preventDefault();
+    e.stopPropagation();
+  }
 </script>
 
 <div class="help" role="dialog" aria-label="keyboard shortcuts">
-  <div class="title">keyboard shortcuts</div>
+  <div class="head">
+    <div class="title">keyboard shortcuts</div>
+    <div class="search"><span class="sigil">/</span><input use:focus bind:value={query} onkeydown={onkey} placeholder="find a key or action" spellcheck="false" aria-label="find a key or action" /></div>
+  </div>
   <div class="grid">
-    {#each sections as [name, rows]}
+    {#each shown as [name, rows] (name)}
       <section>
         <h3>{name}</h3>
         {#each rows as [k, d]}
           <div class="row"><kbd>{k}</kbd><span>{d}</span></div>
         {/each}
       </section>
+    {:else}
+      <div class="none">no key or action has “{query.trim()}”</div>
     {/each}
   </div>
   <div class="foot">
     <button class="welcome" onclick={() => ed.openWelcome()}>open the welcome note</button>
-    <span>{ed.input === 'mouse' ? 'click outside to close' : 'F1 or esc to close'}</span>
+    <span>{ed.input === 'mouse' ? 'click outside to close' : 'type to find · esc to close'}</span>
   </div>
 </div>
 
@@ -146,7 +187,24 @@
   @keyframes pop {
     from { transform: scale(0.96) translateY(6px); opacity: 0; }
   }
-  .title { font-size: 15px; font-weight: 700; color: var(--accent); margin-bottom: 12px; }
+  .head { display: flex; align-items: center; gap: 16px; margin-bottom: 12px; flex-wrap: wrap; }
+  .title { font-size: 15px; font-weight: 700; color: var(--accent); }
+  .search {
+    flex: 1;
+    min-width: 180px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 3px 8px;
+  }
+  .search:focus-within { border-color: var(--accent); }
+  .sigil { color: var(--accent); }
+  .search input { flex: 1; min-width: 0; background: none; border: 0; outline: none; color: var(--fg); font: inherit; padding: 0; }
+  .none { color: var(--muted); }
+  /* (help is 12px, but an input under 16px makes a phone zoom in on it) */
+  @media (pointer: coarse) { .search input { font-size: 16px; } }
   .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 32px; }
   h3 { margin: 0 0 6px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.12em; color: var(--muted); }
   .row { display: flex; gap: 12px; padding: 1px 0; }
