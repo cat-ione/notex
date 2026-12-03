@@ -31,13 +31,15 @@ export class NoteFiles {
 
   /** Save the note among the notes kept here (and in the notes folder, if there's one), and to its own file if it has one. */
   async keepInBrowser() {
+    // (all of it read now: another note may be open by the time it's written, see newNote)
     const edits = this.ed.edits;
     const doc = this.ed.snapshot();
     const id = (this.ed.file.id ??= uid());
+    const handle = this.ed.handle, parts = this.ed.fileParts;
     try {
-      await L.saveNote({ id, name: this.ed.file.name, doc, handle: this.ed.handle, folder: this.ed.file.folder }, this.ed.fileParts);
+      await L.saveNote({ id, name: this.ed.file.name, doc, handle, folder: this.ed.file.folder }, parts);
       if (vault.on) void vault.place(id);
-      if (this.ed.handle && (await F.mayWrite(this.ed.handle, false))) await F.writeFile(this.ed.handle, doc, this.ed.fileParts);
+      if (handle && (await F.mayWrite(handle, false))) await F.writeFile(handle, doc, parts);
       if (edits === this.ed.edits) this.ed.dirty = false;
       this.ed.writeBackup(true);
       // (once there's a note to lose: asked once a visit, the browser answers by itself)
@@ -401,6 +403,14 @@ export class NoteFiles {
 
   /** A new note (in the browser, in `folder`: the open note's, unless said). */
   async newNote(folder = this.ed.file.folder) {
+    // (notes kept by notex: the one being left saved as it is now, and the new one there at
+    // once, so what's typed straight after ctrl+n goes into it, not into the note being left)
+    if (usesLibrary() && !this.ed.file.path) {
+      this.ed.writeBackup();
+      const saving = this.ed.dirty ? this.keepInBrowser() : Promise.resolve();
+      this.ed.load({ blocks: [block()], arrows: [], marks: [] }, { path: null, name: 'untitled', id: uid(), folder });
+      return void (await saving);
+    }
     if (!(await this.okToReplace())) return;
     this.ed.load({ blocks: [block()], arrows: [], marks: [] }, { path: null, name: 'untitled', ...(usesLibrary() ? { id: uid(), folder } : {}) });
   }

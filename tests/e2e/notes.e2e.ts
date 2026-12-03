@@ -107,6 +107,18 @@ test('opening another note from the list, by keys', async ({ page }) => {
   expect(await text(page)).toBe('beta');
 });
 
+test('typing straight after ctrl+n goes into the new note, and the note left is kept as it was', async ({ page }) => {
+  await open(page);
+  await fresh(page);
+  await type(page, 'first draft');
+  // (no waiting for the save, or for the new note)
+  await page.keyboard.press('Control+n');
+  await type(page, 'second');
+  await expect.poll(() => text(page)).toBe('second');
+  await saved(page);
+  await expect.poll(async () => (await kept(page)).map((n) => n.title).sort()).toEqual(['first draft', 'second']);
+});
+
 test('typing in the list filters it', async ({ page }) => {
   await open(page);
   for (const t of ['linear algebra', 'real analysis', 'algebraic topology']) {
