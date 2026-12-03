@@ -78,7 +78,7 @@ test('ctrl+o lists the notes; untitled ones by their first line', async ({ page 
   await saved(page);
   await page.keyboard.press('Control+o');
   await expect(page.locator('.panel')).toBeVisible();
-  await expect(panelRows(page)).toHaveText(['second note', 'first note', '+ new note', 'open a file…', 'the welcome note', 'note history…', 'import notes…']);
+  await expect(panelRows(page)).toHaveText(['second note', 'first note']);
   // the latest other note is picked: enter goes back to it
   await expect(page.locator('.panel .row.sel .name')).toHaveText('first note');
 });
@@ -116,7 +116,7 @@ test('typing in the list filters it', async ({ page }) => {
   }
   await page.keyboard.press('Control+o');
   await page.keyboard.type('algebra');
-  await expect(panelRows(page)).toHaveText(['algebraic topology', 'linear algebra', '+ new note', 'open a file…', 'the welcome note', 'note history…', 'import notes…']);
+  await expect(panelRows(page)).toHaveText(['algebraic topology', 'linear algebra']);
   await page.keyboard.press('Enter');
   expect(await text(page)).toBe('algebraic topology');
 });
@@ -156,7 +156,7 @@ test('deleting takes del twice; deleting the open note opens the next', async ({
   await expect(page.locator('.panel .warn')).toBeVisible();
   expect(await kept(page)).toHaveLength(2);
   await page.keyboard.press('Delete');
-  await expect(panelRows(page)).toHaveText(['keep me', '+ new note', 'open a file…', 'the welcome note', 'note history…', 'import notes…', 'recently deleted…']);
+  await expect(panelRows(page)).toHaveText(['keep me']);
   expect((await kept(page)).map((n) => n.title)).toEqual(['keep me']);
   expect(await text(page)).toBe('keep me');
 });
@@ -174,13 +174,32 @@ test('escape cancels a pending delete', async ({ page }) => {
   expect(await kept(page)).toHaveLength(1);
 });
 
-test('+ new note in the list starts an empty note', async ({ page }) => {
+/** An entry of the toolbar's file menu, clicked. */
+async function fromFile(page: Page, entry: string) {
+  await page.locator('.toolbar .b-files').click();
+  await page.locator('.dmenu .opt', { hasText: entry }).first().click();
+}
+
+test('ctrl+o lists only the notes, the one opened last first', async ({ page }) => {
+  await open(page);
+  for (const t of ['first', 'second', 'third']) {
+    await fresh(page);
+    await type(page, t);
+    await saved(page);
+  }
+  await page.keyboard.press('Control+o');
+  await expect(page.locator('.panel .title')).toContainText('recent notes');
+  await page.locator('.panel .row', { hasText: 'first' }).click();
+  await page.keyboard.press('Control+o');
+  await expect(panelRows(page)).toHaveText(['first', 'third', 'second']);
+});
+
+test('the file menu’s new note starts an empty note', async ({ page }) => {
   await open(page);
   await fresh(page);
   await type(page, 'old');
   await saved(page);
-  await page.keyboard.press('Control+o');
-  await page.locator('.panel .row', { hasText: '+ new note' }).click();
+  await fromFile(page, 'new note');
   await expect.poll(() => text(page)).toBe('');
   await type(page, 'new');
   await saved(page);
@@ -236,7 +255,7 @@ test('opening a file from the list keeps it, and opening it again finds the same
   await saved(page);
   await page.evaluate(() => ((window as any).__openName = 'old.ntx'));
   await page.keyboard.press('Control+o');
-  await page.locator('.panel .row', { hasText: 'open a file' }).click();
+  await fromFile(page, 'open a file…');
   await expect.poll(() => text(page)).toBe('from a file');
   expect(await kept(page)).toHaveLength(2);
   await expect(page.locator('.panel')).toHaveCount(0);
@@ -296,7 +315,7 @@ test('with the mouse: ✕ turns into a delete button, no key text; moving away c
   await row.hover();
   await row.locator('.icon.danger').click();
   await row.locator('.confirm').click();
-  await expect(panelRows(page)).toHaveText(['stays', '+ new note', 'open a file…', 'the welcome note', 'note history…', 'import notes…', 'recently deleted…']);
+  await expect(panelRows(page)).toHaveText(['stays']);
   expect((await kept(page)).map((n) => n.title)).toEqual(['stays']);
 });
 
@@ -311,21 +330,19 @@ test('the keys are listed once keys are used, and not after the mouse', async ({
   await expect(page.locator('.panel .foot')).toBeVisible();
 });
 
-test('the welcome note can be brought back from the list', async ({ page }) => {
+test('the welcome note can be brought back from the file menu', async ({ page }) => {
   await open(page);
   await fresh(page);
   await type(page, 'mine');
   await saved(page);
-  await page.keyboard.press('Control+o');
-  await page.locator('.panel .row', { hasText: 'the welcome note' }).click();
-  await expect(page.locator('.panel')).toHaveCount(0);
+  await fromFile(page, 'the welcome note');
   await expect(page.locator('.block.h1')).toContainText('notex');
   expect(await ed(page, (e) => e.file.name)).toBe('welcome');
   // the note before it is still kept
   expect((await kept(page)).map((n) => n.title)).toContain('mine');
 });
 
-/** Pick `files` in the file dialog that clicking `row` (in the list of notes) opens. */
+/** Pick `files` in the file dialog that clicking `row` (in the file menu) opens. */
 async function pickFor(page: Page, row: string, files: { name: string; bytes: number[] }[]) {
   // (the dialog stood in for: the files handed to the input it would fill)
   await page.evaluate((files) => {
@@ -339,7 +356,7 @@ async function pickFor(page: Page, row: string, files: { name: string; bytes: nu
       this.dispatchEvent(new Event('change'));
     };
   }, files);
-  await page.locator('.panel .row', { hasText: row }).click();
+  await fromFile(page, row);
 }
 
 const bytesOf = (s: string) => Array.from(new TextEncoder().encode(s));
@@ -359,6 +376,7 @@ test('importing a zip of notes (as older versions’ backups are) brings them in
   await expect.poll(() => ed(page, (e) => e.message)).toBe('0 notes imported, 2 already here');
   expect(await kept(page)).toHaveLength(2);
   // an imported note opens as it was
+  await page.keyboard.press('Control+o');
   await page.locator('.panel .row', { hasText: 'first note' }).click();
   await expect.poll(() => text(page)).toBe('first note');
 });
@@ -386,7 +404,7 @@ test('once a note is kept, the browser is asked to keep the notes for good', asy
   await expect.poll(() => page.evaluate(() => (window as any).__asked)).toBe(1);
   // (when the browser said no, the list says so)
   await page.keyboard.press('Control+o');
-  await expect(page.locator('.panel .title')).toContainText('which may clear them, so back them up');
+  await expect(page.locator('.panel .title')).toContainText('this browser may clear them, so back them up');
 });
 
 /** A note made and kept, with this text. */
@@ -402,7 +420,7 @@ test('ctrl+o lists every folder’s notes, the latest first, each with its folde
   await note(page, 'Limits');
   await ed(page, (e) => e.files.moveKept(e.file.id, 'calculus'));
   await page.keyboard.press('Control+o');
-  await expect(panelRows(page)).toHaveText(['Limits', 'Groups', '+ new note', 'open a file…', 'the welcome note', 'note history…', 'import notes…']);
+  await expect(panelRows(page)).toHaveText(['Limits', 'Groups']);
   await expect(page.locator('.panel .row', { hasText: 'Limits' }).locator('.where')).toHaveText('calculus');
   await expect(page.locator('.panel .row', { hasText: 'Groups' }).locator('.where')).toHaveCount(0);
   await page.keyboard.type('calc');
@@ -479,26 +497,24 @@ test('a deleted note waits under “recently deleted”: enter restores and open
     await page.locator('.panel input').fill(t);
     await page.keyboard.press('Delete');
     await page.keyboard.press('Delete');
-    await expect(panelRows(page).first()).not.toHaveText(t);
+    await expect(page.locator('.panel .row', { hasText: t })).toHaveCount(0);
   }
-  await page.locator('.panel input').fill('');
-  await expect(panelRows(page).last()).toHaveText('recently deleted…');
-  await expect(page.locator('.panel .row').last()).toContainText('2 notes');
-  await panelRows(page).last().click();
+  await page.keyboard.press('Escape');
+  await fromFile(page, 'recently deleted…');
   await expect(page.locator('.panel .title')).toContainText('recently deleted');
-  await expect(panelRows(page)).toHaveText(['gone', 'oops', '‹ back to the notes']);
+  await expect(panelRows(page)).toHaveText(['gone', 'oops']);
   // del twice: gone for good
   await page.keyboard.press('Delete');
   await expect(page.locator('.panel .warn')).toHaveText('del again to delete for good');
   await page.keyboard.press('Delete');
-  await expect(panelRows(page)).toHaveText(['oops', '‹ back to the notes']);
+  await expect(panelRows(page)).toHaveText(['oops']);
   // enter: back among the notes, and open
   await page.keyboard.press('Enter');
   await expect(page.locator('.panel')).toHaveCount(0);
   await expect.poll(() => text(page)).toBe('oops');
   expect((await kept(page)).map((n) => n.title).sort()).toEqual(['oops', 'stays']);
   await page.keyboard.press('Control+o');
-  await expect(panelRows(page).last()).toHaveText('import notes…');
+  await expect(panelRows(page)).toHaveText(['oops', 'stays']);
 });
 
 test('a note deleted more than 30 days ago is gone for good', async ({ page }) => {
@@ -518,7 +534,7 @@ test('a note deleted more than 30 days ago is gone for good', async ({ page }) =
   });
   await fresh(page);
   await page.keyboard.press('Control+o');
-  await expect(panelRows(page).last()).toHaveText('import notes…');
+  await expect(page.locator('.panel .row')).toHaveCount(1);
   const left = await page.evaluate(
     () =>
       new Promise<number>((ok) => {

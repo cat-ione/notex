@@ -70,15 +70,15 @@ right-click the app and choose "Open". You can also build it from source (see
 ## Files
 
 Every note is kept automatically, in folders: the explorer at the left (Ctrl+Shift+E, or ☰ in
-the toolbar) shows them as a tree, where you make, rename and move them. Ctrl+O finds a note in
-any folder, the files menu under the note's name lists the notes opened lately, and a deleted
-note waits 30 days under "recently deleted" in case you want it back. Each note also keeps a
+the toolbar) shows them as a tree, where you make, rename and move them. Ctrl+O lists your recent
+notes and finds any note as you type, and a deleted note waits 30 days under "recently deleted"
+(in the file menu) in case you want it back. Each note also keeps a
 history: `\history` shows the versions saved every few minutes as you edit it, and restores one.
 
 The first time you press Ctrl+S, notex asks for a folder on disk for your notes. From then on
 every note is a `.ntx` file in it, in folders as in the explorer, saved as you type; a note
 added, changed or deleted there by another program (a sync tool, say) shows up in notex too.
-The files menu's "notes folder" picks another folder and moves your notes there. In a browser
+The file menu's "notes folder" picks another folder and moves your notes there. In a browser
 that can't pick folders (Firefox), Ctrl+S saves the note to a file of its own instead, and keeps
 saving to it. `\importnotes` brings notes in from files.
 

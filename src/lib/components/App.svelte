@@ -186,9 +186,12 @@
     <div class="toast" transition:fade={{ duration: 150 }}>{ed.message}</div>
   {/if}
 
-  {#if ws.showNotes}
-    <NotesPanel {ed} />
-  {/if}
+  <!-- (a fresh list each time it opens, even while the last one is still fading out) -->
+  {#key ws.showNotes}
+    {#if ws.showNotes}
+      <NotesPanel {ed} />
+    {/if}
+  {/key}
 
   {#if ws.showSettings}
     <Settings {ed} />

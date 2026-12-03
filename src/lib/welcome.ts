@@ -259,8 +259,8 @@ export function welcomeDoc(): Doc {
       ...(isDesktop()
         ? [P('The first Ctrl+S asks for a folder for your notes: every note is a .ntx file in it from then on, saved as you type, and Ctrl+Shift+E shows them as a tree.', 'li')]
         : [
-            P('Every note is saved in this browser as you type, and Ctrl+N starts a new one. Ctrl+Shift+E (or ☰ at the toolbar’s left) shows your folders and notes as a tree: “+ folder” there makes a folder, and you can drag a note onto one (or type \\move). Ctrl+O finds a note in any folder, and the files menu under the note’s name has the notes you opened lately. Deleted notes stay under “recently deleted”, in that menu, for 30 days.', 'li'),
-            P('The first Ctrl+S asks for a folder on disk for your notes: from then on every note is a .ntx file in it, in folders as in the explorer, and what another program changes there shows up here. The files menu’s “notes folder” picks another and moves them there.', 'li'),
+            P('Every note is saved in this browser as you type, and Ctrl+N starts a new one. Ctrl+Shift+E (or ☰ at the toolbar’s left) shows your folders and notes as a tree: “+ folder” there makes a folder, and you can drag a note onto one (or type \\move). Ctrl+O lists your recent notes, and finds any note as you type. Deleted notes stay under “recently deleted”, in the file menu, for 30 days.', 'li'),
+            P('The first Ctrl+S asks for a folder on disk for your notes: from then on every note is a .ntx file in it, in folders as in the explorer, and what another program changes there shows up here. The file menu’s “notes folder” picks another and moves them there.', 'li'),
             P('\\importnotes imports notes from a zip, .ntx or .md files.', 'li'),
             P('Once opened, notex works offline, and the browser can install it as an app.', 'li'),
           ]),

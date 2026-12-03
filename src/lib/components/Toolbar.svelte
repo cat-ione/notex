@@ -106,7 +106,7 @@
     ><span class="g">☰</span></button>
   {/if}
   <button class="b b-files" class:here={ed.openByToolbar === 'files'} onmousedown={(e) => press(e, { id: 'files', glyph: '', tip: '', run: (at) => ed.menus.openFilesMenu(at) })} onclick={(e) => e.preventDefault()} aria-label="file" aria-haspopup="menu">
-    <span class="word">file</span><span class="chev">▾</span>
+    <span class="word">file</span>
   </button>
   <span class="sep"></span>
   {#each insert as b (b.id)}{@render button(b)}{/each}
@@ -161,7 +161,7 @@
   /* a button that acts on where the caret is (the table button, in a table) */
   .b.here { color: var(--fg); }
   .b.here .g { color: var(--accent); }
-  .caret, .chev { font-size: 9px; margin-left: -2px; }
+  .caret { font-size: 9px; margin-left: -2px; }
   .sep {
     width: 1px;
     height: 14px;

@@ -12,7 +12,7 @@ test.beforeEach(async ({ page }) => {
 
 test('the toolbar is there, with the file menu and every button, each with its keys', async ({ page }) => {
   await expect(page.locator('.toolbar')).toBeVisible();
-  await expect(button(page, 'files')).toHaveText('file▾');
+  await expect(button(page, 'files')).toHaveText('file');
   for (const id of ['explorer', 'files', 'math', 'draw', 'image', 'find', 'pdf', 'settings', 'help', 'hide']) await expect(button(page, id)).toBeVisible();
   await expect(button(page, 'find')).toHaveAttribute('data-tip-key', 'ctrl+f');
   await expect(button(page, 'draw')).toHaveAttribute('data-tip-key', 'ctrl+d');
@@ -73,10 +73,10 @@ async function fromFiles(page: Page, entry: string) {
   await page.locator('.dmenu .opt', { hasText: entry }).first().click();
 }
 
-test('the files menu (the note’s name): find a note lists the notes; new note starts one', async ({ page }) => {
+test('the file menu: recent notes lists the notes; new note starts one', async ({ page }) => {
   await type(page, 'first');
   await expect.poll(() => ed(page, (e) => e.dirty)).toBe(false);
-  await fromFiles(page, 'find a note…');
+  await fromFiles(page, 'recent notes…');
   await expect(page.locator('.panel .row .name').first()).toBeVisible();
   await page.keyboard.press('Escape');
   await fromFiles(page, 'new note');

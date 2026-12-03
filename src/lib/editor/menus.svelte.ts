@@ -87,7 +87,7 @@ export class Menus {
     return [
       { name: 'new', desc: 'new note', keys: ['C-n'], run: () => void f.newNote() },
       ...browser({ name: 'newfolder', desc: 'new folder', keys: [''], run: () => ws.newFolder() }),
-      { name: 'open', desc: desk ? 'open…' : 'find a note…', keys: ['C-o'], run: () => void f.openNote() },
+      { name: 'open', desc: desk ? 'open…' : 'recent notes…', keys: ['C-o'], run: () => void f.openNote() },
       ...browser({ name: 'openfile', desc: 'open a file…', keys: [''], run: () => void f.openFromDisk() }),
       ...this.recent.map((r, i): DrawingAction => ({ name: `recent${i}`, desc: r.desc, keys: [''], run: r.run, more: r.more, ...(i === 0 ? { sep: true as const } : {}) })),
       { name: 'save', desc: desk ? 'save' : 'save to a file', keys: ['C-s'], run: () => void f.saveNote(), sep: true },
