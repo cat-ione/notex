@@ -1,12 +1,11 @@
 <script lang="ts">
   // The toolbar: the things otherwise behind keys, each showing its keys when hovered. At its
-  // left, the notes explorer shown or hidden (in the browser), and the files menu under the
-  // note's name: new, open, recent notes, save… It fades while you type and comes back when
+  // left, the notes explorer shown or hidden, and the file menu: new, open, recent notes,
+  // save… It fades while you type and comes back when
   // the mouse moves; it can be hidden (▴, the settings, or \toolbar).
   import { onMount, tick } from 'svelte';
   import type { Editor } from '$lib/editor.svelte';
   import { usesLibrary } from '$lib/vault.svelte';
-  import { shownName } from '$lib/library';
 
   let { ed }: { ed: Editor } = $props();
 
@@ -100,15 +99,14 @@
       class:here={ed.ws.showExplorer}
       onmousedown={(e) => press(e, { id: 'explorer', glyph: '☰', tip: '', run: () => ed.ws.toggleExplorer(false) })}
       onclick={(e) => e.preventDefault()}
-      data-tip={ed.ws.showExplorer ? 'hide the notes explorer' : 'show the notes explorer: your folders and notes'}
+      data-tip="notes"
       data-tip-key="ctrl+shift+e"
       aria-label="notes explorer"
       aria-pressed={ed.ws.showExplorer}
     ><span class="g">☰</span></button>
   {/if}
-  <!-- the files menu, under the note's name -->
-  <button class="b note b-files" class:here={ed.openByToolbar === 'files'} onmousedown={(e) => press(e, { id: 'files', glyph: '≡', tip: '', run: (at) => ed.menus.openFilesMenu(at) })} onclick={(e) => e.preventDefault()} data-tip={`files: new, open, recent, save… · ${ed.files.savedWhere === 'not saved' ? 'this note is not saved yet' : `saved ${ed.files.savedWhere}`}`} aria-label="files" aria-haspopup="menu">
-    <span class="name">{shownName({ name: ed.file.name, title: '' })}</span><span class="dot" class:off={!ed.dirty}>●</span><span class="chev">▾</span>
+  <button class="b b-files" class:here={ed.openByToolbar === 'files'} onmousedown={(e) => press(e, { id: 'files', glyph: '', tip: '', run: (at) => ed.menus.openFilesMenu(at) })} onclick={(e) => e.preventDefault()} aria-label="file" aria-haspopup="menu">
+    <span class="word">file</span><span class="chev">▾</span>
   </button>
   <span class="sep"></span>
   {#each insert as b (b.id)}{@render button(b)}{/each}
@@ -164,11 +162,6 @@
   .b.here { color: var(--fg); }
   .b.here .g { color: var(--accent); }
   .caret, .chev { font-size: 9px; margin-left: -2px; }
-  .note { color: var(--fg); max-width: 28ch; }
-  .note .name { overflow: hidden; text-overflow: ellipsis; }
-  /* (its place is kept when saved: the buttons after it don't move) */
-  .dot { font-size: 8px; color: var(--muted); }
-  .dot.off { visibility: hidden; }
   .sep {
     width: 1px;
     height: 14px;
@@ -179,7 +172,6 @@
   /* the words don't all fit (see fit): the symbols only, and what still doesn't fit (a phone)
      a swipe along it away */
   .toolbar:global(.compact) .l { display: none; }
-  .toolbar:global(.compact) .note { max-width: 16ch; }
   .toolbar:global(.compact) {
     overflow-x: auto;
     scrollbar-width: none;

@@ -86,19 +86,19 @@ export class Menus {
     const browser = (...as: DrawingAction[]) => (desk ? [] : as);
     return [
       { name: 'new', desc: 'new note', keys: ['C-n'], run: () => void f.newNote() },
-      ...browser({ name: 'newfolder', desc: 'new folder', keys: [''], run: () => ws.newFolder(), more: 'named in the explorer' }),
+      ...browser({ name: 'newfolder', desc: 'new folder', keys: [''], run: () => ws.newFolder() }),
       { name: 'open', desc: desk ? 'open…' : 'find a note…', keys: ['C-o'], run: () => void f.openNote() },
-      ...browser({ name: 'openfile', desc: 'open a file…', keys: [''], run: () => void f.openFromDisk(), more: 'a note, markdown or LaTeX file' }),
+      ...browser({ name: 'openfile', desc: 'open a file…', keys: [''], run: () => void f.openFromDisk() }),
       ...this.recent.map((r, i): DrawingAction => ({ name: `recent${i}`, desc: r.desc, keys: [''], run: r.run, more: r.more, ...(i === 0 ? { sep: true as const } : {}) })),
       { name: 'save', desc: desk ? 'save' : 'save to a file', keys: ['C-s'], run: () => void f.saveNote(), sep: true },
       { name: 'saveas', desc: 'save as…', keys: ['C-S-s'], run: () => void f.saveNoteAs() },
       { name: 'markdown', desc: 'save as markdown…', keys: ['\\markdown'], run: () => void f.saveMarkdownCopy() },
       { name: 'pdf', desc: 'save as a PDF…', keys: ['C-p'], run: () => void this.ed.paper.exportPdf() },
-      ...(vault.canPick() ? [{ name: 'notesfolder', desc: vault.on ? `notes folder: ${vault.name}…` : 'notes folder…', keys: ['\\notesfolder'], run: () => void f.chooseFolder(), more: vault.on ? 'pick another to move your notes there' : 'a folder on disk to save your notes in', sep: true as const }] : []),
-      ...browser({ name: 'import', desc: 'import notes…', keys: ['\\importnotes'], run: () => void f.importNotes(), more: 'from a zip, .ntx or .md files', ...(vault.canPick() ? {} : { sep: true as const }) }),
-      { name: 'history', desc: 'note history…', keys: ['\\history'], run: () => void this.ed.history.show(), more: 'past versions of this note', ...(desk ? { sep: true as const } : {}) },
-      ...browser({ name: 'deleted', desc: 'recently deleted…', keys: [''], run: () => ws.showDeleted(), more: 'kept 30 days' }),
-      { name: 'welcome', desc: 'the welcome note', keys: [''], run: () => void this.ed.openWelcome(), more: 'a tour of every feature' },
+      ...(vault.canPick() ? [{ name: 'notesfolder', desc: vault.on ? `notes folder: ${vault.name}…` : 'notes folder…', keys: ['\\notesfolder'], run: () => void f.chooseFolder(), sep: true as const }] : []),
+      ...browser({ name: 'import', desc: 'import notes…', keys: ['\\importnotes'], run: () => void f.importNotes(), ...(vault.canPick() ? {} : { sep: true as const }) }),
+      { name: 'history', desc: 'note history…', keys: ['\\history'], run: () => void this.ed.history.show(), ...(desk ? { sep: true as const } : {}) },
+      ...browser({ name: 'deleted', desc: 'recently deleted…', keys: [''], run: () => ws.showDeleted() }),
+      { name: 'welcome', desc: 'the welcome note', keys: [''], run: () => void this.ed.openWelcome() },
     ];
   }
 

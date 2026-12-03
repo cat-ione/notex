@@ -300,7 +300,7 @@
   <div class="top">
     <!-- (the notes folder on disk, once there is one: its name) -->
     <span class="sigil">▸</span>
-    {#if vault.on}<span class="root" data-tip="your notes folder: every note is a file in it (the files menu picks another)">{vault.name}</span>{:else}notes{/if}
+    {#if vault.on}<span class="root">{vault.name}</span>{:else}notes{/if}
     <button class="close" data-tip="hide the explorer" data-tip-key="ctrl+shift+e" aria-label="hide the explorer" onclick={() => (leave(), ws.toggleExplorer())}>✕</button>
   </div>
   {#if vault.needsAllow}
@@ -354,7 +354,7 @@
             {:else}
               {#if r.kind === 'folder'}<span class="count">{k || ''}</span>{/if}
               <button class="icon" data-tip="rename" data-tip-key="F2" aria-label="rename" onclick={(e) => (e.stopPropagation(), startRename(r.kind === 'note' ? { kind: 'note', id: r.note.id } : { kind: 'folder', path: r.path }))}>✎</button>
-              <button class="icon danger" data-tip={r.kind === 'folder' ? 'delete with its notes' : 'delete'} data-tip-key="del twice" aria-label="delete" onclick={(e) => (e.stopPropagation(), remove(r))}>✕</button>
+              <button class="icon danger" data-tip="delete" data-tip-key="del twice" aria-label="delete" onclick={(e) => (e.stopPropagation(), remove(r))}>✕</button>
             {/if}
           {/if}
         </div>
@@ -364,8 +364,8 @@
     {/each}
   </div>
   <div class="foot">
-    <button data-tip="a new note in the folder picked" data-tip-key="ctrl+n" onclick={() => void newNote()}>+ note</button>
-    <button data-tip="a new folder in the folder picked" onclick={() => startRename({ kind: 'newfolder', parent: folderAt(sel) })}>+ folder</button>
+    <button data-tip-key="ctrl+n" onclick={() => void newNote()}>+ note</button>
+    <button onclick={() => startRename({ kind: 'newfolder', parent: folderAt(sel) })}>+ folder</button>
   </div>
 </nav>
 

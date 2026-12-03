@@ -10,9 +10,9 @@ test.beforeEach(async ({ page }) => {
   await fresh(page);
 });
 
-test('the toolbar is there, with the note and every button, each with its keys', async ({ page }) => {
+test('the toolbar is there, with the file menu and every button, each with its keys', async ({ page }) => {
   await expect(page.locator('.toolbar')).toBeVisible();
-  await expect(page.locator('.toolbar .note')).toContainText('untitled');
+  await expect(button(page, 'files')).toHaveText('file▾');
   for (const id of ['explorer', 'files', 'math', 'draw', 'image', 'find', 'pdf', 'settings', 'help', 'hide']) await expect(button(page, id)).toBeVisible();
   await expect(button(page, 'find')).toHaveAttribute('data-tip-key', 'ctrl+f');
   await expect(button(page, 'draw')).toHaveAttribute('data-tip-key', 'ctrl+d');
@@ -302,8 +302,7 @@ test('focus mode with fading off in the settings only hides the bars', async ({ 
 });
 
 test('the toolbar’s words show while they fit, and only its symbols when they don’t; nothing runs off it', async ({ page }) => {
-  await page.evaluate(() => ((window as any).__nx.ed.file.name = 'Lecture 7: compactness in metric spaces'));
-  for (const w of [1280, 1000, 900, 760, 620]) {
+  for (const w of [1280, 1000, 900, 760, 620, 480]) {
     await page.setViewportSize({ width: w, height: 400 });
     await page.mouse.move(w / 2, 200);
     await page.waitForTimeout(150);
@@ -315,6 +314,6 @@ test('the toolbar’s words show while they fit, and only its symbols when they 
     });
     expect(over, `${w}px: buttons past the edge`).toEqual([]);
     if (w >= 1280) expect(words, `${w}px: the words shown`).toBe(true);
-    if (w <= 760) expect(words, `${w}px: the symbols only`).toBe(false);
+    if (w <= 620) expect(words, `${w}px: the symbols only`).toBe(false);
   }
 });

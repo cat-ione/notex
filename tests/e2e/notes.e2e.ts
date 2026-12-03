@@ -134,7 +134,7 @@ test('renaming a note with F2, kept after a reload', async ({ page }) => {
   await page.keyboard.press('Enter');
   await expect(page.locator('.panel .row.sel .name')).toHaveText('Monday');
   await page.keyboard.press('Escape');
-  await expect(page.locator('.toolbar .note')).toContainText('Monday');
+  expect(await ed(page, (e) => e.file.name)).toBe('Monday');
   await page.reload();
   await page.waitForFunction(() => (window as any).__nx);
   expect(await ed(page, (e) => e.file.name)).toBe('Monday');
@@ -213,7 +213,6 @@ test('save as (ctrl+shift+s) saves a note to a file of its own, then every edit 
   await saved(page);
   await expect.poll(() => fileText(page, 'lecture.ntx')).toContain('to disk and back');
   expect((await kept(page))[0].file).toBe('lecture.ntx');
-  await expect(page.locator('.toolbar .note')).toHaveAttribute('data-tip', 'files: new, open, recent, save… · saved in this browser and in lecture.ntx');
   // after a reload it still saves to the file
   await page.reload();
   await page.waitForFunction(() => (window as any).__nx);
