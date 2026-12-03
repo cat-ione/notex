@@ -89,7 +89,7 @@ test('a new folder from the explorer, a note dragged into it, and the folder del
   expect(await ed(page, (e) => e.file.folder)).toBe('');
 });
 
-test('the toolbar’s ☰ shows and hides the explorer, and its files menu lists the notes opened lately and opens one', async ({ page }) => {
+test('the toolbar’s ☰ shows and hides the explorer, and its files menu lists no notes (they’re in ctrl+o and the explorer)', async ({ page }) => {
   await open(page);
   await note(page, 'Rings');
   await note(page, 'Fields');
@@ -98,11 +98,9 @@ test('the toolbar’s ☰ shows and hides the explorer, and its files menu lists
   await page.locator('.toolbar .b-files').click();
   const menu = page.locator('.dmenu .opt .name');
   await expect(menu.first()).toHaveText('new note');
-  // (this note isn't among the recent ones: the one before it is)
-  await expect(menu).toContainText(['recent notes…', 'Rings', 'save to a file']);
-  await expect(menu.filter({ hasText: /^Fields$/ })).toHaveCount(0);
-  await page.locator('.dmenu .opt', { hasText: 'Rings' }).click();
-  await expect.poll(() => text(page)).toBe('Rings');
+  await expect(menu).toContainText(['recent notes…', 'save to a file']);
+  await expect(menu.filter({ hasText: /^(Rings|Fields)$/ })).toHaveCount(0);
+  await page.keyboard.press('Escape');
   await page.locator('.toolbar .b-explorer').click();
   await expect(page.locator('.explorer')).toHaveCount(0);
 });

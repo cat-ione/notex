@@ -7,8 +7,6 @@ import * as C from '../config';
 import * as M from '../math/edit';
 import { block, cmd, math, type Id } from '../model';
 import * as F from '../files';
-import * as L from '../library';
-import { readRecent } from '../recent';
 import { usesLibrary, vault } from '../vault.svelte';
 import type { Editor, DrawingAction } from '../editor.svelte';
 import { TABLE_ACTIONS, gridActions, cmpPos, round, MARK_VERB } from '../editor.svelte';
@@ -55,32 +53,12 @@ export class Menus {
 
   // ── the files menu (the toolbar's top left) ──
 
-  /** The notes opened lately, as the files menu lists them (read as it opens). */
-  private recent: { desc: string; more?: string; run: () => void }[] = [];
-
   /** The files menu, under the toolbar's button. */
-  async openFilesMenu(under: DOMRect) {
-    this.recent = await this.recentNotes();
+  openFilesMenu(under: DOMRect) {
     this.menu = { id: null, x: under.left, y: under.bottom + 2, sel: 0, files: true };
   }
 
-  /** The notes opened lately, not this one: in the browser those still kept (named as they are now), on the desktop by their files. */
-  private async recentNotes() {
-    const here = this.ed.file;
-    const list = readRecent().filter((r) => (r.id ? r.id !== here.id : r.path !== here.path));
-    if (!usesLibrary()) return list.filter((r) => r.path).slice(0, 6).map((r) => ({ desc: r.name, more: r.path, run: () => void this.ed.files.openPath(r.path!) }));
-    let kept: L.NoteMeta[] = [];
-    try {
-      kept = await L.listNotes();
-    } catch {}
-    return list
-      .map((r) => kept.find((n) => n.id === r.id))
-      .filter((n): n is L.NoteMeta => !!n)
-      .slice(0, 6)
-      .map((n) => ({ desc: L.shownName(n) || 'untitled', more: n.folder ? `in ${n.folder}` : undefined, run: () => void this.ed.files.openKept(n.id) }));
-  }
-
-  /** What the files menu offers: new, open (and the notes opened lately), save, and the rest a note's file can do. */
+  /** What the files menu offers: new, open, save, and the rest a note's file can do (no notes: they're in ctrl+o and the explorer). */
   fileActions(): DrawingAction[] {
     const desk = !usesLibrary(), f = this.ed.files, ws = this.ed.ws;
     const browser = (...as: DrawingAction[]) => (desk ? [] : as);
@@ -89,7 +67,6 @@ export class Menus {
       ...browser({ name: 'newfolder', desc: 'new folder', keys: [''], run: () => ws.newFolder() }),
       { name: 'open', desc: desk ? 'open…' : 'recent notes…', keys: ['C-o'], run: () => void f.openNote() },
       ...browser({ name: 'openfile', desc: 'open a file…', keys: [''], run: () => void f.openFromDisk() }),
-      ...this.recent.map((r, i): DrawingAction => ({ name: `recent${i}`, desc: r.desc, keys: [''], run: r.run, more: r.more, ...(i === 0 ? { sep: true as const } : {}) })),
       { name: 'save', desc: desk ? 'save' : 'save to a file', keys: ['C-s'], run: () => void f.saveNote(), sep: true },
       { name: 'saveas', desc: 'save as…', keys: ['C-S-s'], run: () => void f.saveNoteAs() },
       { name: 'markdown', desc: 'save as markdown…', keys: ['\\markdown'], run: () => void f.saveMarkdownCopy() },
