@@ -53,6 +53,7 @@ import { Tables } from './editor/tables.svelte';
 import { ScreenReader } from './editor/reader.svelte';
 import { Citations } from './editor/cites.svelte';
 import { labelled } from './sketch/shapes';
+import { rememberRecent } from './recent';
 import { block, ch, chars, cmd, isFigure, isListKind, isRefItem, MAX_INDENT, math, plainCopy, OWN_COUNT, sym, uid, type BoxKind, type Attach, type Char, type Block, type Mark, type MarkKind, type BlockKind, type Doc, type Id, type Item, type MathItem, type MCmd, type MRow } from './model';
 import { GIVEN, headingNumbers, numberLabels, parseMarker, type Numbering } from './numbering';
 
@@ -91,7 +92,7 @@ export type PaletteEntry = { name: string; desc: string; run: () => void; draw?:
 export type RadialItem = { label: string; icon: string; run?: () => void; sub?: () => RadialItem[]; on?: boolean; off?: boolean; color?: string };
 
 /** Which palette: text's commands, math's, drawing's, a drawing's actions, or what to refer to. */
-export type PaletteCtx = 'math' | 'text' | 'draw' | 'style' | 'ref' | 'note' | 'cite';
+export type PaletteCtx = 'math' | 'text' | 'draw' | 'style' | 'ref' | 'note' | 'cite' | 'folder';
 /** A step of a note's undo history. */
 /** (`graph`: a graph in its window, what's set there besides what's typed, see GraphEditing.state) */
 export type NoteSnap = { items: Item[]; o: number; mode: 'text' | 'math'; mc: MCursor; anchor: Pos | null; graph?: GraphState };
@@ -457,8 +458,6 @@ export class Editor {
   set settingsTab(v: 'app' | 'all' | 'note') { this.ws.settingsTab = v; }
   get showNotes() { return this.ws.showNotes; }
   set showNotes(v: boolean) { this.ws.showNotes = v; }
-  get notesMove() { return this.ws.notesMove; }
-  set notesMove(v: string | null) { this.ws.notesMove = v; }
   get focus() { return this.ws.focus; }
   set focus(v: boolean) { this.ws.focus = v; }
   get input() { return this.ws.input; }
@@ -878,6 +877,8 @@ export class Editor {
     this.doc = rest;
     this.derive(0, Infinity);
     this.file = file;
+    // (for the files menu's recent notes)
+    rememberRecent({ ...(file.id ? { id: file.id } : file.path ? { path: file.path } : {}), name: file.name });
     this.handle = handle;
     this.dirty = false;
     // nothing to autosave until it's edited; the session backup is written when idle
@@ -2685,9 +2686,10 @@ export class Editor {
   }
 
   /** What's open over the page, by the toolbar button that opens it (null: nothing, or something else). */
-  get openByToolbar(): 'draw' | 'table' | 'settings' | 'help' | 'notes' | null {
+  get openByToolbar(): 'draw' | 'table' | 'files' | 'settings' | 'help' | 'notes' | null {
     if (this.palette?.ctx === 'draw' && this.paletteAt) return 'draw';
     if (this.menus.menu?.table) return 'table';
+    if (this.menus.menu?.files) return 'files';
     return this.showSettings ? 'settings' : this.showHelp ? 'help' : this.showNotes ? 'notes' : null;
   }
 

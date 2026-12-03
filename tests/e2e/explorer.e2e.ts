@@ -58,6 +58,7 @@ test('with the keys in the explorer: arrows pick, enter opens, F2 renames, esc g
   expect(await ed(page, (e) => e.file.name)).toBe('first');
   // back in it, and out with esc
   await page.keyboard.press('Control+Shift+e');
+  await expect(page.locator('.explorer')).toBeFocused();
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Escape');
   await type(page, '?');
@@ -86,4 +87,94 @@ test('a new folder from the explorer, a note dragged into it, and the folder del
   // (the note open in it closed: a new one in its place)
   await expect(rows(page)).toHaveText(['untitled']);
   expect(await ed(page, (e) => e.file.folder)).toBe('');
+});
+
+test('the toolbar’s ☰ shows and hides the explorer, and its files menu lists the notes opened lately and opens one', async ({ page }) => {
+  await open(page);
+  await note(page, 'Rings');
+  await note(page, 'Fields');
+  await page.locator('.toolbar .b-explorer').click();
+  await expect(rows(page)).toHaveText(['Fields', 'Rings']);
+  await page.locator('.toolbar .b-files').click();
+  const menu = page.locator('.dmenu .opt .name');
+  await expect(menu.first()).toHaveText('new note');
+  // (this note isn't among the recent ones: the one before it is)
+  await expect(menu).toContainText(['find a note…', 'Rings', 'save to a file']);
+  await expect(menu.filter({ hasText: /^Fields$/ })).toHaveCount(0);
+  await page.locator('.dmenu .opt', { hasText: 'Rings' }).click();
+  await expect.poll(() => text(page)).toBe('Rings');
+  await page.locator('.toolbar .b-explorer').click();
+  await expect(page.locator('.explorer')).toHaveCount(0);
+});
+
+test('the files menu’s "new folder" names one in the explorer, \move puts the open note in it, and F2 renames it there', async ({ page }) => {
+  await open(page);
+  await note(page, 'Rings');
+  await page.locator('.toolbar .b-files').click();
+  await page.locator('.dmenu .opt', { hasText: 'new folder' }).click();
+  await expect(page.locator('.explorer .rename')).toBeFocused();
+  await page.keyboard.type('algebra');
+  await page.keyboard.press('Enter');
+  await expect(rows(page)).toHaveText(['algebra', 'Rings']);
+  // \move: the folders, in the palette
+  await page.locator('.explorer .row', { hasText: 'Rings' }).click();
+  await type(page, String.fromCharCode(92) + 'move');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.palette .opt .name')).toHaveText(['algebra']);
+  await page.keyboard.press('Enter');
+  await expect.poll(() => ed(page, (e) => e.file.folder)).toBe('algebra');
+  await expect(rows(page)).toHaveText(['algebra', 'Rings']);
+  await expect(page.locator('.explorer .row.note')).toHaveCSS('padding-left', '18px');
+  // a folder typed that isn't there: made
+  await type(page, String.fromCharCode(92) + 'move');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('rings and fields');
+  await page.keyboard.press('Enter');
+  await expect.poll(() => ed(page, (e) => e.file.folder)).toBe('rings and fields');
+  // renamed with F2: its note goes with it
+  await page.locator('.explorer .row', { hasText: 'rings and fields' }).click();
+  await page.keyboard.press('F2');
+  await page.keyboard.type('fields');
+  await page.keyboard.press('Enter');
+  await expect.poll(() => ed(page, (e) => e.file.folder)).toBe('fields');
+});
+
+test('a folder deleted with its notes: they wait under “recently deleted” (the files menu), and go back into it restored', async ({ page }) => {
+  await open(page);
+  await note(page, 'Rings');
+  await ed(page, (e) => e.files.moveKept(e.file.id, 'algebra'));
+  // (a new note goes in the open note's folder: this one back at the top)
+  await note(page, 'Other');
+  await ed(page, (e) => e.files.moveKept(e.file.id, ''));
+  await page.keyboard.press('Control+Shift+e');
+  await expect(page.locator('.explorer')).toBeFocused();
+  await expect(rows(page)).toHaveText(['algebra', 'Other']);
+  await page.keyboard.press('ArrowUp');
+  await expect(page.locator('.explorer .row.sel .name')).toHaveText('algebra');
+  await page.keyboard.press('Delete');
+  await page.keyboard.press('Delete');
+  await expect(rows(page)).toHaveText(['Other']);
+  await page.locator('.toolbar .b-files').click();
+  await page.locator('.dmenu .opt', { hasText: 'recently deleted…' }).click();
+  await expect(page.locator('.panel .title')).toContainText('recently deleted');
+  await expect(page.locator('.panel .row', { hasText: 'Rings' }).locator('.where')).toHaveText('algebra');
+  await page.locator('.panel .row', { hasText: 'Rings' }).click();
+  await expect.poll(() => text(page)).toBe('Rings');
+  await expect(rows(page)).toHaveText(['algebra', 'Rings', 'Other']);
+});
+
+test('a press in the explorer closes an open menu (the files menu too)', async ({ page }) => {
+  await open(page);
+  await note(page, 'Rings');
+  await page.locator('.toolbar .b-explorer').click();
+  await page.locator('.toolbar .b-files').click();
+  await expect(page.locator('.dmenu')).toBeVisible();
+  // (at the explorer's left edge: the menu covers the rest of it)
+  await page.locator('.explorer .list').click({ position: { x: 8, y: 200 } });
+  await expect(page.locator('.dmenu')).toHaveCount(0);
+  // (the files button again: closed, as it was opened)
+  await page.locator('.toolbar .b-files').click();
+  await expect(page.locator('.dmenu')).toBeVisible();
+  await page.locator('.toolbar .b-files').click();
+  await expect(page.locator('.dmenu')).toHaveCount(0);
 });

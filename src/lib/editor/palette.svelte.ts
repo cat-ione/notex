@@ -39,7 +39,7 @@ export class Palette {
     const draws = this.drawCommands();
     const rankDraws = () => find(draws.map((c) => c.name), (n) => `${draws.find((c) => c.name === n)!.desc} draw drawing shape`).map((n) => draws.find((c) => c.name === n)!);
     if (p.ctx === 'draw') return rankDraws();
-    if (p.ctx === 'note') {
+    if (p.ctx === 'note' || p.ctx === 'folder') {
       // (by name, or by a word of what's under it: its folder, its first line)
       const ns = p.notes ?? [];
       return (q ? rank(ns.map((n) => n.name), q, () => 0, (n) => ns.find((m) => m.name === n)!.desc) : ns.map((n) => n.name)).map((n) => ns.find((m) => m.name === n)!);
@@ -178,6 +178,18 @@ export class Palette {
       ns = ns.filter((n, k) => ns.findIndex((m) => linkName(m) === linkName(n)) === k);
       this.ed.palette!.notes = ns.map((n) => ({ name: linkName(n), desc: [n.folder && `in ${n.folder}`, n.title !== named(n) ? n.title : ''].filter(Boolean).join(' · ') }));
     })();
+  }
+
+  /** \move: the folders listed, to pick one for the open note ('/' the top, a name typed a new one). */
+  async openFolders() {
+    this.openPalette('folder');
+    const p = this.ed.palette!;
+    p.notes = [];
+    const here = this.ed.file.folder ?? '';
+    const [folders, notes] = await Promise.all([L.listFolders(), L.listNotes()]);
+    if (this.ed.palette !== p) return;
+    const count = (f: string) => notes.filter((n) => n.folder && L.within(n.folder, f)).length;
+    p.notes = [...(here ? [{ name: '/', desc: 'the top, in no folder' }] : []), ...folders.filter((f) => f !== here).map((f) => ({ name: f, desc: `${count(f)} note${count(f) === 1 ? '' : 's'}` }))];
   }
 
   /**
@@ -339,7 +351,7 @@ export class Palette {
       case 'PageUp': p.sel = Math.max(0, p.sel - 10); return true;
       case 'Enter': case 'Tab': case ' ':
         // (what to refer to has spaces in its name: theorem 2)
-        if (k === ' ' && (p.ctx === 'ref' || p.ctx === 'note' || p.ctx === 'cite')) break;
+        if (k === ' ' && (p.ctx === 'ref' || p.ctx === 'note' || p.ctx === 'cite' || p.ctx === 'folder')) break;
         this.acceptPalette(items[p.sel]);
         return true;
     }
@@ -410,6 +422,17 @@ export class Palette {
       if (p.open === 'pane') return void this.ed.ws.openNoteInPane(to);
       if (p.open) return void this.ed.links.openNoteNamed(to);
       return this.putLink(to, false);
+    }
+    if (p.ctx === 'folder') {
+      // the folder chosen, else the one typed (made if there's none)
+      const to = (name ?? p.query).trim();
+      const id = this.ed.file.id;
+      if (!to || !id) return;
+      return void (async () => {
+        const folder = to === '/' ? '' : ((await L.listFolders()).find((f) => f.toLowerCase() === to.toLowerCase()) ?? L.cleanPath(to));
+        if (folder) await this.ed.files.makeFolder(folder);
+        await this.ed.files.moveKept(id, folder);
+      })();
     }
     if (p.ctx === 'cite') {
       const key = (name ?? p.query).trim();

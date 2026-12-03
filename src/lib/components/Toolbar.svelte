@@ -1,7 +1,8 @@
 <script lang="ts">
-  // The toolbar: the things otherwise behind keys, each showing its keys when hovered. It
-  // fades while you type and comes back when the mouse moves; it can be hidden (▴, the
-  // settings, or \toolbar).
+  // The toolbar: the things otherwise behind keys, each showing its keys when hovered. At its
+  // left, the notes explorer shown or hidden (in the browser), and the files menu under the
+  // note's name: new, open, recent notes, save… It fades while you type and comes back when
+  // the mouse moves; it can be hidden (▴, the settings, or \toolbar).
   import { onMount, tick } from 'svelte';
   import type { Editor } from '$lib/editor.svelte';
   import { isDesktop } from '$lib/files';
@@ -36,10 +37,6 @@
   });
 
   type Button = { id: string; glyph: string; label?: string; tip: string; keys?: string; run: (at: DOMRect) => unknown };
-  const left: Button[] = [
-    { id: 'new', glyph: '+', label: 'new', tip: 'new note', keys: 'ctrl+n', run: () => ed.files.newNote() },
-    { id: 'save', glyph: '↓', label: 'save', tip: isDesktop() ? 'save' : 'save to a file', keys: 'ctrl+s', run: () => ed.files.saveNote() },
-  ];
   const insert: Button[] = [
     { id: 'math', glyph: '$', label: 'math', tip: 'a formula ($$ for a centred one)', keys: '$', run: () => ed.mode === 'text' && ed.insertMath(false) },
     { id: 'draw', glyph: '✎', label: 'draw', tip: 'draw: arrows, boxes, circles… (alt+drag draws an arrow)', keys: 'ctrl+d', run: (at) => ed.openDrawMenu(at) },
@@ -96,10 +93,23 @@
 {/snippet}
 
 <header class="toolbar" class:quiet={quiet && ed.config.ui.fadeToolbar} bind:this={bar}>
-  <button class="b note b-notes" onmousedown={(e) => press(e, { id: 'notes', glyph: '≡', tip: '', run: () => ed.files.openNote() })} onclick={(e) => e.preventDefault()} data-tip={`${isDesktop() ? 'open a note' : 'your notes'} · ${ed.files.savedWhere === 'not saved' ? 'this one is not saved yet' : `saved ${ed.files.savedWhere}`}`} data-tip-key="ctrl+o" aria-label="notes">
-    <span class="g">≡</span><span class="name">{shownName({ name: ed.file.name, title: '' })}</span><span class="dot" class:off={!ed.dirty}>●</span>
+  {#if !isDesktop()}
+    <!-- (the notes explorer, a tree of the folders and notes at the left) -->
+    <button
+      class="b glyph b-explorer"
+      class:here={ed.ws.showExplorer}
+      onmousedown={(e) => press(e, { id: 'explorer', glyph: '☰', tip: '', run: () => ed.ws.toggleExplorer(false) })}
+      onclick={(e) => e.preventDefault()}
+      data-tip={ed.ws.showExplorer ? 'hide the notes explorer' : 'show the notes explorer: your folders and notes'}
+      data-tip-key="ctrl+shift+e"
+      aria-label="notes explorer"
+      aria-pressed={ed.ws.showExplorer}
+    ><span class="g">☰</span></button>
+  {/if}
+  <!-- the files menu, under the note's name -->
+  <button class="b note b-files" class:here={ed.openByToolbar === 'files'} onmousedown={(e) => press(e, { id: 'files', glyph: '≡', tip: '', run: (at) => ed.menus.openFilesMenu(at) })} onclick={(e) => e.preventDefault()} data-tip={`files: new, open, recent, save… · ${ed.files.savedWhere === 'not saved' ? 'this note is not saved yet' : `saved ${ed.files.savedWhere}`}`} aria-label="files" aria-haspopup="menu">
+    <span class="name">{shownName({ name: ed.file.name, title: '' })}</span><span class="dot" class:off={!ed.dirty}>●</span><span class="chev">▾</span>
   </button>
-  {#each left as b (b.id)}{@render button(b)}{/each}
   <span class="sep"></span>
   {#each insert as b (b.id)}{@render button(b)}{/each}
   <span class="spacer"></span>
@@ -153,7 +163,7 @@
   /* a button that acts on where the caret is (the table button, in a table) */
   .b.here { color: var(--fg); }
   .b.here .g { color: var(--accent); }
-  .caret { font-size: 9px; margin-left: -2px; }
+  .caret, .chev { font-size: 9px; margin-left: -2px; }
   .note { color: var(--fg); max-width: 28ch; }
   .note .name { overflow: hidden; text-overflow: ellipsis; }
   /* (its place is kept when saved: the buttons after it don't move) */

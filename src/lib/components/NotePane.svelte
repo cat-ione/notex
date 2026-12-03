@@ -469,9 +469,9 @@
     window.addEventListener('mousemove', move);
     window.addEventListener('mouseup', up);
   }
-  const SIGIL = { math: 'ƒ', text: '❯', draw: '✎', style: '✎', ref: '↗', note: '[[', cite: '[@' };
+  const SIGIL = { math: 'ƒ', text: '❯', draw: '✎', style: '✎', ref: '↗', note: '[[', cite: '[@', folder: '▸' };
   /** What the palette is for, shown before anything is typed (with the mouse), and before what's typed. */
-  const WHAT: Record<string, [string, string]> = { draw: ['draw', ''], ref: ['refer to', 'refer to '], note: ['a note', ''], cite: ['a source', ''] };
+  const WHAT: Record<string, [string, string]> = { draw: ['draw', ''], ref: ['refer to', 'refer to '], note: ['a note', ''], cite: ['a source', ''], folder: ['move to a folder', 'move to '] };
 
   /** A heading's level (0: not a heading). */
   const level = (blk: Block) => (blk.kind === 'h1' ? 1 : blk.kind === 'h2' ? 2 : blk.kind === 'h3' ? 3 : 0);
@@ -579,7 +579,7 @@
               <span class="name">{#if item.draw && ed.palette.ctx !== 'draw'}<span class="pen">✎</span>{/if}{#each matched(item.name, ed.palette.query) as [part, hit], k (k)}<span class:hit>{part}</span>{/each}</span><span class="desc" title={item.desc}>{item.desc}</span>
             </div>
           {:else}
-            <div class="opt empty">{ed.palette.ctx === 'math' ? `insert \\${ed.palette.query}` : ed.palette.ctx === 'note' && !ed.palette.open ? (ed.palette.query ? `link to a new note: ${ed.palette.query}` : 'type a note’s name') : 'no match'}</div>
+            <div class="opt empty">{ed.palette.ctx === 'math' ? `insert \\${ed.palette.query}` : ed.palette.ctx === 'note' && !ed.palette.open ? (ed.palette.query ? `link to a new note: ${ed.palette.query}` : 'type a note’s name') : ed.palette.ctx === 'folder' ? (ed.palette.query ? `a new folder: ${ed.palette.query}` : 'no other folders yet: type a name for one') : 'no match'}</div>
           {/each}
           </div>
         </div>

@@ -204,12 +204,11 @@ export class NoteFiles {
     this.ed.flash(`moved to ${folder || 'the top folder'}`);
   }
 
-  /** Browser: \move, the list of notes opened to pick a folder for the open note (kept first, if it's new). */
+  /** Browser: \move, the folders listed in the palette, to pick one for the open note (kept first, if it's new). */
   async moveThis() {
     if (!this.ed.file.id) return;
     await this.keepInBrowser();
-    this.ed.notesMove = this.ed.file.id;
-    this.ed.showNotes = true;
+    await this.ed.commands.openFolders();
   }
 
   /** Browser: a folder renamed or put in another, the notes in it with it. */
@@ -309,6 +308,16 @@ export class NoteFiles {
       return ask(msg, { title: 'notex', kind: 'warning', okLabel: 'Discard', cancelLabel: 'Keep' });
     }
     return confirm(msg);
+  }
+
+  /** Desktop: a note file opened by its path (a recent one). */
+  async openPath(path: string) {
+    if (!(await this.okToReplace())) return;
+    try {
+      this.ed.load(await F.readNote(path), { path, name: F.baseName(path) });
+    } catch (e) {
+      this.ed.flash(`couldn't open ${F.baseName(path)}: ${e}`);
+    }
   }
 
   async openNote() {

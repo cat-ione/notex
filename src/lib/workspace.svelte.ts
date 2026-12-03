@@ -49,8 +49,20 @@ export class Workspace {
   }
   /** Bumped to put the keys in the explorer. */
   explorerFocus = $state(0);
-  /** The note to put in another folder as the list of notes opens (\move), once. */
-  notesMove = $state<string | null>(null);
+  /** The list of notes to open on the notes deleted lately (the files menu's "recently deleted"), once. */
+  notesDeleted = $state(false);
+  /** The list of notes opened on the notes deleted lately. */
+  showDeleted() {
+    this.notesDeleted = true;
+    this.showNotes = true;
+  }
+  /** A new folder to be named in the explorer (the files menu's "new folder"), once. */
+  explorerNewFolder = $state(false);
+  /** A new folder, named in the explorer (shown for it). */
+  newFolder() {
+    if (!this.showExplorer) this.toggleExplorer(false);
+    this.explorerNewFolder = true;
+  }
   /** Focus mode (ctrl+shift+f, \focus): the bars hidden, and (ui.focusFade) all but the caret's paragraph faded. */
   focus = $state(false);
   /** What was used last, keys or the mouse: hints show the way that fits (keys, or what to click). */

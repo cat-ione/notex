@@ -13,7 +13,7 @@ test.beforeEach(async ({ page }) => {
 test('the toolbar is there, with the note and every button, each with its keys', async ({ page }) => {
   await expect(page.locator('.toolbar')).toBeVisible();
   await expect(page.locator('.toolbar .note')).toContainText('untitled');
-  for (const id of ['new', 'save', 'math', 'draw', 'image', 'find', 'pdf', 'settings', 'help', 'hide']) await expect(button(page, id)).toBeVisible();
+  for (const id of ['explorer', 'files', 'math', 'draw', 'image', 'find', 'pdf', 'settings', 'help', 'hide']) await expect(button(page, id)).toBeVisible();
   await expect(button(page, 'find')).toHaveAttribute('data-tip-key', 'ctrl+f');
   await expect(button(page, 'draw')).toHaveAttribute('data-tip-key', 'ctrl+d');
   // hovering shows what it does and its keys
@@ -67,13 +67,19 @@ test('find, settings and help open their panels', async ({ page }) => {
   await expect(page.locator('.help')).toHaveCount(0);
 });
 
-test('the note button lists the notes; new starts one', async ({ page }) => {
+/** An entry of the toolbar's files menu, clicked. */
+async function fromFiles(page: Page, entry: string) {
+  await button(page, 'files').click();
+  await page.locator('.dmenu .opt', { hasText: entry }).first().click();
+}
+
+test('the files menu (the note’s name): find a note lists the notes; new note starts one', async ({ page }) => {
   await type(page, 'first');
   await expect.poll(() => ed(page, (e) => e.dirty)).toBe(false);
-  await page.locator('.toolbar .note').click();
+  await fromFiles(page, 'find a note…');
   await expect(page.locator('.panel .row .name').first()).toBeVisible();
   await page.keyboard.press('Escape');
-  await button(page, 'new').click();
+  await fromFiles(page, 'new note');
   await expect.poll(() => text(page)).toBe('');
 });
 
@@ -106,7 +112,7 @@ test('save downloads the note where the browser has no file pickers', async ({ p
   await page.evaluate(() => delete (window as any).showSaveFilePicker);
   await type(page, 'keep');
   const download = page.waitForEvent('download');
-  await button(page, 'save').click();
+  await fromFiles(page, 'save to a file');
   expect((await download).suggestedFilename()).toBe('untitled.ntx');
 });
 
@@ -238,15 +244,16 @@ test('with settings open, help closes them and opens; settings again just closes
   await expect(page.locator('.scrim .panel')).toHaveCount(0);
 });
 
-test('with the notes list open, new closes it and starts a note; the note button toggles it', async ({ page }) => {
+test('the files button opens and closes its menu; with the notes list open, its new note closes the list and starts a note', async ({ page }) => {
   await type(page, 'kept');
   await expect.poll(() => ed(page, (e) => e.dirty)).toBe(false);
-  await page.locator('.toolbar .note').click();
+  await button(page, 'files').click();
+  await expect(page.locator('.dmenu')).toBeVisible();
+  await button(page, 'files').click();
+  await expect(page.locator('.dmenu')).toHaveCount(0);
+  await page.keyboard.press('Control+o');
   await expect(page.locator('.panel .list')).toBeVisible();
-  await page.locator('.toolbar .note').click();
-  await expect(page.locator('.panel .list')).toHaveCount(0);
-  await page.locator('.toolbar .note').click();
-  await button(page, 'new').click();
+  await fromFiles(page, 'new note');
   await expect(page.locator('.panel .list')).toHaveCount(0);
   await expect.poll(() => text(page)).toBe('');
 });

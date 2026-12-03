@@ -1,10 +1,14 @@
 // The right-click menu: a drawing's, a table's, a formula's or the page's, and the keys that go
-// through it. Part of the Editor (see editor.svelte.ts).
+// through it; and the toolbar's files menu, which works the same way. Part of the Editor (see
+// editor.svelte.ts).
 
 import { MARK_KINDS } from '../marks';
 import * as C from '../config';
 import * as M from '../math/edit';
 import { block, cmd, math, type Id } from '../model';
+import * as F from '../files';
+import * as L from '../library';
+import { readRecent } from '../recent';
 import type { Editor, DrawingAction } from '../editor.svelte';
 import { TABLE_ACTIONS, gridActions, cmpPos, round, MARK_VERB } from '../editor.svelte';
 
@@ -14,11 +18,12 @@ export class Menus {
   // ── right-click menu ──
 
   /** The open right-click menu, at a window position: a drawing's (`id`), or the page's. */
-  menu = $state<{ id: Id | null; x: number; y: number; sel: number; table?: true; sketch?: true } | null>(null);
+  menu = $state<{ id: Id | null; x: number; y: number; sel: number; table?: true; sketch?: true; files?: true } | null>(null);
 
   get menuItems(): DrawingAction[] {
     if (!this.menu) return [];
     if (this.menu.table) return this.tableActions();
+    if (this.menu.files) return this.fileActions();
     if (this.menu.sketch) return this.ed.sketch.actions();
     return this.menu.id ? this.ed.drawings.drawingActions(this.menu.id).filter((a) => a.menu !== false && !a.keyOnly) : this.pageActions();
   }
@@ -44,6 +49,54 @@ export class Menus {
       ...MARK_KINDS.map((k): DrawingAction => ({ name: k, desc: `${MARK_VERB[k]} ${what}`, keys: [`\\${k}`], run: () => this.ed.drawings.startMark(k), more: k === this.ed.lastMarkKind ? 'or alt+shift+drag' : undefined })),
       { name: 'undo', desc: 'undo', keys: ['C-z'], run: () => this.runKey('C-z'), sep: true },
       { name: 'redo', desc: 'redo', keys: ['C-y'], run: () => this.runKey('C-y') },
+    ];
+  }
+
+  // ── the files menu (the toolbar's top left) ──
+
+  /** The notes opened lately, as the files menu lists them (read as it opens). */
+  private recent: { desc: string; more?: string; run: () => void }[] = [];
+
+  /** The files menu, under the toolbar's button. */
+  async openFilesMenu(under: DOMRect) {
+    this.recent = await this.recentNotes();
+    this.menu = { id: null, x: under.left, y: under.bottom + 2, sel: 0, files: true };
+  }
+
+  /** The notes opened lately, not this one: in the browser those still kept (named as they are now), on the desktop by their files. */
+  private async recentNotes() {
+    const here = this.ed.file;
+    const list = readRecent().filter((r) => (r.id ? r.id !== here.id : r.path !== here.path));
+    if (F.isDesktop()) return list.filter((r) => r.path).slice(0, 6).map((r) => ({ desc: r.name, more: r.path, run: () => void this.ed.files.openPath(r.path!) }));
+    let kept: L.NoteMeta[] = [];
+    try {
+      kept = await L.listNotes();
+    } catch {}
+    return list
+      .map((r) => kept.find((n) => n.id === r.id))
+      .filter((n): n is L.NoteMeta => !!n)
+      .slice(0, 6)
+      .map((n) => ({ desc: L.shownName(n) || 'untitled', more: n.folder ? `in ${n.folder}` : undefined, run: () => void this.ed.files.openKept(n.id) }));
+  }
+
+  /** What the files menu offers: new, open (and the notes opened lately), save, and the rest a note's file can do. */
+  fileActions(): DrawingAction[] {
+    const desk = F.isDesktop(), f = this.ed.files, ws = this.ed.ws;
+    const browser = (...as: DrawingAction[]) => (desk ? [] : as);
+    return [
+      { name: 'new', desc: 'new note', keys: ['C-n'], run: () => void f.newNote() },
+      ...browser({ name: 'newfolder', desc: 'new folder', keys: [''], run: () => ws.newFolder(), more: 'named in the explorer' }),
+      { name: 'open', desc: desk ? 'open…' : 'find a note…', keys: ['C-o'], run: () => void f.openNote() },
+      ...browser({ name: 'openfile', desc: 'open a file…', keys: [''], run: () => void f.openFromDisk(), more: 'a note, markdown or LaTeX file' }),
+      ...this.recent.map((r, i): DrawingAction => ({ name: `recent${i}`, desc: r.desc, keys: [''], run: r.run, more: r.more, ...(i === 0 ? { sep: true as const } : {}) })),
+      { name: 'save', desc: desk ? 'save' : 'save to a file', keys: ['C-s'], run: () => void f.saveNote(), sep: true },
+      { name: 'saveas', desc: 'save as…', keys: ['C-S-s'], run: () => void f.saveNoteAs() },
+      { name: 'markdown', desc: 'save as markdown…', keys: ['\\markdown'], run: () => void f.saveMarkdownCopy() },
+      { name: 'pdf', desc: 'save as a PDF…', keys: ['C-p'], run: () => void this.ed.paper.exportPdf() },
+      ...browser({ name: 'import', desc: 'import notes…', keys: ['\\importnotes'], run: () => void f.importNotes(), more: 'from a zip, .ntx or .md files', sep: true }),
+      { name: 'history', desc: 'note history…', keys: ['\\history'], run: () => void this.ed.history.show(), more: 'past versions of this note', ...(desk ? { sep: true as const } : {}) },
+      ...browser({ name: 'deleted', desc: 'recently deleted…', keys: [''], run: () => ws.showDeleted(), more: 'kept 30 days' }),
+      { name: 'welcome', desc: 'the welcome note', keys: [''], run: () => void this.ed.openWelcome(), more: 'a tour of every feature' },
     ];
   }
 

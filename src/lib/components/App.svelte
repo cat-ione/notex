@@ -100,6 +100,16 @@
     };
     window.addEventListener('pointerdown', press, true);
     offs.push(() => window.removeEventListener('pointerdown', press, true));
+    // a press outside an open menu closes it: in the explorer, another pane, the status bar (in
+    // its own note, the note closes it, and the press does nothing else; the toolbar's buttons
+    // close it themselves, or open another)
+    const outside = (e: Event) => {
+      const at = e.target as Element | null;
+      if (at?.closest?.('.dmenu, .toolbar')) return;
+      for (const ed of ws.editors) if (ed.menus.menu && !at?.closest?.(`[data-pane="${ws.paneOf(ed)?.id}"]`)) ed.menus.menu = null;
+    };
+    window.addEventListener('pointerdown', outside, true);
+    offs.push(() => window.removeEventListener('pointerdown', outside, true));
     return () => offs.forEach((off) => off());
   });
 

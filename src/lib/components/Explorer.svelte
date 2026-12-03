@@ -107,6 +107,13 @@
     });
   });
 
+  // the files menu's "new folder": named here, in the folder picked
+  $effect(() => {
+    if (!ws.explorerNewFolder) return;
+    ws.explorerNewFolder = false;
+    untrack(() => void startRename({ kind: 'newfolder', parent: folderAt(sel) }));
+  });
+
   // ctrl+shift+e: the keys in the explorer, on the open note
   $effect(() => {
     if (!ws.explorerFocus) return;
@@ -122,7 +129,9 @@
   /** Back to the note: the keys go to it again. */
   function leave() {
     ws.explorerFocused = false;
-    nav?.blur();
+    // (a row clicked has the focus, not the explorer itself)
+    const at = document.activeElement;
+    if (at instanceof HTMLElement && nav?.contains(at)) at.blur();
   }
 
   async function openNote(n: NoteMeta, beside = false) {

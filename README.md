@@ -69,10 +69,10 @@ right-click the app and choose "Open". You can also build it from source (see
 
 ## Files
 
-In the browser, every note is kept automatically; Ctrl+O lists them in folders (new folders,
-moving notes and folders, renaming them, all from there), Ctrl+Shift+E shows them as a tree at
-the left of the window, and a deleted note waits there
-30 days under "recently deleted" in case you want it back. Each note also keeps a
+In the browser, every note is kept automatically, in folders: the explorer at the left
+(Ctrl+Shift+E, or ☰ in the toolbar) shows them as a tree, where you make, rename and move them.
+Ctrl+O finds a note in any folder, the files menu under the note's name lists the notes opened
+lately, and a deleted note waits 30 days under "recently deleted" in case you want it back. Each note also keeps a
 history: `\history` shows the versions saved every few minutes as you edit it, and restores one.
 A browser can clear what a site keeps, so for notes you can't lose, Ctrl+S saves the note to a
 file as well, and keeps saving to it. `\importnotes` brings notes in from files.
