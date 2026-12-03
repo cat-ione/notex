@@ -6,6 +6,7 @@
   import { diagramWords } from '$lib/editor/reader.svelte';
   import * as C from '$lib/config';
   import { marked } from '$lib/match';
+  import { previewHtml } from '$lib/math/preview';
   import { mouseMoved } from '$lib/geom';
   import { headingOf, pageBreakBlock, refDefBlock, ruleBlock } from '$lib/markdown';
   import MathView from './MathView.svelte';
@@ -576,7 +577,7 @@
           {#each ed.commands.paletteItems as item, i (item.name)}
             {#if item.rule}<div class="rule"></div>{/if}
             <div class="opt" class:sel={i === ed.palette.sel} role="option" tabindex="-1" aria-selected={i === ed.palette.sel} aria-label="{item.name}: {item.desc}" onmousemove={(e) => mouseMoved(e) && ed.palette && ed.palette.sel !== i && (ed.palette.sel = i)} onclick={() => ed.commands.pickPalette(i)}>
-              <span class="name">{#if item.draw && ed.palette.ctx !== 'draw'}<span class="pen">✎</span>{/if}{#each matched(item.name, ed.palette.query) as [part, hit], k (k)}<span class:hit>{part}</span>{/each}</span><span class="desc" title={item.desc}>{item.desc}</span>
+              <span class="name">{#if item.draw && ed.palette.ctx !== 'draw'}<span class="pen">✎</span>{/if}{#each matched(item.name, ed.palette.query) as [part, hit], k (k)}<span class:hit>{part}</span>{/each}</span><span class="desc" title={item.desc}>{item.desc}</span>{#if item.tex}<span class="glyph" aria-hidden="true">{@html previewHtml(item.tex)}</span>{/if}
             </div>
           {:else}
             <div class="opt empty">{ed.palette.ctx === 'math' ? `insert \\${ed.palette.query}` : ed.palette.ctx === 'note' && !ed.palette.open ? (ed.palette.query ? `link to a new note: ${ed.palette.query}` : 'type a note’s name') : ed.palette.ctx === 'folder' ? (ed.palette.query ? `a new folder: ${ed.palette.query}` : 'no other folders yet: type a name for one') : 'no match'}</div>
@@ -1624,9 +1625,21 @@
   /* what it does: on the one line, cut short (all of it on hover) */
   .opt .desc {
     min-width: 0;
+    margin-left: auto;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+  /* what a math command makes, typeset small at the end of its line */
+  .opt .glyph {
+    flex: none;
+    width: 3.6em;
+    margin-left: -12px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--fg);
+    font-size: 12px;
   }
   .opt.sel {
     background: var(--sel-bg);

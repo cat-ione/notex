@@ -20,7 +20,7 @@ import { MATH_PALETTE, MATH_WORDS, sizedMatrix } from '../math/defs';
 import { parseLatex } from '../math/parse';
 import { block, BOX_KINDS, ch, chars, cmd, isFigure, math, sym, type BlockKind, type Doc, type MRow } from '../model';
 import type { Editor, PaletteEntry, PaletteCtx, PaletteItem } from '../editor.svelte';
-import { MATH_COMMON, MATH_WRAP, TABLE_ACTIONS, gridActions, SIZED, plainText, keyLabel, describeInserter, TAGS, BOX_DESC, BOX_SHORT, MARK_DESC } from '../editor.svelte';
+import { MATH_COMMON, MATH_WRAP, TABLE_ACTIONS, gridActions, SIZED, plainText, keyLabel, describeInserter, inserterTex, TAGS, BOX_DESC, BOX_SHORT, MARK_DESC } from '../editor.svelte';
 
 export class Palette {
   constructor(private ed: Editor) {}
@@ -76,7 +76,8 @@ export class Palette {
       const desc = (n: string) => `${MATH_WORDS[n] ?? ''} ${user[n] !== undefined ? '' : describeInserter(n).replace(/\\/g, '')}`;
       // (nothing typed: the most used first, the rest in the order listed)
       const ranked = q ? rank(listed, q, mathUse, desc) : [...listed].sort((a, b) => mathUse(b) - mathUse(a));
-      const math = ranked.map((n) => ({ name: n, desc: user[n] !== undefined ? user[n] : describeInserter(n) }));
+      // (a snippet's # is where the caret goes: a box there)
+      const math = ranked.map((n) => ({ name: n, desc: user[n] !== undefined ? user[n] : describeInserter(n), tex: user[n] !== undefined ? user[n].replace(/#/g, '\\square ') : inserterTex(n) }));
       // in a matrix: its rows and columns first
       const at = this.ed.mathItem && M.gridAt(this.ed.mathItem.root, this.ed.mc);
       const grid = at ? gridActions(at.node.name) : [];

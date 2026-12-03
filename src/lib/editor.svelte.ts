@@ -31,7 +31,7 @@ import { inkRects, measure, relTo, union, type Rect } from './geom';
 import * as M from './math/edit';
 import { CMDS, MATH_PALETTE, MATRICES } from './math/defs';
 import { definitions } from './math/definitions';
-import { type MCursor, type MSelRange, type Step } from './math/latex';
+import { toLatex, type MCursor, type MSelRange, type Step } from './math/latex';
 import { Sketcher, type Tool } from './sketch/sketcher.svelte';
 import type { Workspace } from './workspace.svelte';
 import { Palette } from './editor/palette.svelte';
@@ -107,7 +107,8 @@ export type FindMatch = { b: number; s: number; e: number; math?: true; note?: I
  * way to do it (for tooltips); `off`: not possible right now; `sep`: a menu rule before it.
  */
 export type DrawingAction = { name: string; desc: string; keys: string[]; run: (key?: string) => void; menu?: false; keyOnly?: true; more?: string; off?: boolean; sep?: true };
-export type PaletteItem = { name: string; desc: string; draw?: boolean; rule?: true };
+/** (`tex`: what a math command makes, typeset beside it) */
+export type PaletteItem = { name: string; desc: string; draw?: boolean; rule?: true; tex?: string };
 export type Spacer = { above?: number; below?: number };
 type Hint = { label: string; rect: Rect; act: () => void };
 /** An undo step: the document as it was, the caret then, and (`what`) what the step did, if it can't be seen. */
@@ -2858,6 +2859,13 @@ export function keyName(e: KeyboardEvent): string | null {
   if (e.altKey) mods += 'A-';
   if (e.shiftKey) mods += 'S-';
   return mods + (base.length === 1 ? base.toLowerCase() : base);
+}
+
+/** What a math command inserts, as LaTeX to typeset: its empty boxes drawn as boxes. */
+export function inserterTex(name: string): string {
+  const ins = MATH_PALETTE[name];
+  // (plain boxes: not the editor's, coloured as the slot to type in)
+  return toLatex('node' in ins ? [ins.node()] : ins.nodes()).replaceAll('{}', '{\\square}');
 }
 
 export function describeInserter(name: string): string {

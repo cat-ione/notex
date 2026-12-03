@@ -3,11 +3,7 @@
   import type { MathItem } from '$lib/model';
   import { toLatex, type MCursor, type MSelRange } from '$lib/math/latex';
   import { speak } from '$lib/math/speech';
-
-  // Only the commands the editor itself writes: ids on nodes and its own classes. A note file
-  // from someone else can't bring links, styles or other HTML into the page.
-  const trust = (c: { command: string; class?: string }) =>
-    c.command === '\\htmlData' || (c.command === '\\htmlClass' &&/^(nx-[\w-]+\s*)+$/.test(c.class ?? ''));
+  import { trust } from '$lib/math/preview';
 
   let {
     item,

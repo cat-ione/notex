@@ -22,6 +22,20 @@ test('a space after a squared denominator leaves the fraction, as it does after 
   expect(await formulas(page)).toEqual(['\\sum _{n=1}^{\\infty }\\frac{1}{n^{2}}=\\frac{\\pi ^{2}}{6}']);
 });
 
+test('the math palette shows what each command makes, typeset beside it', async ({ page }) => {
+  await type(page, '$\\Z');
+  const row = (name: string) => page.locator('.palette .opt', { has: page.locator('.name', { hasText: new RegExp(`^${name}$`) }) });
+  await expect(row('Z').locator('.glyph .katex')).toContainText('Z');
+  await page.keyboard.press('Control+a');
+  await type(page, 'oint');
+  await expect(row('oint').locator('.glyph')).toContainText('∮');
+  // (a structure: its empty boxes drawn)
+  await page.keyboard.press('Control+a');
+  await type(page, 'frac');
+  expect((await row('frac').locator('.glyph').textContent())!.match(/□/g)).toHaveLength(2);
+  await page.screenshot({ path: 'test-results/palette-glyphs.png' });
+});
+
 test('a slash makes a fraction of what came before', async ({ page }) => {
   await formula(page, 'a/b');
   expect(await formulas(page)).toEqual(['\\frac{a}{b}']);
