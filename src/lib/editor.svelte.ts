@@ -492,7 +492,7 @@ export class Editor {
       const f = localStorage.getItem(fileKey);
       if (f) {
         const j = JSON.parse(f);
-        this.file = { path: j.path ?? null, name: j.name ?? 'untitled', ...(j.id ? { id: j.id } : {}) };
+        this.file = { path: j.path ?? null, name: j.name ?? 'untitled', ...(j.id ? { id: j.id } : {}), ...(j.folder ? { folder: j.folder } : {}) };
         this.dirty = !!j.dirty;
       }
     } catch {
@@ -1380,6 +1380,7 @@ export class Editor {
       'C-p': () => void this.paper.exportPdf(),
     };
     if (this.showNotes) return; // the list of notes listens for its own keys
+    if (this.ws.explorerFocused) return; // and the notes explorer, when the keys are in it
     if (this.history.open) return; // and the note's history its own
     if (fileKeys[k] && !this.noteEd.note) {
       e.preventDefault();
@@ -1441,6 +1442,13 @@ export class Editor {
     if (k === 'C-A-Left' || k === 'C-A-Right') {
       e.preventDefault();
       this.ws.moveFocus(k === 'C-A-Left' ? -1 : 1);
+      return;
+    }
+    if (k === 'C-S-e' && !F.isDesktop()) {
+      e.preventDefault();
+      // (shown, or the keys put in it if it is; ctrl+shift+e there hides it)
+      if (this.ws.showExplorer) this.ws.explorerFocus++;
+      else this.ws.toggleExplorer();
       return;
     }
     if (k === 'C-S-o') {

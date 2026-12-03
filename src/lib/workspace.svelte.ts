@@ -35,6 +35,20 @@ export class Workspace {
   settingsTab = $state<'app' | 'all' | 'note'>('all');
   /** Browser: the list of notes is open (ctrl+o). */
   showNotes = $state(false);
+  /** Browser: the notes explorer, a tree of the folders and notes down the left (ctrl+shift+e); kept across visits. */
+  showExplorer = $state(readFlag('notex.explorer'));
+  /** The keys are in the explorer (not the note). */
+  explorerFocused = $state(false);
+  /** The explorer shown or hidden (`focus`: the keys go to it as it shows). */
+  toggleExplorer(focus = true) {
+    this.showExplorer = !this.showExplorer;
+    if (this.showExplorer && focus) this.explorerFocus++;
+    try {
+      localStorage.setItem('notex.explorer', this.showExplorer ? '1' : '');
+    } catch {}
+  }
+  /** Bumped to put the keys in the explorer. */
+  explorerFocus = $state(0);
   /** The note to put in another folder as the list of notes opens (\move), once. */
   notesMove = $state<string | null>(null);
   /** Focus mode (ctrl+shift+f, \focus): the bars hidden, and (ui.focusFade) all but the caret's paragraph faded. */
@@ -291,5 +305,14 @@ function readLayout(): Layout | null {
     return l;
   } catch {
     return null;
+  }
+}
+
+/** A setting kept in the browser as '1' or '' (none kept, or none to keep it in: off). */
+function readFlag(key: string): boolean {
+  try {
+    return typeof localStorage !== 'undefined' && localStorage.getItem(key) === '1';
+  } catch {
+    return false;
   }
 }

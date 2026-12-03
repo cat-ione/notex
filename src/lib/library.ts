@@ -55,7 +55,17 @@ const done = <T>(r: IDBRequest<T>) =>
   });
 
 async function store(mode: IDBTransactionMode, name = STORE) {
-  return (await db()).transaction(name, mode).objectStore(name);
+  const tx = (await db()).transaction(name, mode);
+  // (anything written: said, for the lists of notes shown to keep up)
+  if (mode === 'readwrite') tx.addEventListener('complete', () => listeners.forEach((f) => f()));
+  return tx.objectStore(name);
+}
+
+const listeners = new Set<() => void>();
+/** `f` called whenever the notes or folders kept change (a note saved, moved, deleted…). Returns how to stop. */
+export function onNotesChange(f: () => void): () => void {
+  listeners.add(f);
+  return () => listeners.delete(f);
 }
 
 /** The text of a note's first line with words in it, without its markdown. */

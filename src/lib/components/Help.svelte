@@ -37,6 +37,7 @@
       ['ctrl+.  \\foldall', 'fold the section under a heading (the ▾ in the margin too)'],
       ['ctrl+shift+o', 'outline of headings and theorems; click one to go there'],
       ['ctrl+o, then type', 'search notes in every folder by name or content'],
+      ['ctrl+shift+e  \\explorer', 'the notes explorer: your folders and notes as a tree at the left; click to open, drag onto a folder to move, ↑ ↓ → ← and enter with the keys, esc back to the note'],
       ['ctrl+o, + new folder', 'notes in folders: enter or → opens a folder, backspace or ← goes up, F2 renames one, del twice deletes it with its notes'],
       ['ctrl+m in ctrl+o  \\move', 'move a note or folder to another folder (or drag it onto one); [[a folder/a note]] links to a note in a folder'], ['ctrl+o, recently deleted', 'deleted notes are kept for 30 days; enter restores one'],
       ['\\loadpdf  (or open a PDF)', 'insert PDF pages to write on, like lecture slides: draw and highlight on each page, with a line for notes under it'],

@@ -1,7 +1,8 @@
 <script lang="ts">
   // The window: the toolbar, the panes side by side (see NotePane.svelte), the status bar, and
-  // the panels (the notes, settings, help, a note's history). The bars and the panels are for
-  // the active pane's note (ws.ed); keys go to it, the pointer to the pane it's pressed in.
+  // the panels (the notes, the notes explorer, settings, help, a note's history). The bars and
+  // the panels are for the active pane's note (ws.ed); keys go to it, the pointer to the pane
+  // it's pressed in.
   import { onMount } from 'svelte';
   import { fade } from 'svelte/transition';
   import { Workspace } from '$lib/workspace.svelte';
@@ -19,6 +20,7 @@
   import Help from './Help.svelte';
   import Settings from './Settings.svelte';
   import NotesPanel from './NotesPanel.svelte';
+  import Explorer from './Explorer.svelte';
 
   const ws = new Workspace();
   const ed = $derived(ws.ed);
@@ -121,6 +123,10 @@
     <Toolbar {ed} />
   {/if}
   <div class="work">
+    <!-- (the notes explorer at the left: the notes kept in the browser) -->
+    {#if ws.showExplorer && !isDesktop()}
+      <Explorer {ws} />
+    {/if}
     {#each ws.panes as p, k (p.id)}
       {#if k}
         <!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -196,6 +202,7 @@
     color: var(--fg);
   }
   .work {
+    position: relative;
     flex: 1;
     display: flex;
     min-height: 0;

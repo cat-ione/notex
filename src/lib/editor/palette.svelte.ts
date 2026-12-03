@@ -602,6 +602,7 @@ export class Palette {
             { name: 'notes', desc: 'your notes  ctrl+o', run: () => this.ed.files.openNote() },
             { name: 'importnotes', desc: 'import notes from a zip, .ntx or .md files', run: () => void this.ed.files.importNotes() },
             { name: 'move', desc: 'move this note to another folder', run: () => this.ed.files.moveThis(), tags: 'folder file organize' },
+            { name: 'explorer', desc: `${this.ed.ws.showExplorer ? 'hide' : 'show'} the notes explorer, a tree of your folders and notes  ctrl+shift+e`, run: () => this.ed.ws.toggleExplorer(), tags: 'folder tree sidebar files notes panel' },
           ]),
       { name: 'save', desc: 'save  ctrl+s', run: () => this.ed.files.saveNote() },
       { name: 'saveas', desc: 'save as…  ctrl+shift+s', run: () => this.ed.files.saveNoteAs() },

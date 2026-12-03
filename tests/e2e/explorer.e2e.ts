@@ -1,0 +1,89 @@
+// The notes explorer (ctrl+shift+e): the folders and notes kept in the browser, as a tree down
+// the left of the window.
+import { test, expect, open, fresh, type, text, ed, saved } from './helpers';
+import type { Page } from '@playwright/test';
+
+/** A note made and kept, with this text. */
+async function note(page: Page, t: string) {
+  await fresh(page);
+  await type(page, t);
+  await saved(page);
+}
+
+const rows = (page: Page) => page.locator('.explorer .row .name');
+
+test('ctrl+shift+e shows the folders and notes as a tree, the open note marked; a click opens a note, and the keys go to it', async ({ page }) => {
+  await open(page);
+  await note(page, 'Groups');
+  await note(page, 'Limits');
+  await ed(page, (e) => e.files.moveKept(e.file.id, 'calculus'));
+  await page.keyboard.press('Control+Shift+e');
+  // (the open note's folder opened, to show it)
+  await expect(rows(page)).toHaveText(['calculus', 'Limits', 'Groups']);
+  await expect(page.locator('.explorer .row.current .name')).toHaveText('Limits');
+  await expect(page.locator('.explorer .row.folder .count')).toHaveText('1');
+  await page.locator('.explorer .row', { hasText: 'Groups' }).click();
+  await expect.poll(() => text(page)).toBe('Groups');
+  await expect(page.locator('.explorer .row.current .name')).toHaveText('Groups');
+  await page.keyboard.press('Control+End');
+  await type(page, ' and rings');
+  await expect.poll(() => text(page)).toBe('Groups and rings');
+  // a folder clicked closes; closed, it's kept so after a reload, the explorer too
+  await page.locator('.explorer .row', { hasText: 'calculus' }).click();
+  await expect(rows(page)).toHaveText(['calculus', 'Groups and rings']);
+  await saved(page);
+  await page.reload();
+  await page.waitForFunction(() => (window as any).__nx);
+  await expect(rows(page)).toHaveText(['calculus', 'Groups and rings']);
+});
+
+test('with the keys in the explorer: arrows pick, enter opens, F2 renames, esc goes back to the note; ctrl+shift+e there hides it', async ({ page }) => {
+  await open(page);
+  await note(page, 'alpha');
+  await note(page, 'beta');
+  await page.keyboard.press('Control+Shift+e');
+  await expect(page.locator('.explorer .row.sel .name')).toHaveText('beta');
+  await page.keyboard.press('ArrowUp');
+  await expect(page.locator('.explorer .row.sel .name')).toHaveText('alpha');
+  await page.keyboard.press('F2');
+  await page.keyboard.type('first');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.explorer .row.sel .name')).toHaveText('first');
+  await page.keyboard.press('Enter');
+  await expect.poll(() => text(page)).toBe('alpha');
+  // (opened: the keys in the note)
+  await page.keyboard.press('Control+End');
+  await type(page, '!');
+  await expect.poll(() => text(page)).toBe('alpha!');
+  expect(await ed(page, (e) => e.file.name)).toBe('first');
+  // back in it, and out with esc
+  await page.keyboard.press('Control+Shift+e');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Escape');
+  await type(page, '?');
+  await expect.poll(() => text(page)).toBe('alpha!?');
+  await page.keyboard.press('Control+Shift+e');
+  await page.keyboard.press('Control+Shift+e');
+  await expect(page.locator('.explorer')).toHaveCount(0);
+});
+
+test('a new folder from the explorer, a note dragged into it, and the folder deleted with ✕ twice', async ({ page }) => {
+  await open(page);
+  await note(page, 'Topology');
+  await page.keyboard.press('Control+Shift+e');
+  await page.locator('.explorer .foot button', { hasText: '+ folder' }).click();
+  await page.keyboard.type('spaces');
+  await page.keyboard.press('Enter');
+  await expect(rows(page)).toHaveText(['spaces', 'Topology']);
+  await page.locator('.explorer .row', { hasText: 'Topology' }).dragTo(page.locator('.explorer .row', { hasText: 'spaces' }));
+  await expect(rows(page)).toHaveText(['spaces', 'Topology']);
+  await expect(page.locator('.explorer .row.note')).toHaveCSS('padding-left', '18px');
+  expect(await ed(page, (e) => e.file.folder)).toBe('spaces');
+  const folder = page.locator('.explorer .row.folder');
+  await folder.hover();
+  await folder.locator('.icon.danger').click();
+  await folder.locator('.confirm', { hasText: 'delete with 1 note' }).click();
+  // (the note open in it closed: a new one in its place)
+  await expect(rows(page)).toHaveText(['untitled']);
+  expect(await ed(page, (e) => e.file.folder)).toBe('');
+});
