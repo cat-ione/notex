@@ -109,6 +109,12 @@
   .opt.sel .name::before {
     content: '› ';
   }
+  /* (the same room kept on the others, unseen: the widest one picked doesn't widen the menu; a
+     space that doesn't break, as one at the line's end would take no room) */
+  .opt:not(.sel) .name::after {
+    content: '›\00a0';
+    visibility: hidden;
+  }
   .opt.danger.sel .name {
     color: var(--ink-red, var(--accent));
   }

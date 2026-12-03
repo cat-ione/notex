@@ -83,6 +83,21 @@ test('the file menu: recent notes lists the notes; new note starts one', async (
   await expect.poll(() => text(page)).toBe('');
 });
 
+test('the file menu keeps its width as the mouse goes over its entries, the widest too', async ({ page }) => {
+  await type(page, 'a note with a name long enough to be the widest entry in the menu');
+  await expect.poll(() => ed(page, (e) => e.dirty)).toBe(false);
+  await page.keyboard.press('Control+n');
+  await button(page, 'files').click();
+  const menu = page.locator('.dmenu');
+  await expect(menu).toBeVisible();
+  const width = async () => (await menu.boundingBox())!.width;
+  const before = await width();
+  for (const opt of await menu.locator('.opt').all()) {
+    await opt.hover();
+    expect(await width()).toBe(before);
+  }
+});
+
 test('in a browser tab, which keeps ctrl+n for a new window, alt+n starts a new note and the menus say so', async ({ page }) => {
   await type(page, 'first');
   await page.keyboard.press('Alt+n');
