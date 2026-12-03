@@ -90,6 +90,17 @@ test.describe('boxes: theorems, proofs, quotes', () => {
     expect((await blocks(page)).map((b) => b.box)).toEqual(['theorem', 'theorem', null]);
     await expect(page.locator('.boxhead')).toHaveText(['Theorem 1.']);
   });
+  test('the short names from LaTeX find the boxes: \\thm a theorem (not the theme), \\defn a definition, \\pf a proof', async ({ page }) => {
+    const theme = await ed(page, (e) => e.config.theme);
+    await command(page, 'thm');
+    await type(page, 'one\n\n');
+    await command(page, 'defn');
+    await type(page, 'two\n\n');
+    await command(page, 'pf');
+    await type(page, 'three');
+    expect((await blocks(page)).map((b) => b.box)).toEqual(['theorem', 'definition', 'proof']);
+    expect(await ed(page, (e) => e.config.theme)).toBe(theme);
+  });
   test('theorems, lemmas and definitions count together; proofs and quotes are not numbered', async ({ page }) => {
     await command(page, 'theorem');
     await type(page, 'one\n\n');

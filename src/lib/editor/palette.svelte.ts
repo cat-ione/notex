@@ -20,7 +20,7 @@ import { MATH_PALETTE, MATH_WORDS, sizedMatrix } from '../math/defs';
 import { parseLatex } from '../math/parse';
 import { block, BOX_KINDS, ch, chars, cmd, isFigure, math, sym, type BlockKind, type Doc, type MRow } from '../model';
 import type { Editor, PaletteEntry, PaletteCtx, PaletteItem } from '../editor.svelte';
-import { MATH_COMMON, MATH_WRAP, TABLE_ACTIONS, gridActions, SIZED, plainText, keyLabel, describeInserter, TAGS, BOX_DESC, MARK_DESC } from '../editor.svelte';
+import { MATH_COMMON, MATH_WRAP, TABLE_ACTIONS, gridActions, SIZED, plainText, keyLabel, describeInserter, TAGS, BOX_DESC, BOX_SHORT, MARK_DESC } from '../editor.svelte';
 
 export class Palette {
   constructor(private ed: Editor) {}
@@ -89,14 +89,17 @@ export class Palette {
     // what fits where the caret is comes first (as typed, an exact name still wins)
     const near = this.nearCommands();
     // (by its description, and the words of its group: draw finds every drawing command)
-    const found = find(cmds.map((c) => c.name), (n) => {
+    const ranked = find(cmds.map((c) => c.name), (n) => {
       const c = cmds.find((c) => c.name === n)!;
       return `${c.desc} ${c.tags ?? ''} ${TAGS[c.name] ?? ''} ${c.draw ? 'draw drawing shape' : ''}`;
     });
+    // (a short name typed whole: that command first, as an exact name would be)
+    const shorts = q ? cmds.filter((c) => c.short?.includes(q.toLowerCase())).map((c) => c.name) : [];
+    const found = [...shorts, ...ranked.filter((n) => !shorts.includes(n))];
     const listed = !near
       ? found
       : q
-        ? [...found.filter((n) => n === q), ...found.filter((n) => n !== q && near.names.includes(n)), ...found.filter((n) => n !== q && !near.names.includes(n))]
+        ? [...found.filter((n) => n === q || shorts.includes(n)), ...found.filter((n) => n !== q && !shorts.includes(n) && near.names.includes(n)), ...found.filter((n) => n !== q && !shorts.includes(n) && !near.names.includes(n))]
         : [...order(near.names), ...found.filter((n) => !near.names.includes(n))];
     return listed.map((n, i) => {
       const c = cmds.find((c) => c.name === n)!;
@@ -571,7 +574,7 @@ export class Palette {
       { name: 'strikethrough', desc: 'strike text out ~~…~~  ctrl+shift+x', run: () => this.ed.toggleStyle('s'), keep: true },
       { name: 'texthighlight', desc: 'highlight text ==…==  ctrl+shift+h', run: () => this.ed.toggleStyle('h'), keep: true },
       { name: 'todo', desc: 'checkbox (ctrl+enter ticks it)', run: () => this.ed.toggleTasks(), keep: true },
-      ...BOX_KINDS.map((k): PaletteEntry => ({ name: k, desc: BOX_DESC[k], run: () => this.ed.setBox(k), keep: true, tags: 'box environment structure' })),
+      ...BOX_KINDS.map((k): PaletteEntry => ({ name: k, desc: BOX_DESC[k], run: () => this.ed.setBox(k), keep: true, tags: 'box environment structure', short: BOX_SHORT[k] })),
       { name: 'number', desc: 'number this display formula (1), (2)…', run: () => this.ed.refs.toggleEqNumber() },
       { name: 'ref', desc: 'reference a numbered formula or theorem, like (3) or Theorem 2', run: () => this.openPalette('ref') },
       {

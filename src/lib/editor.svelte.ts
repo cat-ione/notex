@@ -88,7 +88,8 @@ export type Loc =
 export type Pos = { b: number; o: number };
 
 /** `tags`: words it's found by too, as a group (draw, table, box…), besides its description's. */
-export type PaletteEntry = { name: string; desc: string; run: () => void; draw?: boolean; keep?: true; tags?: string };
+/** `short`: names it's known by in LaTeX (thm, defn), which find it first when typed whole. */
+export type PaletteEntry = { name: string; desc: string; run: () => void; draw?: boolean; keep?: true; tags?: string; short?: string[] };
 /** A choice on the ring menu: does `run`, or opens a ring of its own (`sub`). `color`: shown as a dot of it. */
 export type RadialItem = { label: string; icon: string; run?: () => void; sub?: () => RadialItem[]; on?: boolean; off?: boolean; color?: string };
 
@@ -2915,6 +2916,12 @@ export const BOX_DESC: Record<BoxKind, string> = {
   remark: 'remark box',
   proof: 'proof box, ending with ∎',
   quote: 'quote (or > at the start of a line)',
+};
+
+/** The boxes' short names, as amsthm environments are often called (\thm finds theorem, not theme). */
+export const BOX_SHORT: Partial<Record<BoxKind, string[]>> = {
+  theorem: ['thm'], lemma: ['lem'], proposition: ['prop'], corollary: ['cor'], definition: ['defn', 'def', 'dfn'],
+  example: ['ex', 'eg'], exercise: ['exer'], remark: ['rem', 'rmk'], proof: ['pf'],
 };
 
 export const MARK_DESC: Record<MarkKind, string> = {

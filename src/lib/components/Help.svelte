@@ -16,7 +16,7 @@
     ]],
     ['structure', [
       ['[ ] ␣   [x] ␣', 'checkbox (also after -); ctrl+enter ticks it'],
-      ['\\theorem  \\definition  \\proof …', 'put the line in a numbered box (run it again to remove the box); enter adds a line to it, enter twice leaves it'],
+      ['\\theorem  \\definition  \\proof …', 'put the line in a numbered box (run it again to remove the box); enter adds a line to it, enter twice leaves it; LaTeX’s short names work too (\thm, \defn, \pf)'],
       ['\\problem  \\exercise', 'a problem or exercise box, numbered separately (Problem 1, 2…); start it with (4.12) to set the number'],
       ['> ␣', 'a quote'],
       ['[^1]   [^1]: …', 'a footnote, with its text on a separate line; ctrl+click jumps between them'],
