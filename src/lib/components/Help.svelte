@@ -6,7 +6,7 @@
   const sections: [string, [string, string][]][] = [
     ['writing', [
       ['$', 'inline math ($$ for display math)'], ['\\  or  ctrl+k', 'command palette (↑ ↓ choose; ← → home end, shift, ctrl and the mouse move and select in what you typed)'],
-      ['# ␣   ## ␣   - ␣', 'heading, subheading, bullet list'], ['1. ␣   tab  shift+tab', 'numbered list, indent / outdent'], ['a) ␣  (a) ␣  a. ␣  i. ␣  (i) ␣', 'lettered or Roman-numeral list; enter continues with b), (ii)'],
+      ['# ␣   ## ␣   - ␣', 'heading, subheading, bullet list'], ['1. ␣   tab  shift+tab', 'numbered list, indent / outdent (or two spaces before - or 1. for each level, as in markdown)'], ['a) ␣  (a) ␣  a. ␣  i. ␣  (i) ␣', 'lettered or Roman-numeral list; enter continues with b), (ii)'],
       ['ctrl+b  ctrl+i', 'bold, italic (or **bold**, *italic*)'], ['ctrl+shift+x  h', 'strikethrough, highlight (or ~~struck~~, ==highlighted==)'], ['x^2  a_n', 'converted to math automatically'],
       ['`code`  ctrl+e', 'inline code'], ['```py  enter', 'code block (the closing ``` is added for you)'],
       ['\\table   | a | b |', 'table: tab next cell, enter new row, ↓ on the last row leaves the table'],

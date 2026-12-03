@@ -2387,21 +2387,31 @@ export class Editor {
   private markdownShortcut(): boolean {
     if (this.noteEd.note) return false; // (a note is no heading or list)
     const blk = this.blk;
-    const text = blk.items.slice(0, this.o).map((i) => (i.t === 'c' ? i.ch : '\0')).join('');
+    const typed = blk.items.slice(0, this.o).map((i) => (i.t === 'c' ? i.ch : '\0')).join('');
     const listable = blk.kind === 'p' || isListKind(blk.kind);
+    // spaces before a list's marker nest the item, as in markdown: a level for every two, as
+    // deep as one under the item above at most
+    const lead = /^ */.exec(typed)![0].length, text = typed.slice(lead);
+    const above = this.doc.blocks[this.b - 1];
+    const depth = lead ? Math.min(MAX_INDENT, Math.floor(lead / 2), above && isListKind(above.kind) ? (above.indent ?? 0) + 1 : 0) : (blk.indent ?? 0);
+    const nest = () => {
+      if (!lead) return;
+      if (depth) blk.indent = depth;
+      else delete blk.indent;
+    };
     // (in a list item, `- ` / `1. ` switch its kind instead of being typed)
     if ((text === '- ' || text === '* ') && listable) {
       blk.items.splice(0, this.o);
       blk.kind = 'li';
       delete blk.check;
       delete blk.marker;
+      nest();
       this.o = 0;
       return true;
     }
     // `1. `, `a) `, `(i) `…: a numbered item in that style, the first of a list (1, a, i) or the
     // next after an item numbered so just above (`b) ` under `a)`); the number itself is counted
-    const above = this.doc.blocks[this.b - 1];
-    const prev = above?.kind === 'ol' && (above.indent ?? 0) === (blk.indent ?? 0) ? (above.marker ?? '1.') : undefined;
+    const prev = above?.kind === 'ol' && (above.indent ?? 0) === depth ? (above.marker ?? '1.') : undefined;
     const mk = listable && /^\S{2,5} $/.test(text) ? parseMarker(text.trim(), prev) : null;
     if (mk && (mk.n === 1 || (prev && (mk.marker ?? '1.') === prev))) {
       blk.items.splice(0, this.o);
@@ -2409,6 +2419,7 @@ export class Editor {
       delete blk.check;
       if (mk.marker) blk.marker = mk.marker;
       else delete blk.marker;
+      nest();
       this.o = 0;
       return true;
     }
@@ -2418,14 +2429,14 @@ export class Editor {
       blk.items.splice(0, this.o);
       blk.kind = 'li';
       blk.check = !!task[1]?.trim();
+      nest();
       this.o = 0;
       return true;
     }
     // `> `: a quote (joining one just above)
-    if (text === '> ' && (blk.kind === 'p' || isListKind(blk.kind)) && !blk.box) {
+    if (typed === '> ' && (blk.kind === 'p' || isListKind(blk.kind)) && !blk.box) {
       blk.items.splice(0, this.o);
-      const above = this.doc.blocks[this.b - 1]?.box;
-      blk.box = above?.k === 'quote' ? { ...above } : { k: 'quote', id: uid() };
+      blk.box = above?.box?.k === 'quote' ? { ...above.box } : { k: 'quote', id: uid() };
       this.o = 0;
       return true;
     }

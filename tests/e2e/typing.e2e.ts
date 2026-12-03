@@ -70,6 +70,15 @@ test('headings, bullets, numbered lists and nesting', async ({ page }) => {
   expect(nums).toEqual(['1.', '2.']);
 });
 
+test('spaces before a list’s marker nest the item, as in markdown, as deep as one under the item above', async ({ page }) => {
+  await type(page, '- a\n  - b\nc\n\n\n');
+  await type(page, '1. one\n   1. sub\n\n\n');
+  // (nothing above to nest under: an item of its own)
+  await type(page, '\n    - alone');
+  expect(await kinds(page)).toEqual(['li', 'li:1', 'li:1', 'ol', 'ol:1', 'p', 'li']);
+  expect(await text(page)).toBe('a\nb\nc\none\nsub\n\nalone');
+});
+
 test('a problem set: 1. then a) b) under it, (i) (ii) under those, each going on with Enter; b) typed goes on too', async ({ page }) => {
   await type(page, '1. Groups\n');
   await page.keyboard.press('Tab');
