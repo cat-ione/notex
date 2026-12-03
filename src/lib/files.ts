@@ -23,6 +23,16 @@ export async function readDoc(name: string, text: string): Promise<Doc> {
 
 export const isDesktop = () => typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 
+/**
+ * In a browser's own tab (not the desktop app, not installed as an app), where the browser keeps
+ * ctrl+n (a new window) for itself and the page never hears it.
+ */
+export const inBrowserTab = () =>
+  typeof window !== 'undefined' && !isDesktop() && !['standalone', 'window-controls-overlay', 'minimal-ui'].some((m) => window.matchMedia?.(`(display-mode: ${m})`).matches);
+
+/** The keys for a new note, the one that works here first: alt+n in a browser's tab, else ctrl+n. */
+export const newNoteKeys = () => (inBrowserTab() ? ['A-n', 'C-n'] : ['C-n', 'A-n']);
+
 export const baseName = (path: string) => path.split(/[\\/]/).pop()!.replace(new RegExp(`\\.(${EXT}|md|markdown|tex)$`, 'i'), '');
 
 async function core() {

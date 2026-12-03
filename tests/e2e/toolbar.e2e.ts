@@ -83,6 +83,24 @@ test('the file menu: recent notes lists the notes; new note starts one', async (
   await expect.poll(() => text(page)).toBe('');
 });
 
+test('in a browser tab, which keeps ctrl+n for a new window, alt+n starts a new note and the menus say so', async ({ page }) => {
+  await type(page, 'first');
+  await page.keyboard.press('Alt+n');
+  await expect.poll(() => text(page)).toBe('');
+  await type(page, 'second');
+  expect(await text(page)).toBe('second');
+  await button(page, 'files').click();
+  await expect(page.locator('.dmenu .opt', { hasText: 'new note' }).first()).toContainText('alt+n');
+  await page.keyboard.press('Escape');
+  // (installed as an app, the window passes ctrl+n on: that's the one shown)
+  await page.evaluate(() => {
+    const was = window.matchMedia;
+    window.matchMedia = (q: string) => (q.includes('standalone') ? ({ matches: true } as MediaQueryList) : was.call(window, q));
+  });
+  await button(page, 'files').click();
+  await expect(page.locator('.dmenu .opt', { hasText: 'new note' }).first()).toContainText('ctrl+n');
+});
+
 test('pdf, in the browser, saves a PDF file (no print dialog: there is no printing)', async ({ page }) => {
   await page.evaluate(() => {
     (window as any).__prints = 0;

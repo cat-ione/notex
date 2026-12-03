@@ -11,6 +11,8 @@
   import type { Workspace } from '$lib/workspace.svelte';
   import { folderName, folderPath, listFolders, listNotes, onNotesChange, parentOf, shownName, within, type NoteMeta } from '$lib/library';
   import { vault } from '$lib/vault.svelte';
+  import { newNoteKeys } from '$lib/files';
+  import { keyLabel } from '$lib/editor.svelte';
   import { NOTE_DRAG } from '$lib/workspace.svelte';
 
   let { ws }: { ws: Workspace } = $props();
@@ -288,7 +290,7 @@
     if ((e.ctrlKey || e.metaKey) && e.shiftKey && k.toLowerCase() === 'e') {
       leave();
       ws.toggleExplorer();
-    } else if ((e.ctrlKey || e.metaKey) && k.toLowerCase() === 'n') void newNote().then(leave);
+    } else if ((e.ctrlKey || e.metaKey) !== e.altKey && k.toLowerCase() === 'n') void newNote().then(leave);
     else if (e.ctrlKey || e.metaKey || e.altKey) return;
     else if (k === 'ArrowDown' || k === 'ArrowUp') {
       if (rows.length) sel = keyOf(rows[at < 0 ? 0 : (at + (k === 'ArrowDown' ? 1 : -1) + rows.length) % rows.length]);
@@ -418,7 +420,7 @@
     {/each}
   </div>
   <div class="foot">
-    <button data-tip-key="ctrl+n" onclick={() => void newNote()}>+ note</button>
+    <button data-tip-key={keyLabel(newNoteKeys()[0])} onclick={() => void newNote()}>+ note</button>
     <button onclick={() => startRename({ kind: 'newfolder', parent: folderAt(sel) })}>+ folder</button>
   </div>
 </nav>

@@ -62,7 +62,7 @@ right-click the app and choose "Open". You can also build it from source (see
 | Alt+Shift+drag | Draw a shape |
 | Ctrl+B / Ctrl+I | Bold / italic |
 | Ctrl+F / Ctrl+H | Find / find and replace |
-| Ctrl+S / Ctrl+O / Ctrl+N | Save / open / new note |
+| Ctrl+S / Ctrl+O / Ctrl+N | Save / open / new note (Alt+N in a browser tab) |
 | Ctrl+P | Save as PDF |
 | Ctrl+, | Settings |
 | F1 | Help, with every shortcut |

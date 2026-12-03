@@ -85,7 +85,7 @@ export class Menus {
     const desk = !usesLibrary(), f = this.ed.files, ws = this.ed.ws;
     const browser = (...as: DrawingAction[]) => (desk ? [] : as);
     return [
-      { name: 'new', desc: 'new note', keys: ['C-n'], run: () => void f.newNote() },
+      { name: 'new', desc: 'new note', keys: F.newNoteKeys(), run: () => void f.newNote() },
       ...browser({ name: 'newfolder', desc: 'new folder', keys: [''], run: () => ws.newFolder() }),
       { name: 'open', desc: desk ? 'open…' : 'recent notes…', keys: ['C-o'], run: () => void f.openNote() },
       ...browser({ name: 'openfile', desc: 'open a file…', keys: [''], run: () => void f.openFromDisk() }),

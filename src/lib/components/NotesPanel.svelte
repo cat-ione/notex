@@ -140,7 +140,7 @@
         break;
       }
       default:
-        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'n') (close(), ed.files.newNote());
+        if ((e.ctrlKey || e.metaKey) !== e.altKey && e.key.toLowerCase() === 'n') (close(), ed.files.newNote());
         else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'o') close();
         else return;
     }

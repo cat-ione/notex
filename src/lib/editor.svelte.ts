@@ -1380,6 +1380,8 @@ export class Editor {
       'C-S-s': () => this.files.saveNoteAs(),
       'C-o': () => this.files.openNote(),
       'C-n': () => this.files.newNote(),
+      // (a browser's tab never passes ctrl+n on: alt+n works there)
+      'A-n': () => this.files.newNote(),
       // (no printing: ctrl+p saves the PDF, rather than the browser's print dialog)
       'C-p': () => void this.paper.exportPdf(),
     };
