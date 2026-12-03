@@ -1,6 +1,7 @@
-// Notes kept in the browser (the web version has no folder of files): every note, saved as
-// you type, in IndexedDB, in folders of their own. A note can also be tied to a file on disk
-// (see files.ts), whose handle is kept with it so it goes on saving there.
+// Notes kept in the browser: every note, saved as you type, in IndexedDB, in folders of their
+// own. With a notes folder picked (see vault.svelte.ts), each is also a file in it, which this
+// keeps track of (`disk`). A note can also be tied to a file of its own on disk (see files.ts),
+// whose handle is kept with it so it goes on saving there.
 
 import type { Doc } from './model';
 import { deserialize, serialize, type FileParts } from './format';
@@ -17,24 +18,35 @@ export type NoteMeta = {
   file?: string;
   /** The folder it's in: a path of folder names ("math/analysis"), '' for none. */
   folder: string;
+  /** Its file in the notes folder, from there ("math/limits.ntx"), once it's written there. */
+  disk?: string;
 };
-type Row = NoteMeta & { doc: string; handle?: FileSystemFileHandle; deleted?: number };
+/**
+ * A note as it's kept. `diskTime`: when its file last changed, as it was written or read (a
+ * later time: changed outside notex); `diskDirty`: not written to its file yet (the folder
+ * couldn't be reached).
+ */
+export type NoteRow = NoteMeta & { doc: string; handle?: FileSystemFileHandle; deleted?: number; diskTime?: number; diskDirty?: true };
+type Row = NoteRow;
 /** How long a deleted note is kept, to be restored (ms): 30 days. */
 export const KEEP_DELETED = 30 * 24 * 3600 * 1000;
 
 const STORE = 'notes';
 /** The folders made (a folder with notes in it is there anyway): each by its path. */
 const FOLDERS = 'folders';
+/** What else is kept: the notes folder picked, by its key. */
+const META = 'meta';
 let opened: Promise<IDBDatabase> | null = null;
 
 function db(): Promise<IDBDatabase> {
   return (opened ??= new Promise((ok, fail) => {
-    // (version 2: folders)
-    const r = indexedDB.open('notex', 2);
+    // (version 2: folders; 3: the notes folder)
+    const r = indexedDB.open('notex', 3);
     r.onupgradeneeded = () => {
       const names = r.result.objectStoreNames;
       if (!names.contains(STORE)) r.result.createObjectStore(STORE, { keyPath: 'id' });
       if (!names.contains(FOLDERS)) r.result.createObjectStore(FOLDERS, { keyPath: 'path' });
+      if (!names.contains(META)) r.result.createObjectStore(META);
     };
     r.onsuccess = () => {
       // (another tab opening a newer version: this one lets go, and opens it again when next asked)
@@ -117,7 +129,55 @@ export async function saveNote(n: { id: string; name: string; doc: Doc; handle: 
   const was = (await done(s.get(n.id))) as Row | undefined;
   const row: Row = { id: n.id, name: n.name, title: titleOf(n.doc), updated: Date.now(), doc: serialize(n.doc, parts), folder: was ? (was.folder ?? '') : (n.folder ?? '') };
   if (n.handle) (row.handle = n.handle), (row.file = n.handle.name);
+  // (its file in the notes folder kept track of, to be written next)
+  if (was?.disk) (row.disk = was.disk), (row.diskTime = was.diskTime);
   await done(s.put(row));
+}
+
+// ── for the notes folder (vault.svelte.ts): the notes as kept, and the folders made ──
+
+/** Every note as it's kept, deleted ones too. */
+export const allNoteRows = allRows;
+
+export async function getRow(id: string): Promise<NoteRow | null> {
+  return ((await done((await store('readonly')).get(id))) as Row | undefined) ?? null;
+}
+
+/** A note's row changed (`patch` merged in), as it is now; none kept by that id: nothing. */
+export async function patchRow(id: string, patch: Partial<NoteRow>, drop: (keyof NoteRow)[] = []) {
+  const s = await store('readwrite');
+  const r = (await done(s.get(id))) as Row | undefined;
+  if (!r) return;
+  const next = { ...r, ...patch };
+  for (const k of drop) delete next[k];
+  await done(s.put(next));
+}
+
+/** A note read from a file in the notes folder, kept as a new one. */
+export async function addRow(row: NoteRow) {
+  await done((await store('readwrite')).put(row));
+}
+
+/** The folders made (not only those with notes in them). */
+export async function madeFolders(): Promise<string[]> {
+  return (await done((await store('readonly', FOLDERS)).getAllKeys())) as string[];
+}
+
+/** The folders made, as they are in the notes folder. */
+export async function setMadeFolders(paths: string[]) {
+  const s = await store('readwrite', FOLDERS);
+  await done(s.clear());
+  for (const path of paths) await done(s.put({ path }));
+}
+
+export async function getMeta<T>(key: string): Promise<T | undefined> {
+  return (await done((await store('readonly', META)).get(key))) as T | undefined;
+}
+
+export async function setMeta(key: string, value: unknown) {
+  const s = await store('readwrite', META);
+  if (value === undefined) await done(s.delete(key));
+  else await done(s.put(value, key));
 }
 
 export async function renameNote(id: string, name: string) {

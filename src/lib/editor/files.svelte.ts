@@ -1,6 +1,6 @@
-// The note's file: saving as you type (to its file, or among the notes kept in the browser),
-// opening, saving as, and importing notes into the browser's. Part of the Editor (see
-// editor.svelte.ts); the file itself is ed.file.
+// The note's file: saving as you type (to its file, or among the notes kept in the browser and
+// the notes folder), opening, saving as, picking the notes folder, and importing notes into the
+// browser's. Part of the Editor (see editor.svelte.ts); the file itself is ed.file.
 
 import * as F from '../files';
 import * as L from '../library';
@@ -10,6 +10,7 @@ import { block, uid, type Doc } from '../model';
 import { docToMarkdown } from '../mdfile';
 import { fromTemplate, templateCommand } from '../templates';
 import { titleOf } from '../library';
+import { usesLibrary, vault } from '../vault.svelte';
 import type { Editor } from '../editor.svelte';
 
 export class NoteFiles {
@@ -23,18 +24,19 @@ export class NoteFiles {
     this.ed.writeBackup();
     if (this.ed.file.path && this.ed.dirty) await this.writeTo(this.ed.file.path, true);
     // (only edits: opening a note doesn't make it the latest)
-    else if (!F.isDesktop() && this.ed.dirty) await this.keepInBrowser();
+    else if (usesLibrary() && this.ed.dirty) await this.keepInBrowser();
     // a version for its history, every few minutes as it's edited
     await this.ed.history.keep();
   }
 
-  /** Browser: save the note among the notes kept here, and to its file if it has one. */
+  /** Save the note among the notes kept here (and in the notes folder, if there's one), and to its own file if it has one. */
   async keepInBrowser() {
     const edits = this.ed.edits;
     const doc = this.ed.snapshot();
     const id = (this.ed.file.id ??= uid());
     try {
       await L.saveNote({ id, name: this.ed.file.name, doc, handle: this.ed.handle, folder: this.ed.file.folder }, this.ed.fileParts);
+      if (vault.on) void vault.place(id);
       if (this.ed.handle && (await F.mayWrite(this.ed.handle, false))) await F.writeFile(this.ed.handle, doc, this.ed.fileParts);
       if (edits === this.ed.edits) this.ed.dirty = false;
       this.ed.writeBackup(true);
@@ -89,6 +91,7 @@ export class NoteFiles {
       if (r.same) said.push(`${r.same} already here`);
       if (r.bad.length) said.push(`couldn't read ${r.bad.join(', ')}`);
       this.ed.flash(said.join(', '));
+      if (vault.on) void vault.placeMissing();
       this.notesChanged++;
     } catch (e) {
       this.ed.flash(`couldn't import: ${e}`);
@@ -102,7 +105,7 @@ export class NoteFiles {
    * to it) and keep a note from before notes were kept here.
    */
   async initLibrary() {
-    if (F.isDesktop()) return;
+    if (!usesLibrary()) return;
     try {
       const row = this.ed.file.id ? await L.loadNote(this.ed.file.id) : null;
       if (row) (this.ed.handle = row.handle), (this.ed.file.folder = row.folder);
@@ -164,12 +167,16 @@ export class NoteFiles {
     if (id === this.ed.file.id) {
       this.ed.file.name = name;
       await this.keepInBrowser();
-    } else await L.renameNote(id, name);
+    } else {
+      await L.renameNote(id, name);
+      if (vault.on) await vault.place(id);
+    }
   }
 
   /** Browser: delete a kept note; deleting the open one opens the next (or a new one). */
   async deleteKept(id: string) {
     await L.deleteNote(id);
+    if (vault.on) await vault.unplace(id);
     this.ed.flash('note deleted; you can restore it from recently deleted (ctrl+o) for 30 days');
     await this.closeDeleted([id], this.ed.file.folder);
   }
@@ -193,6 +200,7 @@ export class NoteFiles {
   /** Browser: a new folder, kept even while it's empty. */
   async makeFolder(path: string) {
     await L.makeFolder(path);
+    if (vault.on) await vault.makeFolder(path);
   }
 
   /** Browser: a kept note put in another folder (where it's open, it's there now too). */
@@ -200,6 +208,7 @@ export class NoteFiles {
     // (the open note saved first, so the move isn't undone by saving it after)
     if (id === this.ed.file.id) await this.keepInBrowser();
     await L.moveNote(id, folder);
+    if (vault.on) await vault.place(id);
     for (const e of this.ed.ws.editors) if (e.file.id === id) e.file.folder = folder;
     this.ed.flash(`moved to ${folder || 'the top folder'}`);
   }
@@ -214,12 +223,17 @@ export class NoteFiles {
   /** Browser: a folder renamed or put in another, the notes in it with it. */
   async moveFolder(from: string, to: string) {
     await L.moveFolder(from, to);
+    if (vault.on) await vault.folderMoved(from, to);
     for (const e of this.ed.ws.editors) if (e.file.folder && L.within(e.file.folder, from)) e.file.folder = to + e.file.folder.slice(from.length);
   }
 
   /** Browser: a folder deleted with every note in it (they can be restored from recently deleted). */
   async deleteFolder(path: string) {
     const gone = await L.deleteFolder(path);
+    if (vault.on) {
+      for (const id of gone) await vault.unplace(id);
+      await vault.folderDeleted(path);
+    }
     this.ed.flash(gone.length ? `folder deleted with its ${gone.length === 1 ? 'note' : `${gone.length} notes`}; you can restore them from recently deleted for 30 days` : 'folder deleted');
     await this.closeDeleted(gone, L.parentOf(path));
   }
@@ -227,6 +241,7 @@ export class NoteFiles {
   /** Browser: a recently deleted note restored, and opened. */
   async restoreKept(id: string) {
     await L.restoreNote(id);
+    if (vault.on) await vault.place(id);
     await this.openKept(id);
     this.ed.flash('restored');
   }
@@ -239,6 +254,7 @@ export class NoteFiles {
   /** Where the note is saved, for the status bar. */
   get savedWhere(): string {
     if (this.ed.file.path) return this.ed.file.path;
+    if (vault.on && this.ed.file.id) return vault.needsAllow ? `in this browser (allow “${vault.name}” to save there too)` : `in “${vault.name}”${F.isDesktop() ? '' : ' and in this browser'}`;
     if (F.isDesktop()) return 'not saved';
     return this.ed.handle ? `in this browser and in ${this.ed.handle.name}` : 'in this browser';
   }
@@ -256,10 +272,60 @@ export class NoteFiles {
     }
   }
 
+  /**
+   * Ctrl+S: to the note's file, if it has one; else to the notes folder, which the first time
+   * is asked for (where this note and every other one are saved from then on). A browser that
+   * can't pick a folder saves the note to a file of its own.
+   */
   async saveNote() {
     if (this.ed.file.path) return this.writeTo(this.ed.file.path);
+    if (vault.on) return this.saveToFolder();
     if (!F.isDesktop() && this.ed.handle && (await F.mayWrite(this.ed.handle, true))) return this.saveToDisk(this.ed.handle);
+    if (vault.canPick()) return this.chooseFolder();
     return this.saveNoteAs();
+  }
+
+  /** The note written to its file in the notes folder now (the folder allowed again first, if the browser asks). */
+  private async saveToFolder() {
+    if (!(await vault.allow())) return this.ed.flash(`notex can't save to “${vault.name}” till you allow it`), false;
+    await this.keepInBrowser();
+    await vault.place(this.ed.file.id!);
+    const row = await L.getRow(this.ed.file.id!);
+    this.ed.flash(vault.error || `saved ${vault.name}/${row?.disk ?? ''}`);
+    return !vault.error;
+  }
+
+  /**
+   * The notes folder picked: the first time a note's saved, or later from the files menu (or
+   * \notesfolder), which moves the notes over to the new one. This note saved there too.
+   */
+  async chooseFolder() {
+    const first = !vault.on;
+    if (first) this.ed.flash('pick a folder for your notes: this note and every other one are saved there from now on');
+    try {
+      if (!(await vault.choose((msg) => this.ask(msg, 'Move')))) return false;
+    } catch (e) {
+      this.ed.flash(`couldn't use that folder: ${e}`);
+      return false;
+    }
+    // (on the desktop, notes are kept by notex from now on: this one first)
+    if (!this.ed.file.path) {
+      this.ed.file.id ??= uid();
+      await this.keepInBrowser();
+      await vault.place(this.ed.file.id);
+    }
+    this.notesChanged++;
+    this.ed.flash(vault.error || (first ? `your notes are saved in “${vault.name}” now` : `your notes are in “${vault.name}” now`));
+    return true;
+  }
+
+  /** A question, yes (`ok`) or no. */
+  private async ask(msg: string, ok: string): Promise<boolean> {
+    if (F.isDesktop()) {
+      const { ask } = await import('@tauri-apps/plugin-dialog');
+      return ask(msg, { title: 'notex', kind: 'warning', okLabel: ok, cancelLabel: 'Cancel' });
+    }
+    return confirm(msg);
   }
 
   /** Browser: write the note to its file (and keep it here too). */
@@ -299,8 +365,8 @@ export class NoteFiles {
 
   /** Untitled notes with changes would be lost; ask before replacing them. */
   async okToReplace(): Promise<boolean> {
-    // (in the browser every note is kept: save this one and go)
-    if (!F.isDesktop()) return await this.persist(), true;
+    // (every note is kept, in the browser or the notes folder: save this one and go)
+    if (usesLibrary() && !this.ed.file.path) return await this.persist(), true;
     if (!this.ed.dirty || this.ed.file.path) return true;
     const msg = `"${this.ed.file.name}" has unsaved changes. Discard them?`;
     if (F.isDesktop()) {
@@ -321,8 +387,8 @@ export class NoteFiles {
   }
 
   async openNote() {
-    // (in the browser: the notes kept here, and files from there)
-    if (!F.isDesktop()) return void (this.ed.showNotes = true);
+    // (in the browser, or with a notes folder: the notes kept, and files from elsewhere)
+    if (usesLibrary()) return void (this.ed.showNotes = true);
     if (!(await this.okToReplace())) return;
     try {
       const r = await F.openNote();
@@ -335,7 +401,7 @@ export class NoteFiles {
   /** A new note (in the browser, in `folder`: the open note's, unless said). */
   async newNote(folder = this.ed.file.folder) {
     if (!(await this.okToReplace())) return;
-    this.ed.load({ blocks: [block()], arrows: [], marks: [] }, { path: null, name: 'untitled', ...(F.isDesktop() ? {} : { id: uid(), folder }) });
+    this.ed.load({ blocks: [block()], arrows: [], marks: [] }, { path: null, name: 'untitled', ...(usesLibrary() ? { id: uid(), folder } : {}) });
   }
 
   /** A new note from a template (\newlecture): today's date in it, the caret where the template says. */
@@ -343,7 +409,7 @@ export class NoteFiles {
     const text = this.ed.config.templates[name];
     if (text === undefined || !(await this.okToReplace())) return;
     const t = fromTemplate(text);
-    this.ed.load(t.doc, { path: null, name: 'untitled', ...(F.isDesktop() ? {} : { id: uid(), folder: this.ed.file.folder }) });
+    this.ed.load(t.doc, { path: null, name: 'untitled', ...(usesLibrary() ? { id: uid(), folder: this.ed.file.folder } : {}) });
     this.ed.placeCaret(t.b, t.o);
     this.ed.touch();
   }

@@ -9,6 +9,7 @@ import { block, cmd, math, type Id } from '../model';
 import * as F from '../files';
 import * as L from '../library';
 import { readRecent } from '../recent';
+import { usesLibrary, vault } from '../vault.svelte';
 import type { Editor, DrawingAction } from '../editor.svelte';
 import { TABLE_ACTIONS, gridActions, cmpPos, round, MARK_VERB } from '../editor.svelte';
 
@@ -67,7 +68,7 @@ export class Menus {
   private async recentNotes() {
     const here = this.ed.file;
     const list = readRecent().filter((r) => (r.id ? r.id !== here.id : r.path !== here.path));
-    if (F.isDesktop()) return list.filter((r) => r.path).slice(0, 6).map((r) => ({ desc: r.name, more: r.path, run: () => void this.ed.files.openPath(r.path!) }));
+    if (!usesLibrary()) return list.filter((r) => r.path).slice(0, 6).map((r) => ({ desc: r.name, more: r.path, run: () => void this.ed.files.openPath(r.path!) }));
     let kept: L.NoteMeta[] = [];
     try {
       kept = await L.listNotes();
@@ -81,7 +82,7 @@ export class Menus {
 
   /** What the files menu offers: new, open (and the notes opened lately), save, and the rest a note's file can do. */
   fileActions(): DrawingAction[] {
-    const desk = F.isDesktop(), f = this.ed.files, ws = this.ed.ws;
+    const desk = !usesLibrary(), f = this.ed.files, ws = this.ed.ws;
     const browser = (...as: DrawingAction[]) => (desk ? [] : as);
     return [
       { name: 'new', desc: 'new note', keys: ['C-n'], run: () => void f.newNote() },
@@ -93,7 +94,8 @@ export class Menus {
       { name: 'saveas', desc: 'save as…', keys: ['C-S-s'], run: () => void f.saveNoteAs() },
       { name: 'markdown', desc: 'save as markdown…', keys: ['\\markdown'], run: () => void f.saveMarkdownCopy() },
       { name: 'pdf', desc: 'save as a PDF…', keys: ['C-p'], run: () => void this.ed.paper.exportPdf() },
-      ...browser({ name: 'import', desc: 'import notes…', keys: ['\\importnotes'], run: () => void f.importNotes(), more: 'from a zip, .ntx or .md files', sep: true }),
+      ...(vault.canPick() ? [{ name: 'notesfolder', desc: vault.on ? `notes folder: ${vault.name}…` : 'notes folder…', keys: ['\\notesfolder'], run: () => void f.chooseFolder(), more: vault.on ? 'pick another to move your notes there' : 'a folder on disk to save your notes in', sep: true as const }] : []),
+      ...browser({ name: 'import', desc: 'import notes…', keys: ['\\importnotes'], run: () => void f.importNotes(), more: 'from a zip, .ntx or .md files', ...(vault.canPick() ? {} : { sep: true as const }) }),
       { name: 'history', desc: 'note history…', keys: ['\\history'], run: () => void this.ed.history.show(), more: 'past versions of this note', ...(desk ? { sep: true as const } : {}) },
       ...browser({ name: 'deleted', desc: 'recently deleted…', keys: [''], run: () => ws.showDeleted(), more: 'kept 30 days' }),
       { name: 'welcome', desc: 'the welcome note', keys: [''], run: () => void this.ed.openWelcome(), more: 'a tour of every feature' },

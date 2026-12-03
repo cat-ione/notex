@@ -200,13 +200,13 @@ test('a note from before notes were kept in the browser is kept', async ({ page 
   await expect.poll(async () => (await kept(page)).map((n) => n.title)).toEqual(['an old note']);
 });
 
-test('ctrl+s saves to a file, then every edit saves there too', async ({ page }) => {
+test('save as (ctrl+shift+s) saves a note to a file of its own, then every edit saves there too', async ({ page }) => {
   await fakePickers(page);
   await open(page);
   await fresh(page);
   await type(page, 'to disk');
   await page.evaluate(() => ((window as any).__saveAs = 'lecture.ntx'));
-  await page.keyboard.press('Control+s');
+  await page.keyboard.press('Control+Shift+s');
   await expect.poll(() => fileText(page, 'lecture.ntx').catch(() => '')).toContain('to disk');
   expect(await ed(page, (e) => e.file.name)).toBe('lecture');
   await type(page, ' and back');
@@ -230,7 +230,7 @@ test('opening a file from the list keeps it, and opening it again finds the same
   await fresh(page);
   await type(page, 'from a file');
   await page.evaluate(() => ((window as any).__saveAs = 'old.ntx'));
-  await page.keyboard.press('Control+s');
+  await page.keyboard.press('Control+Shift+s');
   await expect.poll(() => fileText(page, 'old.ntx').catch(() => '')).toContain('from a file');
   await fresh(page);
   await type(page, 'something else');
@@ -243,10 +243,11 @@ test('opening a file from the list keeps it, and opening it again finds the same
   await expect(page.locator('.panel')).toHaveCount(0);
 });
 
-test('without file pickers, ctrl+s downloads the note', async ({ page }) => {
+test('without file or folder pickers (as in Firefox), ctrl+s downloads the note', async ({ page }) => {
   await page.addInitScript(() => {
     delete (window as any).showSaveFilePicker;
     delete (window as any).showOpenFilePicker;
+    delete (window as any).showDirectoryPicker;
   });
   await open(page);
   await fresh(page);

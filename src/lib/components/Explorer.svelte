@@ -9,6 +9,7 @@
   import { onMount, tick, untrack } from 'svelte';
   import type { Workspace } from '$lib/workspace.svelte';
   import { folderName, folderPath, listFolders, listNotes, onNotesChange, parentOf, shownName, within, type NoteMeta } from '$lib/library';
+  import { vault } from '$lib/vault.svelte';
 
   let { ws }: { ws: Workspace } = $props();
   const ed = $derived(ws.ed);
@@ -297,9 +298,20 @@
   class:keys={ws.explorerFocused}
 >
   <div class="top">
-    <span class="sigil">▸</span> notes
+    <!-- (the notes folder on disk, once there is one: its name) -->
+    <span class="sigil">▸</span>
+    {#if vault.on}<span class="root" data-tip="your notes folder: every note is a file in it (the files menu picks another)">{vault.name}</span>{:else}notes{/if}
     <button class="close" data-tip="hide the explorer" data-tip-key="ctrl+shift+e" aria-label="hide the explorer" onclick={() => (leave(), ws.toggleExplorer())}>✕</button>
   </div>
+  {#if vault.needsAllow}
+    <!-- (browser, after a reload: asked again before notex may write there) -->
+    <div class="warn">
+      notex needs your leave to save to “{vault.name}” again
+      <button class="allow" onclick={() => void vault.allow()}>allow</button>
+    </div>
+  {:else if vault.error}
+    <div class="warn">{vault.error}</div>
+  {/if}
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div class="list" role="tree" tabindex="-1" class:drop={dropOn === ''} ondragover={(e) => dragOver(e, '')} ondragleave={() => dropOn === '' && (dropOn = null)} ondrop={(e) => drop(e, '')}>
     {#each rows as r (keyOf(r))}
@@ -381,6 +393,28 @@
   }
   .sigil {
     color: var(--accent);
+  }
+  .root {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--fg);
+  }
+  .warn {
+    padding: 6px 10px;
+    color: var(--danger);
+    border-bottom: 1px solid var(--border);
+    line-height: 1.45;
+  }
+  .allow {
+    margin-left: 4px;
+    background: var(--accent);
+    border: none;
+    border-radius: 3px;
+    padding: 0 7px;
+    color: var(--bg);
+    font: inherit;
+    cursor: pointer;
   }
   .close {
     margin-left: auto;

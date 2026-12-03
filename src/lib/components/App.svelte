@@ -9,6 +9,7 @@
   import { keyName } from '$lib/editor.svelte';
   import * as C from '$lib/config';
   import { isDesktop, setWindowTitle } from '$lib/files';
+  import { usesLibrary, vault } from '$lib/vault.svelte';
   import { base } from '$app/paths';
   import NotePane from './NotePane.svelte';
   import PdfPane from './PdfPane.svelte';
@@ -83,6 +84,8 @@
       }),
       // Pick up config edits made in an external editor.
       on('focus', () => isDesktop() && ws.loadConfig()),
+      // (back in the window: the notes folder looked at again, for what changed there meanwhile)
+      on('focus', () => void vault.scan()),
     ];
     // put away (another tab, the window closed): every note saved, and a version kept for its history
     const away = () => document.visibilityState === 'hidden' && ws.editors.forEach((e) => void e.files.persist().then(() => e.history.keep(false)));
@@ -90,6 +93,12 @@
     offs.push(() => document.removeEventListener('visibilitychange', away));
     void ws.loadConfig();
     ws.ed.files.initLibrary();
+    // the notes folder: read back, and looked at every little while (a note changed there by another program shows)
+    void vault.load();
+    const looking = setInterval(() => document.visibilityState === 'visible' && void vault.scan(), 15_000);
+    offs.push(() => clearInterval(looking));
+    // (notes changed there: open ones shown as they are now)
+    offs.push(vault.onOutside((ids) => void ws.reloadChanged(ids)));
     // offline (see src/service-worker.ts): the built site in a browser, not the desktop app
     if (!import.meta.env.DEV && !isDesktop() && 'serviceWorker' in navigator) navigator.serviceWorker.register(`${base}/service-worker.js`).catch(() => {});
     setTimeout(() => ('requestIdleCallback' in window ? requestIdleCallback(() => void HistoryPanel(), { timeout: 5000 }) : HistoryPanel()), 3000);
@@ -134,7 +143,7 @@
   {/if}
   <div class="work">
     <!-- (the notes explorer at the left: the notes kept in the browser) -->
-    {#if ws.showExplorer && !isDesktop()}
+    {#if ws.showExplorer && usesLibrary()}
       <Explorer {ws} />
     {/if}
     {#each ws.panes as p, k (p.id)}

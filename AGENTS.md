@@ -68,6 +68,7 @@ browser tests drive the app through real keys and pointer events and read the st
 | `src/lib/format.ts` | the `.ntx` file format (only what can't be read from the text is stored) |
 | `src/lib/export.ts`, `mdfile.ts`, `pdf.ts` | LaTeX, markdown, PDF (in the browser) |
 | `src/lib/files.ts`, `library.ts` | files on desktop and in the browser; notes kept in the browser |
+| `src/lib/vault.svelte.ts` | the notes folder on disk (picked on the first ctrl+s): each note a file in it, kept in step with the notes kept in the browser both ways; `usesLibrary()` says whether notes are kept (the browser, or a desktop with a notes folder) |
 | `src/lib/config.ts` | settings, their defaults, themes |
 | `src/lib/pdfstore.ts` | the PDFs open in panes, kept in the browser so they come back after a reload |
 | `src/lib/history.ts` | each note's versions (IndexedDB), and which to keep |

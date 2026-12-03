@@ -5,8 +5,9 @@
 
 import * as C from './config';
 import * as F from './files';
+import { usesLibrary } from './vault.svelte';
 import { forgetPdf, keepPdf, loadPdf } from './pdfstore';
-import { titleOf } from './library';
+import { loadNote, titleOf } from './library';
 import { Editor } from './editor.svelte';
 import type { Page } from './slides';
 
@@ -213,6 +214,31 @@ export class Workspace {
   }
 
   /** The note called `name` in a pane of its own beside this one (one made if there's none: see Links.openNoteNamed). */
+  /**
+   * Notes changed in the notes folder by another program: where they're open (and not being
+   * edited), shown as they are now, the caret near where it was (one undo step back).
+   */
+  async reloadChanged(ids: string[]) {
+    const done = new Set<object>();
+    for (const e of this.editors) {
+      if (!e.file.id || !ids.includes(e.file.id) || e.dirty || done.has(e.note)) continue;
+      done.add(e.note);
+      const row = await loadNote(e.file.id);
+      if (!row) continue;
+      if ((row as { deleted?: number }).deleted) {
+        e.flash(`“${e.file.name}” was deleted outside notex: it's under recently deleted, and editing it here keeps it`);
+        continue;
+      }
+      const { b, o } = e;
+      e.replaceDoc(row.doc);
+      e.b = Math.min(b, e.doc.blocks.length - 1);
+      e.o = Math.min(o, e.doc.blocks[e.b].items.length);
+      e.touch();
+      e.dirty = false;
+      e.flash(`“${e.file.name}” changed outside notex: shown as it is now (ctrl+z goes back)`);
+    }
+  }
+
   async openNoteInPane(name: string) {
     // a note open already (by its name, as a link names it): the one being written, another view
     // of it beside; one in another pane, that pane (no pane made just to be closed again)
@@ -267,7 +293,7 @@ export class Workspace {
     if (p.kind === 'note') {
       await p.ed.files.persist();
       // (another view has it still: nothing to ask)
-      if (F.isDesktop() && !this.twinsOf(p.ed).length && !(await p.ed.files.okToReplace())) return false;
+      if (!usesLibrary() && !this.twinsOf(p.ed).length && !(await p.ed.files.okToReplace())) return false;
       p.ed.dropBackup();
     } else if (p.pdf) void forgetPdf(p.pdf).catch(() => {});
     // (its room to the pane beside it)

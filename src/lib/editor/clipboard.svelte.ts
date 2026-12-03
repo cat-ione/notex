@@ -3,6 +3,7 @@
 // page, and images. Part of the Editor (see editor.svelte.ts).
 
 import * as F from '../files';
+import { usesLibrary } from '../vault.svelte';
 import { imageSrc, pickImageFiles } from '../images';
 import * as M from '../math/edit';
 import { toLatex } from '../math/latex';
@@ -147,8 +148,8 @@ export class Clipboard {
       return this.ed.flash(`couldn't open ${f.name}: ${e}`);
     }
     if (!(await this.ed.files.okToReplace())) return;
-    this.ed.load(doc, { path: null, name: F.baseName(f.name), ...(F.isDesktop() ? {} : { id: uid() }) });
-    if (!F.isDesktop()) await this.ed.files.keepInBrowser();
+    this.ed.load(doc, { path: null, name: F.baseName(f.name), ...(usesLibrary() ? { id: uid() } : {}) });
+    if (usesLibrary()) await this.ed.files.keepInBrowser();
   }
 
   /** \image: choose image files to put in at the caret. */

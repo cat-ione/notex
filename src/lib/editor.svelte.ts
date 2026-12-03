@@ -23,6 +23,7 @@ import { BOLD, CITE, CODE, FOOT, HIGHLIGHT, ITALIC, LINK, MARK, OBJ, STRIKE, cit
 import { settingsOf, withMarkdown, type FileParts } from './format';
 import { welcomeDoc } from './welcome';
 import * as F from './files';
+import { usesLibrary } from './vault.svelte';
 import * as L from './library';
 import { cellSpans, findTables, isWall, wall } from './tables';
 import * as C from './config';
@@ -476,7 +477,7 @@ export class Editor {
     opts: { restore?: 'pane' | 'old' } = {},
   ) {
     if (!opts.restore) {
-      this.file = { path: null, name: 'untitled', ...(F.isDesktop() ? {} : { id: uid() }) };
+      this.file = { path: null, name: 'untitled', ...(usesLibrary() ? { id: uid() } : {}) };
       this.derive(0, Infinity);
       return;
     }
@@ -1445,7 +1446,7 @@ export class Editor {
       this.ws.moveFocus(k === 'C-A-Left' ? -1 : 1);
       return;
     }
-    if (k === 'C-S-e' && !F.isDesktop()) {
+    if (k === 'C-S-e' && usesLibrary()) {
       e.preventDefault();
       // (shown, or the keys put in it if it is; ctrl+shift+e there hides it)
       if (this.ws.showExplorer) this.ws.explorerFocus++;
@@ -2680,7 +2681,7 @@ export class Editor {
   /** The welcome note, as it comes (a new copy: one made your own is kept as it is). */
   async openWelcome() {
     if (!(await this.files.okToReplace())) return;
-    this.load(welcomeDoc(), { path: null, name: 'welcome', ...(F.isDesktop() ? {} : { id: uid() }) });
+    this.load(welcomeDoc(), { path: null, name: 'welcome', ...(usesLibrary() ? { id: uid() } : {}) });
     this.showNotes = false;
     this.showHelp = false;
   }

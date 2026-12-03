@@ -24,6 +24,91 @@ fn write_note(path: String, contents: String) -> Result<(), String> {
     fs::rename(&tmp, &path).map_err(|e| format!("could not save {path}: {e}"))
 }
 
+// ── the notes folder: the folder picked for the notes, with a folder of its own for each of theirs ──
+
+/// What's in the notes folder: each note file (its path from the folder, with / between,
+/// and when it last changed, in ms) and each folder, however deep. Hidden folders (.git,
+/// .obsidian) are left out.
+#[derive(serde::Serialize)]
+struct VaultList {
+    files: Vec<(String, u64)>,
+    dirs: Vec<String>,
+}
+
+fn modified_ms(meta: &fs::Metadata) -> u64 {
+    meta.modified()
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0)
+}
+
+fn walk(dir: &std::path::Path, rel: &str, out: &mut VaultList) -> Result<(), String> {
+    for entry in fs::read_dir(dir).map_err(|e| format!("could not read {}: {e}", dir.display()))? {
+        let entry = entry.map_err(|e| e.to_string())?;
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if name.starts_with('.') {
+            continue;
+        }
+        let path = if rel.is_empty() { name.clone() } else { format!("{rel}/{name}") };
+        let meta = entry.metadata().map_err(|e| e.to_string())?;
+        if meta.is_dir() {
+            out.dirs.push(path.clone());
+            walk(&entry.path(), &path, out)?;
+        } else if name.to_lowercase().ends_with(".ntx") {
+            out.files.push((path, modified_ms(&meta)));
+        }
+    }
+    Ok(())
+}
+
+#[tauri::command]
+fn vault_list(root: String) -> Result<VaultList, String> {
+    let mut out = VaultList { files: vec![], dirs: vec![] };
+    walk(std::path::Path::new(&root), "", &mut out)?;
+    Ok(out)
+}
+
+/// A note written into the notes folder (its folders made first, as write_note writes it);
+/// when it changed then, in ms.
+#[tauri::command]
+fn vault_write(path: String, contents: String) -> Result<u64, String> {
+    if let Some(dir) = std::path::Path::new(&path).parent() {
+        fs::create_dir_all(dir).map_err(|e| format!("could not make {}: {e}", dir.display()))?;
+    }
+    write_note(path.clone(), contents)?;
+    fs::metadata(&path).map(|m| modified_ms(&m)).map_err(|e| e.to_string())
+}
+
+/// A note's file taken away (none there: nothing to do).
+#[tauri::command]
+fn vault_remove(path: String) -> Result<(), String> {
+    match fs::remove_file(&path) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(format!("could not delete {path}: {e}")),
+        _ => Ok(()),
+    }
+}
+
+#[tauri::command]
+fn vault_make_dir(path: String) -> Result<(), String> {
+    fs::create_dir_all(&path).map_err(|e| format!("could not make {path}: {e}"))
+}
+
+/// A folder taken away if nothing's left in it (what else is in it is never deleted).
+#[tauri::command]
+fn vault_remove_dir(path: String) -> Result<bool, String> {
+    Ok(fs::remove_dir(&path).is_ok())
+}
+
+/// A folder renamed or moved, all it holds with it.
+#[tauri::command]
+fn vault_rename(from: String, to: String) -> Result<(), String> {
+    if let Some(dir) = std::path::Path::new(&to).parent() {
+        fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    }
+    fs::rename(&from, &to).map_err(|e| format!("could not move {from}: {e}"))
+}
+
 fn config_file(app: &tauri::AppHandle) -> Result<PathBuf, String> {
     let dir = app.path().app_config_dir().map_err(|e| e.to_string())?;
     fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
@@ -146,6 +231,12 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .invoke_handler(tauri::generate_handler![
+            vault_list,
+            vault_write,
+            vault_remove,
+            vault_make_dir,
+            vault_remove_dir,
+            vault_rename,
             read_note,
             write_note,
             load_config,

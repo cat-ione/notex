@@ -109,7 +109,7 @@ test('pdf, in the browser, saves a PDF file (no print dialog: there is no printi
 });
 
 test('save downloads the note where the browser has no file pickers', async ({ page }) => {
-  await page.evaluate(() => delete (window as any).showSaveFilePicker);
+  await page.evaluate(() => (delete (window as any).showSaveFilePicker, delete (window as any).showDirectoryPicker));
   await type(page, 'keep');
   const download = page.waitForEvent('download');
   await fromFiles(page, 'save to a file');
