@@ -174,6 +174,13 @@ export class Sketcher {
     });
   }
 
+  /** How far down the page the lowest of what's drawn on the note reaches (at no zoom; 0: nothing drawn). */
+  get inkBottom(): number {
+    if (!this.ed.doc.ink?.length) return 0;
+    const b = boundsOf(this.shapes({ kind: 'free' }));
+    return b ? b.y + b.h : 0;
+  }
+
   /** The pointer's cursor over what it would take hold of (a handle, a shape to move), or null for the tool's own. */
   cursor = $state<string | null>(null);
 
@@ -689,11 +696,13 @@ export class Sketcher {
           (dx = sn.d.x), (dy = sn.d.y), (this.snapAt = sn.at);
         }
         const by = new Map(g.orig.map((s) => [s.id, moved(s, dx, dy)]));
-        let list = g.start.map((s) => by.get(s.id) ?? s), changed = ids;
+        // (what's drawn on a graph that moves goes along: the list is made again from the start each time, see ongraph.ts)
+        for (const s of g.start) if (s.on && ids.has(s.on) && !ids.has(s.id)) by.set(s.id, moved(s, dx, dy));
+        let list = g.start.map((s) => by.get(s.id) ?? s), changed = new Set(by.keys());
         // (the lines joined to what moved: their ends go with it; ctrl held, it comes away from them)
         if (join) {
           const [kept, more] = keepJoined(g.start, list, ids);
-          (list = kept), (changed = new Set([...ids, ...more]));
+          (list = kept), (changed = new Set([...changed, ...more]));
         }
         this.write(list, changed);
         break;

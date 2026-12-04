@@ -643,7 +643,14 @@
     ondragover={(e) => e.dataTransfer?.types.includes('Files') && e.preventDefault()}
     ondrop={(e) => ed.clipboard.dropFiles(e)}
   >
-    <div class="page" class:focusing={ed.focus && ed.config.ui.focusFade && !ed.paper.printing} bind:this={page}>
+    <!-- (room to scroll on past what's drawn, a screen below the lowest of it, and below the text once a pen's been used: to draw on under it) -->
+    <div
+      class="page"
+      class:focusing={ed.focus && ed.config.ui.focusFade && !ed.paper.printing}
+      class:roomy={ed.sketch.penSeen && !ed.paper.printing}
+      style:min-height={ed.sketch.inkBottom && !ed.paper.printing ? `calc(${Math.ceil(ed.sketch.inkBottom * ed.zoom)}px + 100vh)` : undefined}
+      bind:this={page}
+    >
       <MarkLayer {ed} under />
       {#if ed.mathFrame}
         {@const r = ed.mathFrame}
@@ -810,6 +817,9 @@
     line-height: 2.1;
     /* own stacking context so highlights (z-index -1) sit behind the text, not behind the page */
     isolation: isolate;
+  }
+  .page.roomy {
+    padding-bottom: 100vh;
   }
   .block {
     white-space: pre-wrap;

@@ -719,6 +719,34 @@ test('on the note, a stroke on a graph is pinned where the graph is, so the two 
   expect(stroke.at).toBe(plot.at);
 });
 
+test('a graph dragged by its edge takes what’s drawn on it along, the whole way', async ({ page }) => {
+  await graph(page);
+  await page.keyboard.type('y = x');
+  await page.keyboard.press('Escape');
+  const g = (await page.locator('svg.canvas .pframe').boundingBox())!;
+  const [gx, gy] = [g.x + g.width / 2, g.y + g.height / 2];
+  await page.keyboard.press('p');
+  await pen(page, [[gx - 20, gy], [gx, gy - 10], [gx + 20, gy - 20]]);
+  const before = await ed(page, (e) => JSON.parse(JSON.stringify(e.doc.blocks.find((b: any) => b.kind === 'diagram').shapes)));
+  expect(before[1].on).toBe(before[0].id);
+  // selected, then dragged by its edge (inside it, a drag pans it)
+  await page.keyboard.press('v');
+  await page.mouse.click(gx, gy);
+  await page.waitForTimeout(500);
+  // (its top edge, away from the handles)
+  const [ex, ey] = [g.x + g.width * 0.3, g.y + 4];
+  await page.mouse.move(ex, ey);
+  await page.mouse.down();
+  for (let i = 1; i <= 8; i++) await page.mouse.move(ex + i * 10, ey + i * 5);
+  await page.mouse.up();
+  const after = await ed(page, (e) => JSON.parse(JSON.stringify(e.doc.blocks.find((b: any) => b.kind === 'diagram').shapes)));
+  const [dx, dy] = [after[0].x - before[0].x, after[0].y - before[0].y];
+  expect(dx).toBeGreaterThan(50);
+  expect(after[0].w).toBe(before[0].w);
+  // (the stroke as far as the graph, point for point)
+  after[1].pts.forEach((v: number, i: number) => expect(v).toBeCloseTo(before[1].pts[i] + (i % 3 === 0 ? dx : i % 3 === 1 ? dy : 0), 1));
+});
+
 // ── the graph's window ──
 
 const rowCount = (page: Page) => page.locator('.graph-ed .rows .row');

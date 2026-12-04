@@ -651,6 +651,27 @@ test('ctrl+shift+d draws on the note; a drawing is pinned to the line under it',
   await expect(page.locator('.note-ink path')).toHaveCount(1);
 });
 
+test('the page scrolls on a screen past the lowest drawing, so there’s always room to draw on below it', async ({ page }) => {
+  await type(page, 'some text');
+  const sc = page.locator('.scroller');
+  const height = () => sc.evaluate((e) => e.scrollHeight);
+  const view = await sc.evaluate((e) => e.clientHeight);
+  // (a pen once used: a screen below the text already)
+  const t = (await page.locator('.block').first().boundingBox())!;
+  await stroke(page, 'pen', line(t.x, t.y + 20, t.x + 100, t.y + 30));
+  await penAway(page);
+  for (let i = 0; i < 3; i++) {
+    // down to the bottom, and a stroke there
+    await sc.evaluate((e) => (e.scrollTop = e.scrollHeight));
+    const h = await height();
+    const y = view - 60;
+    await stroke(page, 'pen', line(t.x + 40, y, t.x + 200, y + 20));
+    await penAway(page);
+    // (room again under it: a screen past it)
+    expect(await height()).toBeGreaterThan(h + view / 2);
+  }
+});
+
 test('a drawing on the note goes where its line goes', async ({ page }) => {
   await type(page, 'one');
   await page.keyboard.press('Enter');
