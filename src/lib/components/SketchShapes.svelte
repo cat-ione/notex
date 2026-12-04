@@ -100,6 +100,8 @@
   let themed = $state(0);
   onMount(() => onLook(() => themed++));
   const plots = new Map<string, Laid>();
+  /** The graphs here (what's drawn on one is cut off at its edge). */
+  const graphs = $derived(new Set(shapes.filter((s) => s.k === 'plot').map((s) => s.id)));
   const fine = fineDrawn as Map<string, Laid>;
   function plotOf(s: Shape & { x: number; y: number; w: number; h: number; label?: string; view?: [number, number]; params?: Record<string, number>; colors?: (string | null)[]; opacity?: number; hidden?: boolean[]; tables?: Table[]; contours?: boolean; meets?: boolean }, turned = false): Laid {
     const read = () => parsePlot(s.label ?? '', { defs, values: s.params, hidden: s.hidden, tables: s.tables, meets: s.meets });
@@ -472,7 +474,8 @@
   </g>
 {/snippet}
 
-{#each shapes as s (s.id)}{@render one(s, false)}{/each}
+<!-- (what's drawn on a graph is cut off at its edge) -->
+{#each shapes as s (s.id)}{#if s.on && graphs.has(s.on)}<g clip-path="url(#plot-{s.on})">{@render one(s, false)}</g>{:else}{@render one(s, false)}{/if}{/each}
 {#if draft}{@render one(draft, true)}{/if}
 
 <!-- (a text being typed: its field is its outline, the box it had before being typed in only gets in the way) -->

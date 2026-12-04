@@ -22,6 +22,8 @@ type Base = {
   color?: string;
   width?: Width;
   dash?: boolean;
+  /** The graph it's drawn on: it follows the graph's values (see ongraph.ts). */
+  on?: Id;
 };
 /**
  * A stroke of the pen: x, y and pressure (0–1) for each point. `pen`: drawn with a pen (its
@@ -78,6 +80,8 @@ export function cloneShapes<S extends Shape>(list: S[]): S[] {
   return list.map((s) => {
     const c = structuredClone(s) as S;
     c.id = ids.get(s.id)!;
+    if (c.on && ids.has(c.on)) c.on = ids.get(c.on);
+    else delete c.on;
     if (c.k === 'line') {
       for (const e of [c.a, c.b]) {
         if (e.to && ids.has(e.to)) e.to = ids.get(e.to);

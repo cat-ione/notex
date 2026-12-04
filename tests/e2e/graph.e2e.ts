@@ -453,7 +453,7 @@ test('a drag inside a selected 2D graph pans it; the wheel over it zooms; each i
   const g = (await page.locator('svg.canvas .pframe').boundingBox())!;
   const cx = g.x + g.width / 2, cy = g.y + g.height / 2;
   await page.mouse.click(cx, cy);
-  await expect(page.locator('.status .keys')).toContainText('wheel to zoom');
+  await expect(page.locator('.status .keys')).toContainText('wheel or two fingers to zoom');
   await page.waitForTimeout(500);
   await page.mouse.move(cx, cy);
   await page.mouse.down();
@@ -473,6 +473,82 @@ test('a drag inside a selected 2D graph pans it; the wheel over it zooms; each i
   expect((await plots(page))[0]).toBe(label);
   await page.keyboard.press('Control+z');
   expect((await plots(page))[0]).toBe('$y=x$');
+});
+
+/** Pointer events, all at once: a pen's stroke along `pts`, or two fingers from `from` to `to`. */
+async function pen(page: Page, pts: [number, number][]) {
+  await page.evaluate((pts) => {
+    const fire = (type: string, [x, y]: number[], buttons: number) =>
+      (document.elementFromPoint(x, y) ?? document.body).dispatchEvent(new PointerEvent(type, { pointerType: 'pen', pointerId: 7, isPrimary: true, clientX: x, clientY: y, pressure: buttons ? 0.5 : 0, buttons, button: type === 'pointermove' ? -1 : 0, bubbles: true, cancelable: true, composed: true }));
+    fire('pointermove', pts[0], 0);
+    fire('pointerdown', pts[0], 1);
+    for (const p of pts.slice(1)) fire('pointermove', p, 1);
+    fire('pointerup', pts[pts.length - 1], 0);
+    // (the pen gone from the screen: fingers are fingers again)
+    document.body.dispatchEvent(new PointerEvent('pointerout', { pointerType: 'pen', pointerId: 7, bubbles: true, relatedTarget: null }));
+  }, pts);
+  await page.waitForTimeout(700);
+}
+async function fingers(page: Page, from: [number, number][], to: [number, number][]) {
+  await page.evaluate(([from, to]) => {
+    const fire = (type: string, i: number, x: number, y: number) =>
+      (document.elementFromPoint(x, y) ?? document.body).dispatchEvent(new PointerEvent(type, { pointerType: 'touch', pointerId: 20 + i, isPrimary: i === 0, clientX: x, clientY: y, buttons: type === 'pointerup' ? 0 : 1, bubbles: true, cancelable: true, composed: true }));
+    from.forEach(([x, y], i) => fire('pointerdown', i, x, y));
+    for (let s = 1; s <= 8; s++) from.forEach(([x, y], i) => fire('pointermove', i, x + ((to[i][0] - x) * s) / 8, y + ((to[i][1] - y) * s) / 8));
+    to.forEach(([x, y], i) => fire('pointerup', i, x, y));
+  }, [from, to] as const);
+}
+
+test('two fingers on a graph zoom and pan it, not the page; a stroke drawn on it stays on the same values and is cut off at its edge', async ({ page }) => {
+  // (a pen seen: fingers are the page's)
+  await page.evaluate(() => localStorage.setItem('notex.penSeen', '1'));
+  await page.reload();
+  await page.waitForFunction(() => (window as any).__nx);
+  // a graph drawn with the pen (its formula typed): the pen's then the tool, to draw on it
+  await type(page, B + 'diagram');
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('g');
+  const c = (await page.locator('svg.canvas').boundingBox())!;
+  await pen(page, [[c.x + 60, c.y + 20], [c.x + 200, c.y + 100], [c.x + 400, c.y + 220]]);
+  await expect(page.locator('.graph-ed .win')).toBeVisible();
+  await page.keyboard.type('y = x');
+  await page.keyboard.press('Escape');
+  expect(await ed(page, (e) => e.sketch.tool)).toBe('pen');
+  const g = (await page.locator('svg.canvas .pframe').boundingBox())!;
+  const cx = g.x + g.width / 2, cy = g.y + g.height / 2;
+  await pen(page, [[cx + 20, cy - 10], [cx + 40, cy - 20], [cx + 60, cy - 30]]);
+  const diagram = () => ed(page, (e) => JSON.parse(JSON.stringify(e.doc.blocks.find((b: any) => b.kind === 'diagram').shapes)));
+  /** The stroke's points as the graph's values (x, y), from its ranges and plotting area. */
+  const values = async () => {
+    const [plot, ink] = await diagram();
+    const r = (await page.locator(`#plot-${plot.id} rect`).evaluate((e) => ['x', 'y', 'width', 'height'].map((k) => +e.getAttribute(k)!)))!;
+    const [, x0, x1] = /\$x:(-?[\d.]+)\.\.(-?[\d.]+)\$/.exec(plot.label) ?? [0, -5, 5];
+    const [, y0, y1] = /\$y:(-?[\d.]+)\.\.(-?[\d.]+)\$/.exec(plot.label) ?? [0, NaN, NaN];
+    return { plot, ink, at: ink.pts.flatMap((_: number, i: number) => (i % 3 ? [] : [i])).map((i: number) => [+x0 + ((ink.pts[i] - r[0]) / r[2]) * (+x1 - +x0), +y1 - ((ink.pts[i + 1] - r[1]) / r[3]) * (+y1 - +y0)]) };
+  };
+  const [plot0, ink0] = await diagram();
+  expect(ink0.on).toBe(plot0.id);
+  // (its ranges written out first, as a pan would: the same view)
+  await fingers(page, [[cx - 40, cy], [cx + 40, cy]], [[cx - 30, cy], [cx + 50, cy]]);
+  const before = await values();
+  const zoom = await ed(page, (e) => e.zoom);
+  await fingers(page, [[cx - 40, cy], [cx + 40, cy]], [[cx - 80, cy - 20], [cx + 80, cy - 20]]);
+  const after = await values();
+  // zoomed in on the graph (about twice), the page as it was
+  const xr = /\$x:(-?[\d.]+)\.\.(-?[\d.]+)\$/.exec(after.plot.label)!;
+  expect(+xr[2] - +xr[1]).toBeCloseTo(5, 0);
+  expect(await ed(page, (e) => e.zoom)).toBe(zoom);
+  expect(after.plot.x).toBe(plot0.x);
+  // the stroke on the same values, though it moved on the page, cut off at the graph's edge
+  expect(after.ink.pts[0]).not.toBeCloseTo(before.ink.pts[0], 0);
+  expect(after.at.length).toBe(before.at.length);
+  after.at.forEach(([x, y]: number[], i: number) => (expect(x).toBeCloseTo(before.at[i][0], 2), expect(y).toBeCloseTo(before.at[i][1], 2)));
+  await expect(page.locator(`svg.canvas g[clip-path="url(#plot-${plot0.id})"] [data-sid="${ink0.id}"]`)).toHaveCount(1);
+  // one undo step: both back
+  await page.keyboard.press('Control+z');
+  const undone = await values();
+  expect(undone.plot.label).toBe(before.plot.label);
+  expect(undone.ink.pts).toEqual(before.ink.pts);
 });
 
 // ── the graph's window ──

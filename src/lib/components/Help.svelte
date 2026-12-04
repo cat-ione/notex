@@ -92,6 +92,8 @@
       ['y = a \\sin(bx)', 'an unknown letter gets a slider (click the value to type one; set the range in the graph window); write a = 2 in the note or as a graph row to fix its value instead'],
       ['(1, 2)   (y, -x)   \\begin{cases}', 'a point, a vector field (arrows), and a piecewise function'],
       ['select a 2D graph', 'marks where curves cross the axes and their turning points; drag inside it to pan, and scroll to zoom'],
+      ['two fingers on a graph', 'pinch to zoom the graph and drag to pan it, drawing or not (the page stays as it is)'],
+      ['draw on a graph', 'what you draw inside a graph moves with it when you zoom, pan, move or resize it, and is cut off at its edge; after you type a graph’s formulas with the pen in hand, the pen is ready to draw on it'],
       ['hold the pen still', 'at the end of a rough line, box, circle or diamond to straighten it'],
       ['drag  /  tap', 'drag to draw, or tap for a box of the default size (hold alt, or turn on snap to the grid, to snap to a grid)'], ['enter', 'label the selected box or arrow, or a new box'],
       ['ctrl+← → ↑ ↓', 'add a box beside this one, connected by an arrow (works while typing a label too)'],

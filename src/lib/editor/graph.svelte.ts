@@ -101,6 +101,8 @@ export class GraphEditing {
     const s = id ? this.ed.sketch.shapes().find((x) => x.id === id) : null;
     if (s && JSON.stringify($state.snapshot(s)) === this.was) this.ed.dropCheckpoint();
     this.was = '';
+    // (made with a pen, or by one using it: what comes next is drawing on it, so the pen)
+    if (s?.k === 'plot' && s.label?.trim() && this.ed.pointer === 'pen' && this.ed.sketch.on) this.ed.sketch.tool = 'pen';
   }
 
   /** What's set in the window besides what's typed, as it is now (for an undo step). */

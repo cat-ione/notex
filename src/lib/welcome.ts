@@ -116,7 +116,7 @@ export function welcomeDoc(): Doc {
   });
 
   // ── a graph ──
-  const graph = Object.assign(block(chars('\\graph: plots functions and equations. Double-click a graph to edit it'), 'diagram'), {
+  const graph = Object.assign(block(chars('\\graph: plots functions and equations. Double-click a graph to edit it. Pinch it with two fingers to zoom, and what you drew on it moves along'), 'diagram'), {
     w: 680,
     h: 230,
     shapes: [boxShape('plot', { x: 80, y: 12, w: 520, h: 206 }, { label: '$y=\\sin x$\n$y=\\sin x+\\frac{\\sin 3x}{3}+\\frac{\\sin 5x}{5}$\n$x:-2\\pi ..2\\pi $' })],

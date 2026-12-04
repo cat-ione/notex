@@ -12,7 +12,8 @@ import { INKS } from '../marks';
 import { getPath } from '../config';
 import { renderLabel } from '../labels';
 import { recognize } from './recognize';
-import { isPlot3d, parsePlot, plotGeometry, rangeLine, VIEW, withRanges, zoom3d } from './plot';
+import { defsKey, isPlot3d, parsePlot, plotGeometry, rangeLine, VIEW, withRanges, zoom3d } from './plot';
+import { followGraphs, type GraphView } from './ongraph';
 import {
   attachTarget, boundsOf, boxOf, boxShape, centre, cloneShapes, detach, erased, inkShape, isBox, labelled, lineShape, lookupIn,
   endOn, lineEnds, moved, nearOutline, scaled, shapeAt, shapesIn, shapesInLasso, simplify, WIDTHS, bounds, endsAt, keepJoined, snapEnd, snapMove,
@@ -79,7 +80,9 @@ type Gesture =
   /** A 3D graph being turned (how it was turned at the start). */
   | { k: 'turn'; id: number; from: Pt; sid: Id; view: [number, number]; done: boolean; last?: [number, number] }
   /** A 2D graph being panned: the ranges it showed, and its plotting area's size. */
-  | { k: 'shift'; id: number; from: Pt; sid: Id; xr: [number, number]; yr: [number, number]; w: number; h: number; done: boolean };
+  | { k: 'shift'; id: number; from: Pt; sid: Id; xr: [number, number]; yr: [number, number]; w: number; h: number; done: boolean }
+  /** Two fingers on a 2D graph: it zooms round them and pans with them (where they were, and what it showed, at the start). */
+  | { k: 'gpinch'; id: number; other: number; t: Target; sid: Id; xr: [number, number]; yr: [number, number]; area: Box; a0: Pt; b0: Pt; done: boolean };
 
 /** A way to turn a 3D graph in whole degrees, round from -180 to 180, looking from no further than straight above or below. */
 export const turned = (view: [number, number]): [number, number] => [Math.round((((view[0] % 360) + 540) % 360) - 180), Math.round(Math.max(-90, Math.min(90, view[1])))];
@@ -231,8 +234,15 @@ export class Sketcher {
    * Put a target's shapes back, as given in its coordinates. On the note, the shapes in
    * `changed` are pinned again to the block under their top; the others stay as they were.
    */
-  private write(list: Shape[], changed: Set<Id> = new Set(list.map((s) => s.id)), t: Target | null = this.on) {
+  private write(list: Shape[], changed?: Set<Id>, t: Target | null = this.on) {
     if (!t) return;
+    // (what's drawn on a graph goes where the graph's values go; what's drawn or moved onto one is on it)
+    if (list.some((s) => s.k === 'plot')) {
+      const f = followGraphs(this.shapes(t), list, changed ?? null, (s) => this.layoutOf(s));
+      list = f.list;
+      if (changed) changed = new Set([...changed, ...f.moved]);
+    }
+    changed ??= new Set(list.map((s) => s.id));
     if (t.kind === 'block') {
       const blk = this.blockOf(t.id);
       if (!blk) return;
@@ -261,6 +271,21 @@ export class Sketcher {
     this.inkAt = at;
     this.ed.doc.ink = out;
   }
+
+  /** A 2D graph's plotting area and the x and y it shows (null for a 3D one), as it's drawn. */
+  private layoutOf(s: BoxShape): GraphView | null {
+    const defs = this.ed.mathEd.plotDefs;
+    const key = JSON.stringify([s.x, s.y, s.w, s.h, s.label, s.params, s.hidden, s.tables, s.meets]) + defsKey(s.label ?? '', defs);
+    const kept = this.layouts.get(key);
+    if (kept !== undefined) return kept;
+    const spec = parsePlot(s.label ?? '', { defs, values: s.params, hidden: s.hidden, tables: s.tables, meets: s.meets });
+    const g = spec.three ? null : plotGeometry(spec, s);
+    const v = g && { area: g.area, x: g.ranges.x, y: g.ranges.y };
+    if (this.layouts.size > 32) this.layouts.clear();
+    this.layouts.set(key, v);
+    return v;
+  }
+  private layouts = new Map<string, GraphView | null>();
 
   /** Pointer position in a target's coordinates. */
   private toSurface(e: { clientX: number; clientY: number }, t: Target | null = this.on): Pt {
@@ -453,11 +478,14 @@ export class Sketcher {
       // a second finger: whatever the first was doing stops; the two of them zoom the page
       if (type === 'touch' && this.g.k === 'draw' && !this.g.pen) this.draft = null;
       const first = this.fingers.get(this.g.id);
-      if (type === 'touch' && first && this.g.k !== 'pinch') {
+      if (type === 'touch' && first && this.g.k !== 'pinch' && this.g.k !== 'gpinch') {
         this.fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        // (on a graph: the graph zooms, not the page)
+        const gp = this.graphPinch(this.g.id, first, e);
+        if (gp) return (this.g = gp), true;
         const d0 = Math.max(10, Math.hypot(e.clientX - first.x, e.clientY - first.y));
         this.g = { k: 'pinch', id: this.g.id, other: e.pointerId, d0, c0: { x: (e.clientX + first.x) / 2, y: (e.clientY + first.y) / 2 }, k1: 1 };
-      } else if (type === 'touch' && this.g.k !== 'pinch') this.g = { k: 'pan', id: e.pointerId, y: e.clientY, x: e.clientX, t: e.timeStamp, v: 0, sx: e.clientX, sy: e.clientY };
+      } else if (type === 'touch' && this.g.k !== 'pinch' && this.g.k !== 'gpinch') this.g = { k: 'pan', id: e.pointerId, y: e.clientY, x: e.clientX, t: e.timeStamp, v: 0, sx: e.clientX, sy: e.clientY };
       return true;
     }
     if (type === 'touch') this.fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -561,6 +589,7 @@ export class Sketcher {
       }
       return;
     }
+    if (g?.k === 'gpinch' && (e.pointerId === g.id || e.pointerId === g.other)) return this.pinchGraph(g);
     if (!g && this.on && e.pointerType !== 'touch') return void (this.cursor = this.cursorAt(this.toSurface(e), e.pointerType));
     if (!g || e.pointerId !== g.id) return;
     if (g.k === 'air') {
@@ -674,7 +703,7 @@ export class Sketcher {
   }
 
   /** The diagram under the pointer, if any. */
-  private canvasAt(e: PointerEvent): Id | null {
+  private canvasAt(e: { clientX: number; clientY: number }): Id | null {
     const svg = document.elementFromPoint(e.clientX, e.clientY)?.closest('svg.canvas');
     return (svg?.closest('[data-diagram]') as HTMLElement | null)?.dataset.diagram ?? null;
   }
@@ -746,6 +775,11 @@ export class Sketcher {
       this.ed.pinchEnd(pg.k1, pg.c0);
       return;
     }
+    if (pg?.k === 'gpinch' && (e.pointerId === pg.id || e.pointerId === pg.other)) {
+      this.g = null;
+      this.ed.touch();
+      return;
+    }
     const g = this.g;
     if (!g || e.pointerId !== g.id) return;
     this.g = null;
@@ -766,8 +800,9 @@ export class Sketcher {
         if (!d) break;
         if (g.moved) {
           this.add(d);
-          // a box drawn: its label to type next (Esc leaves it without)
-          if (isBox(d) && d.k !== 'text' && this.lastType !== 'pen') this.editLabel(d.id);
+          // a box drawn: its label to type next (Esc leaves it without); with a pen, only a graph's
+          // (it's nothing till it's told what to plot)
+          if (isBox(d) && d.k !== 'text' && (d.k === 'plot' || this.lastType !== 'pen')) this.editLabel(d.id);
         }
         // a tap with a box tool: a box of the usual size, centred there
         else if (BOX_TOOLS.includes(g.tool)) {
@@ -806,6 +841,11 @@ export class Sketcher {
       const g = this.g;
       this.g = null;
       this.ed.pinchEnd(g.k1, g.c0);
+      return;
+    }
+    if (this.g?.k === 'gpinch' && (e.pointerId === this.g.id || e.pointerId === this.g.other)) {
+      this.g = null;
+      this.ed.touch();
       return;
     }
     if (!this.g || e.pointerId !== this.g.id) return;
@@ -1105,9 +1145,51 @@ export class Sketcher {
   }
 
   /** A graph showing these ranges (written into its label: x: …, y: …). */
-  private showRanges(id: Id, xr: [number, number], yr: [number, number]) {
+  private showRanges(id: Id, xr: [number, number], yr: [number, number], t: Target | null = this.on) {
     if (!(xr[1] > xr[0]) || !(yr[1] > yr[0])) return;
-    this.write(this.shapes().map((s) => (s.id === id && s.k === 'plot' ? { ...s, label: withRanges(s.label ?? '', xr, yr) } : s)), new Set([id]));
+    this.write(this.shapes(t).map((s) => (s.id === id && s.k === 'plot' ? { ...s, label: withRanges(s.label ?? '', xr, yr) } : s)), new Set([id]), t);
+  }
+
+  /**
+   * A second finger down (the first at `first`): if the two are on a 2D graph (their middle in
+   * its plotting area), drawing or not, a pinch of it.
+   */
+  private graphPinch(id: number, first: Pt, e: PointerEvent): Gesture | null {
+    const mid = { clientX: (first.x + e.clientX) / 2, clientY: (first.y + e.clientY) / 2 };
+    const canvas = this.canvasAt(mid);
+    const t: Target = canvas ? { kind: 'block', id: canvas } : { kind: 'free' };
+    const m = this.rawSurface(mid, t);
+    // (the topmost graph there)
+    const hit = this.shapes(t).findLast((s): s is BoxShape => {
+      if (s.k !== 'plot' || !s.label?.trim()) return false;
+      const a = this.layoutOf(s)?.area;
+      return !!a && m.x >= a.x && m.x <= a.x + a.w && m.y >= a.y && m.y <= a.y + a.h;
+    });
+    const v = hit && this.layoutOf(hit);
+    if (!hit || !v) return null;
+    // (what the first finger was drawing, gone)
+    this.draft = null;
+    this.marquee = null;
+    this.lasso = null;
+    return { k: 'gpinch', id, other: e.pointerId, t, sid: hit.id, xr: v.x, yr: v.y, area: v.area, a0: this.rawSurface({ clientX: first.x, clientY: first.y }, t), b0: this.rawSurface(e, t), done: false };
+  }
+
+  /** The two fingers on a graph moved: the value that was under their middle is under it now, zoomed as they've spread or closed. */
+  private pinchGraph(g: Extract<Gesture, { k: 'gpinch' }>) {
+    const fa = this.fingers.get(g.id), fb = this.fingers.get(g.other);
+    if (!fa || !fb) return;
+    const a = this.rawSurface({ clientX: fa.x, clientY: fa.y }, g.t), b = this.rawSurface({ clientX: fb.x, clientY: fb.y }, g.t);
+    const m0 = { x: (g.a0.x + g.b0.x) / 2, y: (g.a0.y + g.b0.y) / 2 }, m1 = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+    const k = Math.max(10, Math.hypot(a.x - b.x, a.y - b.y)) / Math.max(10, Math.hypot(g.a0.x - g.b0.x, g.a0.y - g.b0.y));
+    if (!g.done && Math.abs(k - 1) < 0.02 && Math.hypot(m1.x - m0.x, m1.y - m0.y) < 3) return;
+    if (!g.done) this.ed.checkpoint('style');
+    g.done = true;
+    const { area: r, xr, yr } = g;
+    const w0 = xr[1] - xr[0], h0 = yr[1] - yr[0], w = w0 / k, h = h0 / k;
+    const vx = xr[0] + ((m0.x - r.x) / r.w) * w0, vy = yr[1] - ((m0.y - r.y) / r.h) * h0;
+    const x0 = vx - ((m1.x - r.x) / r.w) * w, y1 = vy + ((m1.y - r.y) / r.h) * h;
+    this.showRanges(g.sid, [x0, x0 + w], [y1 - h, y1], g.t);
+    this.ed.touch();
   }
 
   /**
