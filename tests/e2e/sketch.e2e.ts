@@ -444,6 +444,44 @@ test('the pen’s side button lassoes what it goes round, whatever the tool, wit
   expect((await shapes(page))[1].x).toBeGreaterThan(before + 30);
 });
 
+/** The pen's side button pressed with the pen in the air (as some drivers send it), along points: each `true` touches down there. */
+async function airBarrel(page: Page, pts: [number, number, boolean][], wait = 0) {
+  const fire = (type: string, x: number, y: number, down: boolean, button: number, buttons: number) =>
+    page.evaluate(([type, x, y, down, button, buttons]) => {
+      (document.elementFromPoint(x, y) ?? document.body).dispatchEvent(new PointerEvent(type, { pointerType: 'pen', pointerId: 7, isPrimary: true, clientX: x, clientY: y, pressure: down ? 0.5 : 0, buttons, button, bubbles: true, cancelable: true, composed: true }));
+    }, [type, x, y, down, button, buttons] as const);
+  const [x0, y0] = pts[0];
+  await fire('pointermove', x0, y0, false, -1, 0);
+  await fire('pointerdown', x0, y0, false, 2, 2);
+  for (const [x, y, down] of pts.slice(1)) await fire('pointermove', x, y, down, -1, down ? 3 : 2);
+  if (wait) await page.waitForTimeout(wait);
+  const [x1, y1] = pts[pts.length - 1];
+  await fire('pointerup', x1, y1, false, 2, 0);
+}
+
+test('the side button pressed with the pen in the air moves nothing till the tip touches down; a short press opens the ring, though the pen moved', async ({ page }) => {
+  const c = await diagram(page);
+  await stroke(page, 'pen', line(c.x + 40, c.y + 40, c.x + 160, c.y + 96));
+  await stroke(page, 'pen', [[c.x + 300, c.y + 200]]);
+  const box = (await shapes(page))[0];
+  // pressed over the box, the pen hovering on: nothing moves
+  await airBarrel(page, [[c.x + 100, c.y + 68, false], [c.x + 130, c.y + 80, false], [c.x + 160, c.y + 90, false]]);
+  await expect(page.locator('.radial .middle')).toBeVisible();
+  expect((await shapes(page))[0]).toMatchObject({ x: box.x, y: box.y });
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.radial .middle')).toHaveCount(0);
+  // held longer, hovering: no ring, nothing moved
+  await airBarrel(page, [[c.x + 100, c.y + 68, false], [c.x + 130, c.y + 80, false]], 700);
+  await page.waitForTimeout(100);
+  await expect(page.locator('.radial .middle')).toHaveCount(0);
+  expect((await shapes(page))[0]).toMatchObject({ x: box.x, y: box.y });
+  // the tip down on it, the button held: it's dragged along from there
+  await airBarrel(page, [[c.x + 60, c.y + 20, false], [c.x + 100, c.y + 68, true], [c.x + 120, c.y + 68, true], [c.x + 140, c.y + 68, true]]);
+  expect((await shapes(page))[0].x).toBeGreaterThan(box.x + 30);
+  await page.waitForTimeout(100);
+  await expect(page.locator('.radial .middle')).toHaveCount(0);
+});
+
 test('the side button lassoes what is drawn on the note too', async ({ page }) => {
   await type(page, 'some text to draw on');
   await stroke(page, 'pen', line(300, 200, 400, 200));

@@ -52,11 +52,15 @@ export const DIAGRAM_H = 280;
 const MIN_H = 80;
 /** How long the pen is held still at a stroke's end for it to straighten. */
 const HOLD_MS = 550;
+/** How short a press of the pen's side button, the pen in the air, opens the ring menu. */
+const BARREL_TAP_MS = 500;
 /** A diagram's grid: shapes drawn and moved in it keep to it (the dots on its canvas are twice as far apart). */
 const GRID = 8;
 
 type Handle = 'nw' | 'ne' | 'sw' | 'se' | 'n' | 's' | 'e' | 'w' | 'a' | 'b';
 type Gesture =
+  /** The pen's side button pressed with the pen in the air: nothing till the tip touches down. */
+  | { k: 'air'; id: number }
   | { k: 'draw'; id: number; pen: boolean; pts: number[]; hl?: boolean; snapped?: Shape; still?: ReturnType<typeof setTimeout> }
   /** A shape being drawn (a line's: its first end, as it goes). */
   | { k: 'shape'; id: number; from: Pt; raw: Pt; tool: Tool; a?: End; moved: boolean }
@@ -462,7 +466,13 @@ export class Sketcher {
     const barrel = type === 'pen' && !eraserEnd && (e.button === 2 || (e.buttons & 2) !== 0);
     if (barrel) this.menuAfterBarrel = performance.now();
     // (a tap of it, not a drag: the ring menu there, once it's up)
-    this.barrelDown = barrel ? { x: e.clientX, y: e.clientY, id: e.pointerId, moved: false } : null;
+    this.barrelDown = barrel ? { x: e.clientX, y: e.clientY, id: e.pointerId, moved: false, t: e.timeStamp, air: !(e.pressure > 0) } : null;
+    // (some drivers send the side button pressed while the pen hovers: it waits for the tip to touch
+    // down before it selects or moves anything; let go first, it was a tap, for the ring menu)
+    if (barrel && !(e.pressure > 0)) {
+      this.g = { k: 'air', id: e.pointerId };
+      return true;
+    }
     if (!this.on) {
       const penDraws = type === 'pen' && ed.config.sketch.penDraws && (ed.mode === 'text' || ed.mode === 'math' || ed.mode === 'style');
       if (penDraws) {
@@ -553,6 +563,11 @@ export class Sketcher {
     }
     if (!g && this.on && e.pointerType !== 'touch') return void (this.cursor = this.cursorAt(this.toSurface(e), e.pointerType));
     if (!g || e.pointerId !== g.id) return;
+    if (g.k === 'air') {
+      // (the tip down, the side button still held: as if pressed there)
+      if (e.pressure > 0 && e.buttons & 2) (this.g = null), this.pointerDown(e, this.canvasAt(e));
+      return;
+    }
     if (g.k === 'pan') return this.panTo(e);
     if (g.k === 'resize') return this.resizeTo(e);
     // every point the pen went through (the browser coalesces them between frames)
@@ -658,8 +673,14 @@ export class Sketcher {
     // (no touch: what's drawn shows by itself; the note is laid out again once the pointer is up)
   }
 
+  /** The diagram under the pointer, if any. */
+  private canvasAt(e: PointerEvent): Id | null {
+    const svg = document.elementFromPoint(e.clientX, e.clientY)?.closest('svg.canvas');
+    return (svg?.closest('[data-diagram]') as HTMLElement | null)?.dataset.diagram ?? null;
+  }
+
   /** Where the pen's side button went down (a tap of it opens the ring menu). */
-  private barrelDown: { x: number; y: number; id: number; moved: boolean } | null = null;
+  private barrelDown: { x: number; y: number; id: number; moved: boolean; t: number; air: boolean } | null = null;
   /** A finger held still while it scrolls: the ring menu, after a moment. */
   private holdTimer: ReturnType<typeof setTimeout> | undefined;
   private holdFrom: { x: number; y: number } | null = null;
@@ -708,7 +729,8 @@ export class Sketcher {
     const bd = this.barrelDown;
     if (bd && bd.id === e.pointerId) {
       this.barrelDown = null;
-      if (!bd.moved && Math.hypot(e.clientX - bd.x, e.clientY - bd.y) < 6) {
+      // (in the air the whole time: a short press, however the pen moved as it hovered)
+      if (bd.air ? e.timeStamp - bd.t < BARREL_TAP_MS : !bd.moved && Math.hypot(e.clientX - bd.x, e.clientY - bd.y) < 6) {
         queueMicrotask(() => (this.ed.openRadial(e.clientX, e.clientY), this.ed.touch()));
       }
     }
