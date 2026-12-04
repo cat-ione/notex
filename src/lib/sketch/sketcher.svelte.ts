@@ -1181,19 +1181,22 @@ export class Sketcher {
     }
     if (hit && this.double && labelled(hit)) return void this.editLabel(hit.id);
     if (!hit && this.double) return void this.addBox('text', { x: p.x, y: p.y - 12, w: 40, h: 24 });
-    // a drag inside a 3D graph already selected turns it (near its edge: it moves, as anything does)
-    if (hit && !e.shiftKey && this.sel.length === 1 && this.sel[0] === hit.id && hit.k === 'plot' && isPlot3d(hit.label)) {
+    // a drag in a graph's empty space (selected or not, but not one of several selected: they move
+    // together) turns a 3D one and pans a 2D one, what it shows following the pointer; near its
+    // edge it moves, as anything does
+    const graph = hit && !e.shiftKey && hit.k === 'plot' && !(this.sel.length > 1 && this.sel.includes(hit.id)) ? hit : null;
+    if (graph && isPlot3d(graph.label)) {
       const edge = 14 / this.ed.zoom;
-      if (p.x > hit.x + edge && p.x < hit.x + hit.w - edge && p.y > hit.y + edge && p.y < hit.y + hit.h - edge) {
-        this.g = { k: 'turn', id, from: p, sid: hit.id, view: hit.view ?? VIEW, done: false };
+      if (p.x > graph.x + edge && p.x < graph.x + graph.w - edge && p.y > graph.y + edge && p.y < graph.y + graph.h - edge) {
+        this.sel = [graph.id];
+        this.g = { k: 'turn', id, from: p, sid: graph.id, view: graph.view ?? VIEW, done: false };
         return;
       }
-    }
-    // (a 2D graph's: it pans, what it shows following the pointer)
-    if (hit && !e.shiftKey && this.sel.length === 1 && this.sel[0] === hit.id && hit.k === 'plot' && hit.label?.trim()) {
-      const v = this.graphView(hit), edge = 14 / this.ed.zoom;
+    } else if (graph) {
+      const v = this.graphView(graph), edge = 14 / this.ed.zoom;
       if (v && p.x > v.area.x + edge / 2 && p.x < v.area.x + v.area.w - edge / 2 && p.y > v.area.y + edge / 2 && p.y < v.area.y + v.area.h - edge / 2) {
-        this.g = { k: 'shift', id, from: p, sid: hit.id, xr: v.ranges.x, yr: v.ranges.y, w: v.area.w, h: v.area.h, done: false };
+        this.sel = [graph.id];
+        this.g = { k: 'shift', id, from: p, sid: graph.id, xr: v.ranges.x, yr: v.ranges.y, w: v.area.w, h: v.area.h, done: false };
         return;
       }
     }

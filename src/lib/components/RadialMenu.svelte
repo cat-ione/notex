@@ -62,6 +62,12 @@
   let opener = $state<number | null>(null);
   /** A press that started on the ring (its lift chooses). */
   let pressed = false;
+  /**
+   * Has the press that opened it slid away from where it opened? Only then does its lift choose:
+   * a ring pushed in from the window's edge can have an item under it at once.
+   */
+  let slid = false;
+  const from = untrack(() => ({ x: m.x, y: m.y }));
   /** Where the pointer last was (a ring of its own, as for colours, opens there). */
   let last: { x: number; y: number } | null = null;
 
@@ -81,6 +87,7 @@
       if (!ed.radial) return;
       last = { x: e.clientX, y: e.clientY };
       hover = itemAt(e.clientX, e.clientY);
+      if (e.buttons && Math.hypot(e.clientX - from.x, e.clientY - from.y) > 16) slid = true;
       // (a press already down when the ring came, its own down unseen (a long press, the
       // browser's right-click): it's the one that opened it, its lift on an item chooses; not
       // the pen with its side button held, which chose as it was pressed and opened this ring)
@@ -90,6 +97,8 @@
       if (!ed.radial) return;
       last = { x: e.clientX, y: e.clientY };
       const i = itemAt(e.clientX, e.clientY);
+      // (the press that opened it is over, though its lift went unseen: this one is a tap of its own)
+      if (e.pointerId === opener) opener = null;
       e.preventDefault();
       e.stopPropagation();
       // the pen's side button again, in the air or touching: over an item it chooses it, anywhere
@@ -107,10 +116,10 @@
       if (!ed.radial) return;
       last = { x: e.clientX, y: e.clientY };
       const i = itemAt(e.clientX, e.clientY);
-      // the press that opened it, lifted in the middle (or nowhere): stay, to be tapped
+      // the press that opened it, lifted in the middle (or nowhere), or where it opened: stay, to be tapped
       if (e.pointerId === opener) {
         opener = null;
-        if (i === -1 || i === null) return;
+        if (i === -1 || i === null || !slid) return;
       } else if (!pressed) return;
       pressed = false;
       e.preventDefault();

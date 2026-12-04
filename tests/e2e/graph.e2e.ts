@@ -747,6 +747,35 @@ test('a graph dragged by its edge takes what’s drawn on it along, the whole wa
   after[1].pts.forEach((v: number, i: number) => expect(v).toBeCloseTo(before[1].pts[i] + (i % 3 === 0 ? dx : i % 3 === 1 ? dy : 0), 1));
 });
 
+test('a drag in a graph’s empty space pans it, selected or not, with the pen’s side button too; a drag by its edge moves it', async ({ page }) => {
+  await graph(page);
+  await page.keyboard.type('y = x');
+  await page.keyboard.press('Escape');
+  const g = (await page.locator('svg.canvas .pframe').boundingBox())!;
+  const [gx, gy] = [g.x + g.width / 2, g.y + g.height / 2];
+  // (nothing selected: a click beside the graph)
+  await page.keyboard.press('v');
+  await page.mouse.click(g.x + g.width + 30, gy);
+  expect(await ed(page, (e) => e.sketch.sel.length)).toBe(0);
+  const plot = async () => (await ed(page, (e) => JSON.parse(JSON.stringify(e.doc.blocks.find((b: any) => b.kind === 'diagram').shapes))))[0];
+  const before = await plot();
+  /** A drag with the pen, its side button held. */
+  const barrelDrag = (pts: [number, number][]) =>
+    penEvents(page, [['pointermove', ...pts[0], 0, -1, 0], ['pointerdown', ...pts[0], 3, 2, 0.5], ...pts.slice(1).map(([x, y]): [string, number, number, number, number, number] => ['pointermove', x, y, 3, -1, 0.5]), ['pointerup', ...pts[pts.length - 1], 0, 2, 0]]);
+  await barrelDrag([[gx, gy], [gx - 30, gy], [gx - 60, gy], [gx - 90, gy]]);
+  const panned = await plot();
+  expect([panned.x, panned.y]).toEqual([before.x, before.y]);
+  const xr = /\$x:(-?[\d.]+)\.\.(-?[\d.]+)\$/.exec(panned.label)!;
+  expect(+xr[1]).toBeGreaterThan(-5);
+  // by its top edge, away from the handles: moved, showing the same
+  const [ex, ey] = [g.x + g.width * 0.3, g.y + 4];
+  await page.mouse.click(g.x + g.width + 30, gy);
+  await barrelDrag([[ex, ey], [ex + 20, ey + 10], [ex + 40, ey + 20], [ex + 60, ey + 30]]);
+  const moved = await plot();
+  expect(moved.x).toBeGreaterThan(before.x + 30);
+  expect(moved.label).toBe(panned.label);
+});
+
 // ── the graph's window ──
 
 const rowCount = (page: Page) => page.locator('.graph-ed .rows .row');

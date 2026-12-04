@@ -131,6 +131,29 @@ test('a finger held still (a pen once used): the ring; sliding to an item and li
   expect(await ed(page, (e) => [e.mode, e.sketch.tool, e.sketch.on?.kind])).toEqual(['sketch', 'pen', 'free']);
 });
 
+test('a ring pushed in from the window’s edge, an item under the finger at once: lifted where it opened, it chooses nothing and stays open', async ({ page }) => {
+  await page.evaluate(() => localStorage.setItem('notex.penSeen', '1'));
+  await page.reload();
+  await page.waitForFunction(() => (window as any).__nx);
+  await type(page, 'some text');
+  const w = await page.evaluate(() => window.innerWidth);
+  // (the ring's right-hand item, at the edge: pushed in, it's under the finger)
+  const [x, y] = [w - 40, 400];
+  await page.evaluate(([x, y]) => {
+    const fire = (type: string, x: number, y: number) =>
+      (document.elementFromPoint(x, y) ?? document.body).dispatchEvent(new PointerEvent(type, { pointerType: 'touch', pointerId: 41, isPrimary: true, clientX: x, clientY: y, buttons: type === 'pointerup' ? 0 : 1, bubbles: true, cancelable: true }));
+    fire('pointerdown', x, y);
+    (window as any).fire = fire;
+  }, [x, y]);
+  await page.waitForTimeout(650);
+  await expect(page.locator('.radial .middle')).toBeVisible();
+  await page.evaluate(([x, y]) => (window as any).fire('pointermove', x - 2, y), [x, y]);
+  await expect(page.locator('.radial .item.hot')).toHaveCount(1);
+  await page.evaluate(([x, y]) => (window as any).fire('pointerup', x - 2, y), [x, y]);
+  await expect(page.locator('.radial .middle')).toBeVisible();
+  expect(await ed(page, (e) => [e.sketch.active, e.mode])).toEqual([false, 'text']);
+});
+
 test('a long press (the browser’s right-click from a finger) opens the ring, not the menu', async ({ page }) => {
   await type(page, 'some text');
   await page.evaluate(() =>
