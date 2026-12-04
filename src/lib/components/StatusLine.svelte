@@ -89,7 +89,7 @@
       {ed.file.name}{#if ed.dirty}<span class="dot" class:warn={!ed.file.path} in:fly={{ y: -4, duration: 150 }}>●</span>{/if}
     </span>
   {/if}
-  <span class="stat">{#key counts.words}<span class="n">{counts.words}</span>{/key}w · {counts.maths}∑ · {counts.drawings}↗</span>
+  <span class="stat">{counts.words}w · {counts.maths}∑ · {counts.drawings}↗</span>
   <span class="pos">{ed.b + 1}:{ed.o + 1}</span>
 </footer>
 

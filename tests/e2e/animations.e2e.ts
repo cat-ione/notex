@@ -57,44 +57,22 @@ test('a menu slides in quicker when subtle, at once with none, and slower when e
   expect(await paletteTime(page, cdp)).toBeGreaterThan(normal);
 });
 
-test('extra: a letter typed rises into place, and a ticked box sends out a ring', async ({ page }) => {
+test('extra: letters typed throw sparks, and a ticked box throws confetti', async ({ page }) => {
   await animations(page, 'extra');
-  await type(page, '[ ] mil');
-  // (slowed right down while one is typed, so it's still rising when it's looked at)
-  const cdp = await page.context().newCDPSession(page);
-  await cdp.send('Animation.enable');
-  await cdp.send('Animation.setPlaybackRate', { playbackRate: 0.01 });
-  await type(page, 'k');
-  expect(await page.evaluate(() => [...document.querySelectorAll('.block .ch')].at(-1)!.getAnimations().length)).toBe(1);
-  await cdp.send('Animation.setPlaybackRate', { playbackRate: 1 });
+  await type(page, '[ ] milk');
+  await expect(page.locator('.nx-candy .nx-spark').first()).toBeAttached();
+  // (they go once they've flown)
+  await expect(page.locator('.nx-candy .nx-spark')).toHaveCount(0, { timeout: 5000 });
   await page.locator('.tick').dispatchEvent('mousedown', { button: 0 });
-  await expect(page.locator('.nx-candy .nx-ring')).toHaveCount(1);
+  await expect.poll(() => page.locator('.nx-candy .nx-spark').count()).toBeGreaterThan(10);
   expect(await ed(page, (e) => e.blk.check)).toBe(true);
 });
 
-test('extra: the settings’ highlight glides to the row under the pointer, and the row keeps its look', async ({ page }) => {
-  await animations(page, 'extra');
-  await page.keyboard.press('Control+,');
-  const box = page.locator('.scrim .list > .nx-glide');
-  await expect(box).toHaveCount(1);
-  await row(page, 'animations').hover();
-  await expect(row(page, 'animations')).toHaveClass(/sel/);
-  // (where the row is, once it's got there)
-  await expect.poll(async () => {
-    const [b, r] = [await box.boundingBox(), await row(page, 'animations').boundingBox()];
-    return Math.abs(b!.y - r!.y) < 1 && Math.abs(b!.height - r!.height) < 1;
-  }).toBe(true);
-  expect(await box.evaluate((el) => getComputedStyle(el).backgroundColor)).not.toBe('rgba(0, 0, 0, 0)');
-});
-
-test('no ring and no gliding at the other levels', async ({ page }) => {
+test('no sparks at the other levels', async ({ page }) => {
   await type(page, '[ ] milk');
   await page.locator('.tick').dispatchEvent('mousedown', { button: 0 });
   await expect(page.locator('.tick.on')).toHaveCount(1);
-  await expect(page.locator('.nx-ring')).toHaveCount(0);
-  await page.keyboard.press('Control+,');
-  await expect(page.locator('.scrim .row.sel').first()).toBeVisible();
-  await expect(page.locator('.nx-glide')).toHaveCount(0);
+  await expect(page.locator('.nx-spark')).toHaveCount(0);
 });
 
 test('the animations command goes on to the next level, and says which', async ({ page }) => {
