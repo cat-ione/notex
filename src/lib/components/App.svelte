@@ -4,7 +4,8 @@
   // the panels are for the active pane's note (ws.ed); keys go to it, the pointer to the pane
   // it's pressed in.
   import { onMount } from 'svelte';
-  import { fade } from 'svelte/transition';
+  import { fade, fly } from 'svelte/transition';
+  import { cubicOut } from 'svelte/easing';
   import { NOTE_DRAG, Workspace } from '$lib/workspace.svelte';
   import { keyName } from '$lib/editor.svelte';
   import * as C from '$lib/config';
@@ -225,7 +226,7 @@
     <StatusLine {ed} />
   {:else if ed.message}
     <!-- (no status bar: what it would say, for a moment) -->
-    <div class="toast" transition:fade={{ duration: 150 }}>{ed.message}</div>
+    <div class="toast" in:fly={{ y: 8, duration: 180, easing: cubicOut }} out:fade={{ duration: 150 }}>{ed.message}</div>
   {/if}
 
   <!-- (a fresh list each time it opens, even while the last one is still fading out) -->

@@ -403,7 +403,7 @@
             <input class="rename" bind:this={nameInput} bind:value={newName} onblur={nameLeft} onkeydown={onNameKey} onclick={(e) => e.stopPropagation()} aria-label="new name" />
           {:else}
             {@const k = r.kind === 'folder' ? count(r.path) : 0}
-            <span class="twisty">{r.kind === 'folder' ? (open.has(r.path) ? '▾' : '▸') : ''}</span>
+            <span class="twisty" class:open={r.kind === 'folder' && open.has(r.path)}>{r.kind === 'folder' ? '▸' : ''}</span>
             <span class="name">{r.kind === 'folder' ? folderName(r.path) : named(r.note)}</span>
             {#if deleting === key}
               <button class="confirm" aria-label="delete" onclick={(e) => (e.stopPropagation(), remove(r))}>{r.kind === 'folder' && k ? `delete with ${plural(k, 'note')}` : 'delete'}</button>
@@ -543,6 +543,11 @@
     line-height: 1;
     color: var(--fg);
     opacity: 0.75;
+    transition: rotate calc(160ms * var(--anim-t, 1)) var(--spring);
+  }
+  /* (open: the mark turns to point down) */
+  .twisty.open {
+    rotate: 90deg;
   }
   .row.folder:hover .twisty {
     color: var(--accent);

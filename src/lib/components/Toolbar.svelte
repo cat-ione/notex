@@ -150,6 +150,12 @@
     color: inherit;
     font: inherit;
     cursor: pointer;
+    transition: transform calc(180ms * var(--anim-t, 1)) var(--spring);
+  }
+  /* (pressed: it gives a little, and springs back) */
+  .b:active {
+    transform: scale(0.92);
+    transition-duration: 60ms;
   }
   .b:hover {
     background: var(--sel-bg);
