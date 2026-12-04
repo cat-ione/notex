@@ -38,6 +38,8 @@ export const TOOLS: { tool: Tool; key: string; num: string; desc: string }[] = [
   { tool: 'eraser', key: 'e', num: '0', desc: 'eraser' },
 ];
 const BOX_TOOLS: Tool[] = ['rect', 'ellipse', 'diamond', 'text', 'plot'];
+/** The cursor over each handle. */
+const HANDLE_CURSOR: Record<Handle, string> = { nw: 'nwse-resize', se: 'nwse-resize', ne: 'nesw-resize', sw: 'nesw-resize', n: 'ns-resize', s: 'ns-resize', e: 'ew-resize', w: 'ew-resize', a: 'move', b: 'move' };
 /** The tools that draw a shape (not ink). */
 const SHAPE_TOOLS: Tool[] = [...BOX_TOOLS, 'line', 'arrow'];
 /** A new box placed with a tap, or from the keyboard (a graph: bigger). */
@@ -152,6 +154,9 @@ export class Sketcher {
       return o ? (moved(s, o.x / z, o.y / z) as Placed) : s;
     });
   }
+
+  /** The pointer's cursor over what it would take hold of (a handle, a shape to move), or null for the tool's own. */
+  cursor = $state<string | null>(null);
 
   /** The selected shapes. */
   get selected(): Shape[] {
@@ -379,6 +384,7 @@ export class Sketcher {
     this.draft = null;
     this.marquee = null;
     this.g = null;
+    this.cursor = null;
     if (this.ed.mode === 'sketch') this.ed.setMode('text');
   }
 
@@ -546,6 +552,7 @@ export class Sketcher {
       }
       return;
     }
+    if (!g && this.on && e.pointerType !== 'touch') return void (this.cursor = this.cursorAt(this.toSurface(e), e.pointerType));
     if (!g || e.pointerId !== g.id) return;
     if (g.k === 'pan') return this.panTo(e);
     if (g.k === 'resize') return this.resizeTo(e);
@@ -897,6 +904,20 @@ export class Sketcher {
       ...(b.w >= room ? [{ h: 'n' as const, p: { x: b.x + b.w / 2, y: b.y } }, { h: 's' as const, p: { x: b.x + b.w / 2, y: b.y + b.h } }] : []),
       ...(b.h >= room ? [{ h: 'w' as const, p: { x: b.x, y: b.y + b.h / 2 } }, { h: 'e' as const, p: { x: b.x + b.w, y: b.y + b.h / 2 } }] : []),
     ];
+  }
+
+  /** The cursor over p: what a press there would do (as pointerDown decides it). */
+  private cursorAt(p: Pt, type: string): string | null {
+    const tool = this.tool;
+    if (tool === 'eraser') return null;
+    const h = this.sel.length ? this.handleAt(p, type) : undefined;
+    if (h) return HANDLE_CURSOR[h.h];
+    if (tool === 'select') return shapeAt(this.shapes(), p, this.tol(type)) ? 'move' : null;
+    if (type === 'pen' && SHAPE_TOOLS.includes(tool) && this.sel.length) {
+      const list = this.shapes(), find = lookupIn(list);
+      if (this.selected.some((s) => nearOutline(s, p, this.tol(type) * 2, find))) return 'move';
+    }
+    return null;
   }
 
   /** The nearest handle within reach of p. */

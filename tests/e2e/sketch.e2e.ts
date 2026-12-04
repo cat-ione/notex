@@ -375,6 +375,23 @@ test('a box just drawn by pen moves when its lines are pressed, widens by a side
   expect(await sk(page, (s) => s.handles().map((h: any) => h.h))).toEqual(['nw', 'ne', 'sw', 'se']);
 });
 
+test('the cursor over a selected box shows what a press there does: resize from a corner or a side, move on it', async ({ page }) => {
+  const c = await diagram(page);
+  await page.keyboard.press('r');
+  await drag(page, [c.x + 40, c.y + 40], [c.x + 160, c.y + 120]);
+  const cursor = async (x: number, y: number) => {
+    await page.mouse.move(c.x + x, c.y + y);
+    return page.locator('svg.canvas').last().evaluate((el) => getComputedStyle(el).cursor);
+  };
+  const b = (await shapes(page))[0];
+  expect(await cursor(b.x, b.y)).toBe('nwse-resize');
+  expect(await cursor(b.x + b.w, b.y)).toBe('nesw-resize');
+  expect(await cursor(b.x + b.w / 2, b.y + b.h)).toBe('ns-resize');
+  expect(await cursor(b.x + b.w, b.y + b.h / 2)).toBe('ew-resize');
+  expect(await cursor(b.x + b.w / 2, b.y + b.h / 2)).toBe('move');
+  expect(await cursor(b.x + b.w + 100, b.y + b.h / 2)).toBe('default');
+});
+
 test('the pen’s side button lassoes what it goes round, whatever the tool, with no right-click menu', async ({ page }) => {
   const c = await diagram(page);
   await stroke(page, 'pen', line(c.x + 40, c.y + 40, c.x + 160, c.y + 96));

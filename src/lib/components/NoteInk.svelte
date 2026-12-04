@@ -25,7 +25,7 @@
   </svg>
 {/if}
 {#if on}
-  <div class="sheet tool-{sk.tool}" data-sheet></div>
+  <div class="sheet tool-{sk.tool}" style:cursor={sk.cursor} data-sheet></div>
 {/if}
 
 <style>
