@@ -1180,7 +1180,8 @@ export class Sketcher {
       return;
     }
     if (hit && this.double && labelled(hit)) return void this.editLabel(hit.id);
-    if (!hit && this.double) return void this.addBox('text', { x: p.x, y: p.y - 12, w: 40, h: 24 });
+    // (a mouse's double-click: quick taps of a pen or finger, as in dotting, are taps, not a text to type)
+    if (!hit && this.double && e.pointerType === 'mouse') return void this.addBox('text', { x: p.x, y: p.y - 12, w: 40, h: 24 });
     // a drag in a graph's empty space (selected or not, but not one of several selected: they move
     // together) turns a 3D one and pans a 2D one, what it shows following the pointer; near its
     // edge it moves, as anything does

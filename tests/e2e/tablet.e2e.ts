@@ -347,6 +347,19 @@ test('another tool taken, or the pen drawing again, lets go of what’s selected
   expect(await ed(page, (e) => e.sketch.sel.length)).toBe(0);
 });
 
+test('quick taps in an empty spot, with the pen or its side button held, are taps; a mouse’s double-click there makes a text', async ({ page }) => {
+  const c = await diagram(page);
+  await page.keyboard.press('v');
+  const [x, y] = [c.x + 300, c.y + 120];
+  for (let i = 0; i < 2; i++) await pointer(page, 'pen', [[x, y]]);
+  for (let i = 0; i < 2; i++) await pointer(page, 'pen', [[x, y]], { barrel: true });
+  await page.keyboard.press('Escape');
+  expect(await shapes(page)).toHaveLength(0);
+  await page.keyboard.press('v');
+  await page.mouse.dblclick(x, y);
+  expect((await shapes(page)).map((s: any) => s.k)).toEqual(['text']);
+});
+
 test('two fingers tapped together undo, three redo', async ({ page }) => {
   await type(page, 'one');
   await page.keyboard.press('Enter');
