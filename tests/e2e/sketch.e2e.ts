@@ -12,9 +12,9 @@ test.beforeEach(async ({ page }) => {
 type P = [number, number, number?];
 
 /** A pen (or a finger) along points: hovering first (a pen), down, through them, up. */
-async function stroke(page: Page, kind: 'pen' | 'touch', pts: P[], o: { eraser?: boolean; id?: number; hover?: boolean; up?: boolean } = {}) {
+async function stroke(page: Page, kind: 'pen' | 'touch', pts: P[], o: { eraser?: boolean; id?: number; hover?: boolean; up?: boolean; ms?: number } = {}) {
   await page.evaluate(
-    ([kind, pts, o]) => {
+    async ([kind, pts, o]) => {
       const id = o.id ?? (kind === 'pen' ? 7 : 11);
       const fire = (type: string, x: number, y: number, p: number, buttons: number) => {
         const el = document.elementFromPoint(x, y) ?? document.body;
@@ -27,7 +27,11 @@ async function stroke(page: Page, kind: 'pen' | 'touch', pts: P[], o: { eraser?:
       const [x0, y0] = pts[0];
       if (kind === 'pen' && o.hover !== false) fire('pointermove', x0, y0, 0, 0);
       fire('pointerdown', x0, y0, pts[0][2] ?? 0.5, held);
-      for (const [x, y, p] of pts.slice(1)) fire('pointermove', x, y, p ?? 0.5, held);
+      for (const [x, y, p] of pts.slice(1)) {
+        // (drawn slowly: a wait between points)
+        if (o.ms) await new Promise((r) => setTimeout(r, o.ms));
+        fire('pointermove', x, y, p ?? 0.5, held);
+      }
       const [x1, y1] = pts[pts.length - 1];
       if (o.up !== false) fire('pointerup', x1, y1, 0, 0);
     },
@@ -322,10 +326,10 @@ const scratch = (x: number, y: number, w: number, h: number, n = 7): P[] =>
 test('scratching a stroke out with the pen erases it; a scratch over nothing stays drawn', async ({ page }) => {
   const c = await diagram(page);
   await page.keyboard.press('p');
-  await stroke(page, 'pen', line(c.x + 60, c.y + 80, c.x + 260, c.y + 90));
+  await stroke(page, 'pen', line(c.x + 115, c.y + 80, c.x + 165, c.y + 90));
   await stroke(page, 'pen', line(c.x + 60, c.y + 200, c.x + 260, c.y + 210));
   expect(await shapes(page)).toHaveLength(2);
-  // over the first line only: it goes, and the scratch isn't kept
+  // over the first stroke only: it goes, and the scratch isn't kept
   await stroke(page, 'pen', scratch(c.x + 120, c.y + 55, 40, 60));
   const left = await shapes(page);
   expect(left).toHaveLength(1);
@@ -342,9 +346,29 @@ test('with scratching out switched off, a scratch is drawn over the stroke', asy
   await page.evaluate(() => { const e = (window as any).__nx.ed; e.updateConfig({ sketch: { ...e.config.sketch, scratch: false } }); });
   const c = await diagram(page);
   await page.keyboard.press('p');
-  await stroke(page, 'pen', line(c.x + 60, c.y + 80, c.x + 260, c.y + 90));
+  await stroke(page, 'pen', line(c.x + 115, c.y + 80, c.x + 165, c.y + 90));
   await stroke(page, 'pen', scratch(c.x + 120, c.y + 55, 40, 60));
   expect(await shapes(page)).toHaveLength(2);
+});
+
+test('a scratch drawn slowly is a drawing: it stays, and what is under it too', async ({ page }) => {
+  const c = await diagram(page);
+  await page.keyboard.press('p');
+  await stroke(page, 'pen', line(c.x + 115, c.y + 80, c.x + 165, c.y + 90));
+  await stroke(page, 'pen', scratch(c.x + 120, c.y + 55, 40, 60), { ms: 60 });
+  expect(await shapes(page)).toHaveLength(2);
+});
+
+test('a small mark under a scratch goes; a long stroke it only crosses stays', async ({ page }) => {
+  const c = await diagram(page);
+  await page.keyboard.press('p');
+  await stroke(page, 'pen', line(c.x + 138, c.y + 82, c.x + 142, c.y + 86, 3));
+  await stroke(page, 'pen', line(c.x + 20, c.y + 100, c.x + 600, c.y + 100));
+  expect(await shapes(page)).toHaveLength(2);
+  await stroke(page, 'pen', scratch(c.x + 120, c.y + 55, 40, 60));
+  const left = await shapes(page);
+  expect(left).toHaveLength(1);
+  expect(left[0].pts.length).toBeGreaterThan(3);
 });
 
 /** A loop round a box (a lasso's way): `n` points on an ellipse. */
@@ -744,7 +768,7 @@ test('a pen on the note draws without asking; typing goes back to the text', asy
   expect(await text(page)).toBe('notes!');
 });
 
-test('on the note, a zigzag along a written word scratches it out; a stroke crossing it once does not', async ({ page }) => {
+test('on the note, a zigzag along a written word scratches it out; a long stroke through it does not', async ({ page }) => {
   await type(page, 'notes');
   const t = (await page.locator('.block').first().boundingBox())!;
   // a "word": a wavy stroke along the line, and another below
@@ -752,15 +776,15 @@ test('on the note, a zigzag along a written word scratches it out; a stroke cros
   await stroke(page, 'pen', word(t.y + 40));
   await stroke(page, 'pen', word(t.y + 120));
   expect(await ink(page)).toHaveLength(2);
-  // (a stroke down through both, once: drawn)
-  await stroke(page, 'pen', line(t.x + 100, t.y + 20, t.x + 100, t.y + 140));
+  // (a long stroke down through both: drawn)
+  await stroke(page, 'pen', line(t.x + 100, t.y + 20, t.x + 100, t.y + 220));
   expect(await ink(page)).toHaveLength(3);
   // up and down along the first word, moving on about half its height with each pass
   const zig: P[] = Array.from({ length: 11 }, (_, i) => [t.x + 30 + i * 15, t.y + (i % 2 ? 15 : 65), 0.5]);
   await stroke(page, 'pen', zig.flatMap((p, i) => (i ? line(zig[i - 1][0], zig[i - 1][1], p[0], p[1], 4).slice(1) : [p])));
   const left = await ink(page);
-  // (the word and the stroke through it both went, the word below stayed)
-  expect(left).toHaveLength(1);
+  // (the word went; the word below and the long stroke through both stayed)
+  expect(left).toHaveLength(2);
 });
 
 test('undo takes back a stroke on the note; it is kept with the note', async ({ page }) => {

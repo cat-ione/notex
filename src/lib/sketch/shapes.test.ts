@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   attachTarget, boundsOf, bounds, boxOf, boxShape, cloneShapes, detach, erased, hits, inkShape, lineEnds, lineShape, lookupIn,
-  endsAt, keepJoined, snapEnd, snapMove, inPolygon, labelled, lineLabelBox, moved, nearOutline, outlinePoint, penOutline, scaled, shapeAt, shapesIn, shapesInLasso, simplify, smoothPath, type BoxShape, type LineShape,
+  endsAt, keepJoined, scratched, snapEnd, snapMove, inPolygon, labelled, lineLabelBox, moved, nearOutline, outlinePoint, penOutline, scaled, shapeAt, shapesIn, shapesInLasso, simplify, smoothPath, type BoxShape, type LineShape,
 } from './shapes';
 
 const rect = (x: number, y: number, w = 100, h = 50, k: BoxShape['k'] = 'rect') => boxShape(k, { x, y, w, h });
@@ -225,5 +225,26 @@ describe('snapping and joints', () => {
     expect(Number.isFinite(a.x)).toBe(true);
     // (and nothing snaps onto a line that rests on the one being dragged)
     expect(snapEnd([q], { x: 5, y: 3 }, 6, new Set([p.id]))).toBeNull();
+  });
+});
+
+describe('scratching out', () => {
+  // a zigzag along y 0 to 60, from x 0 to 150: its passes, top to bottom and back
+  const zig = Array.from({ length: 11 }, (_, i) => [i * 15, i % 2 ? 60 : 0]);
+  const passes = zig.slice(1).map((p, i) => [zig[i][0], zig[i][1], 0.5, p[0], p[1], 0.5]);
+  const ink = (pts: number[][]) => inkShape(pts.flatMap(([x, y]) => [x, y, 0.5]), true);
+  it('takes a small stroke inside it, though no pass goes over it', () => {
+    const tick = ink([[46, 34], [49, 38], [53, 32]]);
+    expect(scratched([tick], passes, 6)).toHaveLength(1);
+  });
+  it('takes a word mostly under it, sticking out a little', () => {
+    const word = ink(Array.from({ length: 30 }, (_, i) => [i * 6 - 10, 30 + Math.sin(i) * 8]));
+    expect(scratched([word], passes, 6)).toHaveLength(1);
+  });
+  it('leaves a long line it only crosses, what is beside it, and a graph', () => {
+    const long = lineShape({ x: -400, y: 30 }, { x: 500, y: 30 }, 'none');
+    const beside = ink([[200, 10], [260, 40]]);
+    const graph = boxShape('plot', { x: 20, y: 10, w: 60, h: 40 });
+    expect(scratched([long, beside, graph], passes, 6)).toHaveLength(0);
   });
 });

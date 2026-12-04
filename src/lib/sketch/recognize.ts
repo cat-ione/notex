@@ -49,13 +49,17 @@ export function recognize(pts: number[]): Recognized | null {
   return round < 0.14 ? { k: 'ellipse', box } : null;
 }
 
+/** How long a scratch's passes take at most (the middle one of them: a pause at an end doesn't count). */
+export const SCRATCH_PASS_MS = 200;
+
 /**
  * A stroke scratched back and forth (to scratch something out), as its passes: four or more
  * along one direction, each turning back over the last, whether in one place or zigzagging along
  * a word. Null: not a scratch (a line, a loop, a wave that moves on further than it goes back).
- * Each pass is its points, as in `pts` (x, y, pressure).
+ * Each pass is its points, as in `pts` (x, y, pressure). Given when each point was drawn (ms),
+ * the passes must be quick, as a scratch is: drawn slowly, it's a drawing that looks like one.
  */
-export function scratchPasses(pts: number[]): number[][] | null {
+export function scratchPasses(pts: number[], times?: number[]): number[][] | null {
   const ps = pairs(pts);
   if (ps.length < 8) return null;
   // the direction it mostly moves in, either way (the steps' own, not the line it drifts along)
@@ -86,5 +90,9 @@ export function scratchPasses(pts: number[]): number[][] | null {
   // (how far it moves on with each pass, against how long a pass is)
   const drift = (Math.max(...across) - Math.min(...across)) / spans.length;
   if (drift > 0.8 * mean) return null;
+  if (times && times.length === ps.length) {
+    const ms = spans.map(([a, b]) => times[b] - times[a]).sort((a, b) => a - b);
+    if (ms[Math.floor(ms.length / 2)] > SCRATCH_PASS_MS) return null;
+  }
   return spans.map(([a, b]) => pts.slice(a * 3, b * 3 + 3));
 }

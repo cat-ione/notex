@@ -98,7 +98,7 @@
     },
     {
       label: 'scratch out to erase',
-      tip: 'On: scribbling back and forth over a drawing with the pen erases what you scribble over, as the eraser would. A scribble over nothing stays as drawn. Off: it is drawn like any other stroke.',
+      tip: 'On: scribbling quickly back and forth over a drawing with the pen erases the strokes it covers. A long stroke it only crosses stays, and so does a slow scribble or one over nothing. Off: a scribble is drawn like any other stroke.',
       value: () => (ed.globalConfig.sketch.scratch ? 'on' : 'off'),
       change: () => ed.updateConfig({ sketch: { ...ed.globalConfig.sketch, scratch: !ed.globalConfig.sketch.scratch } }),
     },

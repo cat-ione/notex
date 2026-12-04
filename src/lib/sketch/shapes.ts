@@ -287,6 +287,34 @@ export function erased(list: Shape[], a: Pt, b: Pt, tol: number, find: Lookup = 
   });
 }
 
+/**
+ * The shapes a scratch covers (given as its passes, each its points as in an ink stroke): a
+ * third or more of each one along its length, where covered is inside the V between two passes
+ * in a row, or within `tol` of the scratch. (Not a graph: only deleting takes that.)
+ */
+export function scratched(list: Shape[], passes: number[][], tol: number, find: Lookup = lookupIn(list)): Shape[] {
+  const vs = passes.slice(1).map((p, i) => [...pairs(passes[i]), ...pairs(p)]);
+  const path = passes.flatMap((p) => pairs(p));
+  const covered = (p: Pt) => vs.some((v) => inPolygon(v, p)) || polyDist(p, path) <= tol;
+  // (points along it every few pixels, so a short stroke counts as much as a long one)
+  const along = (ps: Pt[]): Pt[] =>
+    ps.length < 2 ? ps : ps.slice(1).flatMap((b, i) => {
+      const a = ps[i], n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / 3));
+      return Array.from({ length: n }, (_, k) => ({ x: a.x + ((b.x - a.x) * k) / n, y: a.y + ((b.y - a.y) * k) / n }));
+    }).concat(ps[ps.length - 1]);
+  return list.filter((s) => {
+    if (s.k === 'plot') return false;
+    let ps: Pt[];
+    if (s.k === 'ink') ps = along(inkPoints(s));
+    else if (s.k === 'line') ps = along(lineEnds(s, find));
+    else {
+      const b = bounds(s, find);
+      ps = along([{ x: b.x, y: b.y }, { x: b.x + b.w, y: b.y }, { x: b.x + b.w, y: b.y + b.h }, { x: b.x, y: b.y + b.h }, { x: b.x, y: b.y }]);
+    }
+    return ps.length > 0 && ps.filter(covered).length >= ps.length / 3;
+  });
+}
+
 // ── changing them ──
 
 /** A shape moved by (dx, dy). An attached end stays attached (it follows its shape). */

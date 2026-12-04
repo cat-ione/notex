@@ -15,7 +15,7 @@ import { recognize, scratchPasses } from './recognize';
 import { defsKey, isPlot3d, parsePlot, plotGeometry, rangeLine, VIEW, withRanges, zoom3d } from './plot';
 import { followGraphs, type GraphView } from './ongraph';
 import {
-  attachTarget, boundsOf, boxOf, boxShape, centre, cloneShapes, detach, erased, inkShape, isBox, labelled, lineShape, lookupIn,
+  attachTarget, boundsOf, boxOf, boxShape, centre, cloneShapes, detach, erased, scratched, inkShape, isBox, labelled, lineShape, lookupIn,
   endOn, lineEnds, moved, nearOutline, scaled, shapeAt, shapesIn, shapesInLasso, simplify, WIDTHS, bounds, endsAt, keepJoined, snapEnd, snapMove,
   type Box, type BoxKind, type BoxShape, type End, type EndRef, type LineShape, type Placed, type Pt, type Shape, type Width,
 } from './shapes';
@@ -64,7 +64,8 @@ type Handle = 'nw' | 'ne' | 'sw' | 'se' | 'n' | 's' | 'e' | 'w' | 'a' | 'b';
 type Gesture =
   /** The pen's side button pressed with the pen in the air: nothing till the tip touches down. */
   | { k: 'air'; id: number }
-  | { k: 'draw'; id: number; pen: boolean; pts: number[]; hl?: boolean; snapped?: Shape; still?: ReturnType<typeof setTimeout> }
+  /** (`ts`: when each point was drawn) */
+  | { k: 'draw'; id: number; pen: boolean; pts: number[]; ts: number[]; hl?: boolean; snapped?: Shape; still?: ReturnType<typeof setTimeout> }
   /** A shape being drawn (a line's: its first end, as it goes). */
   | { k: 'shape'; id: number; from: Pt; raw: Pt; tool: Tool; a?: End; moved: boolean }
   | { k: 'erase'; id: number; last: Pt; hit: boolean }
@@ -593,7 +594,7 @@ export class Sketcher {
     } else if (tool === 'pen' || tool === 'marker') {
       this.sel = [];
       const hl = tool === 'marker';
-      this.g = { k: 'draw', id, pen: type === 'pen' && !hl, pts: [p.x, p.y, this.pressure(e)], hl };
+      this.g = { k: 'draw', id, pen: type === 'pen' && !hl, pts: [p.x, p.y, this.pressure(e)], ts: [e.timeStamp], hl };
       this.draft = { ...inkShape(this.g.pts.slice(), type === 'pen' && !hl, this.style()), ...(hl ? { hl: true as const } : {}) };
     } else if (tool === 'select') this.selectDown(e, p);
     else if (tool === 'text') {
@@ -656,6 +657,7 @@ export class Sketcher {
           const n = g.pts.length;
           if (Math.hypot(q.x - g.pts[n - 3], q.y - g.pts[n - 2]) < 0.6) continue;
           g.pts.push(q.x, q.y, this.pressure(c));
+          g.ts.push(c.timeStamp);
           went = true;
         }
         if (!went) break;
@@ -901,7 +903,7 @@ export class Sketcher {
       case 'draw': {
         clearTimeout(g.still);
         // scratched back and forth over a drawing: it erases what it went over instead of staying
-        if (!g.snapped && !g.hl && this.ed.config.sketch.scratch && this.scratchOut(g.pts, e.pointerType)) {
+        if (!g.snapped && !g.hl && this.ed.config.sketch.scratch && this.scratchOut(g.pts, g.ts, e.pointerType)) {
           this.draft = null;
           break;
         }
@@ -1049,25 +1051,14 @@ export class Sketcher {
   }
 
   /**
-   * A stroke scratched back and forth: what two of its passes or more went over, erased (as the
-   * eraser would along it). (Once isn't enough: handwriting that touches a drawing leaves it be.)
-   * False: not a scratch, or it went over nothing.
+   * A stroke scratched quickly back and forth: what it covers, erased (see scratched).
+   * False: not a scratch, or it covers nothing.
    */
-  private scratchOut(pts: number[], type: string): boolean {
-    const passes = scratchPasses(pts);
+  private scratchOut(pts: number[], ts: number[], type: string): boolean {
+    const passes = scratchPasses(pts, ts);
     if (!passes) return false;
     const list = this.shapes();
-    const find = lookupIn(list);
-    const tol = this.tol(type);
-    const count = new Map<Id, number>();
-    for (const pass of passes) {
-      const path = simplify(pass, 1), hit = new Set<Id>();
-      for (let i = 3; i + 1 < path.length; i += 3) {
-        for (const s of erased(list, { x: path[i - 3], y: path[i - 2] }, { x: path[i], y: path[i + 1] }, tol, find)) hit.add(s.id);
-      }
-      for (const id of hit) count.set(id, (count.get(id) ?? 0) + 1);
-    }
-    const ids = new Set([...count].filter(([, n]) => n >= 2).map(([id]) => id));
+    const ids = new Set(scratched(list, passes, this.tol(type)).map((s) => s.id));
     if (!ids.size) return false;
     this.ed.checkpoint();
     this.write(...without(list, ids));

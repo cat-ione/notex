@@ -63,6 +63,15 @@ describe('a stroke scratched out', () => {
   it('a zigzag along a word is a scratch', () => {
     expect(isScratch(scratch(10, 24, 120, Math.PI / 2))).toBe(true);
   });
+  it('drawn slowly, it is not a scratch (a pause at its end does not count)', () => {
+    const pts = scratch(6, 80, 20), n = pts.length / 3;
+    const at = (msPerPass: number) => Array.from({ length: n }, (_, i) => (i * msPerPass * 6) / (n - 1));
+    expect(isScratch(pts)).toBe(true);
+    expect(scratchPasses(pts, at(90))).not.toBeNull();
+    expect(scratchPasses(pts, at(400))).toBeNull();
+    const paused = at(90).map((t, i) => (i === n - 1 ? t + 2000 : t));
+    expect(scratchPasses(pts, paused)).not.toBeNull();
+  });
   it('its passes, one for each way it went', () => {
     expect(scratchPasses(scratch(6, 80, 20))).toHaveLength(6);
   });
