@@ -6,7 +6,7 @@
 import { DEFAULT_RINGS, type RingContext } from './sketch/ring';
 import { DEFAULT_TEMPLATES } from './templates';
 import { isDesktop } from './files';
-import { SUB_DEFAULTS } from './math/defs';
+import { SUB_DEFAULTS, SUB_GROUPS } from './math/defs';
 
 export type ThemeDef = { base?: string; colors: Record<string, string> };
 
@@ -263,6 +263,60 @@ export function forNote(c: Config, note: object | undefined): Config {
     const v = getPath(note, key);
     if (v !== undefined && typeof v === typeof getPath(c, key)) out = setPath(out, key, v);
   }
+  // substitutions: groups switched, and custom ones added, changed or switched off (false)
+  const { groups, snippets } = noteSubs(note);
+  if (Object.keys(groups).length) out = { ...out, typing: { ...out.typing, substitutions: { ...out.typing.substitutions, ...groups } } };
+  if (Object.keys(snippets.math).length || Object.keys(snippets.text).length) {
+    const over = (all: Record<string, string>, own: Record<string, string | false>) => {
+      const m = { ...all };
+      for (const [k, v] of Object.entries(own)) if (v === false) delete m[k]; else m[k] = v;
+      return m;
+    };
+    out = { ...out, snippets: { math: over(out.snippets.math, snippets.math), text: over(out.snippets.text, snippets.text) } };
+  }
+  return out;
+}
+
+export type SnippetKind = 'math' | 'text';
+/** A note's own substitutions: groups on or off, custom ones (false: one for all notes switched off in it). */
+export type NoteSubs = { groups: Record<string, boolean>; snippets: Record<SnippetKind, Record<string, string | false>> };
+
+/** The substitutions a note sets for itself (only values of the right type). */
+export function noteSubs(note: object | undefined): NoteSubs {
+  const pick = <T,>(o: unknown, ok: (v: unknown) => v is T) =>
+    Object.fromEntries(Object.entries(o && typeof o === 'object' ? o : {}).filter(([, v]) => ok(v))) as Record<string, T>;
+  const bool = (v: unknown): v is boolean => typeof v === 'boolean';
+  const snip = (v: unknown): v is string | false => typeof v === 'string' || v === false;
+  return {
+    groups: pick(getPath(note, 'typing.substitutions'), bool),
+    snippets: { math: pick(getPath(note, 'snippets.math'), snip), text: pick(getPath(note, 'snippets.text'), snip) },
+  };
+}
+
+/** A note's settings with its own substitutions replaced by `subs` (any left empty taken away). */
+export function withNoteSubs<T extends object>(note: T | undefined, subs: NoteSubs): T {
+  const out = { ...(note ?? {}) } as Record<string, unknown>;
+  const typing = { ...((out.typing as object) ?? {}) } as Record<string, unknown>;
+  if (Object.keys(subs.groups).length) typing.substitutions = { ...subs.groups };
+  else delete typing.substitutions;
+  if (Object.keys(typing).length) out.typing = typing;
+  else delete out.typing;
+  const sn = Object.fromEntries((['math', 'text'] as const).filter((k) => Object.keys(subs.snippets[k]).length).map((k) => [k, { ...subs.snippets[k] }]));
+  if (Object.keys(sn).length) out.snippets = sn;
+  else delete out.snippets;
+  return out as T;
+}
+
+/** What changed in a note's own substitutions, in words: `“->”: → → off`, `Greek letters: on → same as all notes`. */
+function subChanges(before: object | undefined, after: object | undefined): string[] {
+  const a = noteSubs(before), b = noteSubs(after);
+  const word = (v: string | boolean | undefined) => (v === undefined ? 'same as all notes' : v === true ? 'on' : v === false ? 'off' : v);
+  const out: string[] = [];
+  for (const id of new Set([...Object.keys(a.groups), ...Object.keys(b.groups)]))
+    if (a.groups[id] !== b.groups[id]) out.push(`${SUB_GROUPS.find((g) => g.id === id)?.label ?? id}: ${word(a.groups[id])} → ${word(b.groups[id])}`);
+  for (const k of ['math', 'text'] as const)
+    for (const t of new Set([...Object.keys(a.snippets[k]), ...Object.keys(b.snippets[k])]))
+      if (a.snippets[k][t] !== b.snippets[k][t]) out.push(`“${t}”: ${word(a.snippets[k][t])} → ${word(b.snippets[k][t])}`);
   return out;
 }
 
@@ -284,7 +338,10 @@ export function showSetting(key: NoteKey, v: unknown): string {
 
 /** What changed between two sets of a note's own settings, in words: `text size: 17px → same as all notes`. */
 export function settingChanges(before: object | undefined, after: object | undefined): string[] {
-  return NOTE_KEYS.filter((k) => getPath(before, k) !== getPath(after, k)).map(
-    (k) => `${NOTE_LABEL[k]}: ${showSetting(k, getPath(before, k))} → ${showSetting(k, getPath(after, k))}`,
-  );
+  return [
+    ...NOTE_KEYS.filter((k) => getPath(before, k) !== getPath(after, k)).map(
+      (k) => `${NOTE_LABEL[k]}: ${showSetting(k, getPath(before, k))} → ${showSetting(k, getPath(after, k))}`,
+    ),
+    ...subChanges(before, after),
+  ];
 }

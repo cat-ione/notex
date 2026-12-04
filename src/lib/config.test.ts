@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { allThemes, configToText, DEFAULT_CONFIG, forNote, getPath, parseConfig, setPath, settingChanges, withDefaults } from './config';
+import { allThemes, configToText, DEFAULT_CONFIG, forNote, getPath, noteSubs, parseConfig, setPath, settingChanges, withDefaults, withNoteSubs } from './config';
 
 describe('config', () => {
   it('fills in missing fields from defaults', () => {
@@ -46,6 +46,31 @@ describe("a note's own settings", () => {
     expect(s).toEqual({ typing: { autoMath: false } });
     expect(getPath(s, 'typing.autoMath')).toBe(false);
     expect(setPath(s, 'typing.autoMath', undefined)).toEqual({});
+  });
+});
+
+describe("a note's own substitutions", () => {
+  it('switch groups and add, change or switch off custom ones over those for all notes', () => {
+    const c = forNote(DEFAULT_CONFIG, { typing: { substitutions: { greek: !DEFAULT_CONFIG.typing.substitutions.greek } }, snippets: { text: { '->': '⟶', '=>': false, '...': '…' }, math: { RR: '\mathbb{R}' } } });
+    expect(c.typing.substitutions.greek).toBe(!DEFAULT_CONFIG.typing.substitutions.greek);
+    expect(c.typing.substitutions.symbols).toBe(DEFAULT_CONFIG.typing.substitutions.symbols);
+    expect(c.snippets.text).toEqual({ '->': '⟶', '<-': '←', '...': '…' });
+    expect(c.snippets.math).toEqual({ RR: '\mathbb{R}' });
+    expect(DEFAULT_CONFIG.snippets.text['=>']).toBe('⇒');
+  });
+  it('only values of the right type', () => {
+    expect(noteSubs({ typing: { substitutions: { greek: 'yes' } }, snippets: { text: { a: 3, b: true, c: 'x' } } })).toEqual({ groups: {}, snippets: { math: {}, text: { c: 'x' } } });
+  });
+  it('kept beside the other settings, and taken away with nothing left behind', () => {
+    const s = withNoteSubs({ fontSize: 17, typing: { autoMath: false } }, { groups: { greek: true }, snippets: { math: {}, text: { '->': false } } });
+    expect(s).toEqual({ fontSize: 17, typing: { autoMath: false, substitutions: { greek: true } }, snippets: { text: { '->': false } } });
+    expect(withNoteSubs(s, { groups: {}, snippets: { math: {}, text: {} } })).toEqual({ fontSize: 17, typing: { autoMath: false } });
+  });
+  it('say in words what changed', () => {
+    expect(settingChanges({ snippets: { text: { '->': '⟶' } } }, { typing: { substitutions: { greek: true } }, snippets: { text: { '->': false } } })).toEqual([
+      'greek letters: same as all notes → on',
+      '“->”: ⟶ → off',
+    ]);
   });
 });
 

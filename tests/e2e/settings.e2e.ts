@@ -1,5 +1,5 @@
 // Settings for all notes and a note's own: the two tabs of the settings panel.
-import { test, expect, open, fresh, ed } from './helpers';
+import { test, expect, open, fresh, ed, type, text } from './helpers';
 import type { Page } from '@playwright/test';
 
 test.beforeEach(async ({ page }) => {
@@ -70,4 +70,66 @@ test('three tabs: the app, all notes, this note; tab goes round them, shift+tab 
   await page.keyboard.press('Shift+Tab');
   await expect(page.locator('.scrim .tab.on')).toHaveText('this note');
   await expect(row(page, 'toolbar')).toHaveCount(0);
+});
+
+test('substitutions are in both tabs, for all notes and for this note, and not the app’s', async ({ page }) => {
+  await page.keyboard.press('Control+,');
+  await expect(row(page, 'substitutions…')).toHaveCount(1);
+  await page.keyboard.press('Tab');
+  await expect(page.locator('.scrim .tab.on')).toHaveText('this note');
+  await expect(row(page, 'substitutions…')).toHaveCount(1);
+  await page.keyboard.press('Tab');
+  await expect(page.locator('.scrim .tab.on')).toHaveText('app');
+  await expect(row(page, 'substitutions…')).toHaveCount(0);
+});
+
+test('a substitution for all notes switched off in this note: typed as it is here, still made in another note', async ({ page }) => {
+  await page.keyboard.press('Control+,');
+  await page.locator('.scrim .tab', { hasText: 'this note' }).click();
+  await row(page, 'substitutions…').click();
+  await expect(page.locator('.scrim .tab.on')).toHaveText('this note');
+  const arrow = page.locator('.scrim .row', { has: page.locator('.trigger', { hasText: /^->$/ }) });
+  // (as all notes have it: faded, and switched in place of removed)
+  await expect(arrow).toHaveClass(/inherited/);
+  await arrow.locator('.switch').click();
+  await expect(arrow.locator('.switch')).toHaveText('off');
+  expect(await ed(page, (e) => [e.doc.settings, e.globalConfig.snippets.text['->']])).toEqual([{ snippets: { text: { '->': false } } }, '→']);
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  // undone as an edit
+  await page.keyboard.press('Control+z');
+  await expect.poll(() => ed(page, (e) => e.doc.settings)).toBeUndefined();
+  await page.keyboard.press('Control+y');
+  await expect.poll(() => ed(page, (e) => e.doc.settings)).toEqual({ snippets: { text: { '->': false } } });
+  await type(page, 'a -> b');
+  expect(await text(page)).toBe('a -> b');
+  await fresh(page);
+  await type(page, 'a -> b');
+  expect(await text(page)).toBe('a → b');
+});
+
+test('a substitution added in this note works only in it, and a group switched for it alone', async ({ page }) => {
+  await page.keyboard.press('Control+,');
+  await page.locator('.scrim .tab', { hasText: 'this note' }).click();
+  await row(page, 'substitutions…').click();
+  await page.locator('.scrim .form .kind').click(); // (math → text)
+  await page.locator('.scrim .form input.trigger').fill('iff');
+  await page.locator('.scrim .form input.to').fill('if and only if');
+  await page.keyboard.press('Enter');
+  const greek = page.locator('.scrim .row', { has: page.locator('.label', { hasText: /^greek letters$/ }) });
+  const was = await ed(page, (e) => e.globalConfig.typing.substitutions.greek);
+  await greek.click();
+  await expect(greek).not.toHaveClass(/inherited/);
+  expect(await ed(page, (e) => [e.config.typing.substitutions.greek, e.globalConfig.typing.substitutions.greek, e.config.snippets.text.iff, e.globalConfig.snippets.text.iff])).toEqual([!was, was, 'if and only if', undefined]);
+  // tab: the same page for all notes, where neither is
+  await page.locator('.scrim .tab', { hasText: 'all notes' }).click();
+  await expect(page.locator('.scrim .row .trigger', { hasText: /^iff$/ })).toHaveCount(0);
+  await expect(greek.locator('.switch')).toHaveText(was ? 'on' : 'off');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await type(page, 'a iff b');
+  expect(await text(page)).toBe('a if and only if b');
+  await fresh(page);
+  await type(page, 'a iff b');
+  expect(await text(page)).toBe('a iff b');
 });

@@ -4,7 +4,7 @@
   import { cubicOut } from 'svelte/easing';
   import { mouseMoved } from '$lib/geom';
   import type { Editor } from '$lib/editor.svelte';
-  import { allThemes, configToText, DEFAULT_CONFIG, getPath, NOTE_LABEL, openConfigExternally, setPath, showSetting, type NoteKey } from '$lib/config';
+  import { allThemes, configToText, DEFAULT_CONFIG, getPath, NOTE_LABEL, noteSubs, openConfigExternally, setPath, showSetting, type NoteKey, type NoteSubs, type SnippetKind } from '$lib/config';
   import { SUB_GROUPS } from '$lib/math/defs';
   import { isDesktop } from '$lib/files';
   import { ringOf, ringOptions, DEFAULT_RINGS, RING_CONTEXTS, RING_ITEMS, type RingContext, type RingId } from '$lib/sketch/ring';
@@ -17,8 +17,22 @@
 
   const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n));
   const cycle = <T,>(all: readonly T[], v: T, d: number) => all[(all.indexOf(v) + d + all.length) % all.length];
-  const onCount = () => SUB_GROUPS.filter((g) => ed.globalConfig.typing.substitutions[g.id]).length;
-  const mineCount = () => Object.keys(ed.globalConfig.snippets.math).length + Object.keys(ed.globalConfig.snippets.text).length;
+  /** The substitutions row, for all notes or this note: how many groups are on and how many custom ones there are. */
+  const subsRow = (note: boolean): Row => {
+    const c = () => (note ? ed.config : ed.globalConfig);
+    return {
+      label: 'substitutions…',
+      tip: note
+        ? 'Text replaced as you type in this note, like -> with →. Switch groups of built-in substitutions on or off just for this note, or add ones of its own; the rest are the same as all notes.'
+        : 'Text replaced as you type, like -> with →. Turn groups of built-in substitutions on or off, and add your own. A note can change these for itself (the "this note" tab).',
+      act: () => openSubs(),
+      hint: () => {
+        const n = `${SUB_GROUPS.filter((g) => c().typing.substitutions[g.id]).length} on, ${Object.keys(c().snippets.math).length + Object.keys(c().snippets.text).length} custom`;
+        const changed = note && Object.keys(ns.groups).length + Object.keys(ns.snippets.math).length + Object.keys(ns.snippets.text).length > 0;
+        return changed ? `${n}, changed here` : n;
+      },
+    };
+  };
 
   /** A setting a note can set for itself too: its next value either way (its name and how it shows: config.ts). */
   type Setting = { key: NoteKey; tip: string; step: (v: any, d: 1 | -1) => unknown };
@@ -51,6 +65,7 @@
     value: () => showSetting(s.key, getPath(ed.globalConfig, s.key)),
     change: (d) => ed.updateConfig(setPath(ed.globalConfig, s.key, s.step(getPath(ed.globalConfig, s.key), d))),
   }));
+  allRows.push(subsRow(false));
 
   // the app: how it looks and works whatever note is open (no note sets these)
   const appRows: Row[] = [
@@ -127,7 +142,6 @@
       change: () => ed.updateConfig({ suggestSources: !ed.globalConfig.suggestSources }),
     },
     { label: 'show tips', tip: 'Now and then, a short tip in the status bar about a faster way to do what you just did. Each tip shows at most twice.', value: () => (ed.globalConfig.tips ? 'on' : 'off'), change: () => ed.updateConfig({ tips: !ed.globalConfig.tips }) },
-    { label: 'substitutions…', tip: 'Text replaced as you type, like -> with →. Turn groups of built-in substitutions on or off, and add your own.', act: () => openSubs(), hint: () => `${onCount()} on, ${mineCount()} custom` },
     { label: 'edit config file…', tip: 'All settings as JSON, including custom themes and extra CSS.', act: () => openEditor(), hint: 'themes, css' },
     ...(isDesktop()
       ? [{ label: 'open config in external editor', tip: 'Open the config file in your default editor. Changes apply when you come back to notex.', act: async () => { const p = await openConfigExternally(); if (p) ed.flash(`opened ${p}`); }, hint: '' } as Row]
@@ -144,6 +158,7 @@
     change: (d) => ed.setNoteSetting(s.key, s.step(getPath(ed.config, s.key), d)),
     reset: () => own(s) !== undefined && ed.setNoteSetting(s.key, undefined),
   }));
+  noteRows.push(subsRow(true));
   const TABS = [
     { id: 'app', name: 'app', rows: appRows },
     { id: 'all', name: 'all notes', rows: allRows },
@@ -156,12 +171,28 @@
   let error = $state('');
   let area: HTMLTextAreaElement | undefined = $state();
 
-  // ── substitutions ──
-  type Kind = 'math' | 'text';
-  type Mine = { kind: Kind; trigger: string; to: string };
+  // ── substitutions: for all notes, or this note's own over them ──
+  type Kind = SnippetKind;
+  /** A custom one; in a note, `own` it's the note's, else one for all notes (`off`: switched off in it). */
+  type Mine = { kind: Kind; trigger: string; to: string; own?: boolean; off?: boolean };
+  const forNoteOnly = $derived(ed.settingsTab === 'note');
+  const ns = $derived(noteSubs(ed.doc.settings));
   const mine = $derived<Mine[]>(
-    (['math', 'text'] as const).flatMap((kind) => Object.entries(ed.globalConfig.snippets[kind]).map(([trigger, to]) => ({ kind, trigger, to }))),
+    (['math', 'text'] as const).flatMap((kind) => {
+      const all = ed.globalConfig.snippets[kind];
+      if (!forNoteOnly) return Object.entries(all).map(([trigger, to]) => ({ kind, trigger, to }));
+      const own = ns.snippets[kind];
+      return [...new Set([...Object.keys(all), ...Object.keys(own)])].flatMap((trigger): Mine[] => {
+        const v = own[trigger];
+        if (typeof v === 'string') return [{ kind, trigger, to: v, own: true }];
+        return all[trigger] === undefined ? [] : [{ kind, trigger, to: all[trigger], off: v === false }];
+      });
+    }),
   );
+  /** A copy of the note's own substitutions, to change and set. */
+  const nsCopy = (): NoteSubs => ({ groups: { ...ns.groups }, snippets: { math: { ...ns.snippets.math }, text: { ...ns.snippets.text } } });
+  /** Whether a group is on in the substitutions shown (this note's, or all notes'). */
+  const groupOn = (id: string) => !!(forNoteOnly ? ed.config : ed.globalConfig).typing.substitutions[id];
   // the list: the groups, your own, then the "add" line
   const subCount = $derived(SUB_GROUPS.length + mine.length + 1);
   let subSel = $state(0);
@@ -181,7 +212,36 @@
 
   function toggleGroup(id: string) {
     const s = ed.globalConfig.typing.substitutions;
-    ed.updateConfig({ typing: { ...ed.globalConfig.typing, substitutions: { ...s, [id]: !s[id] } } });
+    if (!forNoteOnly) return ed.updateConfig({ typing: { ...ed.globalConfig.typing, substitutions: { ...s, [id]: !s[id] } } });
+    // (the note's own, unless it's what all notes have)
+    const n = nsCopy(), on = !groupOn(id);
+    if (on === !!s[id]) delete n.groups[id];
+    else n.groups[id] = on;
+    ed.setNoteSubs(n);
+  }
+
+  /** In a note: a custom one for all notes switched off in it, or on again. */
+  function toggleMine(m: Mine) {
+    if (!forNoteOnly || m.own) return;
+    const n = nsCopy();
+    if (m.off) delete n.snippets[m.kind][m.trigger];
+    else n.snippets[m.kind][m.trigger] = false;
+    ed.setNoteSubs(n);
+  }
+
+  /** In a note: a group back to what all notes have. */
+  function resetGroup(id: string) {
+    if (!forNoteOnly || ns.groups[id] === undefined) return;
+    const n = nsCopy();
+    delete n.groups[id];
+    ed.setNoteSubs(n);
+  }
+
+  /** Substitutions for all notes, or this note's own. */
+  function showSubsFor(note: boolean) {
+    ed.settingsTab = note ? 'note' : 'all';
+    editing = null;
+    subSel = Math.min(subSel, subCount - 1);
   }
 
   async function startForm(m: Mine | null) {
@@ -204,18 +264,33 @@
     if (!trigger) return void ((formError = 'enter a trigger'), triggerEl?.focus());
     if (/\s/.test(trigger)) return void ((formError = "triggers can't contain spaces"), triggerEl?.focus());
     if (!form.to) return void ((formError = 'enter a replacement'), toEl?.focus());
-    const sn = withoutOld(ed.globalConfig.snippets, editing);
-    sn[form.kind][trigger] = form.to;
-    ed.updateConfig({ snippets: sn });
-    ed.flash('substitution saved');
+    if (forNoteOnly) {
+      // the note's own (a changed one for all notes too); the one it replaces goes if it was the note's
+      const n = nsCopy();
+      if (editing?.own) delete n.snippets[editing.kind][editing.trigger];
+      if (ed.globalConfig.snippets[form.kind][trigger] === form.to) delete n.snippets[form.kind][trigger];
+      else n.snippets[form.kind][trigger] = form.to;
+      ed.setNoteSubs(n);
+    } else {
+      const sn = withoutOld(ed.globalConfig.snippets, editing);
+      sn[form.kind][trigger] = form.to;
+      ed.updateConfig({ snippets: sn });
+    }
+    ed.flash(forNoteOnly ? 'substitution saved in this note' : 'substitution saved');
     editing = null;
     form = { kind: form.kind, trigger: '', to: '' };
     formError = '';
     triggerEl?.focus();
   }
 
+  /** Take one away: for all notes, or the note's own (one for all notes is switched off in it instead). */
   function remove(m: Mine) {
-    ed.updateConfig({ snippets: withoutOld(ed.globalConfig.snippets, m) });
+    if (forNoteOnly) {
+      if (!m.own) return toggleMine(m);
+      const n = nsCopy();
+      delete n.snippets[m.kind][m.trigger];
+      ed.setNoteSubs(n);
+    } else ed.updateConfig({ snippets: withoutOld(ed.globalConfig.snippets, m) });
     if (same(editing, m)) editing = null;
     subSel = Math.min(subSel, subCount - 2);
   }
@@ -322,10 +397,11 @@
       case 'Escape': ed.settingsView = 'main'; break;
       case 'ArrowDown': subSel = (subSel + 1) % subCount; break;
       case 'ArrowUp': subSel = (subSel - 1 + subCount) % subCount; break;
-      case 'ArrowLeft': case 'ArrowRight': case ' ': if (g) toggleGroup(g.id); break;
+      case 'ArrowLeft': case 'ArrowRight': case ' ': if (g) toggleGroup(g.id); else if (m) toggleMine(m); break;
       case 'Enter': g ? toggleGroup(g.id) : startForm(m ?? null); break;
-      case 'Delete': case 'Backspace': if (m) remove(m); break;
+      case 'Delete': case 'Backspace': if (g) resetGroup(g.id); else if (m) remove(m); break;
       case 'a': case 'n': startForm(null); break;
+      case 'Tab': showSubsFor(!forNoteOnly); break;
       default: return;
     }
     e.preventDefault();
@@ -427,27 +503,47 @@
       </div>
       <div class="foot" class:hidden={ed.input === 'mouse'}>↑↓ choose · ←→ in or out · alt+↑↓ move · tab {RING_CONTEXTS.find((c) => c.id === cycle(RING_CONTEXTS.map((x) => x.id), ringCtx, 1))!.label} · esc back</div>
     {:else if ed.settingsView === 'subs'}
-      <div class="title">
+      <div class="title tabs">
         <button class="back" onclick={() => (ed.settingsView = 'main')} data-tip="back to settings" aria-label="back to settings">‹</button>
-        substitutions <span>· replace text as you type</span>
+        substitutions
+        <span class="tab-row" role="tablist">
+          <button role="tab" class="tab" class:on={!forNoteOnly} aria-selected={!forNoteOnly} data-tip="Substitutions in every note" onclick={() => showSubsFor(false)}>all notes</button>
+          <button role="tab" class="tab" class:on={forNoteOnly} aria-selected={forNoteOnly} data-tip="Substitutions in this note only, saved with it" onclick={() => showSubsFor(true)}>this note</button>
+        </span>
       </div>
+      {#if forNoteOnly}<div class="intro">Changes here apply only to this note and are saved with it. Faded ones are the same as all notes.</div>{/if}
       <div class="section">built-in <span>· math</span></div>
       {#each SUB_GROUPS as g, i}
-        {@const on = !!ed.globalConfig.typing.substitutions[g.id]}
-        <div class="row" class:sel={i === subSel} data-tip={g.desc} onmouseenter={() => (subSel = i)} onclick={() => toggleGroup(g.id)}>
+        {@const on = groupOn(g.id)}
+        {@const own = forNoteOnly && ns.groups[g.id] !== undefined}
+        <div class="row" class:sel={i === subSel} class:inherited={forNoteOnly && !own} data-tip={g.desc} onmouseenter={() => (subSel = i)} onclick={() => toggleGroup(g.id)}>
           <span class="label">{g.label}</span>
           <span class="example">{g.example}</span>
+          {#if own}<button class="reset" tabindex="-1" data-tip="use the setting for all notes" aria-label="{g.label}: use the setting for all notes" onclick={(e) => { e.stopPropagation(); resetGroup(g.id); }}>↺</button>{/if}
           <span class="switch" class:on>{on ? 'on' : 'off'}</span>
         </div>
       {/each}
       <div class="section">custom</div>
       {#each mine as m, j (m.kind + m.trigger)}
         {@const i = SUB_GROUPS.length + j}
-        <div class="row" class:sel={i === subSel} class:editing={same(editing, m)} data-tip={m.kind === 'math' ? 'In math, typing this inserts the LaTeX on the right. Click to edit.' : 'In text, typing this inserts the text on the right. Click to edit.'} onmouseenter={() => (subSel = i)} onclick={() => startForm(m)}>
+        {@const shared = forNoteOnly && !m.own}
+        <div
+          class="row"
+          class:sel={i === subSel}
+          class:editing={same(editing, m)}
+          class:inherited={shared}
+          data-tip={(m.kind === 'math' ? 'In math, typing this inserts the LaTeX on the right.' : 'In text, typing this inserts the text on the right.') + (shared ? ' Set for all notes: click to change it for this note, or switch it off here.' : ' Click to edit.')}
+          onmouseenter={() => (subSel = i)}
+          onclick={() => startForm(m)}
+        >
           <span class="kind">{m.kind}</span>
-          <span class="trigger">{m.trigger}</span>
-          <span class="to">{m.to}</span>
-          <button class="del" tabindex="-1" data-tip="remove" aria-label="remove" onclick={(e) => { e.stopPropagation(); remove(m); }}>×</button>
+          <span class="trigger" class:off={m.off}>{m.trigger}</span>
+          <span class="to" class:off={m.off}>{m.to}</span>
+          {#if shared}
+            <button class="switch" class:on={!m.off} tabindex="-1" data-tip={m.off ? 'switch on in this note' : 'switch off in this note'} aria-label="{m.trigger}: {m.off ? 'switch on' : 'switch off'} in this note" onclick={(e) => { e.stopPropagation(); toggleMine(m); }}>{m.off ? 'off' : 'on'}</button>
+          {:else}
+            <button class="del" tabindex="-1" data-tip="remove" aria-label="remove" onclick={(e) => { e.stopPropagation(); remove(m); }}>×</button>
+          {/if}
         </div>
       {/each}
       <!-- svelte-ignore a11y_click_events_have_key_events -->
@@ -465,8 +561,9 @@
       </div>
       {#if formError}<div class="error inset" transition:fly={{ y: -4, duration: 150 }}>{formError}</div>{/if}
       <div class="foot" class:hidden={ed.input === 'mouse'}>
-        {#if subSel < SUB_GROUPS.length}↑↓ choose · ←→ switch · a add · esc back
-        {:else if subSel < subCount - 1}↑↓ choose · ⏎ edit · del remove · esc back
+        {#if subSel < SUB_GROUPS.length}↑↓ choose · ←→ switch{#if forNoteOnly} · del same as all notes{/if} · a add · tab {forNoteOnly ? 'all notes' : 'this note'} · esc back
+        {:else if subSel < subCount - 1 && forNoteOnly && !mine[subSel - SUB_GROUPS.length]?.own}↑↓ choose · ←→ switch · ⏎ change here · tab all notes · esc back
+        {:else if subSel < subCount - 1}↑↓ choose · ⏎ edit · del remove · tab {forNoteOnly ? 'all notes' : 'this note'} · esc back
         {:else}⏎ add · esc done{/if}
       </div>
     {:else}
@@ -571,6 +668,10 @@
   }
   .row.sel .label { color: var(--accent); }
   .row.editing { opacity: 0.45; }
+  /* (in a note: one that's the same as all notes) */
+  .row.inherited:not(.sel) .label, .row.inherited .trigger, .row.inherited .to, .row.inherited .switch.on { color: var(--muted); }
+  .off { text-decoration: line-through; }
+  button.switch { background: none; border: none; font: inherit; cursor: pointer; padding: 0; }
   .label { white-space: nowrap; }
   .example { flex: 1; color: var(--muted); text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .switch { width: 3ch; text-align: right; color: var(--muted); }
@@ -643,6 +744,9 @@
     padding: 0 4px;
   }
   .value button:hover { color: var(--accent); }
+  /* (a substitution group the note sets itself: back to all notes) */
+  .row > .reset { background: none; border: none; color: var(--muted); font: inherit; cursor: pointer; padding: 0 4px; }
+  .row > .reset:hover { color: var(--accent); }
   /* this note: a setting it doesn't set itself, as all notes have it (faded) */
   .value.inherited { color: var(--muted); }
   /* the tabs: all notes, this note */

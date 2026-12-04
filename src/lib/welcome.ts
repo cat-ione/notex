@@ -281,7 +281,7 @@ export function welcomeDoc(): Doc {
       P('\\export copies the note as LaTeX, drawings included, and \\markdown saves it as Markdown. You can also open .md and .tex files as notes.', 'li'),
 
       P('Make it yours', 'h2'),
-      P('Ctrl+, opens the settings, with themes (midnight, phosphor and paper), text size, page width, and which replacements happen as you type. Tab switches between app settings, settings for all notes, and settings for this note, which are saved with it. Press Delete on a note setting to make it match all notes again.', 'li'),
+      P('Ctrl+, opens the settings, with themes (midnight, phosphor and paper), text size, page width, and which replacements happen as you type (for all notes, or just this note). Tab switches between app settings, settings for all notes, and settings for this note, which are saved with it. Press Delete on a note setting to make it match all notes again.', 'li'),
       P('Ctrl+Shift+F turns on focus mode, which hides the toolbars and fades every paragraph except the one you’re writing. Press it again to turn it off.', 'li'),
       P('Alt+Shift+Z turns on screen reader support, which reads the letter, word or line at the cursor as you type and move, and reads formulas in words.', 'li'),
       P('Every setting is also in a config file you can edit, along with your own themes, snippets and CSS.', 'li'),

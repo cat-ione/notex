@@ -2578,6 +2578,14 @@ export class Editor {
     this.touch();
   }
 
+  /** Set the note's own substitutions (groups on or off, custom ones), undone as an edit. */
+  setNoteSubs(subs: C.NoteSubs) {
+    this.checkpoint();
+    const s = C.withNoteSubs(this.doc.settings, subs);
+    this.doc.settings = Object.keys(s).length ? s : undefined;
+    this.touch();
+  }
+
   /** Switch a note's setting to `value`: the note's own, unless that's what all notes have. */
   switchNoteSetting(key: C.NoteKey, value: unknown) {
     this.setNoteSetting(key, value === C.getPath(this.globalConfig, key) ? undefined : value);
