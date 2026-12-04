@@ -11,7 +11,7 @@ import { block, type Block, type Id } from '../model';
 import { INKS } from '../marks';
 import { getPath } from '../config';
 import { renderLabel } from '../labels';
-import { recognize, scratchPasses } from './recognize';
+import { outline, recognize, scratchPasses } from './recognize';
 import { defsKey, isPlot3d, parsePlot, plotGeometry, rangeLine, VIEW, withRanges, zoom3d } from './plot';
 import { followGraphs, type GraphView } from './ongraph';
 import {
@@ -28,7 +28,7 @@ export type Target = { kind: 'free' } | { kind: 'block'; id: Id };
 export const TOOLS: { tool: Tool; key: string; num: string; desc: string }[] = [
   { tool: 'select', key: 'v', num: '1', desc: 'select and move' },
   { tool: 'pen', key: 'p', num: '7', desc: 'pen (hold still at the end to straighten)' },
-  { tool: 'marker', key: 'h', num: '9', desc: 'highlighter' },
+  { tool: 'marker', key: 'h', num: '9', desc: 'highlighter (hold still at the end to straighten)' },
   { tool: 'line', key: 'l', num: '6', desc: 'line' },
   { tool: 'arrow', key: 'a', num: '5', desc: 'arrow' },
   { tool: 'rect', key: 'r', num: '2', desc: 'box' },
@@ -665,7 +665,7 @@ export class Sketcher {
         if (g.snapped && Math.hypot(p.x - g.pts[g.pts.length - 3], p.y - g.pts[g.pts.length - 2]) < 6) break;
         g.snapped = undefined;
         clearTimeout(g.still);
-        if (!g.hl && this.ed.config.sketch.straighten) g.still = setTimeout(() => this.straighten(g), HOLD_MS);
+        if (this.ed.config.sketch.straighten) g.still = setTimeout(() => this.straighten(g), HOLD_MS);
         this.draft = { ...(this.draft as Shape), pts: g.pts.slice() } as Shape;
         break;
       }
@@ -982,7 +982,9 @@ export class Sketcher {
     const r = recognize(g.pts);
     if (!r) return;
     const st = this.style();
-    if (r.k === 'line') {
+    // (the highlighter: still a highlighter's stroke, along the shape, its ends joined to nothing)
+    if (g.hl) g.snapped = { ...inkShape(outline(r), false, st), hl: true as const };
+    else if (r.k === 'line') {
       // (its ends snap to the lines and boxes they're on or near)
       const a = this.endFor(r.a, 'pen', {});
       g.snapped = lineShape(a, this.endFor(r.b, 'pen', {}, new Set(), a.to), 'none', st);

@@ -96,7 +96,7 @@
       ['two fingers on a graph', 'pinch to zoom the graph and drag to pan it, drawing or not (the page stays as it is)'],
       ['zoom  pan (ring menu)', 'with only the pen: open the ring over a graph and pick zoom, then drag round the dial, clockwise to zoom in and the other way to zoom out; or pick pan and drag the graph; tap to finish'],
       ['draw on a graph', 'what you draw inside a graph (strokes, lines, arrows, and boxes or text that fit inside it) moves with it when you zoom, pan, move or resize it, and is cut off at its edge; the eraser erases it but never the graph (select the graph and press delete for that); after you type a graph’s formulas with the pen in hand, the pen is ready to draw on it'],
-      ['hold the pen still', 'at the end of a rough line, box, circle or diamond to straighten it (hold to straighten in settings turns it off)'],
+      ['hold the pen still', 'at the end of a rough line, box, circle or diamond to straighten it, with the highlighter too (hold to straighten in settings turns it off)'],
       ['scribble over a drawing', 'quickly back and forth, to erase what it covers (a slow scribble, or one over nothing, stays; turn it off in settings, drawing & pen, scratch out to erase)'],
       ['drag  /  tap', 'drag to draw, or tap for a box of the default size (hold alt, or turn on snap to the grid, to snap to a grid)'], ['enter', 'label the selected box or arrow, or a new box'],
       ['ctrl+← → ↑ ↓', 'add a box beside this one, connected by an arrow (works while typing a label too)'],

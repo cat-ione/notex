@@ -1075,6 +1075,19 @@ test('the highlighter: wide, see-through strokes', async ({ page }) => {
   expect(Number(await page.locator('.note-ink path.hl').getAttribute('stroke-width'))).toBeGreaterThan(10);
 });
 
+test('the highlighter held still at the end of a rough line straightens it, and it stays a highlight', async ({ page }) => {
+  await type(page, 'highlight these words');
+  await page.keyboard.press('Control+Shift+d');
+  await page.keyboard.press('h');
+  const t = (await page.locator('.block').first().boundingBox())!;
+  const y = t.y + t.height / 2;
+  await held(page, line(t.x + 5, y, t.x + 150, y + 3, 20).map(([x, y], i) => [x, y + (i % 2 ? 2 : -2), 0.5] as P));
+  const [s] = await ink(page);
+  expect(s).toMatchObject({ k: 'ink', hl: true });
+  expect(s.pts.length).toBe(6);
+  await expect(page.locator('.note-ink path.hl')).toHaveCount(1);
+});
+
 test('on the note, a line joined to a deleted box lets go too', async ({ page }) => {
   await type(page, 'notes');
   await page.keyboard.press('Control+Shift+d');

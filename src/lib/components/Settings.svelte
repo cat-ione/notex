@@ -135,7 +135,7 @@
       change: (d) => ed.updateConfig({ sketch: { ...ed.globalConfig.sketch, touch: cycle(['auto', 'draw', 'scroll'] as const, ed.globalConfig.sketch.touch, d) } }),
     },
     flag('pen pressure', 'drawing', 'On: pressing harder with the pen draws a thicker line. Off: the pen draws an even line, as a mouse does.', 'sketch.pressure'),
-    flag('hold to straighten', 'drawing', 'On: holding the pen still at the end of a rough line, box, circle or diamond straightens it. Off: what you draw stays as drawn.', 'sketch.straighten'),
+    flag('hold to straighten', 'drawing', 'On: holding the pen still at the end of a rough line, box, circle or diamond straightens it. With the highlighter, the stroke straightens and stays a highlight. Off: what you draw stays as drawn.', 'sketch.straighten'),
     flag('scratch out to erase', 'drawing', 'On: scribbling quickly back and forth over a drawing with the pen erases the strokes it covers. A long stroke it only crosses stays, and so does a slow scribble or one over nothing. Off: a scribble is drawn like any other stroke.', 'sketch.scratch'),
     flag('finger taps undo', 'drawing', 'On: tapping two fingers undoes, and three fingers redoes, as in drawing apps. Off: taps do nothing.', 'sketch.fingerTaps'),
     flag('eraser taps undo', 'drawing', 'On: tapping the pen’s eraser button twice undoes, and each tap after that undoes once more. Off: a tap only goes back to the pen.', 'sketch.eraserTaps'),

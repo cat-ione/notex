@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { recognize, scratchPasses } from './recognize';
+import { outline, recognize, scratchPasses } from './recognize';
 
 /** Points along a path, a little shaky, with a pressure. */
 const path = (f: (t: number) => [number, number], n = 60, shake = 1.5) =>
@@ -94,5 +94,16 @@ describe('a stroke scratched out', () => {
     expect(isScratch(path((t) => [10 + 200 * t, 50 + 30 * t]))).toBe(false);
     expect(isScratch(path((t) => [100 + 80 * Math.cos(t * 2 * Math.PI), 60 + 40 * Math.sin(t * 2 * Math.PI)]))).toBe(false);
     expect(isScratch(path((t) => [t * 300, Math.sin(t * 20) * 8], 200))).toBe(false);
+  });
+});
+
+describe('a recognized shape as a stroke', () => {
+  it('a line is its two ends, a box its corners round to where it began, an ellipse a closed loop', () => {
+    expect(outline({ k: 'line', a: { x: 1, y: 2 }, b: { x: 30, y: 2 } })).toEqual([1, 2, 0.5, 30, 2, 0.5]);
+    expect(outline({ k: 'rect', box: { x: 0, y: 0, w: 10, h: 5 } })).toEqual([0, 0, 0.5, 10, 0, 0.5, 10, 5, 0.5, 0, 5, 0.5, 0, 0, 0.5]);
+    const e = outline({ k: 'ellipse', box: { x: 0, y: 0, w: 20, h: 10 } });
+    expect(e.slice(0, 2)).toEqual([20, 5]);
+    expect(e.at(-3)).toBeCloseTo(20);
+    expect(e.at(-2)).toBeCloseTo(5);
   });
 });

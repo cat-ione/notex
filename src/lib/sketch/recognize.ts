@@ -111,3 +111,18 @@ export function scratchPasses(pts: number[], times?: number[]): number[][] | nul
   }
   return spans.map(([a, b]) => pts.slice(a * 3, b * 3 + 3));
 }
+
+/**
+ * A recognized shape as a stroke's points (x, y, pressure): a straight line, a box's or a
+ * diamond's corners round, an ellipse in short steps. (A highlighter's stroke straightened
+ * stays a stroke, so it keeps a highlighter's look.)
+ */
+export function outline(r: Recognized): number[] {
+  const at = (ps: Pt[]) => ps.flatMap((p) => [p.x, p.y, 0.5]);
+  if (r.k === 'line') return at([r.a, r.b]);
+  const { x, y, w, h } = r.box;
+  if (r.k === 'rect') return at([{ x, y }, { x: x + w, y }, { x: x + w, y: y + h }, { x, y: y + h }, { x, y }]);
+  if (r.k === 'diamond') return at([{ x: x + w / 2, y }, { x: x + w, y: y + h / 2 }, { x: x + w / 2, y: y + h }, { x, y: y + h / 2 }, { x: x + w / 2, y }]);
+  const n = 48;
+  return at(Array.from({ length: n + 1 }, (_, i) => ({ x: x + w / 2 + (w / 2) * Math.cos((i / n) * 2 * Math.PI), y: y + h / 2 + (h / 2) * Math.sin((i / n) * 2 * Math.PI) })));
+}
