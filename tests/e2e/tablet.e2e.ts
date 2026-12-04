@@ -81,7 +81,7 @@ test('the ring’s bubbles: the one hovered swells and pushes its neighbours asi
   await expect(page.locator('.radial .middle')).toHaveText(mid);
 });
 
-test('the side button tapped on a shape: it’s picked, and the ring says what can be done to it', async ({ page }) => {
+test('the side button tapped on a shape: it’s picked, and the ring says what it is and what can be done to it', async ({ page }) => {
   const c = await diagram(page);
   await page.mouse.move(c.x + 60, c.y + 40);
   await page.mouse.down();
@@ -92,6 +92,8 @@ test('the side button tapped on a shape: it’s picked, and the ring says what c
   expect(await shapes(page)).toHaveLength(1);
   await pointer(page, 'pen', [[c.x + 130, c.y + 75]], { barrel: true });
   await expect(page.locator('.radial .item[aria-label="delete"]')).toBeVisible();
+  // (what it is, in the middle)
+  await expect(page.locator('.radial .middle')).toHaveText('box');
   await pointer(page, 'touch', [await ringItem(page, 'delete')]);
   expect(await shapes(page)).toHaveLength(0);
 });

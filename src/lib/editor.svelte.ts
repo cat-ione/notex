@@ -53,7 +53,7 @@ import { References } from './editor/refs.svelte';
 import { Tables } from './editor/tables.svelte';
 import { ScreenReader } from './editor/reader.svelte';
 import { Citations } from './editor/cites.svelte';
-import { labelled } from './sketch/shapes';
+import { labelled, type Shape } from './sketch/shapes';
 import { rememberRecent } from './recent';
 import { block, ch, chars, cmd, isFigure, isListKind, isRefItem, MAX_INDENT, math, plainCopy, OWN_COUNT, sym, uid, type BoxKind, type Attach, type Char, type Block, type Mark, type MarkKind, type BlockKind, type Doc, type Id, type Item, type MathItem, type MCmd, type MRow } from './model';
 import { GIVEN, headingNumbers, numberLabels, parseMarker, type Numbering } from './numbering';
@@ -345,7 +345,10 @@ export class Editor {
     let items: RadialItem[], title: string;
     if (sel.length) {
       const one = sel.length === 1 ? sel[0] : null;
-      title = sel.length === 1 ? 'this' : `these ${sel.length}`;
+      // (what it is, in the middle: one shape's kind, or how many)
+      const name = (s: Shape) =>
+        s.k === 'ink' ? (s.hl ? 'highlight' : 'stroke') : s.k === 'line' ? (s.head === 'none' ? 'line' : 'arrow') : ({ rect: 'box', ellipse: 'ellipse', diamond: 'diamond', text: 'text', plot: 'graph' } as const)[s.k];
+      title = one ? name(one) : `${sel.length} selected`;
       items = [
         ...(one && labelled(one) ? [{ label: one.k === 'plot' ? 'edit graph' : one.k === 'text' ? 'edit text' : 'label', icon: 'Aa', run: () => sk.editLabel(one.id) }] : []),
         ...onGraph,

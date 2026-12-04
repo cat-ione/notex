@@ -18,6 +18,8 @@
   const n = $derived(m.items.length);
   // (round enough for its items to sit apart)
   const R = $derived(Math.max(76, (n * 54) / (2 * Math.PI)));
+  /** The middle's radius: as big as fits inside the items, one of them swollen (not so big it's a lot of empty space). */
+  const MID = $derived(Math.min(65, R - ITEM * 1.32 - 8));
   // (kept on the screen: a ring at the edge moves in)
   const cx = $derived(Math.max(R + ITEM + 8, Math.min(window.innerWidth - R - ITEM - 8, m.x)));
   const cy = $derived(Math.max(R + ITEM + 8, Math.min(window.innerHeight - R - ITEM - 8, m.y)));
@@ -39,7 +41,7 @@
   /** The item at a point (nearest, if near enough), -1 for the middle, null for nothing. */
   function itemAt(x: number, y: number): number | null {
     const d = Math.hypot(x - cx, y - cy);
-    if (d < 30) return -1;
+    if (d < MID) return -1;
     if (d > R + ITEM + 18) return null;
     let best = 0, bd = Infinity;
     for (let i = 0; i < n; i++) {
@@ -122,7 +124,7 @@
   const shown = $derived(hover !== null && hover >= 0 ? m.items[hover]?.label : m.title);
 </script>
 
-<div class="radial" class:closing={!ed.radial} style="left: {cx}px; top: {cy}px; --r: {R}px; --rr: {R + ITEM + 8}px" out:fade={{ duration: 150 }} role="menu" aria-label={m.title}>
+<div class="radial" class:closing={!ed.radial} style="left: {cx}px; top: {cy}px; --r: {R}px; --rr: {R + ITEM + 8}px; --mid: {MID}px" out:fade={{ duration: 150 }} role="menu" aria-label={m.title}>
   <div class="ring"></div>
   <div class="track"></div>
   <div class="middle" class:hot={hover === -1}><span>{shown ?? ''}</span></div>
@@ -182,16 +184,17 @@
   }
   .middle {
     position: absolute;
-    left: -30px;
-    top: -30px;
-    width: 60px;
-    height: 60px;
+    left: calc(var(--mid) * -1);
+    top: calc(var(--mid) * -1);
+    width: calc(var(--mid) * 2);
+    height: calc(var(--mid) * 2);
+    box-sizing: border-box;
     border-radius: 50%;
     display: grid;
     place-items: center;
     text-align: center;
-    font-size: 10px;
-    line-height: 1.15;
+    font-size: 12px;
+    line-height: 1.2;
     color: var(--fg);
     background: var(--panel);
     border: 1px solid var(--border);
@@ -204,8 +207,10 @@
     transform: scale(1.08);
   }
   .middle span {
-    max-width: 56px;
+    /* (the widest a line can be and stay inside the circle, at about a line above or below the middle) */
+    max-width: calc(var(--mid) * 1.7);
     overflow: hidden;
+    overflow-wrap: anywhere;
   }
   .item {
     position: absolute;
