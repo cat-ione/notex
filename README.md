@@ -1,103 +1,113 @@
 # notex
 
-A note-taking app for math. You type text and formulas together, fast enough to keep up
-with a lecture, and you can draw arrows, boxes and notes directly on parts of an equation.
+A note-taking app for math. Write text and formulas together at lecture speed, then draw
+arrows, boxes and annotations directly on the parts of an equation you want to point at.
 
 ![notex](docs/screenshot.png)
 
-**Try it in your browser:** https://cat-ione.github.io/notex/
+**[Try it in your browser](https://cat-ione.github.io/notex/)**. No account or install needed.
 
 ## Features
 
-- **Math as you type.** Press `$` to start a formula. Fractions, exponents and subscripts work
-  the way you'd write them (`a/b`, `x^2`, `a_n`), and any LaTeX command is available with `\`.
-  Formulas are rendered with KaTeX as you type.
-- **Drawings that stay attached.** Draw arrows between symbols, or circle, box, underline and
-  annotate parts of your notes. Drawings stay attached to what they point at while you keep
-  editing.
-- **Markdown.** Headings, lists, checklists, bold, italic, links, quotes, footnotes, citations
-  and code blocks with syntax highlighting, written as plain markdown.
-- **Citations.** Read in a BibTeX file and cite with `[@key]` (`[@key, p. 12]` for a page). The
-  sources you cite are written out under References and become a bibliography in LaTeX.
-- **Built for lecture notes.** Theorem, definition and proof boxes, numbered equations, and
-  references that keep their numbers up to date. Fold sections, see an outline, and search
-  across all your notes. Keep notes in folders, link them with `[[a note]]`, and open notes
-  and PDFs (a problem set) in panes side by side.
-- **Tables, diagrams and graphs.** Markdown tables that work like a spreadsheet, simple
-  diagrams and flowcharts whose lines snap together and stay joined, and graphs of the functions, equations and inequalities you type in,
-  parametric and polar curves too, in 2D or 3D. A graph is edited in a big window, like a
-  graphing calculator: a formula a row, its sliders and ranges beside the graph, tables of
-  points with curve fitting, and coordinates traced along a curve.
-- **Pen and touch.** Write and draw with a pen on a tablet, with a tool menu that opens where
-  the pen is. Open a PDF (lecture slides, a paper) to draw and highlight on each page, with your
-  notes under it.
-- **Export and import.** Save a note as a PDF, copy it as LaTeX (drawings included), or save it as
-  markdown. Open markdown and LaTeX files as notes.
-- **Make it yours.** Themes, fonts, text size, your own snippets and custom CSS.
-- **Screen readers.** Alt+Shift+Z turns on screen reader support: the caret's letter, word or line
-  is read as you move, formulas in words, and every button and panel has a name.
+- **Fast math input.** Type `$` to start a formula. Fractions, powers and subscripts work the
+  way you'd write them (`a/b`, `x^2`, `a_n`), every LaTeX command is available, and formulas
+  render as you type.
+- **Annotations that stay attached.** Draw arrows between symbols, or circle, box, underline
+  and label any part of a formula or sentence. Annotations follow the text as you edit it.
+- **Markdown built in.** Headings, lists, checklists, tables, links, footnotes and code blocks
+  with syntax highlighting. Formatting is read from what you type, so there's no separate
+  editing mode.
+- **Structured lecture notes.** Theorem, definition and proof boxes, numbered equations, and
+  cross-references that stay up to date. Cite sources from a BibTeX file.
+- **Diagrams and graphs.** Sketch flowcharts and figures whose lines snap together, and plot
+  functions, equations, inequalities, and parametric or polar curves in 2D and 3D.
+- **Pen and touch support.** Write and draw with a stylus, open tools from a menu that appears
+  where your pen is, and annotate PDFs such as lecture slides.
+- **Organized notes.** Folders, links between notes, full-text search, version history, and
+  panes for viewing notes and PDFs side by side.
+- **Import and export.** Export to PDF, LaTeX (drawings included) or Markdown. Open Markdown
+  and LaTeX files as notes.
+- **Customizable.** Themes, fonts, text size, snippets, custom CSS, and settings for almost
+  every behavior.
+- **Accessible.** Screen reader support reads formulas aloud in words.
 
 ## Getting started
 
-The quickest way is the [browser version](https://cat-ione.github.io/notex/). Notes are saved
-in your browser as you type, and once loaded it also works offline and can be installed as an
-app.
+### Browser
 
-There's no release of the desktop app yet, for Windows, macOS or Linux, but every update builds
-its installers: open the newest run of
-[the desktop workflow](https://github.com/cat-ione/notex/actions/workflows/release.yml) and
-download yours under "Artifacts" (you need to be signed in to GitHub). It isn't signed yet, so
-the first time Windows asks you to choose "More info" and then "Run anyway", and on a Mac you
-right-click the app and choose "Open". You can also build it from source (see
-[Development](#development)).
+Open **[cat-ione.github.io/notex](https://cat-ione.github.io/notex/)**. Notes are saved in
+your browser automatically. After the first visit notex works offline, and you can install it
+as an app from your browser's menu.
 
-## Basics
+### Desktop
 
-| Key | What it does |
+Desktop builds for Windows, macOS and Linux haven't been released yet. To try one now, open the
+latest run of the [desktop workflow](https://github.com/cat-ione/notex/actions/workflows/release.yml)
+and download your platform's installer from the **Artifacts** section (you need to be signed in
+to GitHub).
+
+The builds aren't code-signed yet. On Windows, choose **More info** and then **Run anyway** the
+first time. On macOS, right-click the app and choose **Open**.
+
+You can also [build it from source](#development).
+
+### First steps
+
+The app opens with a welcome note that walks through every feature. You can edit it freely and
+bring it back at any time with `\welcome`.
+
+1. Press **Ctrl+N** to start a new note and type as you normally would.
+2. Type **`$`** to write a formula, and **Esc** to go back to text.
+3. Hold **Alt** and drag from one word or symbol to another to draw an arrow.
+4. Press **`\`** or **Ctrl+K** to search every command.
+5. Press **F1** to see all keyboard shortcuts.
+
+## Keyboard shortcuts
+
+| Shortcut | Action |
 |---|---|
-| `$` / `$$` | Start an inline / display formula |
-| `\` or Ctrl+K | Command palette |
+| `$` / `$$` | Inline / display formula |
 | Esc | Leave a formula |
+| `\` or Ctrl+K | Command palette |
 | Alt+drag | Draw an arrow |
 | Alt+Shift+drag | Draw a shape |
+| Ctrl+Shift+D | Draw freely on the note |
 | Ctrl+B / Ctrl+I | Bold / italic |
 | Ctrl+F / Ctrl+H | Find / find and replace |
-| Ctrl+S / Ctrl+O / Ctrl+N | Save / open / new note (Alt+N in a browser tab) |
-| Ctrl+P | Save as PDF |
+| Ctrl+N | New note (Alt+N in a browser tab) |
+| Ctrl+O | Open a note |
+| Ctrl+Shift+E | Show the notes explorer |
+| Ctrl+S | Save to a folder on disk |
+| Ctrl+P | Export as PDF |
 | Ctrl+, | Settings |
-| F1 | Help, with every shortcut |
+| F1 | Help and every shortcut |
 
-## Files
+## Saving your notes
 
-Every note is kept automatically, in folders: the explorer at the left (Ctrl+Shift+E, or ☰ in
-the toolbar) shows them as a tree, where you make, rename and move them. Ctrl+O lists your recent
-notes and finds any note as you type, and a deleted note waits 30 days under "recently deleted"
-(in the file menu) in case you want it back. Each note also keeps a
-history: `\history` shows the versions saved every few minutes as you edit it, and restores one.
+Notes are saved automatically as you type, and the explorer (**Ctrl+Shift+E**) shows them in
+folders. Deleted notes stay in **Recently deleted** in the file menu for 30 days. `\history`
+shows past versions of the current note and lets you restore one.
 
-The first time you press Ctrl+S, notex asks for a folder on disk for your notes. From then on
-every note is a `.ntx` file in it, in folders as in the explorer, saved as you type; a note
-added, changed or deleted there by another program (a sync tool, say) shows up in notex too.
-The file menu's "notes folder" picks another folder and moves your notes there. In a browser
-that can't pick folders (Firefox), Ctrl+S saves the note to a file of its own instead, and keeps
-saving to it. `\importnotes` brings notes in from files.
+To keep your notes as files, press **Ctrl+S** and choose a folder. Each note is then saved there
+as a `.ntx` file, so you can back them up or sync them with any tool you like, and changes made
+to the folder by other programs show up in notex. In browsers that can't open folders (such as
+Firefox), Ctrl+S saves the current note as a single file instead.
 
-Notes are saved as `.ntx` files (compact JSON). Markdown (`.md`) and LaTeX (`.tex`) files open
-as notes too: a LaTeX file's sections, lists, theorems, numbered equations and references
-become the note's own.
+`.ntx` files are compact JSON. Markdown (`.md`) and LaTeX (`.tex`) files open as notes too, and
+`\importnotes` imports a batch of notes from files or a zip.
 
-## Settings
+## Configuration
 
-Ctrl+, opens the settings and the config file. On the desktop app, the file is `config.json`
-in the app's config folder, and you can edit it in any editor. For example:
+Press **Ctrl+,** to open the settings. Everything there is also stored in a config file
+(`config.json` in the app's config folder on desktop), which you can edit directly:
 
 ```jsonc
 {
-  "theme": "midnight",                  // or phosphor, paper, or your own
+  "theme": "midnight",                  // midnight, phosphor, paper, or your own
   "fontSize": 16,
   "fonts": { "prose": "", "mono": "" },
   "snippets": {
-    "math": { "norm": "\\left\\| # \\right\\|" },   // # is where the cursor goes
+    "math": { "norm": "\\left\\| # \\right\\|" },   // # marks where the cursor goes
     "text": { "->": "→" }
   },
   "themes": {
@@ -107,34 +117,46 @@ in the app's config folder, and you can edit it in any editor. For example:
 }
 ```
 
+Some settings, such as numbering and theme, can also be set for a single note.
+
 ## Development
 
-Built with Svelte 5, SvelteKit and Tauri 2, using KaTeX for math and pnpm for packages.
+notex is built with [Svelte 5](https://svelte.dev), [SvelteKit](https://kit.svelte.dev) and
+[Tauri 2](https://tauri.app), with [KaTeX](https://katex.org) for rendering math. It uses
+[pnpm](https://pnpm.io).
 
 ```sh
 pnpm install
-pnpm dev           # browser version at http://localhost:1420
-pnpm tauri dev     # desktop app
-pnpm check         # type-check
-pnpm test          # unit tests
-pnpm test:e2e      # browser tests (set CHROME=<path> to use your own Chrome)
-pnpm test:e2e:quiet   # the same, slower but lighter on the machine
-pnpm tauri build   # desktop installer
+pnpm dev              # browser version at http://localhost:1420
+pnpm tauri dev        # desktop app
+pnpm check            # type-check
+pnpm test             # unit tests
+pnpm test:e2e         # browser tests (set CHROME=<path> to use your own Chrome)
+pnpm test:e2e:quiet   # browser tests using fewer cores
+pnpm tauri build      # desktop installer
 ```
 
-`AGENTS.md` explains how the code is organised and how to work on it.
+See [`AGENTS.md`](AGENTS.md) for how the code is organized and the conventions it follows.
 
-**Performance tools.** `node tools/perf/perf.mjs` measures editing speed on large notes, and
-`node tools/label-lab/lab.mjs` checks how notes on drawings are laid out. Run them against a
-production build (`pnpm build && pnpm preview`, then `URL=http://127.0.0.1:4173/?lab`) for
-realistic numbers.
+### Branches
 
-**Branches and releases.** Work happens on `dev`, where every push runs the tests. `main` is
-what the website is built from: every push to it updates the browser version and builds the
-desktop installers (kept with the run, not released). For a desktop release, `pnpm release 0.2.0` sets that version everywhere it's written, commits it and tags it
-`v0.2.0`; pushing the tag (`git push origin HEAD v0.2.0`) runs the tests and builds the
-installers for Windows, macOS and Linux into a draft release, to look over and publish.
+Development happens on `dev`, where every push runs the tests and type-check. `main` is what the
+website is built from: every push to it deploys the browser version and builds the desktop
+installers.
+
+### Releasing
+
+`pnpm release 0.2.0` sets the version everywhere it appears, commits the change and tags it
+`v0.2.0`. Pushing the tag (`git push origin HEAD v0.2.0`) runs the tests and builds installers
+for Windows, macOS and Linux into a draft GitHub release, ready to review and publish.
+
+### Performance tools
+
+`node tools/perf/perf.mjs` measures editing speed on large notes, and
+`node tools/label-lab/lab.mjs` checks how annotation labels are laid out. For realistic numbers,
+run them against a production build (`pnpm build && pnpm preview`, then
+`URL=http://127.0.0.1:4173/?lab`).
 
 ## License
 
-MIT
+[MIT](LICENSE)
