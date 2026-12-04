@@ -4,7 +4,7 @@
   import { cubicOut } from 'svelte/easing';
   import { mouseMoved } from '$lib/geom';
   import type { Editor } from '$lib/editor.svelte';
-  import { allThemes, ANIMATIONS, configToText, DEFAULT_CONFIG, FONTS, getPath, NOTE_LABEL, noteSubs, openConfigExternally, setPath, showSetting, type NoteKey, type NoteSubs, type SnippetKind } from '$lib/config';
+  import { allThemes, ANIMATIONS, animationsNow, configToText, DEFAULT_CONFIG, FONTS, getPath, NOTE_LABEL, noteSubs, openConfigExternally, setPath, showSetting, type NoteKey, type NoteSubs, type SnippetKind } from '$lib/config';
   import { SUB_GROUPS } from '$lib/math/defs';
   import { isDesktop } from '$lib/files';
   import { ringOf, ringOptions, DEFAULT_RINGS, RING_CONTEXTS, RING_ITEMS, type RingContext, type RingId } from '$lib/sketch/ring';
@@ -81,9 +81,15 @@
     },
   });
   /** Animations: extra, the rows' highlight glides, and a value changed slides in from the way it went (`dir`). */
-  const extra = $derived(ed.config.ui.animations === 'extra');
-  let dir = $state<1 | -1>(1);
-  const step = (r: Row, d: 1 | -1) => ((dir = d), r.change?.(d));
+  const extra = $derived(animationsNow(ed.config.ui.animations) === 'extra');
+  // (0: changed some other way, a reset or an undo; it comes in as at the other levels. Back to
+  // 0 once the change has shown, which is after this task)
+  let dir = $state<-1 | 0 | 1>(0);
+  const step = (r: Row, d: 1 | -1) => {
+    dir = d;
+    r.change?.(d);
+    setTimeout(() => (dir = 0));
+  };
   const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
 
   /** Every setting, by category: a note's (`note`), the substitutions (`subs`), or the app's own (a row). */
@@ -569,7 +575,7 @@
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 <div class="scrim" onmousedown={(e) => e.target === e.currentTarget && close()}>
-  <div class="panel" bind:this={panel} role="dialog" aria-modal="true" aria-label="settings" class:wide={ed.settingsEditing} class:mid={!ed.settingsEditing && ed.settingsView === 'subs'} class:main={!ed.settingsEditing && ed.settingsView === 'main'} transition:fly={{ y: 8, duration: 180, easing: cubicOut }}>
+  <div class="panel" bind:this={panel} use:glide={extra} role="dialog" aria-modal="true" aria-label="settings" class:wide={ed.settingsEditing} class:mid={!ed.settingsEditing && ed.settingsView === 'subs'} class:main={!ed.settingsEditing && ed.settingsView === 'main'} transition:fly={{ y: 8, duration: 180, easing: cubicOut }}>
     {#if ed.settingsEditing}
       <div class="title">config</div>
       <textarea bind:this={area} bind:value={text} spellcheck="false"></textarea>
@@ -584,7 +590,7 @@
       <div class="title tabs">
         <button class="back" onclick={() => (ed.settingsView = 'main')} data-tip="back to settings" aria-label="back to settings">‹</button>
         ring menu
-        <span class="tab-row" role="tablist">
+        <span class="tab-row" role="tablist" use:glide={{ on: extra, cls: 'on' }}>
           {#each RING_CONTEXTS as c (c.id)}
             <button role="tab" class="tab" class:on={ringCtx === c.id} aria-selected={ringCtx === c.id} data-tip={c.desc} onclick={() => showRing(c.id)}>{c.label}</button>
           {/each}
@@ -616,7 +622,7 @@
       <div class="title tabs">
         <button class="back" onclick={() => (ed.settingsView = 'main')} data-tip="back to settings" aria-label="back to settings">‹</button>
         substitutions
-        <span class="tab-row" role="tablist">
+        <span class="tab-row" role="tablist" use:glide={{ on: extra, cls: 'on' }}>
           <button role="tab" class="tab" class:on={!forNoteOnly} aria-selected={!forNoteOnly} data-tip="Substitutions in every note" onclick={() => showSubsFor(false)}>app</button>
           <button role="tab" class="tab" class:on={forNoteOnly} aria-selected={forNoteOnly} data-tip="Substitutions in this note only, saved with it" onclick={() => showSubsFor(true)}>this note</button>
         </span>
@@ -679,7 +685,7 @@
     {:else}
       <div class="title tabs">
         settings
-        <span class="tab-row" role="tablist">
+        <span class="tab-row" role="tablist" use:glide={{ on: extra, cls: 'on' }}>
           {#each TABS as t (t.id)}
             <button role="tab" class="tab" class:on={ed.settingsTab === t.id} aria-selected={ed.settingsTab === t.id} onclick={() => showTab(t.id)}>{t.name}</button>
           {/each}
@@ -688,13 +694,13 @@
       </div>
       {#if ed.settingsTab === 'note'}<div class="intro">Settings changed here apply only to this note and are saved with it. Faded ones are the same as all notes.</div>{/if}
       <div class="body">
-        <nav class="cats" aria-label="categories">
+        <nav class="cats" aria-label="categories" use:glide={{ on: extra, cls: 'on' }}>
           {#each cats as c (c.id)}
             <button class="cat" class:on={c.id === catNow} tabindex="-1" onclick={() => showCat(c.id)}>{c.name}</button>
           {/each}
         </nav>
         <div class="list" bind:this={list} use:glide={extra}>
-          {#each rows as r, i}
+          {#each rows as r, i (r.cat + ':' + r.label)}
             {#if i === 0 || rows[i - 1].cat !== r.cat}<div class="section" data-cat={r.cat}>{CATS.find((c) => c.id === r.cat)!.name}</div>{/if}
             <div class="row" class:sel={i === sel} data-tip={r.tip} onmousemove={(e) => mouseMoved(e) && (sel = i)} onclick={() => (r.act ? r.act() : r.change?.(1))}>
               <span class="label">{r.label}</span>
@@ -702,7 +708,7 @@
                 <span class="value" class:inherited={r.own && !r.own()}>
                   {#if r.own?.()}<button class="reset" tabindex="-1" data-tip="use the setting for all notes" aria-label="use the setting for all notes" onclick={(e) => { e.stopPropagation(); r.reset?.(); }}>↺</button>{/if}
                   <button tabindex="-1" aria-label="{r.label}: previous" onclick={(e) => { e.stopPropagation(); step(r, -1); }}>‹</button>
-                  {#key r.value()}<span class="v" in:fly={extra ? { x: dir * 8, duration: 180, easing: cubicOut } : { y: 5, duration: 160, easing: cubicOut }}>{r.value()}</span>{/key}
+                  {#key r.value()}<span class="v" in:fly={extra && dir ? { x: dir * 8, duration: 180, easing: cubicOut } : { y: 5, duration: 160, easing: cubicOut }}>{r.value()}</span>{/key}
                   <button tabindex="-1" aria-label="{r.label}: next" onclick={(e) => { e.stopPropagation(); step(r, 1); }}>›</button>
                 </span>
               {:else}

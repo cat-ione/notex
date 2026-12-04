@@ -7,6 +7,7 @@ import { DEFAULT_RINGS, type RingContext } from './sketch/ring';
 import { DEFAULT_TEMPLATES } from './templates';
 import { isDesktop } from './files';
 import { SUB_DEFAULTS, SUB_GROUPS } from './math/defs';
+import { onMotionChange, system } from './motion.svelte';
 
 export type ThemeDef = { base?: string; colors: Record<string, string> };
 
@@ -282,9 +283,15 @@ let speed = 1;
 let level: Animations = 'normal';
 let animate: typeof Element.prototype.animate | undefined;
 /** The time a transition takes at each level, as a multiple of its own. */
-const SPEED: Record<Animations, number> = { none: 0, subtle: 0.6, normal: 1, extra: 1.6 };
+const SPEED: Record<Animations, number> = { none: 0, subtle: 0.6, normal: 1, extra: 1 };
 export const animations = () => level;
-function setAnimations(a: Animations) {
+/** The level in effect: the one set, or none when the system asks for less motion. */
+export const animationsNow = (a: Animations): Animations => (system.lessMotion ? 'none' : a);
+let chosen: Animations = 'normal';
+onMotionChange(() => setAnimations(chosen));
+function setAnimations(set: Animations) {
+  chosen = set;
+  const a = animationsNow(set);
   level = a;
   speed = SPEED[a] ?? 1;
   document.documentElement.dataset.anim = a;

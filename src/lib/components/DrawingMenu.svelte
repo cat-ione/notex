@@ -1,6 +1,7 @@
 <script lang="ts">
   import { fly } from 'svelte/transition';
   import { glide } from '$lib/candy';
+  import { animationsNow } from '$lib/config';
   import { mouseMoved } from '$lib/geom';
   import { cubicOut } from 'svelte/easing';
   import { keyLabel, type Editor } from '$lib/editor.svelte';
@@ -9,7 +10,7 @@
   // the page's (clipboard, drawing on the selection, undo). Each entry shows its key; its
   // tooltip, any other way to do it.
   let { ed }: { ed: Editor } = $props();
-  const extra = $derived(ed.config.ui.animations === 'extra');
+  const extra = $derived(animationsNow(ed.config.ui.animations) === 'extra');
 
   let el = $state<HTMLDivElement>();
   // kept inside the window
