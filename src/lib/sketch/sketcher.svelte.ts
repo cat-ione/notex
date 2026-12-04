@@ -53,7 +53,7 @@ const MIN_H = 80;
 /** How long the pen is held still at a stroke's end for it to straighten. */
 const HOLD_MS = 550;
 /** How short a press of the pen's side button, the pen in the air, opens the ring menu. */
-const BARREL_TAP_MS = 500;
+const BARREL_TAP_MS = 200;
 /** A diagram's grid: shapes drawn and moved in it keep to it (the dots on its canvas are twice as far apart). */
 const GRID = 8;
 

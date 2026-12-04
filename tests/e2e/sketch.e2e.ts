@@ -446,17 +446,23 @@ test('the pen’s side button lassoes what it goes round, whatever the tool, wit
 
 /** The pen's side button pressed with the pen in the air (as some drivers send it), along points: each `true` touches down there. */
 async function airBarrel(page: Page, pts: [number, number, boolean][], wait = 0) {
-  const fire = (type: string, x: number, y: number, down: boolean, button: number, buttons: number) =>
-    page.evaluate(([type, x, y, down, button, buttons]) => {
-      (document.elementFromPoint(x, y) ?? document.body).dispatchEvent(new PointerEvent(type, { pointerType: 'pen', pointerId: 7, isPrimary: true, clientX: x, clientY: y, pressure: down ? 0.5 : 0, buttons, button, bubbles: true, cancelable: true, composed: true }));
-    }, [type, x, y, down, button, buttons] as const);
-  const [x0, y0] = pts[0];
-  await fire('pointermove', x0, y0, false, -1, 0);
-  await fire('pointerdown', x0, y0, false, 2, 2);
-  for (const [x, y, down] of pts.slice(1)) await fire('pointermove', x, y, down, -1, down ? 3 : 2);
-  if (wait) await page.waitForTimeout(wait);
-  const [x1, y1] = pts[pts.length - 1];
-  await fire('pointerup', x1, y1, false, 2, 0);
+  // (all at once, but for a wait before it's let go: a short press is a fraction of a second)
+  const fire = (evs: [string, number, number, boolean, number, number][]) =>
+    page.evaluate((evs) => {
+      for (const [type, x, y, down, button, buttons] of evs)
+        (document.elementFromPoint(x, y) ?? document.body).dispatchEvent(new PointerEvent(type, { pointerType: 'pen', pointerId: 7, isPrimary: true, clientX: x, clientY: y, pressure: down ? 0.5 : 0, buttons, button, bubbles: true, cancelable: true, composed: true }));
+    }, evs);
+  const [x0, y0] = pts[0], [x1, y1] = pts[pts.length - 1];
+  const press: [string, number, number, boolean, number, number][] = [
+    ['pointermove', x0, y0, false, -1, 0],
+    ['pointerdown', x0, y0, false, 2, 2],
+    ...pts.slice(1).map(([x, y, down]): [string, number, number, boolean, number, number] => ['pointermove', x, y, down, -1, down ? 3 : 2]),
+  ];
+  const up: [string, number, number, boolean, number, number] = ['pointerup', x1, y1, false, 2, 0];
+  if (!wait) return fire([...press, up]);
+  await fire(press);
+  await page.waitForTimeout(wait);
+  await fire([up]);
 }
 
 test('the side button pressed with the pen in the air moves nothing till the tip touches down; a short press opens the ring, though the pen moved, and another closes it', async ({ page }) => {
@@ -483,7 +489,7 @@ test('the side button pressed with the pen in the air moves nothing till the tip
     expect(await sk(page, (s) => [s.tool, s.sel.length, s.stroke, s.width])).toEqual(before);
   }
   // held longer, hovering: no ring, nothing moved
-  await airBarrel(page, [[c.x + 100, c.y + 68, false], [c.x + 130, c.y + 80, false]], 700);
+  await airBarrel(page, [[c.x + 100, c.y + 68, false], [c.x + 130, c.y + 80, false]], 400);
   await page.waitForTimeout(100);
   await expect(page.locator('.radial .middle')).toHaveCount(0);
   expect((await shapes(page))[0]).toMatchObject({ x: box.x, y: box.y });
