@@ -107,6 +107,7 @@
       ['ctrl+d  del', 'copy, delete'], [']  [', 'to the front / back'], ['ctrl+a', 'select all'], ['right-click', 'more actions'], ['esc', 'deselect, then go back to the text'],
       ['pen, after drawing a shape', 'the tool stays: drag its handles to resize it, or its lines (or just inside or outside them) to move it; press anywhere else to deselect it, then draw the next one'],
       ['pen', 'draws on the note any time (pressure sets the width; the eraser end erases); start typing to go back to text'],
+      ['page edges', 'while you draw on the note, dashed lines show the edges of the paper; a PDF cuts off ink past them, so it fades there (turn them off in settings, under drawing)'],
       ['finger', 'draws until you use a pen; then it scrolls and ignores your palm'],
       ['pen’s side button', 'drag with the tip down to lasso a selection (or to move a shape); tap to open the ring menu; press it again over an item to choose that item, or anywhere else to close the menu'],
       ['ring menu', 'pen, highlighter, arrow, box, ellipse, graph, eraser and colour to start with; on a graph, zoom and pan too; on a selection, what can be done to it, delete always at the bottom. Choose what each holds, and in what order, in settings (drawing & pen, ring menu); colour and line width open a ring of their own where you chose them'],

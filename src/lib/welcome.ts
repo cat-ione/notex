@@ -254,7 +254,7 @@ export function welcomeDoc(): Doc {
       P('Select a graph to mark where its curves cross the axes and where they turn. Drag inside it to pan and scroll to zoom. Graphs can also use values defined in the note, such as a = 2.'),
 
       P('Pen and touch', 'h2'),
-      P('Ctrl+Shift+D lets you draw anywhere on the note, and each drawing stays with the line of text beside it. With a pen, just start drawing. Use the eraser end to erase, or scribble quickly back and forth over a stroke. Once you’ve used a pen, a finger scrolls instead of drawing.'),
+      P('Ctrl+Shift+D lets you draw anywhere on the note, and each drawing stays with the line of text beside it. With a pen, just start drawing. Use the eraser end to erase, or scribble quickly back and forth over a stroke. Once you’ve used a pen, a finger scrolls instead of drawing. Dashed lines show the edges of the paper: ink past them is cut off in a PDF, so it fades.'),
       P('Tap the pen’s side button, or hold a finger still, to open the ring menu of tools. On a selection it shows actions for the selection instead, and you can choose which tools it holds in settings. Drag with the side button held to lasso a selection.'),
       P('Tap the eraser button in the air to switch back to the pen, or tap it twice to undo. Tap with two fingers to undo and three to redo, and pinch to zoom. Tap the text to bring up the touch keyboard.'),
 

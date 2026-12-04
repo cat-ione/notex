@@ -726,6 +726,38 @@ test('ctrl+shift+d draws on the note; a drawing is pinned to the line under it',
   await expect(page.locator('.note-ink path')).toHaveCount(1);
 });
 
+test('drawing on the note shows the paper’s edges, and ink past them fades; the setting hides them', async ({ page }) => {
+  await type(page, 'some text');
+  const edge = page.locator('.sheet .edge');
+  // (not while typing)
+  await expect(edge).toHaveCount(0);
+  await page.keyboard.press('Control+Shift+d');
+  await expect(edge).toHaveCount(2);
+  // the right one where the text ends on paper, from the page's left edge
+  const pg = (await page.locator('.page').boundingBox())!;
+  const width = await ed(page, (e) => e.paper.width);
+  const right = (await edge.nth(1).boundingBox())!;
+  expect(Math.abs(right.x - (pg.x + width))).toBeLessThan(2);
+  expect(Math.abs((await edge.nth(0).boundingBox())!.x - pg.x)).toBeLessThan(2);
+  // the ink is masked: inside the edges as it is, outside faded
+  const t = (await page.locator('.block').first().boundingBox())!;
+  await drag(page, [t.x + 10, t.y + 10], [pg.x + width + 20, t.y + 14]);
+  await expect(page.locator('.note-ink path')).toHaveCount(1);
+  const id = await page.locator('.note-ink g[mask]').getAttribute('mask');
+  const rects = page.locator(`mask${id!.slice(4, -1)} rect`);
+  await expect(rects).toHaveCount(2);
+  expect(Number(await rects.nth(1).getAttribute('width'))).toBe(width);
+  // a wider paper moves the edge
+  await page.evaluate(() => (window as any).__nx.ed.updateConfig({ pdf: { ...(window as any).__nx.ed.globalConfig.pdf, paper: 'Letter' } }));
+  expect(await ed(page, (e) => e.paper.width)).toBeGreaterThan(width);
+  // turned off: no edges and no fading
+  await page.evaluate(() => (window as any).__nx.ed.updateConfig({ sketch: { ...(window as any).__nx.ed.globalConfig.sketch, guides: false } }));
+  await expect(edge).toHaveCount(0);
+  await expect(page.locator('.note-ink g[mask]')).toHaveCount(0);
+  // (and the ink stays)
+  await expect(page.locator('.note-ink path')).toHaveCount(1);
+});
+
 test('the page scrolls on a screen past the lowest drawing, so there’s always room to draw on below it', async ({ page }) => {
   await type(page, 'some text');
   const sc = page.locator('.scroller');

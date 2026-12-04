@@ -128,6 +128,7 @@
       value: () => ed.globalConfig.sketch.touch,
       change: (d) => ed.updateConfig({ sketch: { ...ed.globalConfig.sketch, touch: cycle(['auto', 'draw', 'scroll'] as const, ed.globalConfig.sketch.touch, d) } }),
     },
+    flag('page edge guides', 'drawing', 'On: while you draw on the note, lines show the edges of the paper, and ink past them is faded, since a PDF cuts it off there. Off: no lines and no fading.', 'sketch.guides'),
     flag('pen pressure', 'drawing', 'On: pressing harder with the pen draws a thicker line. Off: the pen draws an even line, as a mouse does.', 'sketch.pressure'),
     flag('hold to straighten', 'drawing', 'On: holding the pen still at the end of a rough line, box, circle or diamond straightens it. With the highlighter, the stroke straightens and stays a highlight. Off: what you draw stays as drawn.', 'sketch.straighten'),
     flag('scratch out to erase', 'drawing', 'On: scribbling quickly back and forth over a drawing with the pen erases the strokes it covers. A long stroke it only crosses stays, and so does a slow scribble or one over nothing. Off: a scribble is drawn like any other stroke.', 'sketch.scratch'),

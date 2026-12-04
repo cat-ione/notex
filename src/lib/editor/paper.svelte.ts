@@ -21,6 +21,12 @@ export class Paper {
     return Math.min(2, Math.max(0.2, this.ed.config.pdf.margin || C.PAPER_MARGIN));
   }
 
+  /** How wide the text is on paper, in CSS px: what's drawn on the note past it is cut off in a PDF. */
+  get width() {
+    const paper = C.PAPERS[this.ed.config.pdf.paper] ?? C.PAPERS.A4;
+    return Math.floor((paper.w - 2 * this.margin) * 96);
+  }
+
   /** Laid out for paper (see beginPrint); the screen shows a veil meanwhile. */
   printing = $state(false);
   /**
@@ -47,7 +53,7 @@ export class Paper {
     const paper = C.PAPERS[c.pdf.paper] ?? C.PAPERS.A4;
     const height = (paper.h - 2 * this.margin) * 96;
     const theme = C.allThemes(c).includes(c.pdf.theme) ? c.pdf.theme : c.theme;
-    const pageWidth = Math.floor((paper.w - 2 * this.margin) * 96);
+    const pageWidth = this.width;
     C.applyConfig({ ...c, theme, pageWidth });
     const root = document.documentElement;
     root.classList.add('nx-print');

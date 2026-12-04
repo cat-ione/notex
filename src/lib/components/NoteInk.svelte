@@ -10,22 +10,40 @@
   const sk = $derived(ed.sketch);
   const on = $derived(sk.on?.kind === 'free');
   const shapes = $derived(ed.doc.ink?.length || on ? sk.shapes({ kind: 'free' }) : []);
+  // the paper's edges, while drawing on the note (as set): a PDF cuts off what's past them
+  // (the page's left edge, and the text's width on paper from it), so what's there is faded
+  const edge = $derived(on && ed.config.sketch.guides && !ed.paper.printing ? ed.paper.width : null);
+  const uid = $props.id();
+  const mask = `nx-paper-${uid}`;
 </script>
 
 {#if shapes.length || on}
   <!-- (drawn at no zoom, shown at the page's: see Sketcher, free surface) -->
   <svg class="note-ink" aria-hidden="true">
     <g transform={ed.zoom === 1 ? undefined : `scale(${ed.zoom})`}>
+      {#if edge !== null}
+        <mask id={mask} maskUnits="userSpaceOnUse" x="-100000" y="-100000" width="200000" height="200000">
+          <rect x="-100000" y="-100000" width="200000" height="200000" fill="#555" />
+          <rect x="0" y="-100000" width={edge} height="200000" fill="#fff" />
+        </mask>
+      {/if}
+      <g mask={edge === null ? undefined : `url(#${mask})`}>
       {#if on}
         <SketchShapes {shapes} defs={ed.mathEd.plotDefs} onslide={(id, n, v, first) => sk.slide(id, n, v, first)} ontype={(id, n, v, r) => sk.typeSlider(id, n, v, r)} sel={sk.sel} draft={sk.draft} marquee={sk.marquee} lasso={sk.lasso} snapAt={sk.snapAt} handles={sk.handles()} selBox={sk.selBox} editing={sk.editing} live={sk.editing && ed.noteEd.liveLabel(sk.editing)} turning={sk.turning} big={ed.pointer !== 'mouse'} />
       {:else}
         <SketchShapes {shapes} defs={ed.mathEd.plotDefs} onslide={(id, n, v, first) => sk.slide(id, n, v, first)} ontype={(id, n, v, r) => sk.typeSlider(id, n, v, r)} />
       {/if}
+      </g>
     </g>
   </svg>
 {/if}
 {#if on}
-  <div class="sheet tool-{sk.tool}" style:cursor={sk.cursor} data-sheet></div>
+  <div class="sheet tool-{sk.tool}" style:cursor={sk.cursor} data-sheet>
+    {#if edge !== null}
+      <div class="edge" data-edge="left"></div>
+      <div class="edge" data-edge="right" style:left="{edge * ed.zoom}px"></div>
+    {/if}
+  </div>
 {/if}
 
 <style>
@@ -50,6 +68,15 @@
   .sheet.tool-select {
     cursor: default;
     background: none;
+  }
+  /* the paper's edges (see edge) */
+  .edge {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    border-left: 1px dashed color-mix(in srgb, var(--accent) 45%, transparent);
+    pointer-events: none;
   }
   .sheet.tool-eraser {
     cursor: cell;
