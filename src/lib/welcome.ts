@@ -283,7 +283,7 @@ export function welcomeDoc(): Doc {
       P('Make it yours', 'h2'),
       P('Ctrl+, opens the settings, sorted into categories in a sidebar: appearance (themes, text size, line spacing, fonts), typing and substitutions, math, numbering, drawing and the pen, PDF, the interface, and notes and files. Type to find a setting by name. Tab switches between the app’s settings and this note’s, which are saved with it. Press Delete on a note setting to make it match all notes again.', 'li'),
       P('Ctrl+Shift+F turns on focus mode, which hides the toolbars and fades every paragraph except the one you’re writing. Press it again to turn it off.', 'li'),
-      P('\\animations sets how much moves: none, subtle, normal, or extra, which is far too much on purpose (letters pop in with sparks and ticked boxes throw confetti). It’s in the settings under appearance too.', 'li'),
+      P('\\animations sets how much moves: none, subtle, normal, or extra, which adds small touches: highlights glide from row to row and letters rise into place as you type. It’s in the settings under appearance too.', 'li'),
       P('Alt+Shift+Z turns on screen reader support, which reads the letter, word or line at the cursor as you type and move, and reads formulas in words.', 'li'),
       P('Every setting is also in a config file you can edit, along with your own themes, snippets and CSS.', 'li'),
 

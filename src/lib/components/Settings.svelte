@@ -9,6 +9,7 @@
   import { isDesktop } from '$lib/files';
   import { ringOf, ringOptions, DEFAULT_RINGS, RING_CONTEXTS, RING_ITEMS, type RingContext, type RingId } from '$lib/sketch/ring';
   import Icon from './Icon.svelte';
+  import { glide } from '$lib/candy';
 
   let { ed }: { ed: Editor } = $props();
 
@@ -79,6 +80,10 @@
       ed.updateConfig(setPath(ed.globalConfig, path, next));
     },
   });
+  /** Animations: extra, the rows' highlight glides, and a value changed slides in from the way it went (`dir`). */
+  const extra = $derived(ed.config.ui.animations === 'extra');
+  let dir = $state<1 | -1>(1);
+  const step = (r: Row, d: 1 | -1) => ((dir = d), r.change?.(d));
   const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
 
   /** Every setting, by category: a note's (`note`), the substitutions (`subs`), or the app's own (a row). */
@@ -96,7 +101,7 @@
     {
       label: 'animations',
       cat: 'look',
-      tip: 'None: everything appears at once (the system’s "reduce motion" does this too). Subtle: short fades, nothing bounces. Normal: menus and panels slide in, boxes tick with a pop, folds turn. Extra: far too much, just for fun. Letters pop in with sparks as you type, ticked boxes throw confetti, and the caret glows.',
+      tip: 'None: everything appears at once (the system’s "reduce motion" does this too). Subtle: short fades, nothing bounces. Normal: menus and panels slide in, boxes tick with a pop, folds turn. Extra: the same look as normal, with more small touches. Highlights glide from row to row, letters rise into place as you type, and the caret gives a little as it changes mode.',
       value: () => ed.globalConfig.ui.animations,
       change: (d) => ed.updateConfig({ ui: { ...ed.globalConfig.ui, animations: cycle(ANIMATIONS, ed.globalConfig.ui.animations, d) } }),
     },
@@ -503,8 +508,8 @@
       case 'ArrowUp': if (e.ctrlKey) toCat(-1); else sel = (sel - 1 + rows.length) % rows.length; break;
       case 'PageDown': toCat(1); break;
       case 'PageUp': toCat(-1); break;
-      case 'ArrowLeft': r?.change?.(-1); break;
-      case 'ArrowRight': r?.change?.(1); break;
+      case 'ArrowLeft': if (r) step(r, -1); break;
+      case 'ArrowRight': if (r) step(r, 1); break;
       case 'Enter': case ' ': if (r) r.act ? r.act() : r.change?.(1); break;
       case 'Delete': case 'Backspace': r?.reset?.(); break;
       case 'Tab': showTab(nextTab(e.shiftKey ? -1 : 1)); break;
@@ -688,7 +693,7 @@
             <button class="cat" class:on={c.id === catNow} tabindex="-1" onclick={() => showCat(c.id)}>{c.name}</button>
           {/each}
         </nav>
-        <div class="list" bind:this={list}>
+        <div class="list" bind:this={list} use:glide={extra}>
           {#each rows as r, i}
             {#if i === 0 || rows[i - 1].cat !== r.cat}<div class="section" data-cat={r.cat}>{CATS.find((c) => c.id === r.cat)!.name}</div>{/if}
             <div class="row" class:sel={i === sel} data-tip={r.tip} onmousemove={(e) => mouseMoved(e) && (sel = i)} onclick={() => (r.act ? r.act() : r.change?.(1))}>
@@ -696,9 +701,9 @@
               {#if r.value}
                 <span class="value" class:inherited={r.own && !r.own()}>
                   {#if r.own?.()}<button class="reset" tabindex="-1" data-tip="use the setting for all notes" aria-label="use the setting for all notes" onclick={(e) => { e.stopPropagation(); r.reset?.(); }}>↺</button>{/if}
-                  <button tabindex="-1" aria-label="{r.label}: previous" onclick={(e) => { e.stopPropagation(); r.change?.(-1); }}>‹</button>
-                  {#key r.value()}<span class="v" in:fly={{ y: 5, duration: 160, easing: cubicOut }}>{r.value()}</span>{/key}
-                  <button tabindex="-1" aria-label="{r.label}: next" onclick={(e) => { e.stopPropagation(); r.change?.(1); }}>›</button>
+                  <button tabindex="-1" aria-label="{r.label}: previous" onclick={(e) => { e.stopPropagation(); step(r, -1); }}>‹</button>
+                  {#key r.value()}<span class="v" in:fly={extra ? { x: dir * 8, duration: 180, easing: cubicOut } : { y: 5, duration: 160, easing: cubicOut }}>{r.value()}</span>{/key}
+                  <button tabindex="-1" aria-label="{r.label}: next" onclick={(e) => { e.stopPropagation(); step(r, 1); }}>›</button>
                 </span>
               {:else}
                 <span class="hint">{typeof r.hint === 'function' ? r.hint() : r.hint} {ed.input === 'mouse' ? '›' : '⏎'}</span>

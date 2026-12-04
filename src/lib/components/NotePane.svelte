@@ -27,7 +27,7 @@
   import { listLabels } from '$lib/numbering';
   import { highlight, preload, whenReady, type Tk } from '$lib/highlight';
   import { cellSpans, findTables } from '$lib/tables';
-  import { candy, ring } from '$lib/candy';
+  import { candy, glide } from '$lib/candy';
 
   // One pane's note (see App.svelte for the window round the panes): its page, what's drawn on
   // it and its menus. The pointer's gestures that start in it are its own; keys come from the
@@ -93,20 +93,20 @@
     // (just under the caret: the keyboard and the browser think that's where typing goes)
     if (a !== sink) (resetSink(), sink.focus({ preventScroll: true }));
   }
-  // animations: extra, eye candy on the page (see candy.ts), and a ring from the caret when the mode changes
+  // animations: extra, small touches on the page (see candy.ts), and the caret's pop when the mode changes
   const extra = $derived(ed.config.ui.animations === 'extra');
+  let touches: ReturnType<typeof candy> | undefined;
   $effect(() => {
-    if (extra && page) return candy(page);
+    if (!extra || !page) return;
+    touches = candy(page);
+    return () => (touches?.stop(), (touches = undefined));
   });
   let modeWas = untrack(() => ed.mode);
   $effect(() => {
     const m = ed.mode;
     if (m === modeWas) return;
     modeWas = m;
-    if (!untrack(() => extra) || !page) return;
-    const c = page.querySelector(':scope > .caret')?.getBoundingClientRect();
-    const colour = getComputedStyle(page).getPropertyValue(m === 'math' || m === 'palette' ? '--mode-math' : m === 'text' ? '--mode-text' : '--mode-arrow').trim();
-    if (c) ring(c.left + c.width / 2, c.top + c.height / 2, colour);
+    touches?.modeChanged();
   });
 
   // drawing, a panel open: the keyboard goes
@@ -595,7 +595,7 @@
           <!-- (typing filters it; opened by a click, it says what it is until something is typed) -->
           <!-- svelte-ignore a11y_no_static_element_interactions -->
           <div class="prompt" onmousedown={queryDown}><span class="sigil">{SIGIL[ed.palette.ctx]}</span> {#if ed.input === 'mouse' && !ed.palette.query}<span class="what">{ed.palette.ctx === 'note' && ed.palette.open === 'pane' ? 'a note in a new pane' : ed.palette.ctx === 'note' && ed.palette.open ? 'open a note' : (WHAT[ed.palette.ctx]?.[0] ?? 'commands')}</span>{:else}{WHAT[ed.palette.ctx]?.[1] ?? '\\'}{#each [...ed.palette.query] as c, i (i)}{#if i === ed.palette.at}<span class="blink">▏</span>{/if}<span class="qch" class:qsel={qs && i >= qs[0] && i < qs[1]}>{c}</span>{/each}{#if ed.palette.at >= ed.palette.query.length}<span class="blink">▏</span>{/if}{/if}</div>
-          <div class="opts" bind:this={paletteList} style:max-height="{room}px" role="listbox" aria-label={ed.palette.ctx === 'note' ? 'notes' : ed.palette.ctx === 'cite' ? 'sources' : 'commands'}>
+          <div class="opts" bind:this={paletteList} use:glide={extra} style:max-height="{room}px" role="listbox" aria-label={ed.palette.ctx === 'note' ? 'notes' : ed.palette.ctx === 'cite' ? 'sources' : 'commands'}>
           {#each ed.commands.paletteItems as item, i (item.name)}
             {#if item.rule}<div class="rule"></div>{/if}
             <div class="opt" class:sel={i === ed.palette.sel} role="option" tabindex="-1" aria-selected={i === ed.palette.sel} aria-label="{item.name}: {item.desc}" onmousemove={(e) => mouseMoved(e) && ed.palette && ed.palette.sel !== i && (ed.palette.sel = i)} onclick={() => ed.commands.pickPalette(i)}>
@@ -1691,7 +1691,7 @@
     padding: 2px 10px;
     color: var(--muted);
     cursor: pointer;
-    transition: background-color 80ms ease, box-shadow 120ms ease;
+    transition: background-color 80ms ease;
   }
   .prompt .what {
     color: var(--muted);
@@ -1722,7 +1722,6 @@
   }
   .opt.sel {
     background: var(--sel-bg);
-    box-shadow: inset 2px 0 0 var(--accent);
   }
   .opt.sel .name {
     color: var(--accent);

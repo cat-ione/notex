@@ -100,7 +100,7 @@ export type Config = {
 
 /**
  * How much moves: `none` (everything appears at once), `subtle` (short fades, nothing springs),
- * `normal`, or `extra` (eye candy: letters pop in with sparks, confetti, a glowing caret…).
+ * `normal`, or `extra` (normal's look with more small touches: highlights glide, letters rise in as typed).
  */
 export type Animations = 'none' | 'subtle' | 'normal' | 'extra';
 export const ANIMATIONS: Animations[] = ['none', 'subtle', 'normal', 'extra'];

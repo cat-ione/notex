@@ -2,12 +2,14 @@
   // A note's history (see NoteHistory): its versions on the left, newest first, the chosen one's
   // text on the right; ↑ ↓ choose, Enter restores it (one undo step), Esc closes.
   import { fly } from 'svelte/transition';
+  import { glide } from '$lib/candy';
   import { cubicOut } from 'svelte/easing';
   import type { Editor } from '$lib/editor.svelte';
   import { when } from '$lib/editor/history.svelte';
   import { renderLabel } from '$lib/labels';
 
   let { ed }: { ed: Editor } = $props();
+  const extra = $derived(ed.config.ui.animations === 'extra');
   const h = $derived(ed.history);
   let listEl = $state<HTMLElement>();
 
@@ -37,7 +39,7 @@
       <p class="none">No past versions yet. One is saved every few minutes while you edit.</p>
     {:else}
       <div class="body">
-        <ol class="list" bind:this={listEl} role="listbox" aria-label="versions">
+        <ol class="list" bind:this={listEl} role="listbox" aria-label="versions" use:glide={{ on: extra, cls: 'on' }}>
           {#each h.list as v, k (v.id)}
             <li role="option" aria-selected={k === h.sel} class:on={k === h.sel} onclick={() => h.choose(k)} ondblclick={() => h.restore()}>
               <span class="when">{when(v.at)}</span>

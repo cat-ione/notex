@@ -6,6 +6,7 @@
   // menu's "recently deleted" opens it on the notes deleted lately (kept 30 days): enter
   // restores one, del twice deletes it for good.
   import { onMount, tick } from 'svelte';
+  import { glide } from '$lib/candy';
   import { fly } from 'svelte/transition';
   import { cubicOut } from 'svelte/easing';
   import type { Editor } from '$lib/editor.svelte';
@@ -14,6 +15,7 @@
   import { vault } from '$lib/vault.svelte';
 
   let { ed }: { ed: Editor } = $props();
+  const extra = $derived(ed.config.ui.animations === 'extra');
 
   let notes = $state<NoteMeta[]>([]);
   /** The notes deleted lately, with when. */
@@ -195,7 +197,7 @@
       <div class="title">recent notes{#if safe === false && !vault.on}{' '}<span>· this browser may clear them{#if vault.canPick()}, so <button class="keep" onclick={() => { close(); void ed.files.chooseFolder(); }}>keep them in a folder</button>{:else}; ctrl+s saves a note to a file{/if}</span>{/if}</div>
     {/if}
     <div class="search"><span class="sigil">/</span><input bind:this={input} bind:value={query} placeholder="find a note" spellcheck="false" aria-label="find a note" /></div>
-    <div class="list" role="listbox" aria-label="notes">
+    <div class="list" role="listbox" aria-label="notes" use:glide={extra}>
       {#each rows as r, i (r.note.id)}
         <div
           class="row"
