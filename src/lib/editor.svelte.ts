@@ -32,7 +32,7 @@ import * as M from './math/edit';
 import { CMDS, MATH_PALETTE, MATRICES } from './math/defs';
 import { definitions } from './math/definitions';
 import { toLatex, type MCursor, type MSelRange, type Step } from './math/latex';
-import { Sketcher, type Tool } from './sketch/sketcher.svelte';
+import { Sketcher, type Target, type Tool } from './sketch/sketcher.svelte';
 import type { Workspace } from './workspace.svelte';
 import { Palette } from './editor/palette.svelte';
 import { Paper } from './editor/paper.svelte';
@@ -305,6 +305,11 @@ export class Editor {
   radial = $state<{ x: number; y: number; title: string; items: RadialItem[]; pointer?: number } | null>(null);
   /** Where the ring opened: a diagram there (for a tool chosen from it), else the note. */
   private radialCanvas: Id | null = null;
+  /**
+   * A graph being zoomed by the dial, or panned, from the ring (for a pen, with no wheel or
+   * second finger): round (x, y) on the screen, where the ring was.
+   */
+  graphDial = $state<{ kind: 'zoom' | 'pan'; x: number; y: number; t: Target; id: Id } | null>(null);
 
   /**
    * The ring at (x, y) (client coordinates): on a selection, what can be done to it; else
@@ -314,11 +319,20 @@ export class Editor {
    */
   openRadial(x: number, y: number, pointer?: number) {
     const sk = this.sketch;
+    this.graphDial = null;
     if (this.palette) this.commands.closePalette();
     this.menus.menu = null;
     const el = document.elementFromPoint(x, y);
     this.radialCanvas = (el?.closest('[data-diagram]') as HTMLElement | null)?.dataset.diagram ?? null;
     const sel = sk.active ? sk.selected : [];
+    // (on a 2D graph: zoom and pan it, by the pen alone)
+    const g = sk.graphAt(x, y);
+    const onGraph: RadialItem[] = g
+      ? [
+          { label: 'zoom', icon: '⊕', run: () => (this.graphDial = { kind: 'zoom', x, y, t: g.t, id: g.id }) },
+          { label: 'pan', icon: '✥', run: () => (this.graphDial = { kind: 'pan', x, y, t: g.t, id: g.id }) },
+        ]
+      : [];
     const colours = (): RadialItem[] =>
       INKS.map((c) => ({ label: c || 'text colour', icon: '', color: c ? `var(--ink-${c})` : 'var(--fg)', on: sk.color === c, run: () => sk.restyle({ color: c }) }));
     const common: RadialItem[] = [
@@ -334,6 +348,7 @@ export class Editor {
       title = sel.length === 1 ? 'this' : `these ${sel.length}`;
       items = [
         ...(one && labelled(one) ? [{ label: one.k === 'plot' ? 'edit graph' : one.k === 'text' ? 'edit text' : 'label', icon: 'Aa', run: () => sk.editLabel(one.id) }] : []),
+        ...onGraph,
         { label: 'duplicate', icon: '⧉', run: () => void sk.key('C-d') },
         { label: 'to front', icon: '⤒', run: () => sk.restack(1) },
         { label: 'to back', icon: '⤓', run: () => sk.restack(-1) },
@@ -351,6 +366,7 @@ export class Editor {
         },
       });
       items = [
+        ...onGraph,
         tool('pen', 'pen', '✎'),
         tool('marker', 'highlighter', '▬'),
         tool('eraser', 'eraser', '⌫'),

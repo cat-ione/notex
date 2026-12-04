@@ -1155,23 +1155,58 @@ export class Sketcher {
    * its plotting area), drawing or not, a pinch of it.
    */
   private graphPinch(id: number, first: Pt, e: PointerEvent): Gesture | null {
-    const mid = { clientX: (first.x + e.clientX) / 2, clientY: (first.y + e.clientY) / 2 };
-    const canvas = this.canvasAt(mid);
+    const at = this.graphAt((first.x + e.clientX) / 2, (first.y + e.clientY) / 2);
+    if (!at) return null;
+    const { t, id: sid, view: v } = at;
+    // (what the first finger was drawing, gone)
+    this.draft = null;
+    this.marquee = null;
+    this.lasso = null;
+    return { k: 'gpinch', id, other: e.pointerId, t, sid, xr: v.x, yr: v.y, area: v.area, a0: this.rawSurface({ clientX: first.x, clientY: first.y }, t), b0: this.rawSurface(e, t), done: false };
+  }
+
+  /** The 2D graph at a point on the screen (the topmost; its plotting area there): where it is, and how it's laid out. */
+  graphAt(x: number, y: number): { t: Target; id: Id; view: GraphView } | null {
+    const p = { clientX: x, clientY: y };
+    const canvas = this.canvasAt(p);
     const t: Target = canvas ? { kind: 'block', id: canvas } : { kind: 'free' };
-    const m = this.rawSurface(mid, t);
-    // (the topmost graph there)
+    const m = this.rawSurface(p, t);
     const hit = this.shapes(t).findLast((s): s is BoxShape => {
       if (s.k !== 'plot' || !s.label?.trim()) return false;
       const a = this.layoutOf(s)?.area;
       return !!a && m.x >= a.x && m.x <= a.x + a.w && m.y >= a.y && m.y <= a.y + a.h;
     });
-    const v = hit && this.layoutOf(hit);
-    if (!hit || !v) return null;
-    // (what the first finger was drawing, gone)
-    this.draft = null;
-    this.marquee = null;
-    this.lasso = null;
-    return { k: 'gpinch', id, other: e.pointerId, t, sid: hit.id, xr: v.x, yr: v.y, area: v.area, a0: this.rawSurface({ clientX: first.x, clientY: first.y }, t), b0: this.rawSurface(e, t), done: false };
+    const view = hit && this.layoutOf(hit);
+    return hit && view ? { t, id: hit.id, view } : null;
+  }
+
+  /** A graph as it's laid out now (null: gone, or 3D). */
+  graphView2d(t: Target, id: Id): GraphView | null {
+    const s = this.shapes(t).find((x) => x.id === id);
+    return s?.k === 'plot' ? this.layoutOf(s) : null;
+  }
+
+  /**
+   * The zoom dial: a graph shown `k` times as big as it was (`from`), round the point on the
+   * screen (x, y), which stays where it is. `first`: the start of a drag (one undo step for it).
+   */
+  zoomGraph(t: Target, id: Id, from: GraphView, x: number, y: number, k: number, first: boolean) {
+    const p = this.rawSurface({ clientX: x, clientY: y }, t), r = from.area;
+    const fx = Math.max(0, Math.min(1, (p.x - r.x) / r.w)), fy = Math.max(0, Math.min(1, (p.y - r.y) / r.h));
+    const w0 = from.x[1] - from.x[0], h0 = from.y[1] - from.y[0], w = w0 / k, h = h0 / k;
+    const vx = from.x[0] + fx * w0, vy = from.y[1] - fy * h0;
+    if (first) this.ed.checkpoint('style');
+    this.showRanges(id, [vx - fx * w, vx - fx * w + w], [vy + fy * h - h, vy + fy * h], t);
+    this.ed.touch();
+  }
+
+  /** Pan mode: a graph moved by as much as the pointer has, from (x0, y0) to (x, y) on the screen, from as it was (`from`). */
+  panGraph(t: Target, id: Id, from: GraphView, x0: number, y0: number, x: number, y: number, first: boolean) {
+    const a = this.rawSurface({ clientX: x0, clientY: y0 }, t), b = this.rawSurface({ clientX: x, clientY: y }, t), r = from.area;
+    const dx = ((b.x - a.x) / r.w) * (from.x[1] - from.x[0]), dy = ((b.y - a.y) / r.h) * (from.y[1] - from.y[0]);
+    if (first) this.ed.checkpoint('style');
+    this.showRanges(id, [from.x[0] - dx, from.x[1] - dx], [from.y[0] + dy, from.y[1] + dy], t);
+    this.ed.touch();
   }
 
   /** The two fingers on a graph moved: the value that was under their middle is under it now, zoomed as they've spread or closed. */

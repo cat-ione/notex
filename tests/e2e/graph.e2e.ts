@@ -551,6 +551,89 @@ test('two fingers on a graph zoom and pan it, not the page; a stroke drawn on it
   expect(undone.ink.pts).toEqual(before.ink.pts);
 });
 
+/** Pen events, all at once: [type, x, y, buttons, button, pressure]. */
+async function penEvents(page: Page, evs: [string, number, number, number, number, number][]) {
+  await page.evaluate((evs) => {
+    for (const [type, x, y, buttons, button, pressure] of evs)
+      (document.elementFromPoint(x, y) ?? document.body).dispatchEvent(new PointerEvent(type, { pointerType: 'pen', pointerId: 7, isPrimary: true, clientX: x, clientY: y, pressure, buttons, button, bubbles: true, cancelable: true, composed: true }));
+  }, evs);
+}
+/** Where a part of the page comes to rest (the ring and the dial grow as they open). */
+async function centreOf(page: Page, sel: string) {
+  await expect(page.locator(sel)).toBeVisible();
+  await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== 'running'));
+  const b = (await page.locator(sel).boundingBox())!;
+  return [b.x + b.width / 2, b.y + b.height / 2] as [number, number];
+}
+/** Points round (cx, cy), r away, from angle a0 to a1 (clockwise as the angle grows: y is down). */
+const round = (cx: number, cy: number, r: number, a0: number, a1: number, n = 16) =>
+  Array.from({ length: n + 1 }, (_, i) => { const a = a0 + ((a1 - a0) * i) / n; return [cx + r * Math.cos(a), cy + r * Math.sin(a)] as [number, number]; });
+
+test('with the pen alone: the ring over a graph zooms it with a dial (round clockwise to zoom in) and pans it; a tap finishes, each drag one undo step', async ({ page }) => {
+  await type(page, B + 'diagram');
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('g');
+  const c = (await page.locator('svg.canvas').boundingBox())!;
+  await pen(page, [[c.x + 60, c.y + 20], [c.x + 200, c.y + 100], [c.x + 400, c.y + 220]]);
+  await page.keyboard.type('y = x');
+  await page.keyboard.press('Escape');
+  const g = (await page.locator('svg.canvas .pframe').boundingBox())!;
+  const [gx, gy] = [g.x + g.width / 2, g.y + g.height / 2];
+  const xr = async () => {
+    const m = /\$x:(-?[\d.]+)\.\.(-?[\d.]+)\$/.exec((await plots(page))[0]);
+    return m ? [+m[1], +m[2]] : [-5, 5];
+  };
+  /** The pen's side button tapped at (x, y), the tip touching: the ring there. */
+  const ring = (x: number, y: number) => penEvents(page, [['pointermove', x, y, 0, -1, 0], ['pointerdown', x, y, 3, 2, 0.5], ['pointerup', x, y, 0, 2, 0]]);
+  const tap = ([x, y]: [number, number]) => penEvents(page, [['pointermove', x, y, 0, -1, 0], ['pointerdown', x, y, 1, 0, 0.5], ['pointerup', x, y, 0, 0, 0]]);
+  const drag = (pts: [number, number][], buttons = 1) =>
+    penEvents(page, [['pointerdown', ...pts[0], buttons, 0, 0.5], ...pts.slice(1).map(([x, y]): [string, number, number, number, number, number] => ['pointermove', x, y, buttons, -1, 0.5]), ['pointerup', ...pts[pts.length - 1], 0, 0, 0]]);
+
+  // zoom: half a turn clockwise, twice as big
+  await ring(gx, gy);
+  await tap(await centreOf(page, '.radial .item[aria-label="zoom"]'));
+  await expect(page.locator('.radial')).toHaveCount(0);
+  const [dx, dy] = await centreOf(page, '.dial .middle');
+  await drag(round(dx, dy, 70, -Math.PI / 2, Math.PI / 2));
+  let [a, b] = await xr();
+  expect(b - a).toBeCloseTo(5, 0);
+  await expect(page.locator('.dial .middle')).toContainText('×2.0');
+  // and back the other way, then a tap: done
+  await drag(round(dx, dy, 70, Math.PI / 2, -Math.PI / 2));
+  [a, b] = await xr();
+  expect(b - a).toBeCloseTo(10, 0);
+  await tap([dx + 200, dy]);
+  await expect(page.locator('.dial')).toHaveCount(0);
+  await page.keyboard.press('Control+z');
+  [a, b] = await xr();
+  expect(b - a).toBeCloseTo(5, 0);
+
+  // pan: the graph follows the pen
+  await ring(gx, gy);
+  await tap(await centreOf(page, '.radial .item[aria-label="pan"]'));
+  await expect(page.locator('.dial.pan .middle')).toBeVisible();
+  const before = await xr();
+  await drag([[gx, gy], [gx - 30, gy], [gx - 60, gy]]);
+  const after = await xr();
+  expect(after[0]).toBeGreaterThan(before[0]);
+  expect(after[1] - after[0]).toBeCloseTo(before[1] - before[0], 1);
+  await tap([gx, gy]);
+  await expect(page.locator('.dial')).toHaveCount(0);
+
+  // the tip touched down on zoom with the side button held: on round the dial from there, without lifting
+  await ring(gx, gy);
+  const [zx, zy] = await centreOf(page, '.radial .item[aria-label="zoom"]');
+  await penEvents(page, [['pointermove', zx, zy, 0, -1, 0], ['pointerdown', zx, zy, 2, 2, 0], ['pointermove', zx, zy, 3, 0, 0.5]]);
+  await expect(page.locator('.dial .middle')).toBeVisible();
+  const w0 = (await xr())[1] - (await xr())[0];
+  const pts = round(gx, gy, 70, -Math.PI / 2, Math.PI / 2);
+  await penEvents(page, [...pts.map(([x, y]): [string, number, number, number, number, number] => ['pointermove', x, y, 3, -1, 0.5]), ['pointerup', ...pts[pts.length - 1], 0, 2, 0]]);
+  [a, b] = await xr();
+  expect(b - a).toBeLessThan(w0 * 0.8);
+  // (still open, to go on; a tap finishes)
+  await expect(page.locator('.dial .middle')).toBeVisible();
+});
+
 // ── the graph's window ──
 
 const rowCount = (page: Page) => page.locator('.graph-ed .rows .row');

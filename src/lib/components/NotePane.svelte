@@ -22,6 +22,7 @@
   import SketchBar from './SketchBar.svelte';
   import LabelEditor from './LabelEditor.svelte';
   import RadialMenu from './RadialMenu.svelte';
+  import GraphDial from './GraphDial.svelte';
   import { BOX_NAME, isFigure, type Block, type Char, type Item } from '$lib/model';
   import { listLabels } from '$lib/numbering';
   import { highlight, preload, whenReady, type Tk } from '$lib/highlight';
@@ -592,6 +593,9 @@
   <FindBar {ed} />
   {#if ed.radial}
     <RadialMenu {ed} />
+  {/if}
+  {#if ed.graphDial}
+    <GraphDial {ed} />
   {/if}
   <!-- (a touch screen's keyboard types into this, for the page: see sinkInput) -->
   <textarea
