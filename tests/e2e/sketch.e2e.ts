@@ -744,6 +744,25 @@ test('a pen on the note draws without asking; typing goes back to the text', asy
   expect(await text(page)).toBe('notes!');
 });
 
+test('on the note, a zigzag along a written word scratches it out; a stroke crossing it once does not', async ({ page }) => {
+  await type(page, 'notes');
+  const t = (await page.locator('.block').first().boundingBox())!;
+  // a "word": a wavy stroke along the line, and another below
+  const word = (y: number): P[] => Array.from({ length: 25 }, (_, i) => [t.x + 40 + i * 6, y + Math.sin(i) * 6, 0.5]);
+  await stroke(page, 'pen', word(t.y + 40));
+  await stroke(page, 'pen', word(t.y + 120));
+  expect(await ink(page)).toHaveLength(2);
+  // (a stroke down through both, once: drawn)
+  await stroke(page, 'pen', line(t.x + 100, t.y + 20, t.x + 100, t.y + 140));
+  expect(await ink(page)).toHaveLength(3);
+  // up and down along the first word, moving on about half its height with each pass
+  const zig: P[] = Array.from({ length: 11 }, (_, i) => [t.x + 30 + i * 15, t.y + (i % 2 ? 15 : 65), 0.5]);
+  await stroke(page, 'pen', zig.flatMap((p, i) => (i ? line(zig[i - 1][0], zig[i - 1][1], p[0], p[1], 4).slice(1) : [p])));
+  const left = await ink(page);
+  // (the word and the stroke through it both went, the word below stayed)
+  expect(left).toHaveLength(1);
+});
+
 test('undo takes back a stroke on the note; it is kept with the note', async ({ page }) => {
   await type(page, 'notes');
   const t = (await page.locator('.block').first().boundingBox())!;

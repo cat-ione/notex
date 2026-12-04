@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isScratch, recognize } from './recognize';
+import { recognize, scratchPasses } from './recognize';
 
 /** Points along a path, a little shaky, with a pressure. */
 const path = (f: (t: number) => [number, number], n = 60, shake = 1.5) =>
@@ -51,21 +51,28 @@ const scratch = (n: number, len: number, drift: number, ang = 0) =>
     return [100 + along * Math.cos(ang) - across * Math.sin(ang), 100 + along * Math.sin(ang) + across * Math.cos(ang)];
   }, n * 12, 1);
 
+const isScratch = (pts: number[]) => scratchPasses(pts) !== null;
+
 describe('a stroke scratched out', () => {
   it('back and forth over the same place, any way round, is a scratch', () => {
     expect(isScratch(scratch(6, 80, 20))).toBe(true);
     expect(isScratch(scratch(8, 40, 30, Math.PI / 2))).toBe(true);
     expect(isScratch(scratch(7, 60, 10, 0.7))).toBe(true);
+    expect(isScratch(scratch(4, 60, 10))).toBe(true);
   });
-  it('too few passes, or moving on too far with each, is not', () => {
+  it('a zigzag along a word is a scratch', () => {
+    expect(isScratch(scratch(10, 24, 120, Math.PI / 2))).toBe(true);
+  });
+  it('its passes, one for each way it went', () => {
+    expect(scratchPasses(scratch(6, 80, 20))).toHaveLength(6);
+  });
+  it('too few passes, or moving on further than it goes back, is not', () => {
     expect(isScratch(scratch(3, 80, 10))).toBe(false);
-    expect(isScratch(scratch(8, 20, 100, Math.PI / 2))).toBe(false);
+    expect(isScratch(scratch(6, 20, 150, Math.PI / 2))).toBe(false);
   });
-  it('a line, a circle, a wave or handwriting is not', () => {
+  it('a line, a circle or a wave is not', () => {
     expect(isScratch(path((t) => [10 + 200 * t, 50 + 30 * t]))).toBe(false);
     expect(isScratch(path((t) => [100 + 80 * Math.cos(t * 2 * Math.PI), 60 + 40 * Math.sin(t * 2 * Math.PI)]))).toBe(false);
-    expect(isScratch(path((t) => [t * 100, Math.sin(t * 12) * 40]))).toBe(false);
-    // (an "mmmm": arches going on along the line)
-    expect(isScratch(path((t) => [t * 100, -Math.abs(Math.sin(t * Math.PI * 8)) * 20], 160))).toBe(false);
+    expect(isScratch(path((t) => [t * 300, Math.sin(t * 20) * 20], 200))).toBe(false);
   });
 });

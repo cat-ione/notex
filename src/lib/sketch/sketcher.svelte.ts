@@ -11,7 +11,7 @@ import { block, type Block, type Id } from '../model';
 import { INKS } from '../marks';
 import { getPath } from '../config';
 import { renderLabel } from '../labels';
-import { isScratch, recognize } from './recognize';
+import { recognize, scratchPasses } from './recognize';
 import { defsKey, isPlot3d, parsePlot, plotGeometry, rangeLine, VIEW, withRanges, zoom3d } from './plot';
 import { followGraphs, type GraphView } from './ongraph';
 import {
@@ -901,7 +901,7 @@ export class Sketcher {
       case 'draw': {
         clearTimeout(g.still);
         // scratched back and forth over a drawing: it erases what it went over instead of staying
-        if (!g.snapped && !g.hl && this.ed.config.sketch.scratch && isScratch(g.pts) && this.scratchOut(g.pts, e.pointerType)) {
+        if (!g.snapped && !g.hl && this.ed.config.sketch.scratch && this.scratchOut(g.pts, e.pointerType)) {
           this.draft = null;
           break;
         }
@@ -1048,15 +1048,26 @@ export class Sketcher {
     this.sel = this.sel.filter((id) => !ids.has(id));
   }
 
-  /** What a scratch went over, erased (as the eraser would along it). False: it went over nothing. */
+  /**
+   * A stroke scratched back and forth: what two of its passes or more went over, erased (as the
+   * eraser would along it). (Once isn't enough: handwriting that touches a drawing leaves it be.)
+   * False: not a scratch, or it went over nothing.
+   */
   private scratchOut(pts: number[], type: string): boolean {
+    const passes = scratchPasses(pts);
+    if (!passes) return false;
     const list = this.shapes();
-    const path = simplify(pts, 1);
     const find = lookupIn(list);
-    const ids = new Set<Id>();
-    for (let i = 3; i + 1 < path.length; i += 3) {
-      for (const s of erased(list, { x: path[i - 3], y: path[i - 2] }, { x: path[i], y: path[i + 1] }, this.tol(type), find)) ids.add(s.id);
+    const tol = this.tol(type);
+    const count = new Map<Id, number>();
+    for (const pass of passes) {
+      const path = simplify(pass, 1), hit = new Set<Id>();
+      for (let i = 3; i + 1 < path.length; i += 3) {
+        for (const s of erased(list, { x: path[i - 3], y: path[i - 2] }, { x: path[i], y: path[i + 1] }, tol, find)) hit.add(s.id);
+      }
+      for (const id of hit) count.set(id, (count.get(id) ?? 0) + 1);
     }
+    const ids = new Set([...count].filter(([, n]) => n >= 2).map(([id]) => id));
     if (!ids.size) return false;
     this.ed.checkpoint();
     this.write(...without(list, ids));

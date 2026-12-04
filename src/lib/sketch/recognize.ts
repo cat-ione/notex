@@ -50,13 +50,14 @@ export function recognize(pts: number[]): Recognized | null {
 }
 
 /**
- * A stroke scratched back and forth over the same place (to scratch something out): five passes
- * or more along one direction, each turning back over the last rather than moving on. Handwriting
- * (an "mmm", a wave) moves on further with each stroke, so it isn't one.
+ * A stroke scratched back and forth (to scratch something out), as its passes: four or more
+ * along one direction, each turning back over the last, whether in one place or zigzagging along
+ * a word. Null: not a scratch (a line, a loop, a wave that moves on further than it goes back).
+ * Each pass is its points, as in `pts` (x, y, pressure).
  */
-export function isScratch(pts: number[]): boolean {
+export function scratchPasses(pts: number[]): number[][] | null {
   const ps = pairs(pts);
-  if (ps.length < 8) return false;
+  if (ps.length < 8) return null;
   // the direction it mostly moves in, either way (the steps' own, not the line it drifts along)
   let xx = 0, yy = 0, xy = 0;
   for (let i = 1; i < ps.length; i++) {
@@ -66,22 +67,24 @@ export function isScratch(pts: number[]): boolean {
   const ang = 0.5 * Math.atan2(2 * xy, xx - yy), u = { x: Math.cos(ang), y: Math.sin(ang) };
   const along = ps.map((p) => p.x * u.x + p.y * u.y), across = ps.map((p) => p.y * u.x - p.x * u.y);
   const extent = Math.max(...along) - Math.min(...along);
-  if (extent < 8) return false;
+  if (extent < 8) return null;
   // where it turns back (once it's come back past a margin: a wobble isn't a turn)
   const margin = Math.max(3, extent * 0.2);
-  const turns = [along[0]];
-  let dir = 0, far = along[0];
-  for (const s of along) {
+  const turns = [0];
+  let dir = 0, far = 0;
+  for (let i = 1; i < along.length; i++) {
+    const s = along[i];
     if (dir === 0) {
-      if (Math.abs(s - far) > margin) (dir = Math.sign(s - far)), (far = s);
-    } else if ((s - far) * dir > 0) far = s;
-    else if (Math.abs(s - far) > margin) turns.push(far), (dir = -dir), (far = s);
+      if (Math.abs(s - along[far]) > margin) (dir = Math.sign(s - along[far])), (far = i);
+    } else if ((s - along[far]) * dir > 0) far = i;
+    else if (Math.abs(s - along[far]) > margin) turns.push(far), (dir = -dir), (far = i);
   }
-  turns.push(far);
-  const passes = turns.slice(1).map((t, i) => Math.abs(t - turns[i])).filter((d) => d > margin);
-  if (passes.length < 5) return false;
-  const mean = passes.reduce((a, b) => a + b, 0) / passes.length;
+  turns.push(along.length - 1);
+  const spans = turns.slice(1).map((t, i) => [turns[i], t]).filter(([a, b]) => Math.abs(along[b] - along[a]) > margin);
+  if (spans.length < 4) return null;
+  const mean = spans.reduce((n, [a, b]) => n + Math.abs(along[b] - along[a]), 0) / spans.length;
   // (how far it moves on with each pass, against how long a pass is)
-  const drift = (Math.max(...across) - Math.min(...across)) / passes.length;
-  return drift < 0.25 * mean;
+  const drift = (Math.max(...across) - Math.min(...across)) / spans.length;
+  if (drift > 0.8 * mean) return null;
+  return spans.map(([a, b]) => pts.slice(a * 3, b * 3 + 3));
 }
