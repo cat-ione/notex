@@ -21,11 +21,46 @@ export class Paper {
     return Math.min(2, Math.max(0.2, this.ed.config.pdf.margin || C.PAPER_MARGIN));
   }
 
-  /** How wide the text is on paper, in CSS px: what's drawn on the note past it is cut off in a PDF. */
-  get width() {
-    const paper = C.PAPERS[this.ed.config.pdf.paper] ?? C.PAPERS.A4;
-    return Math.floor((paper.w - 2 * this.margin) * 96);
+  private get paper() {
+    return C.PAPERS[this.ed.config.pdf.paper] ?? C.PAPERS.A4;
   }
+  /** How wide the text is on screen now, in CSS px at the page's zoom (kept by NotePane as the page is resized). */
+  shownPx = $state(0);
+  /** The text's width laid out for paper, kept while it is (the zoom is none then). */
+  private printWidth = 0;
+  /** The text's width on screen, measured afresh (the page resized). */
+  measure(page: HTMLElement) {
+    if (this.printing) return;
+    const cs = getComputedStyle(page);
+    this.shownPx = page.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+  }
+  /**
+   * How wide the text is laid out for paper, in CSS px: as it's shown on screen (at no zoom), so
+   * the PDF wraps every line where the screen does. What's drawn on the note past it is cut off.
+   */
+  get width() {
+    if (this.printing) return this.printWidth;
+    return Math.floor(this.shownPx / this.ed.zoom) || Math.floor((this.paper.w - 2 * this.margin) * 96);
+  }
+  /** How much the page is shrunk to fit the paper's text width (never grown: a narrow page stays its size). */
+  get scale() {
+    return Math.min(1, ((this.paper.w - 2 * this.margin) * 96) / this.width);
+  }
+  /**
+   * How tall a sheet's worth of the page is, in CSS px (the paper's text height, shrunk as the
+   * page is). Printed by the system (`system`, Windows' app), as Chromium pages it: in whole
+   * pixels, the paper's height rounded up, less the margins, rounded up again. (A fraction of a
+   * pixel off on every sheet adds up: a line pushed to the next sheet would start on the one
+   * before, a sliver of it there, many sheets on.)
+   */
+  sheetHeight(system = this.system) {
+    const s = this.scale, h = this.paper.h * 96, m = this.margin * 96;
+    if (!system) return (h - 2 * m) / s;
+    // (less a hair: a whole number a little over from rounding isn't rounded up past itself)
+    return Math.ceil(Math.ceil(h / s - 1e-6) - (2 * m) / s - 1e-6);
+  }
+  /** Laid out to be printed by the system (see sheetHeight). */
+  private system = false;
 
   /** Laid out for paper (see beginPrint); the screen shows a veil meanwhile. */
   printing = $state(false);
@@ -46,14 +81,16 @@ export class Paper {
    * drawing placed. A block that would straddle a page break starts the next page instead
    * (the browser would move its lines there, but not the drawings measured here).
    */
-  beginPrint() {
+  beginPrint(system = false) {
     if (this.endPrinting || !this.ed.page) return;
+    this.system = system;
     const page = this.ed.page;
     const c = this.ed.config;
-    const paper = C.PAPERS[c.pdf.paper] ?? C.PAPERS.A4;
-    const height = (paper.h - 2 * this.margin) * 96;
+    const paper = this.paper;
+    // (as wide as the screen shows the text, shrunk to fit the paper)
+    const pageWidth = (this.printWidth = this.width);
+    const height = this.sheetHeight();
     const theme = C.allThemes(c).includes(c.pdf.theme) ? c.pdf.theme : c.theme;
-    const pageWidth = this.width;
     C.applyConfig({ ...c, theme, pageWidth });
     const root = document.documentElement;
     root.classList.add('nx-print');
@@ -131,6 +168,7 @@ export class Paper {
       this.ed.pageLayout.cullScreens = cull;
       C.applyConfig(this.ed.config);
       this.printing = false;
+      this.system = false;
       tick().then(() => this.ed.pageLayout.relayoutAll());
     };
   }
@@ -148,11 +186,11 @@ export class Paper {
     if (!F.canSavePdf()) return this.pdfInBrowser();
     const path = await F.choosePdfPath(this.ed.file.path ?? this.ed.file.name);
     if (!path) return;
-    this.beginPrint();
+    this.beginPrint(true);
     try {
       // (3D graphs drawn again in the PDF's theme first)
       await settled3d();
-      await F.savePdf(path, C.PAPERS[this.ed.config.pdf.paper] ?? C.PAPERS.A4, this.margin);
+      await F.savePdf(path, this.paper, this.margin, this.scale);
       this.ed.flash(`saved ${path.split(/[\\/]/).pop()}`);
     } catch (e) {
       this.ed.flash(`could not save the PDF: ${e}`);
@@ -266,14 +304,14 @@ export class Paper {
     this.beginPrint();
     this.pdfCancel = false;
     try {
-      const paper = C.PAPERS[this.ed.config.pdf.paper] ?? C.PAPERS.A4;
+      const paper = this.paper;
       const bg = hexColour(getComputedStyle(document.documentElement).getPropertyValue('--bg').trim() || '#ffffff');
       const making = (this.pdfMaking = { count: 0, drawing: [], pictures: [], paper: paper.w / paper.h, margin: this.margin / paper.w, bg, theme });
       // (3D graphs drawn again in the PDF's theme first)
       await settled3d();
       const blob = await pdfOf(
         this.ed.page,
-        { w: paper.w, h: paper.h, margin: this.margin, textHeight: (paper.h - 2 * this.margin) * 96, bg },
+        { w: paper.w, h: paper.h, margin: this.margin, textHeight: this.sheetHeight(), scale: this.scale, bg },
         {
           progress: (p) => {
             const m = this.pdfMaking ?? making;

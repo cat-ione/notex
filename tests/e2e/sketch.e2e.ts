@@ -726,16 +726,18 @@ test('ctrl+shift+d draws on the note; a drawing is pinned to the line under it',
   await expect(page.locator('.note-ink path')).toHaveCount(1);
 });
 
-test('drawing on the note shows the paper’s edges, and ink past them fades; the setting hides them', async ({ page }) => {
+test('drawing on the note shows the edges of what a PDF shows (the text’s, as on screen), and ink past them fades; the setting hides them', async ({ page }) => {
   await type(page, 'some text');
   const edge = page.locator('.sheet .edge');
   // (not while typing)
   await expect(edge).toHaveCount(0);
   await page.keyboard.press('Control+Shift+d');
   await expect(edge).toHaveCount(2);
-  // the left one where the text starts, the right one where it ends on paper
+  // where the text starts and ends on screen (the page less its padding)
+  const pg = (await page.locator('.page').boundingBox())!;
   const left = (await page.locator('.block .ch').first().boundingBox())!.x;
   const width = await ed(page, (e) => e.paper.width);
+  expect(Math.abs(left + width - (pg.x + pg.width - 32))).toBeLessThan(2);
   expect(Math.abs((await edge.nth(0).boundingBox())!.x - left)).toBeLessThan(2);
   expect(Math.abs((await edge.nth(1).boundingBox())!.x - (left + width))).toBeLessThan(2);
   // the ink is masked: inside the edges as it is, outside faded
@@ -746,10 +748,12 @@ test('drawing on the note shows the paper’s edges, and ink past them fades; th
   const rects = page.locator(`mask${id!.slice(4, -1)} rect`);
   await expect(rects).toHaveCount(2);
   expect(Number(await rects.nth(1).getAttribute('width'))).toBe(width);
-  expect(Math.abs(Number(await rects.nth(1).getAttribute('x')) - (left - (await page.locator('.page').boundingBox())!.x))).toBeLessThan(2);
-  // a wider paper moves the edge
-  await page.evaluate(() => (window as any).__nx.ed.updateConfig({ pdf: { ...(window as any).__nx.ed.globalConfig.pdf, paper: 'Letter' } }));
-  expect(await ed(page, (e) => e.paper.width)).toBeGreaterThan(width);
+  expect(Math.abs(Number(await rects.nth(1).getAttribute('x')) - (left - pg.x))).toBeLessThan(2);
+  // zoomed, still the text's edges
+  await page.evaluate(() => (window as any).__nx.ed.setZoom(1.25));
+  await page.waitForTimeout(300);
+  const right = (await page.locator('.page').boundingBox())!;
+  expect(Math.abs((await edge.nth(1).boundingBox())!.x - (right.x + right.width - 32))).toBeLessThan(2);
   // turned off: no edges and no fading
   await page.evaluate(() => (window as any).__nx.ed.updateConfig({ sketch: { ...(window as any).__nx.ed.globalConfig.sketch, guides: false } }));
   await expect(edge).toHaveCount(0);

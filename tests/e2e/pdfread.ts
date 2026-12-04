@@ -71,8 +71,10 @@ export function readPdf(page: Page): Promise<PdfPage[]> {
       for (let i = 0, j = 0; i < rgb.length; i += 3, j += 4) (data.data[j] = rgb[i]), (data.data[j + 1] = rgb[i + 1]), (data.data[j + 2] = rgb[i + 2]), (data.data[j + 3] = 255);
       sheets.push(data);
       // (PDF's y goes up: the picture's top, from the page's top)
-      const rg = /([\d.]+) ([\d.]+) ([\d.]+) rg/.exec(ops);
-      out.push({ box, at: [x, box[3] - y - h, w, h], w: iw, h: ih, fill: rg ? rg.slice(1, 4).map((v) => Math.round(+v * 255)) : null });
+      // (a grey, white too, written as one value: `v g`)
+      const rg = /([\d.]+) ([\d.]+) ([\d.]+) rg/.exec(ops), g = /(?:^|\s)([\d.]+) g\b/.exec(ops);
+      const fill = rg ? rg.slice(1, 4).map((v) => Math.round(+v * 255)) : g ? [0, 0, 0].map(() => Math.round(+g[1] * 255)) : null;
+      out.push({ box, at: [x, box[3] - y - h, w, h], w: iw, h: ih, fill });
     }
     (window as any).__sheets = sheets;
     return out;

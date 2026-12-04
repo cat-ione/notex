@@ -129,9 +129,9 @@ export async function writeBytes(path: string, b: Blob) {
 }
 
 /** Write the page as it would print to a PDF file (sizes in inches). */
-export async function savePdf(path: string, paper: { w: number; h: number }, margin: number) {
+export async function savePdf(path: string, paper: { w: number; h: number }, margin: number, scale = 1) {
   const { invoke } = await core();
-  await invoke('save_pdf', { path, width: paper.w, height: paper.h, margin });
+  await invoke('save_pdf', { path, width: paper.w, height: paper.h, margin, scale });
 }
 
 // ── files in the browser (Chrome, Edge): picked once, then saved to as you type ──

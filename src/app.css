@@ -104,6 +104,11 @@
   --ink-blue: #1971c2;
   --ink-purple: #862e9c;
 }
+/* printed, paper is white: a tint would stop at the margins where the system prints them
+   (Windows' app), and a PDF on paper is expected white anyway */
+html.nx-print[data-theme='paper'] {
+  --bg: #fff;
+}
 
 * {
   box-sizing: border-box;

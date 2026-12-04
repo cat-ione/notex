@@ -1,5 +1,5 @@
-// PDFs: the note is laid out for paper first (its width, the PDF theme, page
-// breaks that don't cut through a line or a formula), and put back afterwards.
+// PDFs: the note is laid out for paper first (as wide as the screen shows its text, the PDF
+// theme, page breaks that don't cut through a line or a formula), and put back afterwards.
 import { test, expect, open, fresh, type, ed, text } from './helpers';
 import type { Page } from '@playwright/test';
 
@@ -9,7 +9,7 @@ async function longNote(page: Page) {
     const e = (window as any).__nx.ed;
     let n = 0;
     const line = (t: string) => ({ id: 'f' + n++, kind: 'p', items: [...t].map((ch) => ({ t: 'c', ch, id: 'fc' + n++ })) });
-    const filler = Array.from({ length: 30 }, (_, i) => line(`Filler paragraph ${i + 1}: ordinary lecture text, long enough to wrap onto a second line on paper.`));
+    const filler = Array.from({ length: 30 }, (_, i) => line(`Filler paragraph ${i + 1}: ordinary lecture text, long enough to wrap onto a second line on screen and on paper, which is laid out as wide as the screen.`));
     e.doc.blocks.splice(1, 0, ...filler);
     e.touch();
   });
@@ -20,8 +20,7 @@ async function longNote(page: Page) {
 function blocksOnPaper(page: Page) {
   return page.evaluate(() => {
     const e = (window as any).__nx.ed;
-    const paper = e.config.pdf.paper === 'Letter' ? { h: 11 } : { h: 11.69 };
-    const height = (paper.h - 2 * 0.7) * 96;
+    const height = e.paper.sheetHeight();
     const pg = document.querySelector('.page')!;
     const top = pg.getBoundingClientRect().top;
     const blocks = [...pg.children].filter((x) => x.classList.contains('block')).map((b) => {
@@ -32,16 +31,18 @@ function blocksOnPaper(page: Page) {
   });
 }
 
-test('laid out for paper: the PDF theme and the paper width, then back as it was', async ({ page }) => {
+test('laid out for paper: the PDF theme and the text as wide as on screen, then back as it was', async ({ page }) => {
   await open(page);
   const before = await page.evaluate(() => ({ theme: document.documentElement.dataset.theme, w: document.querySelector('.page')!.getBoundingClientRect().width }));
+  // (the text's width on screen: the page less its padding)
+  const shown = before.w - 64;
   await page.evaluate(() => (window as any).__nx.ed.paper.beginPrint());
   const during = await page.evaluate(() => ({
     theme: document.documentElement.dataset.theme,
     w: document.querySelector('.page')!.getBoundingClientRect().width,
     printing: document.documentElement.classList.contains('nx-print'),
   }));
-  expect(during).toEqual({ theme: 'paper', w: Math.floor((8.27 - 1.4) * 96), printing: true });
+  expect(during).toEqual({ theme: 'paper', w: shown, printing: true });
   await expect(page.locator('.veil')).toBeVisible();
   await page.evaluate(() => (window as any).__nx.ed.paper.endPrint());
   const after = await page.evaluate(() => ({ theme: document.documentElement.dataset.theme, w: document.querySelector('.page')!.getBoundingClientRect().width }));
@@ -50,13 +51,52 @@ test('laid out for paper: the PDF theme and the paper width, then back as it was
   await expect(page.locator('.nx-page-push')).toHaveCount(0);
 });
 
-test('Letter paper and another theme, from the settings', async ({ page }) => {
+test('Letter paper and another theme, from the settings: the page shrunk to fit its width', async ({ page }) => {
   await open(page);
+  const a4 = await ed(page, (e) => e.paper.scale);
   await page.evaluate(() => (window as any).__nx.ed.updateConfig({ pdf: { theme: 'midnight', paper: 'Letter' } }));
+  const { scale, width } = await ed(page, (e) => ({ scale: e.paper.scale, width: e.paper.width }));
+  expect(scale).toBeCloseTo(((8.5 - 1.4) * 96) / width, 5);
+  expect(scale).toBeGreaterThan(a4);
   await page.evaluate(() => (window as any).__nx.ed.paper.beginPrint());
   const w = await page.evaluate(() => document.querySelector('.page')!.getBoundingClientRect().width);
-  expect(w).toBe(Math.floor((8.5 - 1.4) * 96));
+  expect(w).toBe(width);
   expect(await page.evaluate(() => document.documentElement.dataset.theme)).toBe('midnight');
+  await page.evaluate(() => (window as any).__nx.ed.paper.endPrint());
+});
+
+test('every line breaks on paper where it does on screen, zoomed or not; a narrow page isn’t grown to fit', async ({ page }) => {
+  await open(page);
+  await longNote(page);
+  // where each block's lines start (its first character on each line), as shown
+  const lines = () =>
+    page.evaluate(() =>
+      [...document.querySelectorAll('.page > .block')].slice(0, 12).map((b) => {
+        const tops: number[] = [];
+        let n = 0;
+        for (const c of b.querySelectorAll(':scope > .ch')) {
+          const t = Math.round(c.getBoundingClientRect().top);
+          if (!tops.length || t > tops[tops.length - 1] + 2) tops.push(t), n++;
+        }
+        return n;
+      }),
+    );
+  for (const zoom of [1, 1.5]) {
+    await page.evaluate((z) => (window as any).__nx.ed.setZoom(z), zoom);
+    await page.waitForTimeout(300);
+    const screen = await lines();
+    await page.evaluate(() => (window as any).__nx.ed.paper.beginPrint());
+    expect(await lines(), `zoom ${zoom}`).toEqual(screen);
+    await page.evaluate(() => (window as any).__nx.ed.paper.endPrint());
+  }
+  await page.evaluate(() => (window as any).__nx.ed.setZoom(1));
+  // a window narrower than the paper: the text as narrow, at its size
+  await page.setViewportSize({ width: 500, height: 700 });
+  await page.waitForTimeout(300);
+  expect(await ed(page, (e) => e.paper.scale)).toBe(1);
+  const screen = await lines();
+  await page.evaluate(() => (window as any).__nx.ed.paper.beginPrint());
+  expect(await lines()).toEqual(screen);
   await page.evaluate(() => (window as any).__nx.ed.paper.endPrint());
 });
 
@@ -241,4 +281,60 @@ test('esc stops making the PDF: no file, and the note as it was', async ({ page 
   expect(await page.evaluate(() => document.documentElement.classList.contains('nx-print'))).toBe(false);
   expect(await page.evaluate(() => (window as any).__nx.ed.message)).toContain('cancelled');
   expect(await text(page)).toBe(before);
+});
+
+test('printed by the system (as Windows’ app does): every line on the sheet the layout put it on, as high up it as there', async ({ page }) => {
+  test.setTimeout(120_000);
+  await open(page, '', { welcome: true });
+  // paragraphs of one, two and three lines (each starting P1q, P2q…), past a dozen sheets
+  await page.evaluate(() => {
+    const e = (window as any).__nx.ed;
+    let n = 0;
+    const filler = Array.from({ length: 90 }, (_, i) => {
+      const t = `P${i + 1}q ordinary lecture text that goes on long enough to wrap onto another line or two, so that some of it falls across a page break. `.repeat(1 + (i % 3));
+      return { id: `pb${i}`, kind: 'p', items: [...t].map((ch) => ({ t: 'c', ch, id: `pc${n++}` })) };
+    });
+    e.doc.blocks.splice(1, 0, ...filler);
+    e.touch();
+  });
+  await page.waitForTimeout(500);
+  const laid = await page.evaluate(() => {
+    const e = (window as any).__nx.ed;
+    e.paper.beginPrint(true);
+    const pg = e.page as HTMLElement, top = pg.getBoundingClientRect().top;
+    const at: Record<string, number> = {};
+    for (const b of pg.querySelectorAll('.block')) {
+      const m = /^P\d+q/.exec(b.textContent ?? '');
+      if (m) at[m[0]] = b.querySelector('.ch')!.getBoundingClientRect().top - top;
+    }
+    return { h: e.paper.sheetHeight(), scale: e.paper.scale, at };
+  });
+  // (Playwright's PDF is Chromium's print, as the app's is)
+  await page.emulateMedia({ media: 'print' });
+  const pdf = await page.pdf({ width: '8.27in', height: '11.69in', margin: { top: '0.7in', bottom: '0.7in', left: '0.7in', right: '0.7in' }, scale: laid.scale, printBackground: true });
+  await page.emulateMedia({ media: 'screen' });
+  await page.evaluate(() => (window as any).__nx.ed.paper.endPrint());
+  const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
+  const doc = await pdfjs.getDocument({ data: new Uint8Array(pdf) }).promise;
+  expect(doc.numPages).toBeGreaterThan(12);
+  // each paragraph's first line: on its sheet, as far down it (its baseline, less the line's top in the layout) as on the others
+  const off: number[] = [];
+  const wrong: string[] = [];
+  for (let p = 1; p <= doc.numPages; p++) {
+    const pg = await doc.getPage(p);
+    const vh = pg.getViewport({ scale: 1 }).height;
+    const lines = new Map<number, string>();
+    for (const it of (await pg.getTextContent()).items as { str: string; transform: number[] }[]) lines.set(it.transform[5], (lines.get(it.transform[5]) ?? '') + it.str);
+    for (const [base, str] of lines) {
+      const m = /^P\d+q/.exec(str);
+      if (!m || laid.at[m[0]] === undefined) continue;
+      const want = laid.at[m[0]], sheet = Math.floor(want / laid.h) + 1;
+      if (sheet !== p) wrong.push(`${m[0]} on sheet ${p}, laid out on ${sheet}`);
+      off.push(((vh - base - 0.7 * 72) * 96) / 72 / laid.scale - (want - (sheet - 1) * laid.h));
+    }
+  }
+  expect(wrong).toEqual([]);
+  expect(off.length).toBe(90);
+  // (the same everywhere, to a pixel: no sheet creeping on the next)
+  expect(Math.max(...off) - Math.min(...off)).toBeLessThan(1.5);
 });

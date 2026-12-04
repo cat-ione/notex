@@ -145,7 +145,7 @@ fn open_config(app: tauri::AppHandle) -> Result<String, String> {
 /// the page is printed through the system's dialog, which can save a PDF too.
 #[cfg(windows)]
 #[tauri::command]
-async fn save_pdf(window: tauri::WebviewWindow, path: String, width: f64, height: f64, margin: f64) -> Result<(), String> {
+async fn save_pdf(window: tauri::WebviewWindow, path: String, width: f64, height: f64, margin: f64, scale: f64) -> Result<(), String> {
     use webview2_com::Microsoft::Web::WebView2::Win32::{ICoreWebView2Environment6, ICoreWebView2_7};
     use webview2_com::PrintToPdfCompletedHandler;
     use windows::core::{Interface, HSTRING};
@@ -165,6 +165,8 @@ async fn save_pdf(window: tauri::WebviewWindow, path: String, width: f64, height
                     s.SetMarginBottom(margin)?;
                     s.SetMarginLeft(margin)?;
                     s.SetMarginRight(margin)?;
+                    // (the page laid out as wide as the screen shows it, shrunk to fit: see Paper.scale)
+                    s.SetScaleFactor(scale.clamp(0.1, 2.0))?;
                     s.SetShouldPrintBackgrounds(true)?;
                     s.SetShouldPrintHeaderAndFooter(false)?;
                     let done = PrintToPdfCompletedHandler::create(Box::new(move |hr, ok| {

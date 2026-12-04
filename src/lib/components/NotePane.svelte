@@ -250,7 +250,9 @@
     // and when it's drawn (scrolled to, after a long paste) what's under it moves: the caret,
     // the selection and the drawings follow it.
     let width = page.clientWidth;
+    ed.paper.measure(page);
     const ro = new ResizeObserver(() => {
+      ed.paper.measure(page);
       if (page.clientWidth !== width) {
         width = page.clientWidth;
         ed.pageLayout.relayoutAll();
@@ -1692,6 +1694,8 @@
   /* laid out for paper (Editor.beginPrint): the page alone, nothing of the editing */
   :global(html.nx-print) .page {
     padding: 0;
+    /* (at the paper's left margin, as the text is on screen: not centred, when narrower than the paper) */
+    margin: 0;
     display: flow-root;
   }
   :global(html.nx-print) .block {

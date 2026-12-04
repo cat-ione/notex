@@ -7,8 +7,11 @@ import mathFont from 'katex/dist/fonts/KaTeX_Math-Italic.ttf?url';
 import amsFont from 'katex/dist/fonts/KaTeX_AMS-Regular.ttf?url';
 import bigFont from 'katex/dist/fonts/KaTeX_Size1-Regular.ttf?url';
 
-/** What a sheet is: its size and margin (inches), its text's height in CSS pixels, its colour. */
-export type Sheet = { w: number; h: number; margin: number; textHeight: number; bg: string };
+/**
+ * What a sheet is: its size and margin (inches), how tall a sheet's worth of the page is in CSS
+ * pixels, its colour; `scale`: how much the page is shrunk onto it (as on screen, to fit).
+ */
+export type Sheet = { w: number; h: number; margin: number; textHeight: number; scale?: number; bg: string };
 
 /**
  * How making a PDF is going, as it goes (to show it): how many sheets there will be, which
@@ -50,7 +53,7 @@ export async function pdfOf(
   sheetImages(jsPDF);
   const pdf = new jsPDF({ unit: 'in', format: [sheet.w, sheet.h], orientation: sheet.w > sheet.h ? 'landscape' : 'portrait', compress: true });
   const writes = text && text.runs.length ? await textLayer(pdf, sheet, text) : null;
-  const tw = sheet.w - 2 * sheet.margin, th = ph / 96;
+  const s = sheet.scale ?? 1, tw = (width * s) / 96, th = (ph * s) / 96;
   const sliceAt = document.createElement('canvas');
   sliceAt.width = Math.round(width * ratio);
   sliceAt.height = Math.round(ph * ratio);
@@ -258,12 +261,13 @@ async function textLayer(pdf: import('jspdf').jsPDF, sheet: Sheet, { runs, links
     const cp = c.codePointAt(0)!;
     return WIN_ANSI.has(cp) ? 'helvetica' : (fonts.find((f) => f.has(cp))?.name ?? null);
   };
-  const ph = sheet.textHeight, m = sheet.margin;
+  // (page CSS px to inches on the sheet, the page shrunk onto it)
+  const ph = sheet.textHeight, m = sheet.margin, k = (sheet.scale ?? 1) / 96;
   const sheetOf = (y: number) => Math.floor(y / ph);
   return (i: number) => {
     for (const r of runs) {
       if (sheetOf(r.y + r.h / 2) !== i) continue;
-      pdf.setFontSize(r.size * 0.75);
+      pdf.setFontSize(r.size * 0.75 * 96 * k);
       // the run in pieces of one font each (a character no font has is left out)
       const chars = [...r.text];
       const pieces: { font: string; from: number; to: number; natural: number }[] = [];
@@ -287,14 +291,14 @@ async function textLayer(pdf: import('jspdf').jsPDF, sheet: Sheet, { runs, links
         if (!p.natural || right <= left) continue;
         pdf.setFont(p.font, 'normal');
         // (the baseline a third of the text's size under its box's middle: a line's, or a tall formula's)
-        pdf.text(chars.slice(p.from, p.to).join(''), m + left / 96, m + (r.y - i * ph + r.h / 2 + r.size * 0.32) / 96, { renderingMode: 'invisible', horizontalScale: (right - left) / 96 / p.natural });
+        pdf.text(chars.slice(p.from, p.to).join(''), m + left * k, m + (r.y - i * ph + r.h / 2 + r.size * 0.32) * k, { renderingMode: 'invisible', horizontalScale: ((right - left) * k) / p.natural });
       }
     }
     for (const l of links) {
       if (sheetOf(l.y + l.h / 2) !== i) continue;
-      const [x, y, w, h] = [m + l.x / 96, m + (l.y - i * ph) / 96, l.w / 96, l.h / 96];
+      const [x, y, w, h] = [m + l.x * k, m + (l.y - i * ph) * k, l.w * k, l.h * k];
       if (l.url) pdf.link(x, y, w, h, { url: l.url });
-      else if (l.to !== undefined) pdf.link(x, y, w, h, { pageNumber: sheetOf(l.to) + 1, magFactor: 'XYZ', top: m + (l.to - sheetOf(l.to) * ph) / 96 });
+      else if (l.to !== undefined) pdf.link(x, y, w, h, { pageNumber: sheetOf(l.to) + 1, magFactor: 'XYZ', top: m + (l.to - sheetOf(l.to) * ph) * k });
     }
   };
 }

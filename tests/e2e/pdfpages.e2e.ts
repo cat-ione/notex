@@ -20,11 +20,14 @@ async function makePdf(page: Page): Promise<PdfPage[]> {
   return readPdf(page);
 }
 
-/** The paper: its size (inches), and its text's height (CSS px), as the PDF is made. */
+/**
+ * The paper: its size (inches); how wide the text is laid out (as on screen) and how tall a
+ * sheet's worth of it is (CSS px), and how much it's shrunk to fit, as the PDF is made.
+ */
 const paper = (page: Page) =>
   ed(page, (e) => {
     const [w, h] = e.config.pdf.paper === 'Letter' ? [8.5, 11] : [8.27, 11.69];
-    return { w, h, text: (h - 1.4) * 96 };
+    return { w, h, width: e.paper.width, text: e.paper.sheetHeight(), scale: e.paper.scale };
   });
 
 /** Every sheet of the PDF is the screen's paper layout, that part of it. */
@@ -79,7 +82,10 @@ async function longNote(page: Page) {
 test('the welcome note: every sheet as the screen shows it for paper, on A4 pages, inside the margins', async ({ page }) => {
   test.setTimeout(180_000);
   await open(page, '', { welcome: true });
-  const { w, h, text } = await paper(page);
+  const { w, h, width, text, scale } = await paper(page);
+  // (the screen's text is wider than A4's: shrunk to fit)
+  expect(width).toBeGreaterThan((w - 1.4) * 96);
+  expect(scale).toBeLessThan(1);
   const bottom = await extent(page);
   await paperPicture(page);
   const pages = await makePdf(page);
@@ -87,10 +93,13 @@ test('the welcome note: every sheet as the screen shows it for paper, on A4 page
   expect(pages.length).toBe(Math.ceil(bottom / text));
   for (const p of pages) {
     expect(p.box.map(Math.round)).toEqual([0, 0, Math.round(w * 72), Math.round(h * 72)]);
-    // the picture in the margins (0.7in): the text's width and height, at 2.5 pixels a CSS pixel
+    // the picture in the margins (0.7in), filling the text's width and height; at 2.5 pixels a CSS pixel of the page
     expect(p.at.map((v) => Math.round(v * 10) / 10)).toEqual([50.4, 50.4, Math.round((w - 1.4) * 720) / 10, Math.round((h - 1.4) * 720) / 10]);
-    expect([p.w, p.h]).toEqual([Math.round(Math.floor((w - 1.4) * 96) * 2.5), Math.round(text * 2.5)]);
+    expect([p.w, p.h]).toEqual([Math.round(width * 2.5), Math.round(text * 2.5)]);
+    // (the paper theme printed white, the margins and the picture alike)
+    expect(p.fill).toEqual([255, 255, 255]);
   }
+  for (let i = 0; i < pages.length; i++) expect((await sample(page, i, { x: 0, y: 0, w: 1, h: 1 })).bg, `sheet ${i + 1}`).toEqual([255, 255, 255]);
   await matchesScreen(page, pages);
 });
 
