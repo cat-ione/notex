@@ -459,7 +459,7 @@ async function airBarrel(page: Page, pts: [number, number, boolean][], wait = 0)
   await fire('pointerup', x1, y1, false, 2, 0);
 }
 
-test('the side button pressed with the pen in the air moves nothing till the tip touches down; a short press opens the ring, though the pen moved', async ({ page }) => {
+test('the side button pressed with the pen in the air moves nothing till the tip touches down; a short press opens the ring, though the pen moved, and another closes it', async ({ page }) => {
   const c = await diagram(page);
   await stroke(page, 'pen', line(c.x + 40, c.y + 40, c.x + 160, c.y + 96));
   await stroke(page, 'pen', [[c.x + 300, c.y + 200]]);
@@ -468,8 +468,20 @@ test('the side button pressed with the pen in the air moves nothing till the tip
   await airBarrel(page, [[c.x + 100, c.y + 68, false], [c.x + 130, c.y + 80, false], [c.x + 160, c.y + 90, false]]);
   await expect(page.locator('.radial .middle')).toBeVisible();
   expect((await shapes(page))[0]).toMatchObject({ x: box.x, y: box.y });
-  await page.keyboard.press('Escape');
-  await expect(page.locator('.radial .middle')).toHaveCount(0);
+  // pressed again over one of its items (in the air or touching): closed, nothing chosen
+  const before = await sk(page, (s) => [s.tool, s.sel.length, s.stroke, s.width]);
+  for (const down of [false, true]) {
+    if (down) {
+      await airBarrel(page, [[c.x + 100, c.y + 68, false]]);
+      await expect(page.locator('.radial .middle')).toBeVisible();
+    }
+    const item = (await page.locator('.radial .item').first().boundingBox())!;
+    const [ix, iy] = [item.x + item.width / 2, item.y + item.height / 2];
+    await airBarrel(page, [[ix, iy, down]]);
+    await expect(page.locator('.radial .middle')).toHaveCount(0);
+    await expect(page.locator('.menu')).toHaveCount(0);
+    expect(await sk(page, (s) => [s.tool, s.sel.length, s.stroke, s.width])).toEqual(before);
+  }
   // held longer, hovering: no ring, nothing moved
   await airBarrel(page, [[c.x + 100, c.y + 68, false], [c.x + 130, c.y + 80, false]], 700);
   await page.waitForTimeout(100);

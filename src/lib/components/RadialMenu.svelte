@@ -6,7 +6,7 @@
 
   // A ring of choices round the pen or finger (the pen's side button tapped, a finger held
   // down): the tools, or what can be done to what's selected. Tap one, or slide to it and
-  // lift; tap the middle or away from the ring to close it. Which item a pointer is on comes
+  // lift; tap the middle or away from the ring, or press the pen's side button again, to close it. Which item a pointer is on comes
   // from where it is (its distance and angle from the middle), not from what's under it: a
   // finger keeps the element it went down on.
   let { ed }: { ed: Editor } = $props();
@@ -66,6 +66,8 @@
       const i = itemAt(e.clientX, e.clientY);
       e.preventDefault();
       e.stopPropagation();
+      // (the pen's side button again, as it opened it: closed, whatever it's over)
+      if (e.pointerType === 'pen' && (e.button === 2 || (e.buttons & 2) !== 0)) return ed.sketch.barrelPressed(), ed.closeRadial();
       if (i === null) return ed.closeRadial();
       pressed = true;
       hover = i;

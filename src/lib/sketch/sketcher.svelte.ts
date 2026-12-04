@@ -719,6 +719,11 @@ export class Sketcher {
     return performance.now() - this.menuAfterBarrel < 2000;
   }
 
+  /** The pen's side button pressed where drawing doesn't see it (the ring menu took it): its right-click is ignored too. */
+  barrelPressed() {
+    this.menuAfterBarrel = performance.now();
+  }
+
   /** The fingers on the page that drawing has (for a pinch: where each is). */
   private fingers = new Map<number, Pt>();
 
