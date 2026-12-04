@@ -966,9 +966,12 @@ function arrows(f: (x: number, y: number) => number[], [x0, x1]: Range, [y0, y1]
   const nx = Math.max(4, Math.round(area.w / 26)), ny = Math.max(3, Math.round(area.h / 26));
   const cell = Math.min(area.w / nx, area.h / ny);
   const vs: { p: { x: number; y: number }; dx: number; dy: number }[] = [];
-  for (let j = 0; j < ny; j++)
-    for (let i = 0; i < nx; i++) {
-      const x = x0 + ((x1 - x0) * (i + 0.5)) / nx, y = y0 + ((y1 - y0) * (j + 0.5)) / ny;
+  // (the grid fixed to the graph's x and y, a step from 0 each, not to its box: panned, the arrows go with it)
+  const sx = (x1 - x0) / nx, sy = (y1 - y0) / ny;
+  const i0 = Math.ceil(x0 / sx - 0.5), j0 = Math.ceil(y0 / sy - 0.5);
+  for (let j = j0; (j + 0.5) * sy <= y1; j++)
+    for (let i = i0; (i + 0.5) * sx <= x1; i++) {
+      const x = (i + 0.5) * sx, y = (j + 0.5) * sy;
       const [u, v] = f(x, y);
       if (!Number.isFinite(u) || !Number.isFinite(v)) continue;
       // (on the page: y goes down, and each axis has its own scale)

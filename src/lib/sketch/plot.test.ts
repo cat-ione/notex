@@ -533,6 +533,19 @@ describe('graphs with letters: sliders, the note’s values, points and vector f
     expect(g.curves[0].d.match(/M/g)!.length).toBeGreaterThan(40);
     expect(parsePlot('(y, -x)\nz = x').fns[0].err).toMatch(/2D/);
   });
+  it('a vector field’s arrows are fixed to the graph: panned, they move with it', () => {
+    // each arrow's middle (its shaft, the M…L before the next M; a head has two Ls)
+    const middles = (src: string) => {
+      const g = plotGeometry(parsePlot(src), box);
+      return [...g.curves[0].d.matchAll(/M(-?[\d.]+),(-?[\d.]+)L(-?[\d.]+),(-?[\d.]+)(?=M|$)/g)].map((m) => ({ x: (+m[1] + +m[3]) / 2, y: (+m[2] + +m[4]) / 2, w: g.area.w }));
+    };
+    const a = middles('(y, -x)\nx: -2..2\ny: -2..2'), b = middles('(y, -x)\nx: -1.9..2.1\ny: -2..2');
+    // (panned right by 0.1: on the page, everything a fortieth of the width to the left)
+    const dx = a[0].w / 40;
+    const moved = b.filter((p) => a.some((q) => Math.abs(q.x - dx - p.x) < 0.3 && Math.abs(q.y - p.y) < 0.3));
+    expect(a.length).toBeGreaterThan(40);
+    expect(moved.length).toBeGreaterThan(b.length * 0.8);
+  });
 });
 
 describe('the points worth marking on a graph', () => {
