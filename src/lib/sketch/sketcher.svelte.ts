@@ -948,17 +948,17 @@ export class Sketcher {
 
   /**
    * Is p a little way off the selected shapes' lines (past where their edges are taken hold of), out
-   * or (further) in? A press there moves them, which leaves even a shape too small to have an inside
-   * to take hold of a place to move it by.
+   * or in? A press there moves them, which leaves even a shape too small to have an inside to take
+   * hold of a place to move it by.
    */
   private offLines(p: Pt, type: string): boolean {
     const list = this.shapes(), find = lookupIn(list), t = this.tol(type);
-    return this.selected.some((s) => nearOutline(s, p, t * 3, find, t * 5));
+    return this.selected.some((s) => nearOutline(s, p, t * 5, find));
   }
 
   /** Is p on the selection's box or a little way round it (a press there moves it)? */
   private aroundSelection(p: Pt, type: string): boolean {
-    const b = this.selBox, t = this.tol(type) * 3;
+    const b = this.selBox, t = this.tol(type) * 5;
     return !!b && p.x >= b.x - t && p.x <= b.x + b.w + t && p.y >= b.y - t && p.y <= b.y + b.h + t;
   }
 

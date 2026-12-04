@@ -355,8 +355,8 @@ test('a box just drawn by pen moves when pressed just outside its lines or on th
   await stroke(page, 'pen', line(c.x + 40, c.y + 40, c.x + 160, c.y + 96));
   const box0 = (await shapes(page))[0];
   expect(await sk(page, (s) => s.handles().map((h: any) => h.h))).toEqual(['nw', 'ne', 'sw', 'se', 'n', 's', 'w', 'e']);
-  // just above its top line, dragged down: it moves, nothing drawn
-  await stroke(page, 'pen', line(c.x + 68, c.y + 30, c.x + 68, c.y + 70));
+  // a little way above its top line, dragged down: it moves, nothing drawn
+  await stroke(page, 'pen', line(c.x + 68, c.y + 14, c.x + 68, c.y + 54));
   let s = await shapes(page);
   expect(s).toHaveLength(1);
   expect(s[0].y).toBeGreaterThan(box0.y + 30);
@@ -419,7 +419,7 @@ test('the cursor over a selected box shows what a press there does: resize from 
   expect(await cursor(b.x + b.w / 4, b.y)).toBe('move');
   expect(await cursor(b.x + b.w / 2, b.y + b.h / 2)).toBe('move');
   // (just outside it)
-  expect(await cursor(b.x + b.w + 12, b.y + b.h / 2)).toBe('move');
+  expect(await cursor(b.x + b.w + 20, b.y + b.h / 2)).toBe('move');
   expect(await cursor(b.x + b.w + 100, b.y + b.h / 2)).toBe('default');
 });
 
