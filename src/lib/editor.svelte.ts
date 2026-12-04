@@ -53,7 +53,9 @@ import { References } from './editor/refs.svelte';
 import { Tables } from './editor/tables.svelte';
 import { ScreenReader } from './editor/reader.svelte';
 import { Citations } from './editor/cites.svelte';
-import { labelled, type Shape } from './sketch/shapes';
+import { labelled, strokePx, WIDTHS, type Shape } from './sketch/shapes';
+import { ringOf, RING_ITEMS, type RingId } from './sketch/ring';
+import type { IconName } from './icons';
 import { rememberRecent } from './recent';
 import { block, ch, chars, cmd, isFigure, isListKind, isRefItem, MAX_INDENT, math, plainCopy, OWN_COUNT, sym, uid, type BoxKind, type Attach, type Char, type Block, type Mark, type MarkKind, type BlockKind, type Doc, type Id, type Item, type MathItem, type MCmd, type MRow } from './model';
 import { GIVEN, headingNumbers, numberLabels, parseMarker, type Numbering } from './numbering';
@@ -91,7 +93,8 @@ export type Pos = { b: number; o: number };
 /** `short`: names it's known by in LaTeX (thm, defn), which find it first when typed whole. */
 export type PaletteEntry = { name: string; desc: string; run: () => void; draw?: boolean; keep?: true; tags?: string; short?: string[] };
 /** A choice on the ring menu: does `run`, or opens a ring of its own (`sub`). `color`: shown as a dot of it. */
-export type RadialItem = { label: string; icon: string; run?: () => void; sub?: () => RadialItem[]; on?: boolean; off?: boolean; color?: string };
+/** An item of the ring menu: its icon (see icons.ts), or a colour's dot, or a line `width` wide. */
+export type RadialItem = { label: string; icon: IconName | ''; run?: () => void; sub?: () => RadialItem[]; on?: boolean; off?: boolean; color?: string; width?: number };
 
 /** Which palette: text's commands, math's, drawing's, a drawing's actions, or what to refer to. */
 export type PaletteCtx = 'math' | 'text' | 'draw' | 'style' | 'ref' | 'note' | 'cite' | 'folder';
@@ -329,18 +332,19 @@ export class Editor {
     const g = sk.graphAt(x, y);
     const onGraph: RadialItem[] = g
       ? [
-          { label: 'zoom', icon: '⊕', run: () => (this.graphDial = { kind: 'zoom', x, y, t: g.t, id: g.id }) },
-          { label: 'pan', icon: '✥', run: () => (this.graphDial = { kind: 'pan', x, y, t: g.t, id: g.id }) },
+          { label: 'zoom', icon: 'zoom', run: () => (this.graphDial = { kind: 'zoom', x, y, t: g.t, id: g.id }) },
+          { label: 'pan', icon: 'pan', run: () => (this.graphDial = { kind: 'pan', x, y, t: g.t, id: g.id }) },
         ]
       : [];
     const colours = (): RadialItem[] =>
       INKS.map((c) => ({ label: c || 'text colour', icon: '', color: c ? `var(--ink-${c})` : 'var(--fg)', on: sk.color === c, run: () => sk.restyle({ color: c }) }));
     const common: RadialItem[] = [
-      { label: 'colour', icon: '●', sub: colours },
+      // (showing the colour now in use)
+      { label: 'colour', icon: 'colour', color: sk.color ? `var(--ink-${sk.color})` : 'var(--fg)', sub: colours },
       // (a pen or finger has no ctrl to hold: snapping to shapes is switched off here instead)
-      ...(sk.active ? [{ label: 'snap to shapes', icon: '⌖', on: sk.joining(), run: () => sk.toggleJoin() }] : []),
-      { label: 'undo', icon: '↶', run: () => this.undo() },
-      { label: 'redo', icon: '↷', run: () => this.redo() },
+      ...(sk.active ? [{ label: 'snap to shapes', icon: 'snap' as const, on: sk.joining(), run: () => sk.toggleJoin() }] : []),
+      { label: 'undo', icon: 'undo', run: () => this.undo() },
+      { label: 'redo', icon: 'redo', run: () => this.redo() },
     ];
     let items: RadialItem[], title: string;
     if (sel.length) {
@@ -350,37 +354,43 @@ export class Editor {
         s.k === 'ink' ? (s.hl ? 'highlight' : 'stroke') : s.k === 'line' ? (s.head === 'none' ? 'line' : 'arrow') : ({ rect: 'box', ellipse: 'ellipse', diamond: 'diamond', text: 'text', plot: 'graph' } as const)[s.k];
       title = one ? name(one) : `${sel.length} selected`;
       items = [
-        ...(one && labelled(one) ? [{ label: one.k === 'plot' ? 'edit graph' : one.k === 'text' ? 'edit text' : 'label', icon: 'Aa', run: () => sk.editLabel(one.id) }] : []),
+        ...(one && labelled(one) ? [{ label: one.k === 'plot' ? 'edit graph' : one.k === 'text' ? 'edit text' : 'label', icon: 'label' as const, run: () => sk.editLabel(one.id) }] : []),
         ...onGraph,
-        { label: 'duplicate', icon: '⧉', run: () => void sk.key('C-d') },
-        { label: 'to front', icon: '⤒', run: () => sk.restack(1) },
-        { label: 'to back', icon: '⤓', run: () => sk.restack(-1) },
-        { label: 'dashed', icon: '┄', on: sel.every((s) => s.dash), run: () => sk.restyle({ dash: !sel.every((s) => s.dash) }) },
-        { label: 'delete', icon: '✕', run: () => sk.removeSelected() },
+        { label: 'duplicate', icon: 'duplicate', run: () => void sk.key('C-d') },
+        { label: 'to front', icon: 'front', run: () => sk.restack(1) },
+        { label: 'to back', icon: 'back', run: () => sk.restack(-1) },
+        { label: 'dashed', icon: 'dash', on: sel.every((s) => s.dash), run: () => sk.restyle({ dash: !sel.every((s) => s.dash) }) },
+        { label: 'delete', icon: 'delete', run: () => sk.removeSelected() },
         ...common,
       ];
     } else {
       title = sk.active ? 'tools' : 'draw';
-      const tool = (t: Tool, label: string, icon: string): RadialItem => ({
+      const tool = (t: Tool, label: string, icon: IconName): RadialItem => ({
         label, icon, on: sk.active && sk.tool === t,
         run: () => {
           if (!sk.active) sk.enter(this.radialCanvas ? { kind: 'block', id: this.radialCanvas } : { kind: 'free' }, { tool: t });
           else (sk.tool = t), (sk.sel = []);
         },
       });
-      items = [
-        ...onGraph,
-        tool('pen', 'pen', '✎'),
-        tool('marker', 'highlighter', '▬'),
-        tool('eraser', 'eraser', '⌫'),
-        tool('select', 'lasso', '◌'),
-        tool('arrow', 'arrow', '↗'),
-        tool('rect', 'box', '▭'),
-        tool('text', 'text', 'T'),
-        tool('plot', 'graph', '∿'),
-        ...common,
-        ...(sk.active ? [{ label: 'done', icon: '✓', run: () => sk.exit() }] : []),
-      ];
+      // (as set: see ring.ts)
+      const TOOL_IDS: RingId[] = ['pen', 'marker', 'eraser', 'select', 'line', 'arrow', 'rect', 'ellipse', 'diamond', 'text', 'plot'];
+      const make = (id: RingId): RadialItem | null => {
+        const r = RING_ITEMS.find((x) => x.id === id)!;
+        if (TOOL_IDS.includes(id)) return tool(id as Tool, r.label, r.icon);
+        switch (id) {
+          case 'colour': return common[0];
+          case 'width': return { label: r.label, icon: r.icon, sub: () => WIDTHS.map((w) => ({ label: ['thin', 'normal', 'bold'][w - 1], icon: '', width: strokePx(w) * 1.6, on: sk.width === w, run: () => sk.restyle({ width: w }) })) };
+          case 'dash': return { label: r.label, icon: r.icon, on: sk.dash, run: () => sk.restyle({ dash: !sk.dash }) };
+          case 'fill': return { label: r.label, icon: r.icon, on: sk.fill, run: () => sk.restyle({ fill: !sk.fill }) };
+          case 'snap': return { label: r.label, icon: r.icon, on: sk.joining(), run: () => sk.toggleJoin() };
+          case 'grid': return { label: r.label, icon: r.icon, on: this.config.sketch.snap, run: () => this.updateConfig({ sketch: { ...this.globalConfig.sketch, snap: !this.globalConfig.sketch.snap } }) };
+          case 'undo': return { label: r.label, icon: r.icon, run: () => this.undo() };
+          case 'redo': return { label: r.label, icon: r.icon, run: () => this.redo() };
+          case 'done': return sk.active ? { label: r.label, icon: r.icon, run: () => sk.exit() } : null;
+        }
+        return null;
+      };
+      items = [...onGraph, ...ringOf(this.config.sketch.ring).map(make).filter((x): x is RadialItem => !!x)];
     }
     this.radial = { x, y, title, items, ...(pointer !== undefined ? { pointer } : {}) };
   }
@@ -389,11 +399,11 @@ export class Editor {
     this.radial = null;
   }
 
-  /** An item of the ring chosen: done (a ring of its own, for colours, opens in its place). */
-  pickRadial(it: RadialItem) {
+  /** An item of the ring chosen: done (a ring of its own, for colours, opens where the pointer is, `at`). */
+  pickRadial(it: RadialItem, at?: { x: number; y: number }) {
     const r = this.radial;
     if (it.sub && r) {
-      this.radial = { ...r, title: it.label, items: it.sub(), pointer: undefined };
+      this.radial = { ...r, ...(at ?? {}), title: it.label, items: it.sub(), pointer: undefined };
       return;
     }
     this.radial = null;
@@ -475,7 +485,7 @@ export class Editor {
   get settingsEditing() { return this.ws.settingsEditing; }
   set settingsEditing(v: boolean) { this.ws.settingsEditing = v; }
   get settingsView() { return this.ws.settingsView; }
-  set settingsView(v: 'main' | 'subs') { this.ws.settingsView = v; }
+  set settingsView(v: 'main' | 'subs' | 'ring') { this.ws.settingsView = v; }
   get settingsTab() { return this.ws.settingsTab; }
   set settingsTab(v: 'app' | 'all' | 'note') { this.ws.settingsTab = v; }
   get showNotes() { return this.ws.showNotes; }

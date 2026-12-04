@@ -31,7 +31,7 @@ export class Workspace {
   showSettings = $state(false);
   settingsEditing = $state(false);
   /** Which page of the settings panel: the main list, or the substitutions. */
-  settingsView = $state<'main' | 'subs'>('main');
+  settingsView = $state<'main' | 'subs' | 'ring'>('main');
   /** Which settings the panel shows: the app's, those for all notes, or this note's own. */
   settingsTab = $state<'app' | 'all' | 'note'>('all');
   /** Browser: the list of notes is open (ctrl+o). */

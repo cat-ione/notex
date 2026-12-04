@@ -3,6 +3,7 @@
 // Desktop: <app config dir>/config.json (written with defaults on first run so
 // there is something to edit). Browser: localStorage.
 
+import { DEFAULT_RING } from './sketch/ring';
 import { DEFAULT_TEMPLATES } from './templates';
 import { isDesktop } from './files';
 import { SUB_DEFAULTS } from './math/defs';
@@ -63,8 +64,9 @@ export type Config = {
   /**
    * `snap`: in diagrams, to the grid, and a line's end to a box's edge (alt: the other way).
    * `join`: lines and shapes snap to other shapes, and lines meeting at a point move together there (ctrl: not).
+   * `ring`: what the ring menu holds, in order (see RING_ITEMS in sketch/ring.ts).
    */
-  sketch: { penDraws: boolean; touch: 'auto' | 'draw' | 'scroll'; snap: boolean; join: boolean };
+  sketch: { penDraws: boolean; touch: 'auto' | 'draw' | 'scroll'; snap: boolean; join: boolean; ring: string[] };
   /**
    * Numbers: formulas and numbered boxes counted `through` the note or again within each #
    * heading (`heading`: (2.5), Theorem 2.3); `headings`: headings numbered, 1 and 1.1.
@@ -109,7 +111,7 @@ export const DEFAULT_CONFIG: Config = {
   rememberCommands: true,
   suggestNotes: true,
   suggestSources: true,
-  sketch: { penDraws: true, touch: 'auto', snap: false, join: true },
+  sketch: { penDraws: true, touch: 'auto', snap: false, join: true, ring: [...DEFAULT_RING] },
   numbering: 'through',
   headings: false,
 };

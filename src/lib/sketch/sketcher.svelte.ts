@@ -55,6 +55,8 @@ const MIN_H = 80;
 const HOLD_MS = 550;
 /** How short a press of the pen's side button, the pen in the air, opens the ring menu. */
 const BARREL_TAP_MS = 200;
+/** How soon after the last tap of the pen's eraser button the next must come to be in a row with it (two in a row undo). */
+const ERASER_TAPS_MS = 450;
 /** A diagram's grid: shapes drawn and moved in it keep to it (the dots on its canvas are twice as far apart). */
 const GRID = 8;
 
@@ -66,6 +68,8 @@ type Gesture =
   /** A shape being drawn (a line's: its first end, as it goes). */
   | { k: 'shape'; id: number; from: Pt; raw: Pt; tool: Tool; a?: End; moved: boolean }
   | { k: 'erase'; id: number; last: Pt; hit: boolean }
+  /** The pen's eraser button pressed with the pen in the air: a tap of it (see eraserTap), unless the tip touches down. */
+  | { k: 'airErase'; id: number; t: number }
   /** (`start`: all the shapes as they were, for the lines joined to those moved) */
   | { k: 'move'; id: number; from: Pt; orig: Shape[]; start: Shape[]; done: boolean }
   /** (a line's end: `joint`, the other lines' ends joined to it there) */
@@ -501,6 +505,12 @@ export class Sketcher {
       this.g = { k: 'air', id: e.pointerId };
       return true;
     }
+    // (the eraser button pressed in the air: it erases nothing till the tip touches down; let go
+    // first, it was a tap: twice quickly is an undo)
+    if (eraserEnd && !(e.pressure > 0)) {
+      this.g = { k: 'airErase', id: e.pointerId, t: e.timeStamp };
+      return true;
+    }
     if (!this.on) {
       const penDraws = type === 'pen' && ed.config.sketch.penDraws && (ed.mode === 'text' || ed.mode === 'math' || ed.mode === 'style');
       if (penDraws) {
@@ -592,6 +602,11 @@ export class Sketcher {
     if (g?.k === 'gpinch' && (e.pointerId === g.id || e.pointerId === g.other)) return this.pinchGraph(g);
     if (!g && this.on && e.pointerType !== 'touch') return void (this.cursor = this.cursorAt(this.toSurface(e), e.pointerType));
     if (!g || e.pointerId !== g.id) return;
+    if (g.k === 'airErase') {
+      // (the tip down, the eraser button still held: erasing from there)
+      if (e.pressure > 0) (this.g = null), this.pointerDown(e, this.canvasAt(e));
+      return;
+    }
     if (g.k === 'air') {
       // (the tip down, the side button still held: as if pressed there)
       if (e.pressure > 0 && e.buttons & 2) (this.g = null), this.pointerDown(e, this.canvasAt(e));
@@ -741,6 +756,15 @@ export class Sketcher {
     this.snapAt = null;
   }
 
+  /** The eraser button's taps in a row (each within ERASER_TAPS_MS of the last), and when the last was. */
+  private taps = { n: 0, t: -Infinity };
+  /** The pen's eraser button tapped in the air: the second tap in a row undoes, and so does each one after it. */
+  private eraserTap() {
+    const now = performance.now();
+    this.taps = { n: now - this.taps.t < ERASER_TAPS_MS ? this.taps.n + 1 : 1, t: now };
+    if (this.taps.n >= 2) this.ed.undo(), this.ed.touch();
+  }
+
   /** When the pen's side button last went down (the right-click the browser makes of it is swallowed). */
   private menuAfterBarrel = -Infinity;
   /** Is a right-click now one the pen's side button made (to be ignored)? */
@@ -784,6 +808,7 @@ export class Sketcher {
     if (!g || e.pointerId !== g.id) return;
     this.g = null;
     this.snapAt = null;
+    if (g.k === 'airErase') return void (e.timeStamp - g.t < 400 && this.eraserTap());
     switch (g.k) {
       case 'draw': {
         clearTimeout(g.still);

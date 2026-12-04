@@ -8,6 +8,7 @@
   import { INKS, inkVar } from '$lib/marks';
   import { TOOLS, type Tool } from '$lib/sketch/sketcher.svelte';
   import { WIDTHS, isBox } from '$lib/sketch/shapes';
+  import Icon from './Icon.svelte';
 
   let { ed }: { ed: Editor } = $props();
   const sk = $derived(ed.sketch);
@@ -32,28 +33,12 @@
   const fingers = $derived(ed.config.sketch.touch);
 </script>
 
-{#snippet icon(t: Tool)}
-  <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true">
-    {#if t === 'select'}<path d="M4,2 L4,13 L7,10 L9.5,14.5 L11,13.7 L8.6,9.3 L12.5,9 Z" />
-    {:else if t === 'pen'}<path d="M2.5,13.5 C5,9 7,12 9,8 S12,4 13.5,2.5" />
-    {:else if t === 'marker'}<path class="fill" d="M3,13 L5,9 L11,3 L13,5 L7,11 Z" /><line x1="2" y1="14.5" x2="9" y2="14.5" />
-    {:else if t === 'line'}<line x1="2.5" y1="13.5" x2="13.5" y2="2.5" />
-    {:else if t === 'arrow'}<line x1="2.5" y1="13.5" x2="13" y2="3" /><path d="M7.5,3 L13,3 L13,8.5" />
-    {:else if t === 'rect'}<rect x="2" y="4" width="12" height="8" rx="1.5" />
-    {:else if t === 'ellipse'}<ellipse cx="8" cy="8" rx="6" ry="4.5" />
-    {:else if t === 'diamond'}<path d="M8,2 L14,8 L8,14 L2,8 Z" />
-    {:else if t === 'text'}<path d="M3,4 V3 H13 V4 M8,3 V13 M6,13 H10" />
-    {:else if t === 'plot'}<path d="M2,8 H14 M8,2 V14" class="thin" /><path d="M2.5,12.5 C5,12 6,3.5 8,3.5 S11,12 13.5,12.5" />
-    {:else}<path d="M6,13.5 H14 M3,10.5 L8.5,5 L12,8.5 L8,12.5 L5,12.5 Z" />{/if}
-  </svg>
-{/snippet}
-
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div class="sbar" onpointerdown={down} onmousedown={down} transition:fly={{ y: -6, duration: 140, easing: cubicOut }}>
   {#if sk.on?.kind === 'block'}<span class="where">diagram</span>{/if}
   <div class="group">
     {#each TOOLS as t (t.tool)}
-      <button class:on={sk.tool === t.tool} aria-pressed={sk.tool === t.tool} data-tip={t.desc} data-tip-key={t.num ? `${t.key} / ${t.num}` : t.key} aria-label={NAMES[t.tool]} onpointerdown={act(() => ((sk.tool = t.tool), t.tool !== 'select' && (sk.sel = [])))}>{@render icon(t.tool)}</button>
+      <button class:on={sk.tool === t.tool} aria-pressed={sk.tool === t.tool} data-tip={t.desc} data-tip-key={t.num ? `${t.key} / ${t.num}` : t.key} aria-label={NAMES[t.tool]} onpointerdown={act(() => ((sk.tool = t.tool), t.tool !== 'select' && (sk.sel = [])))}><Icon name={t.tool} /></button>
     {/each}
   </div>
   <div class="group">
@@ -69,15 +54,13 @@
         <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><line x1="3" y1="8" x2="13" y2="8" style="stroke-width: {[1, 2, 3.5][w - 1]}" /></svg>
       </button>
     {/each}
-    <button class:on={dash} aria-pressed={dash} data-tip="dashed" data-tip-key="-" aria-label="dashed" onpointerdown={act(() => sk.restyle({ dash: !dash }))}>┄</button>
-    <button class:on={fill} aria-pressed={fill} data-tip="filled (boxes, ellipses, diamonds)" data-tip-key="f" aria-label="filled" onpointerdown={act(() => sk.restyle({ fill: !fill }))}>
-      <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><rect class="fill" x="3" y="4" width="10" height="8" rx="1.5" /></svg>
-    </button>
+    <button class:on={dash} aria-pressed={dash} data-tip="dashed" data-tip-key="-" aria-label="dashed" onpointerdown={act(() => sk.restyle({ dash: !dash }))}><Icon name="dash" /></button>
+    <button class:on={fill} aria-pressed={fill} data-tip="filled (boxes, ellipses, diamonds)" data-tip-key="f" aria-label="filled" onpointerdown={act(() => sk.restyle({ fill: !fill }))}><Icon name="fill" /></button>
   </div>
   <div class="group">
-    <button data-tip="undo" data-tip-key="ctrl+z" aria-label="undo" onpointerdown={act(() => ed.undo())}>↶</button>
-    <button data-tip="redo" data-tip-key="ctrl+y" aria-label="redo" onpointerdown={act(() => ed.redo())}>↷</button>
-    <button class="danger" disabled={!sk.sel.length} data-tip="delete the selection" data-tip-key="del" aria-label="delete" onpointerdown={act(() => sk.removeSelected())}>✕</button>
+    <button data-tip="undo" data-tip-key="ctrl+z" aria-label="undo" onpointerdown={act(() => ed.undo())}><Icon name="undo" /></button>
+    <button data-tip="redo" data-tip-key="ctrl+y" aria-label="redo" onpointerdown={act(() => ed.redo())}><Icon name="redo" /></button>
+    <button class="danger" disabled={!sk.sel.length} data-tip="delete the selection" data-tip-key="del" aria-label="delete" onpointerdown={act(() => sk.removeSelected())}><Icon name="delete" /></button>
   </div>
   {#if sk.penSeen || matchMedia('(pointer: coarse)').matches}
     <div class="group">
@@ -176,14 +159,6 @@
     stroke-width: 1.3;
     stroke-linecap: round;
     stroke-linejoin: round;
-  }
-  svg .fill {
-    fill: currentColor;
-    fill-opacity: 0.35;
-  }
-  svg .thin {
-    stroke-width: 0.8;
-    opacity: 0.6;
   }
   .ink span {
     width: 11px;

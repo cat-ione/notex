@@ -2,6 +2,7 @@
   import { onMount, untrack } from 'svelte';
   import { fade } from 'svelte/transition';
   import type { Editor } from '$lib/editor.svelte';
+  import Icon from './Icon.svelte';
 
   // A ring of choices round the pen or finger (the pen's side button tapped, a finger held
   // down): the tools, or what can be done to what's selected. Tap one, or slide to it and
@@ -56,12 +57,16 @@
   let opener = $state<number | null>(null);
   /** A press that started on the ring (its lift chooses). */
   let pressed = false;
+  /** Where the pointer last was (a ring of its own, as for colours, opens there). */
+  let last: { x: number; y: number } | null = null;
 
   function pick(i: number | null) {
     if (i === null || i === -1) return ed.closeRadial();
     const it = m.items[i];
     if (!it || it.off) return;
-    ed.pickRadial(it);
+    ed.pickRadial(it, last ?? undefined);
+    // (a ring of its own, round the pointer: it's in its middle)
+    if (it.sub) hover = -1;
   }
 
   onMount(() => {
@@ -69,6 +74,7 @@
     // (closed, it's still there a moment as it fades: the page has the pointer and keys back at once)
     const move = (e: PointerEvent) => {
       if (!ed.radial) return;
+      last = { x: e.clientX, y: e.clientY };
       hover = itemAt(e.clientX, e.clientY);
       // (a press already down when the ring came, its own down unseen (a long press, the
       // browser's right-click): it's the one that opened it, its lift on an item chooses; not
@@ -77,6 +83,7 @@
     };
     const down = (e: PointerEvent) => {
       if (!ed.radial) return;
+      last = { x: e.clientX, y: e.clientY };
       const i = itemAt(e.clientX, e.clientY);
       e.preventDefault();
       e.stopPropagation();
@@ -93,6 +100,7 @@
     };
     const up = (e: PointerEvent) => {
       if (!ed.radial) return;
+      last = { x: e.clientX, y: e.clientY };
       const i = itemAt(e.clientX, e.clientY);
       // the press that opened it, lifted in the middle (or nowhere): stay, to be tapped
       if (e.pointerId === opener) {
@@ -139,7 +147,7 @@
       role="menuitem"
       aria-label={it.label}
     >
-      {#if it.color}<span class="dot"></span>{:else}{it.icon}{/if}
+      {#if it.color}<span class="dot"></span>{:else if it.width}<span class="wline" style="height: {it.width}px"></span>{:else if it.icon}<Icon name={it.icon} size={20} />{/if}
     </div>
   {/each}
 </div>
@@ -257,6 +265,11 @@
   .closing .track {
     transform: scale(0.6);
     transition: transform 140ms ease-in;
+  }
+  .wline {
+    width: 22px;
+    border-radius: 3px;
+    background: currentColor;
   }
   .dot {
     width: 20px;

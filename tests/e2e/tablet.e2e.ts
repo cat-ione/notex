@@ -58,7 +58,11 @@ test('the pen’s side button tapped: the tools round the pen; tapping one takes
   const c = await diagram(page);
   await pointer(page, 'pen', [[c.x + 300, c.y + 140]], { barrel: true });
   await expect(page.locator('.radial .middle')).toBeVisible();
-  await expect(page.locator('.radial .item')).toHaveCount(13);
+  // (as it comes: pen, highlighter, arrow, box, ellipse, graph, eraser, colour)
+  expect(await page.locator('.radial .item').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')))).toEqual(['pen', 'highlighter', 'arrow', 'box', 'ellipse', 'graph', 'eraser', 'colour']);
+  // each tool looks as it does in the drawing bar
+  for (const t of ['pen', 'highlighter', 'arrow', 'box', 'ellipse', 'graph', 'eraser'])
+    expect(await page.locator(`.radial .item[aria-label="${t}"] svg`).innerHTML()).toBe(await page.locator(`.sbar button[aria-label="${t}"] svg`).innerHTML());
   const at = await ringItem(page, 'arrow');
   await pointer(page, 'touch', [at]);
   await expect(page.locator('.radial')).toHaveCount(0);
@@ -133,11 +137,15 @@ test('a long press (the browser’s right-click from a finger) opens the ring, n
   await expect(page.locator('.radial')).toHaveCount(0);
 });
 
-test('colour opens a ring of colours', async ({ page }) => {
+test('colour opens a ring of colours round where it was chosen', async ({ page }) => {
   const c = await diagram(page);
   await pointer(page, 'pen', [[c.x + 300, c.y + 140]], { barrel: true });
-  await pointer(page, 'touch', [await ringItem(page, 'colour')]);
+  const at = await ringItem(page, 'colour');
+  await pointer(page, 'touch', [at]);
   await expect(page.locator('.radial .item .dot')).toHaveCount(5);
+  await ringItem(page, 'red');
+  const m = (await page.locator('.radial .middle').boundingBox())!;
+  expect(Math.hypot(m.x + m.width / 2 - at[0], m.y + m.height / 2 - at[1])).toBeLessThan(2);
   await pointer(page, 'touch', [await ringItem(page, 'red')]);
   expect(await ed(page, (e) => e.sketch.color)).toBe('red');
 });
@@ -178,6 +186,57 @@ test('the pen’s side button pressed over an item chooses it, in the air or wit
     await expect(page.locator('.radial')).toHaveCount(0);
     expect(await ed(page, (e) => [e.sketch.tool, e.sketch.color])).toEqual(['arrow', 'red']);
   }
+});
+
+test('the pen’s eraser button tapped twice in the air undoes, and each tap after that undoes once more; once, or pressed in the air, it erases nothing', async ({ page }) => {
+  const c = await diagram(page);
+  await page.keyboard.press('p');
+  for (const y of [40, 80, 120, 160]) await pointer(page, 'pen', [[c.x + 40, c.y + y], [c.x + 120, c.y + y], [c.x + 200, c.y + y]]);
+  expect(await shapes(page)).toHaveLength(4);
+  const tap = (x: number, y: number) =>
+    page.evaluate(([x, y]) => {
+      const ev = (type: string, button: number, buttons: number) =>
+        (document.elementFromPoint(x, y) ?? document.body).dispatchEvent(new PointerEvent(type, { pointerType: 'pen', pointerId: 7, isPrimary: true, clientX: x, clientY: y, pressure: 0, buttons, button, bubbles: true, cancelable: true, composed: true }));
+      ev('pointermove', -1, 0);
+      ev('pointerdown', 5, 32);
+      ev('pointerup', 5, 0);
+    }, [x, y]);
+  // once, over a stroke: nothing
+  await tap(c.x + 120, c.y + 40);
+  expect(await shapes(page)).toHaveLength(4);
+  await page.waitForTimeout(600);
+  // twice: undone once; a third and a fourth tap: once more each
+  await tap(c.x + 300, c.y + 200);
+  await tap(c.x + 300, c.y + 200);
+  expect(await shapes(page)).toHaveLength(3);
+  await tap(c.x + 300, c.y + 200);
+  expect(await shapes(page)).toHaveLength(2);
+  await tap(c.x + 300, c.y + 200);
+  expect(await shapes(page)).toHaveLength(1);
+  // (a pause: a new row of taps, the first undoing nothing)
+  await page.waitForTimeout(600);
+  await tap(c.x + 300, c.y + 200);
+  expect(await shapes(page)).toHaveLength(1);
+});
+
+test('the ring menu’s items are set in settings: one put in comes last, one moved goes earlier, one taken out is gone', async ({ page }) => {
+  const c = await diagram(page);
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Control+,');
+  await page.locator('.panel .tab', { hasText: 'app' }).click();
+  await page.locator('.panel .row', { hasText: 'ring menu' }).click();
+  await expect(page.locator('.panel .title')).toContainText('ring menu');
+  await page.locator('.panel .ringrow', { hasText: 'select' }).click();
+  await page.locator('.panel .ringrow', { hasText: 'highlighter' }).click();
+  await page.locator('.panel .ringrow', { hasText: 'select' }).hover();
+  await page.locator('.panel .ringrow', { hasText: 'select' }).getByLabel('select: earlier').click();
+  expect(await ed(page, (e) => e.globalConfig.sketch.ring)).toEqual(['pen', 'arrow', 'rect', 'ellipse', 'plot', 'eraser', 'select', 'colour']);
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.panel')).toHaveCount(0);
+  await pointer(page, 'pen', [[c.x + 300, c.y + 140]], { barrel: true });
+  await expect(page.locator('.radial .middle')).toBeVisible();
+  expect(await page.locator('.radial .item').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')))).toEqual(['pen', 'arrow', 'box', 'ellipse', 'graph', 'eraser', 'select', 'colour']);
 });
 
 test('two fingers tapped together undo, three redo', async ({ page }) => {
@@ -269,6 +328,8 @@ test('a pen has no ctrl to hold: the ring switches snapping to shapes off, and a
   await page.mouse.up();
   await page.keyboard.press('Escape');
   await page.keyboard.press('l');
+  // (put in the ring, as it isn't at first)
+  await page.evaluate(() => { const e = (window as any).__nx.ed; e.updateConfig({ sketch: { ...e.globalConfig.sketch, ring: [...e.globalConfig.sketch.ring, 'snap'] } }); });
   await pointer(page, 'pen', [[c.x + 300, c.y + 140]], { barrel: true });
   await pointer(page, 'pen', [await ringItem(page, 'snap to shapes')]);
   expect(await ed(page, (e) => e.config.sketch.join)).toBe(false);

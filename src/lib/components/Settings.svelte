@@ -7,6 +7,8 @@
   import { allThemes, configToText, DEFAULT_CONFIG, getPath, NOTE_LABEL, openConfigExternally, setPath, showSetting, type NoteKey } from '$lib/config';
   import { SUB_GROUPS } from '$lib/math/defs';
   import { isDesktop } from '$lib/files';
+  import { ringOf, RING_ITEMS, type RingId } from '$lib/sketch/ring';
+  import Icon from './Icon.svelte';
 
   let { ed }: { ed: Editor } = $props();
 
@@ -93,6 +95,12 @@
       tip: 'Auto: a finger draws until you use a pen, then it scrolls (and a resting palm is ignored). Draw and scroll always do that.',
       value: () => ed.globalConfig.sketch.touch,
       change: (d) => ed.updateConfig({ sketch: { ...ed.globalConfig.sketch, touch: cycle(['auto', 'draw', 'scroll'] as const, ed.globalConfig.sketch.touch, d) } }),
+    },
+    {
+      label: 'ring menu…',
+      tip: 'What the ring menu holds when nothing is selected (a tap of the pen’s side button, or a finger held still): any of the tools, colours, line widths, dashes, fill, snapping, undo and redo, in the order you choose.',
+      act: () => openRing(),
+      hint: () => `${ringOf(ed.globalConfig.sketch.ring).length} items`,
     },
     {
       label: 'remember commands',
@@ -213,6 +221,52 @@
     (document.activeElement as HTMLElement | null)?.blur();
   }
 
+  // ── the ring menu ──
+  const ringIds = $derived(ringOf(ed.globalConfig.sketch.ring));
+  // the list: what's in the ring, in its order, then the rest, then "reset"
+  const ringRows = $derived([...ringIds, ...RING_ITEMS.map((r) => r.id).filter((id) => !ringIds.includes(id))]);
+  let ringSel = $state(0);
+  const ringItem = (id: RingId) => RING_ITEMS.find((r) => r.id === id)!;
+
+  function openRing() {
+    ed.settingsView = 'ring';
+    ringSel = 0;
+  }
+
+  function setRing(ids: RingId[]) {
+    ed.updateConfig({ sketch: { ...ed.globalConfig.sketch, ring: ids } });
+  }
+
+  /** Into the ring (at its end) or out of it; the selection stays on it, wherever it goes in the list. */
+  function toggleRing(id: RingId) {
+    const on = ringIds.includes(id);
+    if (on && ringIds.length === 1) return ed.flash('the ring menu needs at least one item');
+    setRing(on ? ringIds.filter((x) => x !== id) : [...ringIds, id]);
+    ringSel = ringRows.indexOf(id);
+  }
+
+  /** An item in the ring one place earlier or later (round the ring, clockwise from the top). */
+  function moveRing(id: RingId, d: 1 | -1) {
+    const i = ringIds.indexOf(id), j = i + d;
+    if (i < 0 || j < 0 || j >= ringIds.length) return;
+    const ids = [...ringIds];
+    [ids[i], ids[j]] = [ids[j], ids[i]];
+    setRing(ids);
+    ringSel = j;
+  }
+
+  function ringKey(e: KeyboardEvent) {
+    const n = ringRows.length + 1, id = ringRows[ringSel];
+    switch (e.key) {
+      case 'Escape': ed.settingsView = 'main'; break;
+      case 'ArrowDown': if (e.altKey && id) moveRing(id, 1); else ringSel = (ringSel + 1) % n; break;
+      case 'ArrowUp': if (e.altKey && id) moveRing(id, -1); else ringSel = (ringSel - 1 + n) % n; break;
+      case 'ArrowLeft': case 'ArrowRight': case ' ': case 'Enter': if (id) toggleRing(id); else setRing([...DEFAULT_CONFIG.sketch.ring] as RingId[]); break;
+      default: return;
+    }
+    e.preventDefault();
+  }
+
   // ── the config text ──
   async function openEditor() {
     text = configToText($state.snapshot(ed.globalConfig) as typeof ed.globalConfig);
@@ -270,6 +324,7 @@
       return;
     }
     if (ed.settingsView === 'subs') return subsKey(e);
+    if (ed.settingsView === 'ring') return ringKey(e);
     const r = rows[sel];
     switch (e.key) {
       case 'Escape': close(); break;
@@ -313,6 +368,33 @@
         <button onclick={() => (ed.settingsEditing = false)}>cancel{#if ed.input === 'keys'} <kbd>esc</kbd>{/if}</button>
         <button class="primary" onclick={saveText}>save{#if ed.input === 'keys'} <kbd>ctrl+⏎</kbd>{/if}</button>
       </div>
+    {:else if ed.settingsView === 'ring'}
+      <div class="title">
+        <button class="back" onclick={() => (ed.settingsView = 'main')} data-tip="back to settings" aria-label="back to settings">‹</button>
+        ring menu <span>· round the pen or finger</span>
+      </div>
+      {#each ringRows as id, i (id)}
+        {@const r = ringItem(id)}
+        {@const on = i < ringIds.length}
+        {#if i === 0}<div class="section">in the ring <span>· clockwise from the top</span></div>{/if}
+        {#if i === ringIds.length}<div class="section">not in the ring</div>{/if}
+        <div class="row ringrow" class:sel={i === ringSel} data-tip={r.desc} onmousemove={(e) => mouseMoved(e) && (ringSel = i)} onclick={() => toggleRing(id)}>
+          <span class="ricon"><Icon name={r.icon} /></span>
+          <span class="label">{r.label}</span>
+          {#if on}
+            <span class="moves">
+              <button tabindex="-1" disabled={i === 0} data-tip="earlier in the ring" aria-label="{r.label}: earlier" onclick={(e) => { e.stopPropagation(); moveRing(id, -1); }}>↑</button>
+              <button tabindex="-1" disabled={i === ringIds.length - 1} data-tip="later in the ring" aria-label="{r.label}: later" onclick={(e) => { e.stopPropagation(); moveRing(id, 1); }}>↓</button>
+            </span>
+          {/if}
+          <span class="switch" class:on>{on ? 'on' : 'off'}</span>
+        </div>
+      {/each}
+      <div class="row" class:sel={ringSel === ringRows.length} onmousemove={(e) => mouseMoved(e) && (ringSel = ringRows.length)} onclick={() => setRing([...DEFAULT_CONFIG.sketch.ring] as RingId[])}>
+        <span class="label">reset to the default</span>
+        <span class="hint">{ed.input === 'mouse' ? '›' : '⏎'}</span>
+      </div>
+      <div class="foot" class:hidden={ed.input === 'mouse'}>↑↓ choose · ←→ in or out · alt+↑↓ move · esc back</div>
     {:else if ed.settingsView === 'subs'}
       <div class="title">
         <button class="back" onclick={() => (ed.settingsView = 'main')} data-tip="back to settings" aria-label="back to settings">‹</button>
@@ -461,6 +543,15 @@
   .label { white-space: nowrap; }
   .example { flex: 1; color: var(--muted); text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .switch { width: 3ch; text-align: right; color: var(--muted); }
+  .ringrow { justify-content: flex-start; }
+  .ringrow .label { flex: 1; }
+  .ricon { color: var(--muted); }
+  .row.sel .ricon { color: var(--accent); }
+  .moves { display: flex; gap: 2px; visibility: hidden; }
+  .row.sel .moves { visibility: visible; }
+  .moves button { background: none; border: none; color: var(--muted); font: inherit; cursor: pointer; padding: 0 4px; }
+  .moves button:hover:not(:disabled) { color: var(--accent); }
+  .moves button:disabled { opacity: 0.3; cursor: default; }
   .switch.on { color: var(--accent); }
   .kind { width: 4ch; color: var(--muted); font-size: 11px; }
   .trigger { width: 12ch; color: var(--accent); }
