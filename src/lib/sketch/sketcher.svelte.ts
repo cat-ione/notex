@@ -192,9 +192,18 @@ export class Sketcher {
   }
 
   /**
+   * Where the text starts across the page (the page's padding, none on paper): what's drawn on
+   * the note is placed across from there, so it keeps its place beside the text on paper too.
+   */
+  textLeft(): number {
+    const page = this.page;
+    return page ? parseFloat(getComputedStyle(page).paddingLeft) || 0 : 0;
+  }
+
+  /**
    * How far down the page a drawing's anchor is: a character of the line it's on (so it goes
    * where that line goes), or a block with no text. Only the height: a drawing keeps its
-   * place across the page. (null: not on the page)
+   * place across the page, from the text's left edge. (null: not on the page)
    */
   private offsetOf(id: Id): Pt | null {
     const page = this.page;
@@ -203,7 +212,7 @@ export class Sketcher {
     const o = page.getBoundingClientRect(), r = el.getBoundingClientRect();
     const blk = (el.closest('[data-bid]') as HTMLElement | null)?.dataset.bid;
     if (blk) this.anchorBlock.set(id, blk);
-    return { x: 0, y: Math.round(r.top - o.top) };
+    return { x: this.textLeft(), y: Math.round(r.top - o.top) };
   }
   /** The block each anchor was last seen in (for anchors that have gone since). */
   private anchorBlock = new Map<Id, Id>();
@@ -213,7 +222,7 @@ export class Sketcher {
     const ink = this.ed.doc.ink;
     if (!ink?.length && !Object.keys(this.inkAt).length) return;
     const next: Record<Id, Pt> = {};
-    for (const s of ink ?? []) if (!next[s.at]) next[s.at] = this.offsetOf(s.at) ?? this.inkAt[s.at] ?? { x: 0, y: 0 };
+    for (const s of ink ?? []) if (!next[s.at]) next[s.at] = this.offsetOf(s.at) ?? this.inkAt[s.at] ?? { x: this.textLeft(), y: 0 };
     const old = this.inkAt;
     const same = Object.keys(next).length === Object.keys(old).length && Object.entries(next).every(([k, p]) => old[k] && old[k].x === p.x && old[k].y === p.y);
     if (!same) this.inkAt = next;
@@ -227,7 +236,7 @@ export class Sketcher {
   private anchorAt(y: number): { id: Id; off: Pt } | null {
     const page = this.page;
     if (!page) return null;
-    const top = page.getBoundingClientRect().top;
+    const top = page.getBoundingClientRect().top, x = this.textLeft();
     let best: HTMLElement | null = null;
     for (const el of page.querySelectorAll<HTMLElement>('[data-bid]')) {
       if (el.classList.contains('tr')) continue;
@@ -245,9 +254,9 @@ export class Sketcher {
       while (i > 0 && Math.abs(chars[i - 1].getBoundingClientRect().top - line) < 2) i--;
       const id = chars[i].dataset.nx!;
       this.anchorBlock.set(id, bid);
-      return { id, off: { x: 0, y: Math.round(chars[i].getBoundingClientRect().top - top) } };
+      return { id, off: { x, y: Math.round(chars[i].getBoundingClientRect().top - top) } };
     }
-    return { id: bid, off: { x: 0, y: Math.round(best.getBoundingClientRect().top - top) } };
+    return { id: bid, off: { x, y: Math.round(best.getBoundingClientRect().top - top) } };
   }
 
   /**

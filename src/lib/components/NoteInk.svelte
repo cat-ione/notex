@@ -11,8 +11,8 @@
   const on = $derived(sk.on?.kind === 'free');
   const shapes = $derived(ed.doc.ink?.length || on ? sk.shapes({ kind: 'free' }) : []);
   // the paper's edges, while drawing on the note (as set): a PDF cuts off what's past them
-  // (the page's left edge, and the text's width on paper from it), so what's there is faded
-  const edge = $derived(on && ed.config.sketch.guides && !ed.paper.printing ? ed.paper.width : null);
+  // (where the text starts, and the text's width on paper from there), so what's there is faded
+  const edge = $derived(on && ed.config.sketch.guides && !ed.paper.printing ? { left: sk.textLeft(), w: ed.paper.width } : null);
   const uid = $props.id();
   const mask = `nx-paper-${uid}`;
 </script>
@@ -24,7 +24,7 @@
       {#if edge !== null}
         <mask id={mask} maskUnits="userSpaceOnUse" x="-100000" y="-100000" width="200000" height="200000">
           <rect x="-100000" y="-100000" width="200000" height="200000" fill="#555" />
-          <rect x="0" y="-100000" width={edge} height="200000" fill="#fff" />
+          <rect x={edge.left / ed.zoom} y="-100000" width={edge.w} height="200000" fill="#fff" />
         </mask>
       {/if}
       <g mask={edge === null ? undefined : `url(#${mask})`}>
@@ -40,8 +40,8 @@
 {#if on}
   <div class="sheet tool-{sk.tool}" style:cursor={sk.cursor} data-sheet>
     {#if edge !== null}
-      <div class="edge" data-edge="left"></div>
-      <div class="edge" data-edge="right" style:left="{edge * ed.zoom}px"></div>
+      <div class="edge" data-edge="left" style:left="{edge.left}px"></div>
+      <div class="edge" data-edge="right" style:left="{edge.left + edge.w * ed.zoom}px"></div>
     {/if}
   </div>
 {/if}
@@ -74,7 +74,6 @@
     position: absolute;
     top: 0;
     bottom: 0;
-    left: 0;
     border-left: 1px dashed color-mix(in srgb, var(--accent) 45%, transparent);
     pointer-events: none;
   }

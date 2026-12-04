@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { decode, deserialize, encode, serialize, type FileParts } from './format';
+import { decode, deserialize, encode, OLD_INK_SHIFT, rawInk, serialize, type FileParts } from './format';
 import { block, chars, cmd, math, sym, type Doc } from './model';
 import { boxShape, inkShape } from './sketch/shapes';
 
@@ -207,6 +207,17 @@ describe('diagrams and drawing on the note', () => {
     expect(back.ink).toHaveLength(1);
     expect(back.ink![0].at).toBe(back.blocks[2].id);
     expect(back.ink![0]).toMatchObject({ k: 'ink', pts: [1, 2, 0.5, 3, 4, 0.5] });
+  });
+
+  it('ink in an older note, placed from the page’s edge, is moved to be placed from the text’s', () => {
+    const f = encode(diagramDoc());
+    expect(f.version).toBe(3);
+    expect(decode({ ...f, version: 2 }).ink![0]).toMatchObject({ pts: [1 - OLD_INK_SHIFT, 2, 0.5, 3 - OLD_INK_SHIFT, 4, 0.5] });
+    // a backup (the in-memory form): moved unless it says it's from the text's edge
+    const ink = diagramDoc().ink!;
+    expect(rawInk({ ink })![0]).toMatchObject({ pts: [1 - OLD_INK_SHIFT, 2, 0.5, 3 - OLD_INK_SHIFT, 4, 0.5] });
+    expect(rawInk({ ink, inkFrom: 'text' })![0]).toMatchObject({ pts: [1, 2, 0.5, 3, 4, 0.5] });
+    expect(deserialize(JSON.stringify({ ...diagramDoc(), inkFrom: 'text' })).ink![0]).toMatchObject({ pts: [1, 2, 0.5, 3, 4, 0.5] });
   });
 
   it('a drawing whose block is gone is not saved; a note without drawings has no ink', () => {

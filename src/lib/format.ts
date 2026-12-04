@@ -14,7 +14,7 @@
 // anything else a math item / math node id.
 
 import { block, ch, chars, type Arrow, type Box, type Mark, type Block, type BlockKind, type Doc, type Id, type Item, type ListMarker, type MRow, type NoteSettings } from './model';
-import type { Placed, Shape } from './sketch/shapes';
+import { moved, type Placed, type Shape } from './sketch/shapes';
 import { headingOf } from './markdown';
 import { structureTables } from './tables';
 
@@ -29,8 +29,22 @@ type FileArrow = Omit<Arrow, 'id'>;
 type FileMark = Omit<Mark, 'id'>;
 /** What's drawn on the note: each shape's block (`at`) as `b<index>`. */
 type FileInk = Placed;
-/** Version 2: the markdown is in the text (** ` # ```); version 1 had styles and kinds for it. */
-export type NoteFile = { format: 'notex'; version: 1 | 2; blocks: FileBlock[]; arrows: FileArrow[]; marks?: FileMark[]; ink?: FileInk[]; settings?: NoteSettings };
+/**
+ * Version 2: the markdown is in the text (** ` # ```); version 1 had styles and kinds for it.
+ * Version 3: what's drawn on the note is placed across the page from the text's left edge;
+ * before, from the page's (see OLD_INK_SHIFT).
+ */
+export type NoteFile = { format: 'notex'; version: 1 | 2 | 3; blocks: FileBlock[]; arrows: FileArrow[]; marks?: FileMark[]; ink?: FileInk[]; settings?: NoteSettings };
+
+/**
+ * How far the text started from the page's left edge when what's drawn on the note was placed
+ * from the page's edge (version 2 files, and backups without `inkFrom`): moved by it to be
+ * placed from the text's, as on paper (where the page has no padding).
+ */
+export const OLD_INK_SHIFT = 32;
+const fromText = (ink: Placed[]): Placed[] => ink.map((s) => moved(s, -OLD_INK_SHIFT, 0));
+/** The ink of a note kept in its in-memory form (a backup), from the text's edge: marked `inkFrom: 'text'` once it is. */
+export const rawInk = (d: { ink?: Placed[]; inkFrom?: string }): Placed[] | undefined => (d.ink && d.inkFrom !== 'text' ? fromText(d.ink) : d.ink);
 
 /**
  * Each block's part of the file, by block, for blocks that never change once made (the
@@ -55,7 +69,7 @@ export function encode(doc: Doc, parts?: FileParts): NoteFile {
   const mapIds = (ids: Id[]) => ids.map((id) => where.get(id) ?? id);
   const arrows = doc.arrows.map(({ id: _id, ...a }) => ({ ...a, from: mapIds(a.from), to: mapIds(a.to) }));
   const marks = doc.marks.map(({ id: _id, ...m }) => ({ ...m, at: mapIds(m.at) }));
-  const file: NoteFile = { format: 'notex', version: 2, blocks, arrows };
+  const file: NoteFile = { format: 'notex', version: 3, blocks, arrows };
   if (marks.length) file.marks = marks;
   // (a shape on a block that's gone goes too)
   const ink = (doc.ink ?? []).filter((s) => where.has(s.at)).map((s) => ({ ...s, at: where.get(s.at)! }) as FileInk);
@@ -142,7 +156,8 @@ export function decode(file: NoteFile): Doc {
   let n = 0;
   const arrows: Arrow[] = file.arrows.map((a) => ({ ...a, id: `a${Date.now().toString(36)}${n++}`, from: a.from.map(resolve), to: a.to.map(resolve) }));
   const marks: Mark[] = (file.marks ?? []).map((m) => ({ ...m, id: `k${Date.now().toString(36)}${n++}`, at: m.at.map(resolve) }));
-  const ink: Placed[] = (file.ink ?? []).map((s) => ({ ...s, at: resolve(s.at) }) as Placed).filter((s) => blocks.some((b) => b.id === s.at));
+  let ink: Placed[] = (file.ink ?? []).map((s) => ({ ...s, at: resolve(s.at) }) as Placed).filter((s) => blocks.some((b) => b.id === s.at));
+  if (file.version < 3) ink = fromText(ink);
   return withMarkdown({ blocks, arrows, marks, ...(ink.length ? { ink } : {}), ...settingsOf(file.settings) });
 }
 
@@ -223,5 +238,5 @@ export function deserialize(text: string): Doc {
   // Raw in-memory documents (older saves, clipboard JSON).
   const doc = data?.doc ?? data;
   if (!doc || !Array.isArray(doc.blocks)) throw new Error('not a notex note');
-  return withMarkdown({ blocks: doc.blocks, arrows: doc.arrows ?? [], marks: doc.marks ?? [], ...(doc.ink ? { ink: doc.ink } : {}), ...settingsOf(doc.settings) });
+  return withMarkdown({ blocks: doc.blocks, arrows: doc.arrows ?? [], marks: doc.marks ?? [], ...(doc.ink ? { ink: rawInk(doc) } : {}), ...settingsOf(doc.settings) });
 }

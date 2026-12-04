@@ -733,20 +733,20 @@ test('drawing on the note shows the paper’s edges, and ink past them fades; th
   await expect(edge).toHaveCount(0);
   await page.keyboard.press('Control+Shift+d');
   await expect(edge).toHaveCount(2);
-  // the right one where the text ends on paper, from the page's left edge
-  const pg = (await page.locator('.page').boundingBox())!;
+  // the left one where the text starts, the right one where it ends on paper
+  const left = (await page.locator('.block .ch').first().boundingBox())!.x;
   const width = await ed(page, (e) => e.paper.width);
-  const right = (await edge.nth(1).boundingBox())!;
-  expect(Math.abs(right.x - (pg.x + width))).toBeLessThan(2);
-  expect(Math.abs((await edge.nth(0).boundingBox())!.x - pg.x)).toBeLessThan(2);
+  expect(Math.abs((await edge.nth(0).boundingBox())!.x - left)).toBeLessThan(2);
+  expect(Math.abs((await edge.nth(1).boundingBox())!.x - (left + width))).toBeLessThan(2);
   // the ink is masked: inside the edges as it is, outside faded
   const t = (await page.locator('.block').first().boundingBox())!;
-  await drag(page, [t.x + 10, t.y + 10], [pg.x + width + 20, t.y + 14]);
+  await drag(page, [t.x + 10, t.y + 10], [left + width + 20, t.y + 14]);
   await expect(page.locator('.note-ink path')).toHaveCount(1);
   const id = await page.locator('.note-ink g[mask]').getAttribute('mask');
   const rects = page.locator(`mask${id!.slice(4, -1)} rect`);
   await expect(rects).toHaveCount(2);
   expect(Number(await rects.nth(1).getAttribute('width'))).toBe(width);
+  expect(Math.abs(Number(await rects.nth(1).getAttribute('x')) - (left - (await page.locator('.page').boundingBox())!.x))).toBeLessThan(2);
   // a wider paper moves the edge
   await page.evaluate(() => (window as any).__nx.ed.updateConfig({ pdf: { ...(window as any).__nx.ed.globalConfig.pdf, paper: 'Letter' } }));
   expect(await ed(page, (e) => e.paper.width)).toBeGreaterThan(width);

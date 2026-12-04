@@ -20,7 +20,7 @@ import { type ArrowGeo } from './arrows';
 import { INKS, type MarkGeo } from './marks';
 import { inlineItems } from './paste';
 import { BOLD, CITE, CODE, FOOT, HIGHLIGHT, ITALIC, LINK, MARK, OBJ, STRIKE, citationNumbers, closesFence, fenceOf, headingOf, pageBreakBlock, parseInline, ruleBlock, unnumberedOf } from './markdown';
-import { settingsOf, withMarkdown, type FileParts } from './format';
+import { rawInk, settingsOf, withMarkdown, type FileParts } from './format';
 import { welcomeDoc } from './welcome';
 import * as F from './files';
 import { usesLibrary } from './vault.svelte';
@@ -507,7 +507,10 @@ export class Editor {
     try {
       const [docKey, fileKey] = opts.restore === 'pane' ? [`${this.backupKey}.doc`, `${this.backupKey}.file`] : [STORAGE_KEY, 'notex.file'];
       const saved = localStorage.getItem(docKey);
-      if (saved) this.doc = withMarkdown({ marks: [], ...JSON.parse(saved) });
+      if (saved) {
+        const { inkFrom, ...d } = JSON.parse(saved);
+        this.doc = withMarkdown({ marks: [], ...d, ...(d.ink ? { ink: rawInk({ ink: d.ink, inkFrom }) } : {}) });
+      }
       // (nothing saved: the welcome note; or with ?blank, as the browser tests start, an empty one)
       else if (!/[?&]blank\b/.test(location.search)) (this.doc = welcomeDoc()), (this.file.name = 'welcome');
       this.derive(0, Infinity);
@@ -749,7 +752,8 @@ export class Editor {
       if (j === undefined) this.blockJSON.set(b, (j = JSON.stringify(b)));
       return j;
     });
-    const ink = d.ink?.length ? `,"ink":${JSON.stringify(d.ink)}` : '';
+    // (placed from the text's edge: see rawInk)
+    const ink = d.ink?.length ? `,"ink":${JSON.stringify(d.ink)},"inkFrom":"text"` : '';
     const settings = d.settings ? `,"settings":${JSON.stringify(d.settings)}` : '';
     return `{"blocks":[${parts.join(',')}],"arrows":${JSON.stringify(d.arrows)},"marks":${JSON.stringify(d.marks)}${ink}${settings}}`;
   }
