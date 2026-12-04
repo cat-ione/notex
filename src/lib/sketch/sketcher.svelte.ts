@@ -351,6 +351,20 @@ export class Sketcher {
     return this.page?.querySelector(`[data-diagram="${id}"] svg.canvas`) ?? null;
   }
 
+  /**
+   * On the note, a point kept on the page: what's drawn stops at its sides (past them, beside
+   * the page, it would be out of reach, and never in a PDF).
+   */
+  private onPage(p: Pt): Pt {
+    if (this.on?.kind !== 'free' || !this.page) return p;
+    return { x: Math.max(0, Math.min(this.page.clientWidth / this.ed.zoom, p.x)), y: p.y };
+  }
+  /** A press beside the page, on the note (not on it: see onPage). */
+  private besidePage(e: { clientX: number }): boolean {
+    const r = this.page?.getBoundingClientRect();
+    return !!r && (e.clientX < r.left || e.clientX > r.right);
+  }
+
   /** A box in a target's coordinates, as a box on the page (for the label editor over it). */
   pageBox(b: Box, t: Target | null = this.on): Box {
     if (t?.kind !== 'block') {
@@ -552,6 +566,8 @@ export class Sketcher {
       const penDraws = type === 'pen' && ed.config.sketch.penDraws && (ed.mode === 'text' || ed.mode === 'math' || ed.mode === 'style');
       if (penDraws) {
         const tool = eraserEnd ? 'eraser' : this.tool === 'select' ? 'pen' : this.tool;
+        // (beside the page: no drawing there; the pen is a mouse)
+        if (!canvas && tool !== 'eraser' && this.besidePage(e)) return false;
         this.enter(canvas ? { kind: 'block', id: canvas } : { kind: 'free' }, { auto: true, tool });
       } else if (canvas && e.button === 0 && type !== 'pen') {
         // a click (or tap) on a diagram: into it, to select and move what's there
@@ -580,6 +596,9 @@ export class Sketcher {
     }
     const p = this.toSurface(e);
     const tool: Tool = eraserEnd ? 'eraser' : barrel ? 'select' : this.tool;
+    // beside the page, drawing on the note: nothing drawn (erasing and selecting still work
+    // there, for what was drawn there before)
+    if (this.on?.kind === 'free' && tool !== 'eraser' && tool !== 'select' && this.besidePage(e)) return true;
     const id = e.pointerId;
     this.lastType = type;
     // a second press soon after, near the first: a double-click (or double tap)
@@ -657,12 +676,12 @@ export class Sketcher {
     if (g.k === 'resize') return this.resizeTo(e);
     // every point the pen went through (the browser coalesces them between frames)
     const evs = (g.k === 'draw' || g.k === 'lasso') && typeof e.getCoalescedEvents === 'function' ? e.getCoalescedEvents() : [];
-    const p = this.toSurface(e);
+    let p = this.toSurface(e);
     switch (g.k) {
       case 'draw': {
         let went = false;
         for (const c of evs.length ? evs : [e]) {
-          const q = this.toSurface(c);
+          const q = this.onPage(this.toSurface(c));
           const n = g.pts.length;
           if (Math.hypot(q.x - g.pts[n - 3], q.y - g.pts[n - 2]) < 0.6) continue;
           g.pts.push(q.x, q.y, this.pressure(c));
@@ -679,6 +698,7 @@ export class Sketcher {
         break;
       }
       case 'shape': {
+        p = this.onPage(p);
         g.moved ||= Math.hypot(p.x - g.raw.x, p.y - g.raw.y) > 3;
         if (g.a) {
           // (shift: at a multiple of 15°)

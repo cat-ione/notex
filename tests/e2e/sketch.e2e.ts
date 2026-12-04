@@ -762,6 +762,37 @@ test('drawing on the note shows the edges of what a PDF shows (the text’s, as 
   await expect(page.locator('.note-ink path')).toHaveCount(1);
 });
 
+test('nothing is drawn beside the page: a stroke started there draws nothing, one going past its side stops there; the eraser still works there', async ({ page }) => {
+  await type(page, 'some text');
+  const pg = (await page.locator('.page').boundingBox())!;
+  const y = pg.y + 80;
+  // (the window wider than the page: room beside it)
+  expect(pg.x).toBeGreaterThan(60);
+  await stroke(page, 'pen', line(pg.x - 50, y, pg.x - 10, y + 20));
+  expect(await ink(page)).toHaveLength(0);
+  // from the page out past its right side: kept to the page
+  await stroke(page, 'pen', line(pg.x + pg.width - 100, y, pg.x + pg.width + 60, y + 10));
+  const [s] = await ink(page);
+  const xs = (s.pts as number[]).filter((_, i) => i % 3 === 0);
+  expect(Math.max(...xs)).toBeLessThanOrEqual(Math.ceil(pg.width));
+  // ink beside the page from before (older notes): the eraser takes it from there
+  await page.evaluate((w) => {
+    const e = (window as any).__nx.ed;
+    const ink = e.doc.ink[0];
+    // (a short stroke a little way past the page's right side, as high as the first; kept
+    // from the text's left edge)
+    const x = w - e.sketch.textLeft();
+    e.doc.ink = [...e.doc.ink, { ...ink, id: 'outside', pts: [x + 20, ink.pts[1], 0.5, x + 70, ink.pts[1] + 4, 0.5] }];
+    e.touch();
+  }, pg.width);
+  await expect(page.locator('.note-ink path')).toHaveCount(2);
+  const out = (await page.locator('.note-ink path').nth(1).boundingBox())!;
+  expect(out.x + out.width).toBeGreaterThan(pg.x + pg.width);
+  const ex = pg.x + pg.width + 40, ey = out.y + out.height / 2;
+  await stroke(page, 'pen', line(ex, ey - 30, ex, ey + 30), { eraser: true });
+  await expect.poll(async () => (await ink(page)).map((q) => q.id)).not.toContain('outside');
+});
+
 test('the page scrolls on a screen past the lowest drawing, so there’s always room to draw on below it', async ({ page }) => {
   await type(page, 'some text');
   const sc = page.locator('.scroller');
