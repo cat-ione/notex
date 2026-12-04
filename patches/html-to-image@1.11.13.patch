@@ -1,10 +1,61 @@
+diff --git a/es/clone-node.js b/es/clone-node.js
+index 114cbf214f65cda237dbba67458c2b68fadf421e..8758b3f87098668a4359d9882935c6e22f72b121 100644
+--- a/es/clone-node.js
++++ b/es/clone-node.js
+@@ -71,6 +71,8 @@ async function cloneChildren(nativeNode, clonedNode, options) {
+         return clonedNode;
+     }
+     await children.reduce((deferred, child) => deferred
++        // (notex: a moment for the page between children, and a way to stop, see pdf.ts)
++        .then(() => (options.pause ? options.pause() : undefined))
+         .then(() => cloneNode(child, options))
+         .then((clonedChild) => {
+         if (clonedChild) {
+diff --git a/es/index.js b/es/index.js
+index 0eda9388109fc26752b7df643813f80e135c95e5..0887cc9fa9107f5b102de5240ba6f56998432f48 100644
+--- a/es/index.js
++++ b/es/index.js
+@@ -9,7 +9,7 @@ export async function toSvg(node, options = {}) {
+     await embedWebFonts(clonedNode, options);
+     await embedImages(clonedNode, options);
+     applyStyle(clonedNode, options);
+-    const datauri = await nodeToDataURL(clonedNode, width, height);
++    const datauri = await nodeToDataURL(clonedNode, width, height, options.pause);
+     return datauri;
+ }
+ export async function toCanvas(node, options = {}) {
 diff --git a/es/util.js b/es/util.js
-index 90a3cd19a6bcc763d98cbd476fde17f4bc0428fa..355118614901d5407a36fde81236079bd89e2218 100644
+index 90a3cd19a6bcc763d98cbd476fde17f4bc0428fa..b7f4dba050ca50b5fe45c9c45497f18ee86ae704 100644
 --- a/es/util.js
 +++ b/es/util.js
-@@ -181,13 +181,22 @@ export async function nodeToDataURL(node, width, height) {
+@@ -165,7 +165,7 @@ export async function svgToDataURL(svg) {
+         .then(encodeURIComponent)
+         .then((html) => `data:image/svg+xml;charset=utf-8,${html}`);
+ }
+-export async function nodeToDataURL(node, width, height) {
++export async function nodeToDataURL(node, width, height, pause) {
+     const xmlns = 'http://www.w3.org/2000/svg';
+     const svg = document.createElementNS(xmlns, 'svg');
+     const foreignObject = document.createElementNS(xmlns, 'foreignObject');
+@@ -179,15 +179,37 @@ export async function nodeToDataURL(node, width, height) {
+     foreignObject.setAttribute('externalResourcesRequired', 'true');
+     svg.appendChild(foreignObject);
      foreignObject.appendChild(node);
-     return svgToDataURL(svg);
+-    return svgToDataURL(svg);
++    if (!pause)
++        return svgToDataURL(svg);
++    // (notex: written out a child at a time, a moment for the page between them, see pdf.ts)
++    const children = Array.from(node.childNodes);
++    children.forEach((c) => c.remove());
++    node.appendChild(document.createComment('nx-children'));
++    const [head, tail] = new XMLSerializer().serializeToString(svg).split('<!--nx-children-->');
++    const out = [encodeURIComponent(head)];
++    for (const c of children) {
++        await pause();
++        out.push(encodeURIComponent(new XMLSerializer().serializeToString(c)));
++    }
++    out.push(encodeURIComponent(tail));
++    return `data:image/svg+xml;charset=utf-8,${out.join('')}`;
  }
 +const instanceOfSeen = new WeakMap();
  export const isInstanceOfElement = (node, instance) => {
@@ -28,6 +79,19 @@ index 90a3cd19a6bcc763d98cbd476fde17f4bc0428fa..355118614901d5407a36fde81236079b
  };
  //# sourceMappingURL=util.js.map
 \ No newline at end of file
+diff --git a/lib/clone-node.js b/lib/clone-node.js
+index 214f4d30a50baae7f007d2399eeac298366538c7..491a035a6d89f8704372b54eb7d071b626268785 100644
+--- a/lib/clone-node.js
++++ b/lib/clone-node.js
+@@ -147,6 +147,8 @@ function cloneChildren(nativeNode, clonedNode, options) {
+                     }
+                     return [4 /*yield*/, children.reduce(function (deferred, child) {
+                             return deferred
++                                // (notex: a moment for the page between children, and a way to stop, see pdf.ts)
++                                .then(function () { return options.pause ? options.pause() : undefined; })
+                                 .then(function () { return cloneNode(child, options); })
+                                 .then(function (clonedChild) {
+                                 if (clonedChild) {
 diff --git a/lib/util.js b/lib/util.js
 index 6a6ae9c8bd15b276d46773d853c2182aaba8326e..a146aa3488afdeb4599b8072082b9dace40c112a 100644
 --- a/lib/util.js

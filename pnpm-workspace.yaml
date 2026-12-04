@@ -2,6 +2,7 @@
 allowBuilds:
   core-js: false
 # (html-to-image: its isInstanceOfElement remembered, not worked out again for every element
-# a PDF copies: a fifth of the time making one took)
+# a PDF copies: a fifth of the time making one took; and a `pause` it waits for between the
+# elements it copies and writes out, so esc is seen while a PDF is made: see pdf.ts)
 patchedDependencies:
   html-to-image@1.11.13: patches/html-to-image@1.11.13.patch

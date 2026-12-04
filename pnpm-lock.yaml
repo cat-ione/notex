@@ -163,7 +163,7 @@ settings:
   excludeLinksFromLockfile: false
 
 patchedDependencies:
-  html-to-image@1.11.13: 557c32613bf1cc510bcb052b3411f9fe122511e38268685c2a7c7f3da05b486e
+  html-to-image@1.11.13: 690a1484d6f547eadb193ca4ffbbb0a337dbae803adba4940bf636bb7aee78d8
 
 importers:
 
@@ -180,7 +180,7 @@ importers:
         version: 2.7.3
       html-to-image:
         specifier: ^1.11.13
-        version: 1.11.13(patch_hash=557c32613bf1cc510bcb052b3411f9fe122511e38268685c2a7c7f3da05b486e)
+        version: 1.11.13(patch_hash=690a1484d6f547eadb193ca4ffbbb0a337dbae803adba4940bf636bb7aee78d8)
       jspdf:
         specifier: ^4.2.1
         version: 4.2.1
@@ -1471,7 +1471,7 @@ snapshots:
   fsevents@2.3.3:
     optional: true
 
-  html-to-image@1.11.13(patch_hash=557c32613bf1cc510bcb052b3411f9fe122511e38268685c2a7c7f3da05b486e): {}
+  html-to-image@1.11.13(patch_hash=690a1484d6f547eadb193ca4ffbbb0a337dbae803adba4940bf636bb7aee78d8): {}
 
   html2canvas@1.4.1:
     dependencies:

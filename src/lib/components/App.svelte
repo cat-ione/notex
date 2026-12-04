@@ -18,6 +18,7 @@
   import StatusLine from './StatusLine.svelte';
   import Toolbar from './Toolbar.svelte';
   import PdfProgress from './PdfProgress.svelte';
+  import PdfDialog from './PdfDialog.svelte';
   import Help from './Help.svelte';
   import Settings from './Settings.svelte';
   import NotesPanel from './NotesPanel.svelte';
@@ -243,6 +244,9 @@
     {#await HistoryPanel() then P}<P.default {ed} />{/await}
   {/if}
 
+  {#if ed.paper.asking}
+    <PdfDialog {ed} />
+  {/if}
   {#if ed.paper.pdfMaking}
     <PdfProgress {ed} />
   {:else if ed.paper.printing}

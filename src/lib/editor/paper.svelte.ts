@@ -71,8 +71,35 @@ export class Paper {
    * as they were before the page took the PDF's).
    */
   pdfMaking = $state<{ count: number; drawing: number[]; pictures: string[]; paper: number; margin: number; bg: string; theme: string } | null>(null);
+  /** Choosing how to save a PDF (PdfDialog.svelte): its theme, paper and margins. */
+  asking = $state(false);
+  /** Save as a PDF, its theme, paper and margins chosen first (ctrl+p, \savepdf, the toolbar). */
+  askPdf() {
+    if (!this.printing) this.asking = true;
+  }
+  /** Save as a PDF as chosen, kept for the next one. */
+  savePdf(choice: { theme: string; paper: C.Paper; margin: number }) {
+    this.asking = false;
+    this.ed.updateConfig({ pdf: { ...this.ed.globalConfig.pdf, ...choice } });
+    void this.exportPdf();
+  }
+
   /** Esc while the PDF is made: stop making it. */
   pdfCancel = false;
+  /** Which PDF is being made (one stopped, still winding down, is no longer this one). */
+  private pdfRun = 0;
+
+  /**
+   * Stop making the PDF: the screen back at once, the PDF left to stop where it next can (it
+   * looks between the elements it copies, and between sheets).
+   */
+  cancelPdf() {
+    this.pdfCancel = true;
+    if (!this.pdfMaking) return;
+    this.pdfMaking = null;
+    this.endPrint();
+    this.ed.flash('PDF cancelled');
+  }
 
   private endPrinting: (() => void) | null = null;
 
@@ -187,9 +214,12 @@ export class Paper {
     const path = await F.choosePdfPath(this.ed.file.path ?? this.ed.file.name);
     if (!path) return;
     this.beginPrint(true);
+    this.pdfCancel = false;
     try {
       // (3D graphs drawn again in the PDF's theme first)
       await settled3d();
+      // (esc meanwhile: stopped before it's printed; once the system prints it, it can't be)
+      if (this.pdfCancel) return void this.ed.flash('PDF cancelled');
       await F.savePdf(path, this.paper, this.margin, this.scale);
       this.ed.flash(`saved ${path.split(/[\\/]/).pop()}`);
     } catch (e) {
@@ -303,6 +333,8 @@ export class Paper {
     const theme = ['--bg', '--fg', '--muted', '--accent', '--panel', '--border', '--scrim'].map((v) => `${v}: ${cs.getPropertyValue(v).trim()}`).join('; ');
     this.beginPrint();
     this.pdfCancel = false;
+    const run = ++this.pdfRun;
+    const cancelled = () => this.pdfCancel || run !== this.pdfRun;
     try {
       const paper = this.paper;
       const bg = hexColour(getComputedStyle(document.documentElement).getPropertyValue('--bg').trim() || '#ffffff');
@@ -319,20 +351,26 @@ export class Paper {
             else if ('drawing' in p) m.drawing = p.drawing;
             else m.pictures[p.done] = p.picture;
           },
-          cancelled: () => this.pdfCancel,
+          cancelled,
           text: this.paperText(),
         },
       );
+      // (stopped as it was finished: not saved)
+      if (cancelled()) return;
       const name = await save(blob);
       // (every sheet in view a moment, done)
       if (this.pdfMaking) this.pdfMaking.drawing = [];
       await new Promise((r) => setTimeout(r, 400));
       this.ed.flash(`saved ${name}`);
     } catch (e) {
-      this.ed.flash((e as DOMException)?.name === 'AbortError' ? 'PDF cancelled' : `could not make the PDF: ${e}`);
+      // (stopped: said so when it was)
+      if ((e as DOMException)?.name !== 'AbortError') this.ed.flash(`could not make the PDF: ${e}`);
     } finally {
-      this.pdfMaking = null;
-      this.endPrint();
+      // (a PDF stopped has given the screen back already, perhaps to another being made since)
+      if (run === this.pdfRun && !this.pdfCancel) {
+        this.pdfMaking = null;
+        this.endPrint();
+      }
     }
   }
 }

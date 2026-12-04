@@ -158,10 +158,98 @@ test('ctrl+p saves the PDF (there is no printing), and puts the screen back afte
   });
   const download = page.waitForEvent('download', { timeout: 60_000 });
   await page.keyboard.press('Control+p');
+  // (how to save it asked first: enter saves)
+  await expect(page.locator('[role=dialog][aria-label="save as PDF"]')).toBeVisible();
+  await page.keyboard.press('Enter');
   expect((await download).suggestedFilename()).toMatch(/\.pdf$/);
   expect(await page.evaluate(() => (window as any).__prints)).toBe(0);
   await expect.poll(() => page.evaluate(() => document.documentElement.classList.contains('nx-print'))).toBe(false);
   expect(await page.evaluate(() => document.documentElement.dataset.theme)).toBe('midnight');
+});
+
+test('saving a PDF asks its theme, paper and margins, as they were the last time; esc closes it unsaved', async ({ page }) => {
+  await open(page);
+  await fresh(page);
+  await type(page, 'a short note');
+  await page.evaluate(() => {
+    delete (Window.prototype as any).showSaveFilePicker;
+    delete (window as any).showSaveFilePicker;
+  });
+  const dialog = page.locator('[role=dialog][aria-label="save as PDF"]');
+  const values = () => dialog.locator('.row .value').allInnerTexts();
+  await page.keyboard.press('Control+p');
+  await expect(dialog).toBeVisible();
+  expect(await values()).toEqual(['paper', 'A4', '0.7 in (1.8 cm)']);
+  // ↓ → : Letter; ↓ → : a wider margin (and the text's size on paper said)
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowRight');
+  expect(await values()).toEqual(['paper', 'Letter', '0.8 in (2 cm)']);
+  await expect(dialog.locator('.note')).toContainText('%');
+  const download = page.waitForEvent('download', { timeout: 60_000 });
+  await page.keyboard.press('Enter');
+  await download;
+  await expect(dialog).toHaveCount(0);
+  expect(await ed(page, (e) => e.globalConfig.pdf)).toMatchObject({ paper: 'Letter', margin: 0.8 });
+  await expect.poll(() => page.evaluate(() => document.documentElement.classList.contains('nx-print'))).toBe(false);
+  // the next time: as chosen then; esc closes it, nothing saved, nothing typed
+  let saved = 0;
+  page.on('download', () => saved++);
+  await page.keyboard.press('Control+p');
+  expect(await values()).toEqual(['paper', 'Letter', '0.8 in (2 cm)']);
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await page.waitForTimeout(500);
+  expect(saved).toBe(0);
+  expect(await text(page)).toBe('a short note');
+  // (and no PDF rows in the settings any more)
+  await page.keyboard.press('Control+,');
+  await expect(page.locator('[role=dialog][aria-label=settings]')).toBeVisible();
+  await expect(page.locator('[role=dialog][aria-label=settings]').getByText('PDF', { exact: true })).toHaveCount(0);
+});
+
+test('esc while a PDF is made stops it at once, even while the page is being copied', async ({ page }) => {
+  test.setTimeout(120_000);
+  await open(page, '', { welcome: true });
+  await longNote(page);
+  await page.evaluate(() => {
+    delete (Window.prototype as any).showSaveFilePicker;
+    delete (window as any).showSaveFilePicker;
+  });
+  let saved = 0;
+  page.on('download', () => saved++);
+  await page.keyboard.press('Control+p');
+  await page.keyboard.press('Enter');
+  // (a moment in, the sheets not drawn yet: the page is being copied)
+  await expect(page.locator('.making')).toBeVisible();
+  await page.waitForTimeout(1500);
+  expect(await page.locator('.making .sheet.done').count()).toBe(0);
+  // (timed from the key sent to the screen's layout back and drawn, the frame after: the page's
+  // clock as the time of day, to be read against the test's)
+  await page.evaluate(() => {
+    const w = window as any;
+    new MutationObserver(() => {
+      if (!w.__back && !document.documentElement.classList.contains('nx-print'))
+        requestAnimationFrame(() => {
+          const ch = new MessageChannel();
+          ch.port1.onmessage = () => (w.__back ??= performance.timeOrigin + performance.now());
+          ch.port2.postMessage(0);
+        });
+    }).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+  });
+  const sent = Date.now();
+  await page.keyboard.press('Escape');
+  await expect.poll(() => page.evaluate(() => (window as any).__back ?? 0), { timeout: 5000 }).toBeGreaterThan(0);
+  // (a fraction of that alone; other tests making PDFs at once slow it: before, it waited for the
+  // whole page to be copied, many seconds)
+  expect(await page.evaluate(() => (window as any).__back) - sent).toBeLessThan(1500);
+  await expect(page.locator('.making')).toHaveCount(0);
+  expect(await ed(page, (e) => e.message)).toBe('PDF cancelled');
+  // (and it doesn't go on to save it)
+  await page.waitForTimeout(3000);
+  expect(saved).toBe(0);
+  expect(await page.evaluate(() => document.documentElement.classList.contains('nx-print'))).toBe(false);
 });
 
 test('\\savepdf in the browser saves a PDF file (not the print dialog): every sheet a page of it', async ({ page }) => {
@@ -180,6 +268,7 @@ test('\\savepdf in the browser saves a PDF file (not the print dialog): every sh
   });
   const download = page.waitForEvent('download', { timeout: 60_000 });
   await type(page, '\\savepdf');
+  await page.keyboard.press('Enter');
   await page.keyboard.press('Enter');
   expect((await download).suggestedFilename()).toBe('untitled.pdf');
   const pdf: string = await page.evaluate(() => (window as any).__blob.text());
@@ -275,11 +364,12 @@ test('esc stops making the PDF: no file, and the note as it was', async ({ page 
   // (keys while it's made don't reach the note)
   await page.keyboard.type('xyz');
   await page.keyboard.press('Escape');
+  // (said at once; the PDF then winds down)
+  await expect.poll(() => page.evaluate(() => (window as any).__nx.ed.message)).toContain('cancelled');
   await made;
   await expect(page.locator('.making')).toHaveCount(0);
   expect(await Promise.race([download, new Promise((r) => setTimeout(() => r('none'), 1500))])).toBe('none');
   expect(await page.evaluate(() => document.documentElement.classList.contains('nx-print'))).toBe(false);
-  expect(await page.evaluate(() => (window as any).__nx.ed.message)).toContain('cancelled');
   expect(await text(page)).toBe(before);
 });
 

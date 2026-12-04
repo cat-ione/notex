@@ -1383,7 +1383,7 @@ export class Editor {
     if (e.isComposing) return;
     // laid out for paper, the note is the PDF's until it's made: no typing in it (esc stops)
     if (this.paper.printing) {
-      if (e.key === 'Escape') this.paper.pdfCancel = true;
+      if (e.key === 'Escape') this.paper.cancelPdf();
       e.preventDefault();
       return;
     }
@@ -1408,11 +1408,12 @@ export class Editor {
       // (a browser's tab never passes ctrl+n on: alt+n works there)
       'A-n': () => this.files.newNote(),
       // (no printing: ctrl+p saves the PDF, rather than the browser's print dialog)
-      'C-p': () => void this.paper.exportPdf(),
+      'C-p': () => this.paper.askPdf(),
     };
     if (this.showNotes) return; // the list of notes listens for its own keys
     if (this.ws.explorerFocused) return; // and the notes explorer, when the keys are in it
     if (this.history.open) return; // and the note's history its own
+    if (this.paper.asking) return; // and the PDF's choices
     if (fileKeys[k] && !this.noteEd.note) {
       e.preventDefault();
       fileKeys[k]();

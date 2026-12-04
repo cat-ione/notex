@@ -277,11 +277,11 @@ export function welcomeDoc(): Doc {
             P('After your first visit, notex works offline, and you can install it as an app from your browser.', 'li'),
           ]),
       P('\\loadpdf inserts the pages of a PDF, such as lecture slides, so you can draw and highlight on each page and type notes below it.', 'li'),
-      P('Ctrl+P or \\savepdf exports the note as a PDF, drawings included, laid out as you see it and shrunk to fit the paper. \\pagebreak starts a new page.', 'li'),
+      P('Ctrl+P or \\savepdf exports the note as a PDF, drawings included, laid out as you see it and shrunk to fit the paper. It asks for the theme, paper size and margins first, starting from the ones you used last. \\pagebreak starts a new page.', 'li'),
       P('\\export copies the note as LaTeX, drawings included, and \\markdown saves it as Markdown. You can also open .md and .tex files as notes.', 'li'),
 
       P('Make it yours', 'h2'),
-      P('Ctrl+, opens the settings, sorted into categories in a sidebar: appearance (themes, text size, line spacing, fonts), typing and substitutions, math, numbering, drawing and the pen, PDF, the interface, and notes and files. Type to find a setting by name. Tab switches between the app’s settings and this note’s, which are saved with it. Press Delete on a note setting to make it match all notes again.', 'li'),
+      P('Ctrl+, opens the settings, sorted into categories in a sidebar: appearance (themes, text size, line spacing, fonts), typing and substitutions, math, numbering, drawing and the pen, the interface, and notes and files. Type to find a setting by name. Tab switches between the app’s settings and this note’s, which are saved with it. Press Delete on a note setting to make it match all notes again.', 'li'),
       P('Ctrl+Shift+F turns on focus mode, which hides the toolbars and fades every paragraph except the one you’re writing. Press it again to turn it off.', 'li'),
       P('Alt+Shift+Z turns on screen reader support, which reads the letter, word or line at the cursor as you type and move, and reads formulas in words.', 'li'),
       P('Every setting is also in a config file you can edit, along with your own themes, snippets and CSS.', 'li'),

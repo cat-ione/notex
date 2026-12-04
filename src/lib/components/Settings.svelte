@@ -22,7 +22,6 @@
     { id: 'math', name: 'math' },
     { id: 'numbers', name: 'numbering' },
     { id: 'drawing', name: 'drawing & pen' },
-    { id: 'pdf', name: 'PDF' },
     { id: 'ui', name: 'interface' },
     { id: 'files', name: 'notes & files' },
     { id: 'advanced', name: 'advanced' },
@@ -141,10 +140,6 @@
       act: () => openRing(),
       hint: () => RING_CONTEXTS.map((c) => ringOf(ed.globalConfig.sketch.ring, c.id).length).join(', ') + ' items',
     },
-    // PDF
-    { note: { key: 'pdf.theme', cat: 'pdf', tip: 'The colour theme used for PDFs (\\savepdf, ctrl+p). Paper suits a PDF to print; any theme works.', step: (v, d) => cycle(allThemes(ed.globalConfig), v, d) } },
-    { note: { key: 'pdf.paper', cat: 'pdf', tip: 'The paper size for PDFs and printing.', step: (v) => (v === 'A4' ? 'Letter' : 'A4') } },
-    { note: { key: 'pdf.margin', cat: 'pdf', tip: 'The space round the text on each page of a PDF, in inches (and centimetres).', step: (v, d) => stepBy(v, d, 0.1, 0.3, 1.5) } },
     // interface
     { label: 'toolbar', cat: 'ui', tip: 'The bar along the top with notes, saving, math, drawing, find and PDF. When it’s hidden, everything is still available from the keyboard (F1) and the \\ commands.', value: () => (ed.globalConfig.ui.toolbar ? 'shown' : 'hidden'), change: () => ed.toggleBar('toolbar') },
     flag('toolbar while typing', 'ui', 'Fades: the toolbar disappears while you type and comes back when the mouse moves. Stays: always there.', 'ui.fadeToolbar', ['fades', 'stays']),

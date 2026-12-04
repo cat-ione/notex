@@ -51,7 +51,10 @@ export type Config = {
     /** Built-in math substitutions, by group (see SUB_GROUPS): `alpha` → α only if `greek` is on. */
     substitutions: Record<string, boolean>;
   };
-  /** PDFs and printing: the theme the page is printed in, the paper size, and the margin round the text (inches). */
+  /**
+   * PDFs: the theme the page is printed in, the paper size, and the margin round the text
+   * (inches); chosen as a PDF is saved, and kept for the next one (see PdfDialog.svelte).
+   */
   pdf: { theme: string; paper: Paper; margin: number };
   /** Colour code blocks by their language (```py, ```cpp …); the colours are --code-* in a theme. */
   highlightCode: boolean;
@@ -284,7 +287,7 @@ export const allThemes =(c: Config) => [...BUILTIN_THEMES, ...Object.keys(c.them
 export const NOTE_KEYS = [
   'numbering', 'headings', 'theme', 'fontSize', 'pageWidth', 'lineHeight', 'fonts.prose', 'fonts.mono', 'formulas.align', 'formulas.numbers',
   'typing.latexScripts', 'typing.autoMath', 'typing.pairBrackets', 'typing.pairMarkdown', 'typing.listShortcuts', 'highlightCode',
-  'sketch.snap', 'sketch.join', 'pdf.theme', 'pdf.paper', 'pdf.margin',
+  'sketch.snap', 'sketch.join',
 ] as const;
 export type NoteKey = (typeof NOTE_KEYS)[number];
 
@@ -375,10 +378,13 @@ function subChanges(before: object | undefined, after: object | undefined): stri
 export const NOTE_LABEL: Record<NoteKey, string> = {
   numbering: 'numbering', headings: 'heading numbers', theme: 'theme', fontSize: 'text size', pageWidth: 'page width',
   'typing.latexScripts': 'superscripts & subscripts', 'typing.autoMath': 'detect math in text', 'typing.pairBrackets': 'close brackets',
-  'typing.pairMarkdown': 'close markdown', highlightCode: 'code colours', 'sketch.snap': 'snap to the grid', 'sketch.join': 'snap to shapes', 'pdf.theme': 'PDF theme', 'pdf.paper': 'PDF paper',
+  'typing.pairMarkdown': 'close markdown', highlightCode: 'code colours', 'sketch.snap': 'snap to the grid', 'sketch.join': 'snap to shapes',
   lineHeight: 'line spacing', 'fonts.prose': 'text font', 'fonts.mono': 'code font', 'formulas.align': 'display formulas', 'formulas.numbers': 'formula numbers',
-  'typing.listShortcuts': 'start lists as you type', 'pdf.margin': 'PDF margins',
+  'typing.listShortcuts': 'start lists as you type',
 };
+
+/** A PDF's margins in words: in inches, and centimetres. */
+export const showMargin = (v: number) => `${v} in (${Math.round(v * 25.4) / 10} cm)`;
 
 /** A setting's value in words: on, 17px, within headings… (undefined: a note following all notes). */
 export function showSetting(key: NoteKey, v: unknown): string {
@@ -386,7 +392,6 @@ export function showSetting(key: NoteKey, v: unknown): string {
   if (key === 'numbering') return v === 'heading' ? 'within headings' : 'through the note';
   if (key === 'typing.latexScripts') return v ? 'LaTeX-style' : 'end with space';
   if (key === 'lineHeight') return `${v}×`;
-  if (key === 'pdf.margin') return `${v} in (${Math.round(Number(v) * 25.4) / 10} cm)`;
   if (key === 'formulas.align') return v === 'left' ? 'at the left' : 'centred';
   if (key === 'formulas.numbers') return v === 'left' ? 'at the left' : 'at the right';
   if (key === 'fonts.prose' || key === 'fonts.mono') return fontName(String(v));

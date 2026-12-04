@@ -617,7 +617,7 @@ export class Palette {
       { name: 'export', desc: 'copy the note as LaTeX', run: async () => this.ed.copyText((await import('../export')).docToLatex($state.snapshot(this.ed.doc) as Doc, this.ed.numbering), 'LaTeX') },
       { name: 'markdown', desc: 'save a copy as markdown (.md), for Obsidian and the like', run: () => void this.ed.files.saveMarkdownCopy() },
       { name: 'copymarkdown', desc: 'copy the note as markdown', run: () => this.ed.copyText(docToMarkdown($state.snapshot(this.ed.doc) as Doc, this.ed.numbering).text, 'markdown') },
-      { name: 'savepdf', desc: 'save as a PDF file  ctrl+p', run: () => this.ed.paper.exportPdf(), tags: 'export print' },
+      { name: 'savepdf', desc: 'save as a PDF file  ctrl+p', run: () => this.ed.paper.askPdf(), tags: 'export print' },
       { name: 'json', desc: 'copy the note as JSON', run: () => this.ed.copyText(JSON.stringify($state.snapshot(this.ed.doc)), 'JSON') },
       { name: 'import', desc: 'replace the note with JSON from the clipboard', run: () => this.ed.importJSON() },
       { name: 'new', desc: `new note  ${keyLabel(F.newNoteKeys()[0])}`, run: () => this.ed.files.newNote() },

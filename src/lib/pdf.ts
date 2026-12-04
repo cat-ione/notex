@@ -58,14 +58,29 @@ export async function pdfOf(
   sliceAt.width = Math.round(width * ratio);
   sliceAt.height = Math.round(ph * ratio);
   const sc = sliceAt.getContext('2d')!;
-  const restore = inlineSvgStyles(page);
+  // a moment for the page every so often while it's copied (most of the time a PDF takes), so
+  // esc is seen and stops it (`pause`: see patches/, html-to-image waits for it between the
+  // elements it copies, and the pieces it writes out)
+  let rested = performance.now();
+  const pause = () => {
+    if (performance.now() - rested < 50) return;
+    return new Promise<void>((r) => {
+      const ch = new MessageChannel();
+      ch.port1.onmessage = () => r();
+      ch.port2.postMessage(0);
+    }).then(() => {
+      rested = performance.now();
+      stop();
+    });
+  };
+  const restore = await inlineSvgStyles(page, pause);
   const real = faithfulCopy(page);
   try {
     stop();
     progress?.({ drawing: Array.from({ length: count }, (_, k) => k) });
     // the page copied once, as a picture of it all (copying it is most of the work: a part
     // copied for each few sheets made a long note take as long as the square of its length)
-    const svg = await toSvg(page, { width, height: total, fontEmbedCSS, includeStyleProperties: PAPER_STYLES, style: { margin: '0' } });
+    const svg = await toSvg(page, { width, height: total, fontEmbedCSS, includeStyleProperties: PAPER_STYLES, style: { margin: '0' }, pause } as Parameters<typeof toSvg>[1]);
     const img = new Image();
     img.src = svg;
     await img.decode();
@@ -357,14 +372,17 @@ const SVG_PROPS = [
  * the labels in them) would lose their colours: their styles, as they are, written on them
  * for the while. Returns what puts them back.
  */
-function inlineSvgStyles(page: HTMLElement): () => void {
+async function inlineSvgStyles(page: HTMLElement, pause: () => Promise<void> | void): Promise<() => void> {
   const was: [Element, string | null][] = [];
-  // (all read before any is written: a style holds the colours its insides read)
-  const css = [...page.querySelectorAll('svg *')].map((el) => {
+  // (all read before any is written: a style holds the colours its insides read; a moment for
+  // the page now and then, nothing written yet, so stopping there leaves nothing to put back)
+  const css: (readonly [Element, string])[] = [];
+  for (const el of page.querySelectorAll('svg *')) {
+    await pause();
     const cs = getComputedStyle(el);
     const props = el instanceof SVGElement ? SVG_PROPS : Array.from(cs);
-    return [el, props.map((p) => `${p}:${cs.getPropertyValue(p)}`).join(';')] as const;
-  });
+    css.push([el, props.map((p) => `${p}:${cs.getPropertyValue(p)}`).join(';')]);
+  }
   for (const [el, s] of css) {
     was.push([el, el.getAttribute('style')]);
     el.setAttribute('style', s);

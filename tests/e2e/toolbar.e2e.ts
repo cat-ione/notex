@@ -131,6 +131,7 @@ test('pdf, in the browser, saves a PDF file (no print dialog: there is no printi
   await expect(button(page, 'pdf')).toHaveAttribute('data-tip-key', 'ctrl+p');
   const download = page.waitForEvent('download', { timeout: 60_000 });
   await button(page, 'pdf').click();
+  await page.locator('[role=dialog] button.primary').click();
   const d = await download;
   expect(d.suggestedFilename()).toBe('untitled.pdf');
   expect(await page.evaluate(() => (window as any).__blob.slice(0, 5).text())).toBe('%PDF-');

@@ -82,9 +82,11 @@ test('settings are in categories: the sidebar follows the chosen one, and a clic
   await expect(page.locator('.scrim .section[data-cat="drawing"]')).toBeInViewport();
   // pgdn: the next category; in this note, only those a note has settings in
   await page.keyboard.press('PageDown');
-  await expect(page.locator('.scrim .cat.on')).toHaveText('PDF');
+  await expect(page.locator('.scrim .cat.on')).toHaveText('interface');
+  await page.keyboard.press('PageUp');
+  await expect(page.locator('.scrim .cat.on')).toHaveText('drawing & pen');
   await page.keyboard.press('Tab');
-  await expect(page.locator('.scrim .cat.on')).toHaveText('PDF');
+  await expect(page.locator('.scrim .cat.on')).toHaveText('drawing & pen');
   await expect(cats.filter({ hasText: 'interface' })).toHaveCount(0);
 });
 
