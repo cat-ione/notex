@@ -634,6 +634,25 @@ test('with the pen alone: the ring over a graph zooms it with a dial (round cloc
   await expect(page.locator('.dial .middle')).toBeVisible();
 });
 
+test('the eraser takes what’s drawn on a graph, across it and over its edge, but never the graph (only deleting it does)', async ({ page }) => {
+  await type(page, B + 'diagram');
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('g');
+  const c = (await page.locator('svg.canvas').boundingBox())!;
+  await pen(page, [[c.x + 60, c.y + 20], [c.x + 200, c.y + 100], [c.x + 400, c.y + 220]]);
+  await page.keyboard.type('y = x');
+  await page.keyboard.press('Escape');
+  const g = (await page.locator('svg.canvas .pframe').boundingBox())!;
+  const [gx, gy] = [g.x + g.width / 2, g.y + g.height / 2];
+  await pen(page, [[gx - 30, gy], [gx, gy - 10], [gx + 30, gy - 20]]);
+  const kinds = () => ed(page, (e) => e.doc.blocks.find((b: any) => b.kind === 'diagram').shapes.map((s: any) => s.k));
+  expect(await kinds()).toEqual(['plot', 'ink']);
+  // the pen's eraser end, from outside the graph, through the stroke, out over its edge
+  const er = (x: number, y: number, type: string, buttons: number): [string, number, number, number, number, number] => [type, x, y, buttons, type === 'pointermove' ? -1 : 5, buttons ? 0.5 : 0];
+  await penEvents(page, [er(gx, g.y - 20, 'pointermove', 0), er(gx, g.y - 20, 'pointerdown', 32), ...[0.25, 0.5, 0.75, 1].map((f) => er(gx, g.y - 20 + f * (g.height + 40), 'pointermove', 32)), er(gx, g.y + g.height + 20, 'pointerup', 0)]);
+  expect(await kinds()).toEqual(['plot']);
+});
+
 // ── the graph's window ──
 
 const rowCount = (page: Page) => page.locator('.graph-ed .rows .row');

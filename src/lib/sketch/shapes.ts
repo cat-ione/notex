@@ -276,6 +276,8 @@ export function erased(list: Shape[], a: Pt, b: Pt, tol: number, find: Lookup = 
   const n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / Math.max(1, tol)));
   const steps = Array.from({ length: n + 1 }, (_, i) => ({ x: a.x + ((b.x - a.x) * i) / n, y: a.y + ((b.y - a.y) * i) / n }));
   return list.filter((s) => {
+    // (a graph isn't erased, only deleted: what's drawn on it is erased over it)
+    if (s.k === 'plot') return false;
     // (a box is erased by going over its outline or label, not by passing through an empty inside)
     if (isBox(s) && s.k !== 'text' && !s.fill && !s.label) {
       const ring = (p: Pt) => hits(s, p, tol, find) && !hits({ ...s, x: s.x + tol, y: s.y + tol, w: s.w - 2 * tol, h: s.h - 2 * tol }, p, 0, find);

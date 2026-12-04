@@ -110,6 +110,11 @@ describe('hitting', () => {
     expect(erased([r], { x: 240, y: 40 }, { x: 260, y: 60 }, 3)).toEqual([]);
     expect(erased([r], { x: 190, y: 50 }, { x: 210, y: 50 }, 3)).toHaveLength(1);
   });
+  it('the eraser takes a stroke on a graph but never the graph, across its inside or its edge', () => {
+    const g = rect(0, 0, 200, 100, 'plot'), s = inkShape([90, 40, 0.5, 110, 60, 0.5], true, {});
+    expect(erased([{ ...g, label: '$y=x$' }, s], { x: 100, y: 30 }, { x: 100, y: 70 }, 3).map((x) => x.id)).toEqual([s.id]);
+    expect(erased([g], { x: -10, y: 50 }, { x: 10, y: 50 }, 3)).toEqual([]);
+  });
 });
 
 describe('moving and resizing', () => {
