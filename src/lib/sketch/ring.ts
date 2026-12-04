@@ -1,41 +1,74 @@
-// What the ring menu (round the pen or finger) can hold when nothing is selected: every tool,
-// and the style and the rest of drawing. Which of them it holds, in what order, is a setting
-// (sketch.ring); on a graph, zoom and pan come too, whatever it's set to.
+// What the ring menu (round the pen or finger) can hold, in each of the places it opens: with
+// nothing selected, on a graph (nothing selected), and on a selection. Which items each holds,
+// in what order, is a setting (sketch.ring); an item that can't be used where the ring opens
+// (zoom off a graph, done when not drawing) isn't shown.
 
 import type { IconName } from '../icons';
 
-export type RingId =
-  | 'pen' | 'marker' | 'eraser' | 'select' | 'line' | 'arrow' | 'rect' | 'ellipse' | 'diamond' | 'text' | 'plot'
-  | 'colour' | 'width' | 'dash' | 'fill' | 'snap' | 'grid' | 'undo' | 'redo' | 'done';
-
-export const RING_ITEMS: { id: RingId; label: string; icon: IconName; desc: string }[] = [
-  { id: 'pen', label: 'pen', icon: 'pen', desc: 'the pen tool' },
-  { id: 'marker', label: 'highlighter', icon: 'marker', desc: 'the highlighter' },
-  { id: 'eraser', label: 'eraser', icon: 'eraser', desc: 'the eraser' },
-  { id: 'select', label: 'select', icon: 'select', desc: 'select (a pen draws round what to select)' },
-  { id: 'line', label: 'line', icon: 'line', desc: 'the line tool' },
-  { id: 'arrow', label: 'arrow', icon: 'arrow', desc: 'the arrow tool' },
-  { id: 'rect', label: 'box', icon: 'rect', desc: 'the box tool' },
-  { id: 'ellipse', label: 'ellipse', icon: 'ellipse', desc: 'the ellipse tool' },
-  { id: 'diamond', label: 'diamond', icon: 'diamond', desc: 'the diamond tool' },
-  { id: 'text', label: 'text', icon: 'text', desc: 'the text tool' },
-  { id: 'plot', label: 'graph', icon: 'plot', desc: 'the graph tool' },
-  { id: 'colour', label: 'colour', icon: 'colour', desc: 'a ring of colours to pick from' },
-  { id: 'width', label: 'line width', icon: 'width', desc: 'a ring of line widths: thin, normal, bold' },
-  { id: 'dash', label: 'dashed', icon: 'dash', desc: 'dashed lines on or off' },
-  { id: 'fill', label: 'filled', icon: 'fill', desc: 'filled boxes, ellipses and diamonds on or off' },
-  { id: 'snap', label: 'snap to shapes', icon: 'snap', desc: 'snapping to other shapes on or off (a pen has no ctrl to hold)' },
-  { id: 'grid', label: 'snap to the grid', icon: 'grid', desc: 'snapping to the grid on or off' },
-  { id: 'undo', label: 'undo', icon: 'undo', desc: 'undo' },
-  { id: 'redo', label: 'redo', icon: 'redo', desc: 'redo' },
-  { id: 'done', label: 'done', icon: 'done', desc: 'stop drawing, back to the text (only shown while drawing)' },
+export type RingContext = 'tools' | 'graph' | 'selection';
+export const RING_CONTEXTS: { id: RingContext; label: string; desc: string }[] = [
+  { id: 'tools', label: 'nothing selected', desc: 'the ring with nothing selected' },
+  { id: 'graph', label: 'on a graph', desc: 'the ring opened on a graph, nothing selected' },
+  { id: 'selection', label: 'a selection', desc: 'the ring on what’s selected' },
 ];
 
-export const DEFAULT_RING: RingId[] = ['pen', 'marker', 'arrow', 'rect', 'ellipse', 'plot', 'eraser', 'colour'];
+export type RingId =
+  | 'pen' | 'marker' | 'eraser' | 'select' | 'line' | 'arrow' | 'rect' | 'ellipse' | 'diamond' | 'text' | 'plot'
+  | 'colour' | 'width' | 'dash' | 'fill' | 'snap' | 'grid' | 'undo' | 'redo' | 'done'
+  | 'zoom' | 'pan' | 'label' | 'duplicate' | 'front' | 'back' | 'delete';
 
-/** The ring's items as set (unknown ones left out; none at all: the default). */
-export function ringOf(ids: readonly string[] | undefined): RingId[] {
-  const known = new Set(RING_ITEMS.map((r) => r.id as string));
-  const out = [...new Set((ids ?? []).filter((id) => known.has(id)))] as RingId[];
-  return out.length ? out : DEFAULT_RING;
+const ALL: RingContext[] = ['tools', 'graph', 'selection'];
+const SEL: RingContext[] = ['selection'];
+const GRAPH: RingContext[] = ['graph', 'selection'];
+
+/** Each item: its name and icon, where it can go (`in`), and what it does (for settings). */
+export const RING_ITEMS: { id: RingId; label: string; icon: IconName; desc: string; in: RingContext[] }[] = [
+  { id: 'pen', label: 'pen', icon: 'pen', desc: 'the pen tool', in: ALL },
+  { id: 'marker', label: 'highlighter', icon: 'marker', desc: 'the highlighter', in: ALL },
+  { id: 'eraser', label: 'eraser', icon: 'eraser', desc: 'the eraser', in: ALL },
+  { id: 'select', label: 'select', icon: 'select', desc: 'select (a pen draws round what to select)', in: ALL },
+  { id: 'line', label: 'line', icon: 'line', desc: 'the line tool', in: ALL },
+  { id: 'arrow', label: 'arrow', icon: 'arrow', desc: 'the arrow tool', in: ALL },
+  { id: 'rect', label: 'box', icon: 'rect', desc: 'the box tool', in: ALL },
+  { id: 'ellipse', label: 'ellipse', icon: 'ellipse', desc: 'the ellipse tool', in: ALL },
+  { id: 'diamond', label: 'diamond', icon: 'diamond', desc: 'the diamond tool', in: ALL },
+  { id: 'text', label: 'text', icon: 'text', desc: 'the text tool', in: ALL },
+  { id: 'plot', label: 'graph', icon: 'plot', desc: 'the graph tool', in: ALL },
+  { id: 'label', label: 'edit', icon: 'label', desc: 'edit a box’s label, a text or a graph (one of them selected)', in: SEL },
+  { id: 'duplicate', label: 'duplicate', icon: 'duplicate', desc: 'a copy of what’s selected', in: SEL },
+  { id: 'front', label: 'to front', icon: 'front', desc: 'bring what’s selected to the front', in: SEL },
+  { id: 'back', label: 'to back', icon: 'back', desc: 'send what’s selected to the back', in: SEL },
+  { id: 'delete', label: 'delete', icon: 'delete', desc: 'delete what’s selected', in: SEL },
+  { id: 'zoom', label: 'zoom', icon: 'zoom', desc: 'zoom the graph with a dial (only on a graph)', in: GRAPH },
+  { id: 'pan', label: 'pan', icon: 'pan', desc: 'pan the graph by dragging (only on a graph)', in: GRAPH },
+  { id: 'colour', label: 'colour', icon: 'colour', desc: 'a ring of colours to pick from', in: ALL },
+  { id: 'width', label: 'line width', icon: 'width', desc: 'a ring of line widths: thin, normal, bold', in: ALL },
+  { id: 'dash', label: 'dashed', icon: 'dash', desc: 'dashed lines on or off', in: ALL },
+  { id: 'fill', label: 'filled', icon: 'fill', desc: 'filled boxes, ellipses and diamonds on or off', in: ALL },
+  { id: 'snap', label: 'snap to shapes', icon: 'snap', desc: 'snapping to other shapes on or off (a pen has no ctrl to hold)', in: ALL },
+  { id: 'grid', label: 'snap to the grid', icon: 'grid', desc: 'snapping to the grid on or off', in: ALL },
+  { id: 'undo', label: 'undo', icon: 'undo', desc: 'undo', in: ALL },
+  { id: 'redo', label: 'redo', icon: 'redo', desc: 'redo', in: ALL },
+  { id: 'done', label: 'done', icon: 'done', desc: 'stop drawing, back to the text (only shown while drawing)', in: ALL },
+];
+
+export const DEFAULT_RINGS: Record<RingContext, RingId[]> = {
+  tools: ['pen', 'marker', 'arrow', 'rect', 'ellipse', 'plot', 'eraser', 'colour'],
+  graph: ['zoom', 'pan', 'pen', 'marker', 'arrow', 'eraser', 'colour'],
+  selection: ['label', 'zoom', 'pan', 'duplicate', 'front', 'back', 'delete', 'colour', 'snap', 'undo', 'redo'],
+};
+
+/** The items that can go in a context's ring. */
+export const ringOptions = (ctx: RingContext) => RING_ITEMS.filter((r) => r.in.includes(ctx));
+
+/**
+ * A context's ring as set (`rings`: the setting, a list per context; a lone list is the ring
+ * with nothing selected, as it was first kept), unknown items and repeats left out; none at
+ * all: the default.
+ */
+export function ringOf(rings: unknown, ctx: RingContext): RingId[] {
+  const set = Array.isArray(rings) ? (ctx === 'tools' ? rings : undefined) : (rings as Record<string, unknown> | undefined)?.[ctx];
+  const can = new Set(ringOptions(ctx).map((r) => r.id as string));
+  const out = [...new Set((Array.isArray(set) ? set : []).filter((id): id is RingId => typeof id === 'string' && can.has(id)))];
+  return out.length ? out : DEFAULT_RINGS[ctx];
 }

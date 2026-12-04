@@ -53,8 +53,8 @@ import { References } from './editor/refs.svelte';
 import { Tables } from './editor/tables.svelte';
 import { ScreenReader } from './editor/reader.svelte';
 import { Citations } from './editor/cites.svelte';
-import { labelled, strokePx, WIDTHS, type Shape } from './sketch/shapes';
-import { ringOf, RING_ITEMS, type RingId } from './sketch/ring';
+import { isBox, labelled, strokePx, WIDTHS, type Shape } from './sketch/shapes';
+import { ringOf, RING_ITEMS, type RingContext, type RingId } from './sketch/ring';
 import type { IconName } from './icons';
 import { rememberRecent } from './recent';
 import { block, ch, chars, cmd, isFigure, isListKind, isRefItem, MAX_INDENT, math, plainCopy, OWN_COUNT, sym, uid, type BoxKind, type Attach, type Char, type Block, type Mark, type MarkKind, type BlockKind, type Doc, type Id, type Item, type MathItem, type MCmd, type MRow } from './model';
@@ -315,9 +315,9 @@ export class Editor {
   graphDial = $state<{ kind: 'zoom' | 'pan'; x: number; y: number; t: Target; id: Id } | null>(null);
 
   /**
-   * The ring at (x, y) (client coordinates): on a selection, what can be done to it; else
-   * the tools (choosing one starts drawing there: in the diagram under it, or on the note),
-   * colours, undo and redo. `pointer`: the press that opened it (sliding it to an item and
+   * The ring at (x, y) (client coordinates): on a selection, what can be done to it; on a
+   * graph, zoom and pan; else the tools (choosing one starts drawing there: in the diagram under
+   * it, or on the note); each as set (see ring.ts). `pointer`: the press that opened it (sliding it to an item and
    * lifting chooses).
    */
   openRadial(x: number, y: number, pointer?: number) {
@@ -328,70 +328,55 @@ export class Editor {
     const el = document.elementFromPoint(x, y);
     this.radialCanvas = (el?.closest('[data-diagram]') as HTMLElement | null)?.dataset.diagram ?? null;
     const sel = sk.active ? sk.selected : [];
+    const one = sel.length === 1 ? sel[0] : null;
     // (on a 2D graph: zoom and pan it, by the pen alone)
     const g = sk.graphAt(x, y);
-    const onGraph: RadialItem[] = g
-      ? [
-          { label: 'zoom', icon: 'zoom', run: () => (this.graphDial = { kind: 'zoom', x, y, t: g.t, id: g.id }) },
-          { label: 'pan', icon: 'pan', run: () => (this.graphDial = { kind: 'pan', x, y, t: g.t, id: g.id }) },
-        ]
-      : [];
+    const ctx: RingContext = sel.length ? 'selection' : g ? 'graph' : 'tools';
     const colours = (): RadialItem[] =>
       INKS.map((c) => ({ label: c || 'text colour', icon: '', color: c ? `var(--ink-${c})` : 'var(--fg)', on: sk.color === c, run: () => sk.restyle({ color: c }) }));
-    const common: RadialItem[] = [
-      // (showing the colour now in use)
-      { label: 'colour', icon: 'colour', color: sk.color ? `var(--ink-${sk.color})` : 'var(--fg)', sub: colours },
-      // (a pen or finger has no ctrl to hold: snapping to shapes is switched off here instead)
-      ...(sk.active ? [{ label: 'snap to shapes', icon: 'snap' as const, on: sk.joining(), run: () => sk.toggleJoin() }] : []),
-      { label: 'undo', icon: 'undo', run: () => this.undo() },
-      { label: 'redo', icon: 'redo', run: () => this.redo() },
-    ];
-    let items: RadialItem[], title: string;
-    if (sel.length) {
-      const one = sel.length === 1 ? sel[0] : null;
-      // (what it is, in the middle: one shape's kind, or how many)
-      const name = (s: Shape) =>
-        s.k === 'ink' ? (s.hl ? 'highlight' : 'stroke') : s.k === 'line' ? (s.head === 'none' ? 'line' : 'arrow') : ({ rect: 'box', ellipse: 'ellipse', diamond: 'diamond', text: 'text', plot: 'graph' } as const)[s.k];
-      title = one ? name(one) : `${sel.length} selected`;
-      items = [
-        ...(one && labelled(one) ? [{ label: one.k === 'plot' ? 'edit graph' : one.k === 'text' ? 'edit text' : 'label', icon: 'label' as const, run: () => sk.editLabel(one.id) }] : []),
-        ...onGraph,
-        { label: 'duplicate', icon: 'duplicate', run: () => void sk.key('C-d') },
-        { label: 'to front', icon: 'front', run: () => sk.restack(1) },
-        { label: 'to back', icon: 'back', run: () => sk.restack(-1) },
-        { label: 'dashed', icon: 'dash', on: sel.every((s) => s.dash), run: () => sk.restyle({ dash: !sel.every((s) => s.dash) }) },
-        { label: 'delete', icon: 'delete', run: () => sk.removeSelected() },
-        ...common,
-      ];
-    } else {
-      title = sk.active ? 'tools' : 'draw';
-      const tool = (t: Tool, label: string, icon: IconName): RadialItem => ({
-        label, icon, on: sk.active && sk.tool === t,
-        run: () => {
-          if (!sk.active) sk.enter(this.radialCanvas ? { kind: 'block', id: this.radialCanvas } : { kind: 'free' }, { tool: t });
-          else (sk.tool = t), (sk.sel = []);
-        },
-      });
-      // (as set: see ring.ts)
-      const TOOL_IDS: RingId[] = ['pen', 'marker', 'eraser', 'select', 'line', 'arrow', 'rect', 'ellipse', 'diamond', 'text', 'plot'];
-      const make = (id: RingId): RadialItem | null => {
-        const r = RING_ITEMS.find((x) => x.id === id)!;
-        if (TOOL_IDS.includes(id)) return tool(id as Tool, r.label, r.icon);
-        switch (id) {
-          case 'colour': return common[0];
-          case 'width': return { label: r.label, icon: r.icon, sub: () => WIDTHS.map((w) => ({ label: ['thin', 'normal', 'bold'][w - 1], icon: '', width: strokePx(w) * 1.6, on: sk.width === w, run: () => sk.restyle({ width: w }) })) };
-          case 'dash': return { label: r.label, icon: r.icon, on: sk.dash, run: () => sk.restyle({ dash: !sk.dash }) };
-          case 'fill': return { label: r.label, icon: r.icon, on: sk.fill, run: () => sk.restyle({ fill: !sk.fill }) };
-          case 'snap': return { label: r.label, icon: r.icon, on: sk.joining(), run: () => sk.toggleJoin() };
-          case 'grid': return { label: r.label, icon: r.icon, on: this.config.sketch.snap, run: () => this.updateConfig({ sketch: { ...this.globalConfig.sketch, snap: !this.globalConfig.sketch.snap } }) };
-          case 'undo': return { label: r.label, icon: r.icon, run: () => this.undo() };
-          case 'redo': return { label: r.label, icon: r.icon, run: () => this.redo() };
-          case 'done': return sk.active ? { label: r.label, icon: r.icon, run: () => sk.exit() } : null;
-        }
-        return null;
-      };
-      items = [...onGraph, ...ringOf(this.config.sketch.ring).map(make).filter((x): x is RadialItem => !!x)];
-    }
+    const tool = (t: Tool, label: string, icon: IconName): RadialItem => ({
+      label, icon, on: sk.active && sk.tool === t,
+      run: () => {
+        if (!sk.active) sk.enter(this.radialCanvas ? { kind: 'block', id: this.radialCanvas } : { kind: 'free' }, { tool: t });
+        else (sk.tool = t), (sk.sel = []);
+      },
+    });
+    // (the style shown: what's selected has, else what new shapes get)
+    const dash = sel.length ? sel.every((s) => s.dash) : sk.dash;
+    const fill = sel.length ? sel.every((s) => isBox(s) && s.fill) : sk.fill;
+    const TOOL_IDS: RingId[] = ['pen', 'marker', 'eraser', 'select', 'line', 'arrow', 'rect', 'ellipse', 'diamond', 'text', 'plot'];
+    /** An item as set for the ring (see ring.ts), or null where it can't be used. */
+    const make = (id: RingId): RadialItem | null => {
+      const r = RING_ITEMS.find((x) => x.id === id)!;
+      if (TOOL_IDS.includes(id)) return tool(id as Tool, r.label, r.icon);
+      const it = (run: () => void, on?: boolean): RadialItem => ({ label: r.label, icon: r.icon, run, ...(on !== undefined ? { on } : {}) });
+      switch (id) {
+        case 'label': return one && labelled(one) ? { ...it(() => sk.editLabel(one.id)), label: one.k === 'plot' ? 'edit graph' : one.k === 'text' ? 'edit text' : 'label' } : null;
+        case 'duplicate': return sel.length ? it(() => void sk.key('C-d')) : null;
+        case 'front': return sel.length ? it(() => sk.restack(1)) : null;
+        case 'back': return sel.length ? it(() => sk.restack(-1)) : null;
+        case 'delete': return sel.length ? it(() => sk.removeSelected()) : null;
+        case 'zoom': return g ? it(() => (this.graphDial = { kind: 'zoom', x, y, t: g.t, id: g.id })) : null;
+        case 'pan': return g ? it(() => (this.graphDial = { kind: 'pan', x, y, t: g.t, id: g.id })) : null;
+        // (showing the colour now in use)
+        case 'colour': return { label: r.label, icon: r.icon, color: sk.color ? `var(--ink-${sk.color})` : 'var(--fg)', sub: colours };
+        case 'width': return { label: r.label, icon: r.icon, sub: () => WIDTHS.map((w) => ({ label: ['thin', 'normal', 'bold'][w - 1], icon: '', width: strokePx(w) * 1.6, on: sk.width === w, run: () => sk.restyle({ width: w }) })) };
+        case 'dash': return it(() => sk.restyle({ dash: !dash }), dash);
+        case 'fill': return it(() => sk.restyle({ fill: !fill }), fill);
+        // (a pen or finger has no ctrl to hold: snapping to shapes is switched off here instead)
+        case 'snap': return it(() => sk.toggleJoin(), sk.joining());
+        case 'grid': return it(() => this.updateConfig({ sketch: { ...this.globalConfig.sketch, snap: !this.globalConfig.sketch.snap } }), this.config.sketch.snap);
+        case 'undo': return it(() => this.undo());
+        case 'redo': return it(() => this.redo());
+        case 'done': return sk.active ? it(() => sk.exit()) : null;
+      }
+      return null;
+    };
+    const items = ringOf(this.config.sketch.ring, ctx).map(make).filter((x): x is RadialItem => !!x);
+    // (what it is, in the middle: one shape's kind, or how many)
+    const name = (s: Shape) =>
+      s.k === 'ink' ? (s.hl ? 'highlight' : 'stroke') : s.k === 'line' ? (s.head === 'none' ? 'line' : 'arrow') : ({ rect: 'box', ellipse: 'ellipse', diamond: 'diamond', text: 'text', plot: 'graph' } as const)[s.k];
+    const title = one ? name(one) : sel.length ? `${sel.length} selected` : g ? 'graph' : sk.active ? 'tools' : 'draw';
     this.radial = { x, y, title, items, ...(pointer !== undefined ? { pointer } : {}) };
   }
 

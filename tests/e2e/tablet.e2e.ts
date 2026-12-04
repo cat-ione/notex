@@ -98,6 +98,7 @@ test('the side button tapped on a shape: it’s picked, and the ring says what i
   await expect(page.locator('.radial .item[aria-label="delete"]')).toBeVisible();
   // (what it is, in the middle)
   await expect(page.locator('.radial .middle')).toHaveText('box');
+  await expect(page.locator('.radial .item[aria-label="dashed"]')).toHaveCount(0);
   await pointer(page, 'touch', [await ringItem(page, 'delete')]);
   expect(await shapes(page)).toHaveLength(0);
 });
@@ -219,7 +220,7 @@ test('the pen’s eraser button tapped twice in the air undoes, and each tap aft
   expect(await shapes(page)).toHaveLength(1);
 });
 
-test('the ring menu’s items are set in settings: one put in comes last, one moved goes earlier, one taken out is gone', async ({ page }) => {
+test('the ring menu’s items are set in settings, a ring for each place it opens: one put in comes last, one moved goes earlier, one taken out is gone', async ({ page }) => {
   const c = await diagram(page);
   await page.keyboard.press('Escape');
   await page.keyboard.press('Control+,');
@@ -230,7 +231,21 @@ test('the ring menu’s items are set in settings: one put in comes last, one mo
   await page.locator('.panel .ringrow', { hasText: 'highlighter' }).click();
   await page.locator('.panel .ringrow', { hasText: 'select' }).hover();
   await page.locator('.panel .ringrow', { hasText: 'select' }).getByLabel('select: earlier').click();
-  expect(await ed(page, (e) => e.globalConfig.sketch.ring)).toEqual(['pen', 'arrow', 'rect', 'ellipse', 'plot', 'eraser', 'select', 'colour']);
+  expect(await ed(page, (e) => e.globalConfig.sketch.ring.tools)).toEqual(['pen', 'arrow', 'rect', 'ellipse', 'plot', 'eraser', 'select', 'colour']);
+  // the ring on a selection is set apart: tab to it (it has no dashed to start with), and duplicate taken out
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Tab');
+  await expect(page.locator('.panel .tab.on')).toHaveText('a selection');
+  await expect(page.locator('.panel .ringrow', { hasText: 'dashed' }).locator('.switch')).toHaveText('off');
+  await page.locator('.panel .ringrow', { hasText: 'duplicate' }).click();
+  // ↓ to the last row, out of sight at first: scrolled to
+  const rows = await page.locator('.panel .row').count();
+  for (let i = 0; i < rows && !/reset/.test(await page.locator('.panel .row.sel').innerText()); i++) await page.keyboard.press('ArrowDown');
+  await expect(page.locator('.panel .row.sel')).toHaveText(/reset to the default/);
+  await expect(page.locator('.panel .row.sel')).toBeInViewport({ ratio: 1 });
+  expect(await page.locator('.panel').evaluate((e) => e.scrollTop)).toBeGreaterThan(0);
+  expect(await ed(page, (e) => e.globalConfig.sketch.ring.tools)).toEqual(['pen', 'arrow', 'rect', 'ellipse', 'plot', 'eraser', 'select', 'colour']);
+  expect(await ed(page, (e) => e.globalConfig.sketch.ring.selection)).not.toContain('duplicate');
   await page.keyboard.press('Escape');
   await page.keyboard.press('Escape');
   await expect(page.locator('.panel')).toHaveCount(0);
@@ -329,7 +344,7 @@ test('a pen has no ctrl to hold: the ring switches snapping to shapes off, and a
   await page.keyboard.press('Escape');
   await page.keyboard.press('l');
   // (put in the ring, as it isn't at first)
-  await page.evaluate(() => { const e = (window as any).__nx.ed; e.updateConfig({ sketch: { ...e.globalConfig.sketch, ring: [...e.globalConfig.sketch.ring, 'snap'] } }); });
+  await page.evaluate(() => { const e = (window as any).__nx.ed; const ring = e.globalConfig.sketch.ring; e.updateConfig({ sketch: { ...e.globalConfig.sketch, ring: { ...ring, tools: [...ring.tools, 'snap'] } } }); });
   await pointer(page, 'pen', [[c.x + 300, c.y + 140]], { barrel: true });
   await pointer(page, 'pen', [await ringItem(page, 'snap to shapes')]);
   expect(await ed(page, (e) => e.config.sketch.join)).toBe(false);

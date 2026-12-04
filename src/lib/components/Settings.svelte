@@ -7,7 +7,7 @@
   import { allThemes, configToText, DEFAULT_CONFIG, getPath, NOTE_LABEL, openConfigExternally, setPath, showSetting, type NoteKey } from '$lib/config';
   import { SUB_GROUPS } from '$lib/math/defs';
   import { isDesktop } from '$lib/files';
-  import { ringOf, RING_ITEMS, type RingId } from '$lib/sketch/ring';
+  import { ringOf, ringOptions, DEFAULT_RINGS, RING_CONTEXTS, RING_ITEMS, type RingContext, type RingId } from '$lib/sketch/ring';
   import Icon from './Icon.svelte';
 
   let { ed }: { ed: Editor } = $props();
@@ -98,9 +98,9 @@
     },
     {
       label: 'ring menu…',
-      tip: 'What the ring menu holds when nothing is selected (a tap of the pen’s side button, or a finger held still): any of the tools, colours, line widths, dashes, fill, snapping, undo and redo, in the order you choose.',
+      tip: 'What the ring menu holds (a tap of the pen’s side button, or a finger held still), in the order you choose: one ring with nothing selected, one on a graph and one on a selection. Any of the tools, colours, line widths, dashes, fill, snapping, undo and redo, and what can be done to a selection or a graph.',
       act: () => openRing(),
-      hint: () => `${ringOf(ed.globalConfig.sketch.ring).length} items`,
+      hint: () => RING_CONTEXTS.map((c) => ringOf(ed.globalConfig.sketch.ring, c.id).length).join(', ') + ' items',
     },
     {
       label: 'remember commands',
@@ -222,9 +222,11 @@
   }
 
   // ── the ring menu ──
-  const ringIds = $derived(ringOf(ed.globalConfig.sketch.ring));
-  // the list: what's in the ring, in its order, then the rest, then "reset"
-  const ringRows = $derived([...ringIds, ...RING_ITEMS.map((r) => r.id).filter((id) => !ringIds.includes(id))]);
+  /** The ring being set: with nothing selected, on a graph, or on a selection. */
+  let ringCtx = $state<RingContext>('tools');
+  const ringIds = $derived(ringOf(ed.globalConfig.sketch.ring, ringCtx));
+  // the list: what's in the ring, in its order, then the rest that can go in it, then "reset"
+  const ringRows = $derived([...ringIds, ...ringOptions(ringCtx).map((r) => r.id).filter((id) => !ringIds.includes(id))]);
   let ringSel = $state(0);
   const ringItem = (id: RingId) => RING_ITEMS.find((r) => r.id === id)!;
 
@@ -233,8 +235,14 @@
     ringSel = 0;
   }
 
+  function showRing(c: RingContext) {
+    ringCtx = c;
+    ringSel = 0;
+  }
+
   function setRing(ids: RingId[]) {
-    ed.updateConfig({ sketch: { ...ed.globalConfig.sketch, ring: ids } });
+    const all = Object.fromEntries(RING_CONTEXTS.map((c) => [c.id, ringOf(ed.globalConfig.sketch.ring, c.id)])) as Record<RingContext, string[]>;
+    ed.updateConfig({ sketch: { ...ed.globalConfig.sketch, ring: { ...all, [ringCtx]: ids } } });
   }
 
   /** Into the ring (at its end) or out of it; the selection stays on it, wherever it goes in the list. */
@@ -261,7 +269,8 @@
       case 'Escape': ed.settingsView = 'main'; break;
       case 'ArrowDown': if (e.altKey && id) moveRing(id, 1); else ringSel = (ringSel + 1) % n; break;
       case 'ArrowUp': if (e.altKey && id) moveRing(id, -1); else ringSel = (ringSel - 1 + n) % n; break;
-      case 'ArrowLeft': case 'ArrowRight': case ' ': case 'Enter': if (id) toggleRing(id); else setRing([...DEFAULT_CONFIG.sketch.ring] as RingId[]); break;
+      case 'ArrowLeft': case 'ArrowRight': case ' ': case 'Enter': if (id) toggleRing(id); else setRing([...DEFAULT_RINGS[ringCtx]]); break;
+      case 'Tab': showRing(cycle(RING_CONTEXTS.map((c) => c.id), ringCtx, e.shiftKey ? -1 : 1)); break;
       default: return;
     }
     e.preventDefault();
@@ -316,6 +325,16 @@
     e.preventDefault();
   }
 
+  let panel: HTMLDivElement | undefined = $state();
+  /** The row chosen with the keys, scrolled into sight (the first: the top, its heading too). */
+  async function reveal() {
+    await tick();
+    const row = panel?.querySelector<HTMLElement>('.row.sel');
+    if (!row || !panel) return;
+    if (row === panel.querySelector('.row')) panel.scrollTop = 0;
+    else row.scrollIntoView({ block: 'nearest' });
+  }
+
   function onKey(e: KeyboardEvent) {
     if (!ed.showSettings) return;
     if (ed.settingsEditing) {
@@ -323,6 +342,7 @@
       else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { saveText(); e.preventDefault(); }
       return;
     }
+    reveal();
     if (ed.settingsView === 'subs') return subsKey(e);
     if (ed.settingsView === 'ring') return ringKey(e);
     const r = rows[sel];
@@ -357,7 +377,7 @@
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 <div class="scrim" onmousedown={(e) => e.target === e.currentTarget && close()}>
-  <div class="panel" role="dialog" aria-modal="true" aria-label="settings" class:wide={ed.settingsEditing} class:mid={!ed.settingsEditing && ed.settingsView === 'subs'} transition:fly={{ y: 8, duration: 180, easing: cubicOut }}>
+  <div class="panel" bind:this={panel} role="dialog" aria-modal="true" aria-label="settings" class:wide={ed.settingsEditing} class:mid={!ed.settingsEditing && ed.settingsView === 'subs'} transition:fly={{ y: 8, duration: 180, easing: cubicOut }}>
     {#if ed.settingsEditing}
       <div class="title">config</div>
       <textarea bind:this={area} bind:value={text} spellcheck="false"></textarea>
@@ -369,9 +389,14 @@
         <button class="primary" onclick={saveText}>save{#if ed.input === 'keys'} <kbd>ctrl+⏎</kbd>{/if}</button>
       </div>
     {:else if ed.settingsView === 'ring'}
-      <div class="title">
+      <div class="title tabs">
         <button class="back" onclick={() => (ed.settingsView = 'main')} data-tip="back to settings" aria-label="back to settings">‹</button>
-        ring menu <span>· round the pen or finger</span>
+        ring menu
+        <span class="tab-row" role="tablist">
+          {#each RING_CONTEXTS as c (c.id)}
+            <button role="tab" class="tab" class:on={ringCtx === c.id} aria-selected={ringCtx === c.id} data-tip={c.desc} onclick={() => showRing(c.id)}>{c.label}</button>
+          {/each}
+        </span>
       </div>
       {#each ringRows as id, i (id)}
         {@const r = ringItem(id)}
@@ -390,11 +415,11 @@
           <span class="switch" class:on>{on ? 'on' : 'off'}</span>
         </div>
       {/each}
-      <div class="row" class:sel={ringSel === ringRows.length} onmousemove={(e) => mouseMoved(e) && (ringSel = ringRows.length)} onclick={() => setRing([...DEFAULT_CONFIG.sketch.ring] as RingId[])}>
+      <div class="row" class:sel={ringSel === ringRows.length} onmousemove={(e) => mouseMoved(e) && (ringSel = ringRows.length)} onclick={() => setRing([...DEFAULT_RINGS[ringCtx]])}>
         <span class="label">reset to the default</span>
         <span class="hint">{ed.input === 'mouse' ? '›' : '⏎'}</span>
       </div>
-      <div class="foot" class:hidden={ed.input === 'mouse'}>↑↓ choose · ←→ in or out · alt+↑↓ move · esc back</div>
+      <div class="foot" class:hidden={ed.input === 'mouse'}>↑↓ choose · ←→ in or out · alt+↑↓ move · tab {RING_CONTEXTS.find((c) => c.id === cycle(RING_CONTEXTS.map((x) => x.id), ringCtx, 1))!.label} · esc back</div>
     {:else if ed.settingsView === 'subs'}
       <div class="title">
         <button class="back" onclick={() => (ed.settingsView = 'main')} data-tip="back to settings" aria-label="back to settings">‹</button>
