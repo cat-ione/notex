@@ -31,6 +31,9 @@ describe('boxes', () => {
     expect(nearOutline(r, { x: 50, y: -4 }, 6)).toBe(true);
     expect(nearOutline(r, { x: 50, y: 25 }, 6)).toBe(false);
     expect(nearOutline(r, { x: 50, y: 70 }, 6)).toBe(false);
+    // (further in, given more room inside)
+    expect(nearOutline(r, { x: 15, y: 25 }, 6, undefined, 20)).toBe(true);
+    expect(nearOutline(r, { x: 50, y: 25 }, 6, undefined, 20)).toBe(false);
     // (smaller than the band: all of it is near)
     expect(nearOutline(rect(0, 0, 8, 8), { x: 4, y: 4 }, 6)).toBe(true);
   });

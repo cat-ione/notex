@@ -371,8 +371,13 @@ test('a box just drawn by pen moves when pressed just outside its lines, resizes
   const tall = (await shapes(page))[0];
   expect(tall.h).toBeGreaterThan(wide.h + 12);
   expect([tall.x, tall.w, tall.y + tall.h]).toEqual([wide.x, wide.w, wide.y + wide.h]);
+  // a little way in from its left side: it moves too
+  await stroke(page, 'pen', line(c.x + tall.x + 24, c.y + tall.y + tall.h / 2, c.x + tall.x + 64, c.y + tall.y + tall.h / 2));
+  const went = (await shapes(page))[0];
+  expect(went.x).toBeGreaterThan(tall.x + 24);
+  expect([went.y, went.w, went.h]).toEqual([tall.y, tall.w, tall.h]);
   // a press in its middle: let go, nothing drawn
-  await stroke(page, 'pen', [[c.x + tall.x + tall.w / 2, c.y + tall.y + tall.h / 2]]);
+  await stroke(page, 'pen', [[c.x + went.x + went.w / 2, c.y + went.y + went.h / 2]]);
   expect(await sk(page, (s) => s.sel.length)).toBe(0);
   expect(await shapes(page)).toHaveLength(1);
   // a small box: its corners' handles only

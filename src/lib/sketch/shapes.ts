@@ -214,11 +214,11 @@ export function hits(s: Shape, p: Pt, tol: number, find: Lookup = () => undefine
   return inside(grown, p);
 }
 
-/** Whether p is within `tol` of a shape's lines (a box's outline, not its inside). */
-export function nearOutline(s: Shape, p: Pt, tol: number, find: Lookup = () => undefined): boolean {
+/** Whether p is within `tol` of a shape's lines (a box's outline, not its inside), or `inner` inside a box. */
+export function nearOutline(s: Shape, p: Pt, tol: number, find: Lookup = () => undefined, inner = tol): boolean {
   if (s.k === 'ink' || s.k === 'line') return hits(s, p, tol, find);
   const grown = { ...s, x: s.x - tol, y: s.y - tol, w: s.w + 2 * tol, h: s.h + 2 * tol };
-  const shrunk = { ...s, x: s.x + tol, y: s.y + tol, w: s.w - 2 * tol, h: s.h - 2 * tol };
+  const shrunk = { ...s, x: s.x + inner, y: s.y + inner, w: s.w - 2 * inner, h: s.h - 2 * inner };
   return inside(grown, p) && !(shrunk.w > 0 && shrunk.h > 0 && inside(shrunk, p));
 }
 
