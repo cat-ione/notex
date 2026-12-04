@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { recognize } from './recognize';
+import { isScratch, recognize } from './recognize';
 
 /** Points along a path, a little shaky, with a pressure. */
 const path = (f: (t: number) => [number, number], n = 60, shake = 1.5) =>
@@ -41,5 +41,31 @@ describe('recognizing a rough stroke', () => {
     expect(recognize(path((t) => [t * 100, Math.sin(t * 12) * 40]))).toBeNull();
     expect(recognize(path((t) => [100 * t, 100 * t * t]))).toBeNull();
     expect(recognize([0, 0, 0.5, 2, 2, 0.5, 3, 1, 0.5])).toBeNull();
+  });
+});
+
+/** Back and forth `n` times over `len`, moving on by `drift` in all, at an angle. */
+const scratch = (n: number, len: number, drift: number, ang = 0) =>
+  path((t) => {
+    const s = t * n, k = Math.floor(s), u = s - k, along = (k % 2 ? 1 - u : u) * len, across = t * drift;
+    return [100 + along * Math.cos(ang) - across * Math.sin(ang), 100 + along * Math.sin(ang) + across * Math.cos(ang)];
+  }, n * 12, 1);
+
+describe('a stroke scratched out', () => {
+  it('back and forth over the same place, any way round, is a scratch', () => {
+    expect(isScratch(scratch(6, 80, 20))).toBe(true);
+    expect(isScratch(scratch(8, 40, 30, Math.PI / 2))).toBe(true);
+    expect(isScratch(scratch(7, 60, 10, 0.7))).toBe(true);
+  });
+  it('too few passes, or moving on too far with each, is not', () => {
+    expect(isScratch(scratch(3, 80, 10))).toBe(false);
+    expect(isScratch(scratch(8, 20, 100, Math.PI / 2))).toBe(false);
+  });
+  it('a line, a circle, a wave or handwriting is not', () => {
+    expect(isScratch(path((t) => [10 + 200 * t, 50 + 30 * t]))).toBe(false);
+    expect(isScratch(path((t) => [100 + 80 * Math.cos(t * 2 * Math.PI), 60 + 40 * Math.sin(t * 2 * Math.PI)]))).toBe(false);
+    expect(isScratch(path((t) => [t * 100, Math.sin(t * 12) * 40]))).toBe(false);
+    // (an "mmmm": arches going on along the line)
+    expect(isScratch(path((t) => [t * 100, -Math.abs(Math.sin(t * Math.PI * 8)) * 20], 160))).toBe(false);
   });
 });

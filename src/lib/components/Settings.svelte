@@ -97,6 +97,12 @@
       change: (d) => ed.updateConfig({ sketch: { ...ed.globalConfig.sketch, touch: cycle(['auto', 'draw', 'scroll'] as const, ed.globalConfig.sketch.touch, d) } }),
     },
     {
+      label: 'scratch out to erase',
+      tip: 'On: scribbling back and forth over a drawing with the pen erases what you scribble over, as the eraser would. A scribble over nothing stays as drawn. Off: it is drawn like any other stroke.',
+      value: () => (ed.globalConfig.sketch.scratch ? 'on' : 'off'),
+      change: () => ed.updateConfig({ sketch: { ...ed.globalConfig.sketch, scratch: !ed.globalConfig.sketch.scratch } }),
+    },
+    {
       label: 'ring menu…',
       tip: 'What the ring menu holds (a tap of the pen’s side button, or a finger held still), in the order you choose: one ring with nothing selected, one on a graph and one on a selection. Any of the tools, colours, line widths, dashes, fill, snapping, undo and redo, and what can be done to a selection or a graph.',
       act: () => openRing(),

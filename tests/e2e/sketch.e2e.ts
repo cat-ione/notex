@@ -312,6 +312,41 @@ test('a pen draws with its pressure; its eraser end erases', async ({ page }) =>
   expect(await shapes(page)).toHaveLength(0);
 });
 
+/** Back and forth over a place, `n` times: up and down `h` high, moving right by `w` in all. */
+const scratch = (x: number, y: number, w: number, h: number, n = 7): P[] =>
+  Array.from({ length: n * 6 + 1 }, (_, i) => {
+    const k = Math.floor(i / 6), u = (i % 6) / 6, t = k % 2 ? 1 - u : u;
+    return [x + (w * i) / (n * 6), y + h * t, 0.5];
+  });
+
+test('scratching a stroke out with the pen erases it; a scratch over nothing stays drawn', async ({ page }) => {
+  const c = await diagram(page);
+  await page.keyboard.press('p');
+  await stroke(page, 'pen', line(c.x + 60, c.y + 80, c.x + 260, c.y + 90));
+  await stroke(page, 'pen', line(c.x + 60, c.y + 200, c.x + 260, c.y + 210));
+  expect(await shapes(page)).toHaveLength(2);
+  // over the first line only: it goes, and the scratch isn't kept
+  await stroke(page, 'pen', scratch(c.x + 120, c.y + 55, 40, 60));
+  const left = await shapes(page);
+  expect(left).toHaveLength(1);
+  expect(left[0].pts[1]).toBeGreaterThan(190);
+  // (one undo brings it back)
+  await page.keyboard.press('Control+z');
+  expect(await shapes(page)).toHaveLength(2);
+  // over an empty place: drawn like any stroke
+  await stroke(page, 'pen', scratch(c.x + 400, c.y + 110, 40, 60));
+  expect(await shapes(page)).toHaveLength(3);
+});
+
+test('with scratching out switched off, a scratch is drawn over the stroke', async ({ page }) => {
+  await page.evaluate(() => { const e = (window as any).__nx.ed; e.updateConfig({ sketch: { ...e.config.sketch, scratch: false } }); });
+  const c = await diagram(page);
+  await page.keyboard.press('p');
+  await stroke(page, 'pen', line(c.x + 60, c.y + 80, c.x + 260, c.y + 90));
+  await stroke(page, 'pen', scratch(c.x + 120, c.y + 55, 40, 60));
+  expect(await shapes(page)).toHaveLength(2);
+});
+
 /** A loop round a box (a lasso's way): `n` points on an ellipse. */
 const loop = (x: number, y: number, w: number, h: number, n = 24): P[] =>
   Array.from({ length: n + 1 }, (_, i) => [x + w / 2 + (w / 2) * Math.cos((2 * Math.PI * i) / n), y + h / 2 + (h / 2) * Math.sin((2 * Math.PI * i) / n), 0.5]);

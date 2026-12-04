@@ -48,3 +48,40 @@ export function recognize(pts: number[]): Recognized | null {
   }
   return round < 0.14 ? { k: 'ellipse', box } : null;
 }
+
+/**
+ * A stroke scratched back and forth over the same place (to scratch something out): five passes
+ * or more along one direction, each turning back over the last rather than moving on. Handwriting
+ * (an "mmm", a wave) moves on further with each stroke, so it isn't one.
+ */
+export function isScratch(pts: number[]): boolean {
+  const ps = pairs(pts);
+  if (ps.length < 8) return false;
+  // the direction it mostly moves in, either way (the steps' own, not the line it drifts along)
+  let xx = 0, yy = 0, xy = 0;
+  for (let i = 1; i < ps.length; i++) {
+    const dx = ps[i].x - ps[i - 1].x, dy = ps[i].y - ps[i - 1].y;
+    (xx += dx * dx), (yy += dy * dy), (xy += dx * dy);
+  }
+  const ang = 0.5 * Math.atan2(2 * xy, xx - yy), u = { x: Math.cos(ang), y: Math.sin(ang) };
+  const along = ps.map((p) => p.x * u.x + p.y * u.y), across = ps.map((p) => p.y * u.x - p.x * u.y);
+  const extent = Math.max(...along) - Math.min(...along);
+  if (extent < 8) return false;
+  // where it turns back (once it's come back past a margin: a wobble isn't a turn)
+  const margin = Math.max(3, extent * 0.2);
+  const turns = [along[0]];
+  let dir = 0, far = along[0];
+  for (const s of along) {
+    if (dir === 0) {
+      if (Math.abs(s - far) > margin) (dir = Math.sign(s - far)), (far = s);
+    } else if ((s - far) * dir > 0) far = s;
+    else if (Math.abs(s - far) > margin) turns.push(far), (dir = -dir), (far = s);
+  }
+  turns.push(far);
+  const passes = turns.slice(1).map((t, i) => Math.abs(t - turns[i])).filter((d) => d > margin);
+  if (passes.length < 5) return false;
+  const mean = passes.reduce((a, b) => a + b, 0) / passes.length;
+  // (how far it moves on with each pass, against how long a pass is)
+  const drift = (Math.max(...across) - Math.min(...across)) / passes.length;
+  return drift < 0.25 * mean;
+}

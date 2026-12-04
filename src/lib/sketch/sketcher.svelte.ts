@@ -11,7 +11,7 @@ import { block, type Block, type Id } from '../model';
 import { INKS } from '../marks';
 import { getPath } from '../config';
 import { renderLabel } from '../labels';
-import { recognize } from './recognize';
+import { isScratch, recognize } from './recognize';
 import { defsKey, isPlot3d, parsePlot, plotGeometry, rangeLine, VIEW, withRanges, zoom3d } from './plot';
 import { followGraphs, type GraphView } from './ongraph';
 import {
@@ -900,6 +900,11 @@ export class Sketcher {
     switch (g.k) {
       case 'draw': {
         clearTimeout(g.still);
+        // scratched back and forth over a drawing: it erases what it went over instead of staying
+        if (!g.snapped && !g.hl && this.ed.config.sketch.scratch && isScratch(g.pts) && this.scratchOut(g.pts, e.pointerType)) {
+          this.draft = null;
+          break;
+        }
         this.ed.checkpoint();
         const pts = simplify(g.pts, g.pen ? 0.25 : g.hl ? 1 : 0.4);
         const s: Shape = g.snapped ?? { ...inkShape(pts, g.pen, this.style()), ...(g.hl ? { hl: true as const } : {}) };
@@ -1041,6 +1046,22 @@ export class Sketcher {
     const ids = new Set(gone.map((s) => s.id));
     this.write(...without(list, ids));
     this.sel = this.sel.filter((id) => !ids.has(id));
+  }
+
+  /** What a scratch went over, erased (as the eraser would along it). False: it went over nothing. */
+  private scratchOut(pts: number[], type: string): boolean {
+    const list = this.shapes();
+    const path = simplify(pts, 1);
+    const find = lookupIn(list);
+    const ids = new Set<Id>();
+    for (let i = 3; i + 1 < path.length; i += 3) {
+      for (const s of erased(list, { x: path[i - 3], y: path[i - 2] }, { x: path[i], y: path[i + 1] }, this.tol(type), find)) ids.add(s.id);
+    }
+    if (!ids.size) return false;
+    this.ed.checkpoint();
+    this.write(...without(list, ids));
+    this.sel = this.sel.filter((id) => !ids.has(id));
+    return true;
   }
 
   // ── selecting, moving, resizing ──
