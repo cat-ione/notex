@@ -38,6 +38,8 @@ export const TOOLS: { tool: Tool; key: string; num: string; desc: string }[] = [
   { tool: 'eraser', key: 'e', num: '0', desc: 'eraser' },
 ];
 const BOX_TOOLS: Tool[] = ['rect', 'ellipse', 'diamond', 'text', 'plot'];
+/** The tools that draw a shape (not ink). */
+const SHAPE_TOOLS: Tool[] = [...BOX_TOOLS, 'line', 'arrow'];
 /** A new box placed with a tap, or from the keyboard (a graph: bigger). */
 const NEW_BOX = { w: 120, h: 56 };
 const NEW_PLOT = { w: 280, h: 180 };
@@ -496,6 +498,9 @@ export class Sketcher {
     if (tool !== 'select' && tool !== 'eraser' && this.sel.length && this.handleAt(p, type)) {
       // (a handle of what's selected, whatever the tool: it resizes, as the box just drawn by pen)
       this.selectDown(e, p);
+    } else if (type === 'pen' && !barrel && SHAPE_TOOLS.includes(tool) && this.sel.length && !this.inSelection(p, type)) {
+      // (a shape just drawn by pen stays selected, the tool kept: a press away from it lets it go first, drawing nothing)
+      this.sel = [];
     } else if (tool === 'eraser') {
       this.g = { k: 'erase', id, last: p, hit: false };
       this.eraseTo(p, type);
@@ -858,6 +863,12 @@ export class Sketcher {
   get selBox(): Box | null {
     const list = this.selected;
     return list.length ? boundsOf(list, lookupIn(this.shapes())) : null;
+  }
+
+  /** Is p on the selection's box (or near it)? */
+  private inSelection(p: Pt, type: string): boolean {
+    const b = this.selBox, t = this.tol(type);
+    return !!b && p.x >= b.x - t && p.x <= b.x + b.w + t && p.y >= b.y - t && p.y <= b.y + b.h + t;
   }
 
   /** Where the handles are: the selection's corners, or a lone line's ends. */

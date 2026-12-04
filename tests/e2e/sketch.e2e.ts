@@ -330,11 +330,15 @@ async function barrel(page: Page, pts: P[]) {
   }, pts);
 }
 
-test('a pen with the select tool selects (a drag round some too); a box drawn by pen keeps the tool, no label to type', async ({ page }) => {
+test('a pen with the select tool selects (a drag round some too); a box drawn by pen keeps the tool, no label to type, and a press away from it lets it go before the next', async ({ page }) => {
   const c = await diagram(page);
   // the box tool, by pen: a box, no label editor, still the box tool
   await stroke(page, 'pen', line(c.x + 40, c.y + 40, c.x + 160, c.y + 96));
-  expect(await sk(page, (s) => [s.tool, s.editing])).toEqual(['rect', null]);
+  expect(await sk(page, (s) => [s.tool, s.editing, s.sel.length])).toEqual(['rect', null, 1]);
+  // the next press away from it: the box let go, nothing drawn
+  await stroke(page, 'pen', line(c.x + 240, c.y + 40, c.x + 360, c.y + 96));
+  expect(await sk(page, (s) => s.sel.length)).toBe(0);
+  expect(await shapes(page)).toHaveLength(1);
   await stroke(page, 'pen', line(c.x + 240, c.y + 40, c.x + 360, c.y + 96));
   expect((await shapes(page)).map((s) => s.k)).toEqual(['rect', 'rect']);
   await page.keyboard.press('v');
@@ -349,6 +353,8 @@ test('a pen with the select tool selects (a drag round some too); a box drawn by
 test('the pen’s side button lassoes what it goes round, whatever the tool, with no right-click menu', async ({ page }) => {
   const c = await diagram(page);
   await stroke(page, 'pen', line(c.x + 40, c.y + 40, c.x + 160, c.y + 96));
+  // (a tap away from it lets it go first)
+  await stroke(page, 'pen', [[c.x + 300, c.y + 200]]);
   await stroke(page, 'pen', line(c.x + 240, c.y + 40, c.x + 360, c.y + 96));
   await page.keyboard.press('p');
   // round the first box only
