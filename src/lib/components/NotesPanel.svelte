@@ -68,7 +68,7 @@
       return k < 0 ? opened.length : k;
     };
     notes = (await listNotes()).sort((a, b) => rank(a) - rank(b) || b.updated - a.updated);
-    deleted = await deletedNotes();
+    deleted = await deletedNotes(Date.now(), ed.config.files.keepDeletedDays * 864e5);
     // the open note may not be saved yet (an empty new one): list it anyway
     if (ed.file.id && !notes.some((n) => n.id === ed.file.id)) notes.unshift({ id: ed.file.id, name: ed.file.name, title: '', updated: Date.now(), folder: ed.file.folder ?? '' });
     sel = Math.max(0, Math.min(sel, rows.length - 1));
@@ -189,7 +189,7 @@
 <div class="scrim" onmousedown={(e) => e.target === e.currentTarget && close()}>
   <div class="panel" role="dialog" aria-modal="true" aria-label={view === 'deleted' ? 'recently deleted' : 'recent notes'} tabindex="-1" transition:fly={{ y: 8, duration: 180, easing: cubicOut }} onkeydown={onKey}>
     {#if view === 'deleted'}
-      <div class="title">recently deleted <span>· deleted for good after 30 days</span></div>
+      <div class="title">recently deleted <span>· deleted for good after {ed.config.files.keepDeletedDays} days</span></div>
     {:else}
       <!-- (kept in the browser only: how to keep them for good, a folder on disk where the browser can pick one) -->
       <div class="title">recent notes{#if safe === false && !vault.on}{' '}<span>· this browser may clear them{#if vault.canPick()}, so <button class="keep" onclick={() => { close(); void ed.files.chooseFolder(); }}>keep them in a folder</button>{:else}; ctrl+s saves a note to a file{/if}</span>{/if}</div>

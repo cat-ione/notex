@@ -53,16 +53,19 @@
     border-radius: 4px;
     transition: background-color 160ms ease, box-shadow 160ms ease;
   }
+  /* (centred, or at the left and indented: the setting "display formulas") */
   .math.display {
     display: block;
     position: relative;
-    text-align: center;
+    text-align: var(--display-align, center);
     margin: 0.4em 0;
+    padding-left: var(--display-indent, 2px);
   }
-  /* a numbered formula's number, at the right as in a book */
+  /* a numbered formula's number, at the right as in a book (or the left: "formula numbers") */
   .eqn {
     position: absolute;
-    right: 0;
+    left: var(--eqn-left, auto);
+    right: var(--eqn-right, 0);
     top: 50%;
     transform: translateY(-50%);
     font-family: var(--prose);
@@ -91,6 +94,9 @@
   }
   .math :global(.katex-display) {
     margin: 0.2em 0;
+  }
+  .math :global(.katex-display > .katex) {
+    text-align: var(--display-align, center);
   }
   .math :global(.nx-empty) {
     color: var(--muted);

@@ -665,7 +665,7 @@ export class Sketcher {
         if (g.snapped && Math.hypot(p.x - g.pts[g.pts.length - 3], p.y - g.pts[g.pts.length - 2]) < 6) break;
         g.snapped = undefined;
         clearTimeout(g.still);
-        if (!g.hl) g.still = setTimeout(() => this.straighten(g), HOLD_MS);
+        if (!g.hl && this.ed.config.sketch.straighten) g.still = setTimeout(() => this.straighten(g), HOLD_MS);
         this.draft = { ...(this.draft as Shape), pts: g.pts.slice() } as Shape;
         break;
       }
@@ -830,7 +830,7 @@ export class Sketcher {
     if (e.timeStamp - was.t > 250 || Math.hypot(e.clientX - was.x, e.clientY - was.y) > 40) return;
     this.swaps = { n: e.timeStamp - this.swaps.t < ERASER_TAPS_MS ? this.swaps.n + 1 : 1, t: e.timeStamp };
     if (this.swaps.n === 2) this.backToPen();
-    else if (this.swaps.n >= 4 && this.swaps.n % 2 === 0) this.ed.undo(), this.ed.touch();
+    else if (this.swaps.n >= 4 && this.swaps.n % 2 === 0 && this.ed.config.sketch.eraserTaps) this.ed.undo(), this.ed.touch();
   }
 
   /** The eraser button's taps in a row (each within ERASER_TAPS_MS of the last), and when the last was. */
@@ -843,7 +843,7 @@ export class Sketcher {
     const now = performance.now();
     this.taps = { n: now - this.taps.t < ERASER_TAPS_MS ? this.taps.n + 1 : 1, t: now };
     if (this.taps.n === 1) this.backToPen();
-    else this.ed.undo(), this.ed.touch();
+    else if (this.ed.config.sketch.eraserTaps) this.ed.undo(), this.ed.touch();
   }
 
   /** Drawing with another tool: back to the pen (a tap of the pen's eraser button). */
@@ -992,7 +992,8 @@ export class Sketcher {
   }
 
   private pressure(e: PointerEvent): number {
-    return e.pointerType === 'pen' ? Math.round((e.pressure || 0.5) * 100) / 100 : 0.5;
+    // ("pen pressure" off: an even line, as a mouse or a finger draws)
+    return e.pointerType === 'pen' && this.ed.config.sketch.pressure ? Math.round((e.pressure || 0.5) * 100) / 100 : 0.5;
   }
 
   private style(): Partial<Shape> {

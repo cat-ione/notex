@@ -179,7 +179,7 @@ export class NoteFiles {
   async deleteKept(id: string) {
     await L.deleteNote(id);
     if (vault.on) await vault.unplace(id);
-    this.ed.flash('note deleted; you can restore it from recently deleted (ctrl+o) for 30 days');
+    this.ed.flash(`note deleted; you can restore it from recently deleted (ctrl+o) for ${this.ed.config.files.keepDeletedDays} days`);
     await this.closeDeleted([id], this.ed.file.folder);
   }
 
@@ -236,7 +236,7 @@ export class NoteFiles {
       for (const id of gone) await vault.unplace(id);
       await vault.folderDeleted(path);
     }
-    this.ed.flash(gone.length ? `folder deleted with its ${gone.length === 1 ? 'note' : `${gone.length} notes`}; you can restore them from recently deleted for 30 days` : 'folder deleted');
+    this.ed.flash(gone.length ? `folder deleted with its ${gone.length === 1 ? 'note' : `${gone.length} notes`}; you can restore them from recently deleted for ${this.ed.config.files.keepDeletedDays} days` : 'folder deleted');
     await this.closeDeleted(gone, L.parentOf(path));
   }
 

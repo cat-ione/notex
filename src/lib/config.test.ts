@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { allThemes, configToText, DEFAULT_CONFIG, forNote, getPath, noteSubs, parseConfig, setPath, settingChanges, withDefaults, withNoteSubs } from './config';
+import { allThemes, configToText, DEFAULT_CONFIG, fontName, forNote, getPath, noteSubs, parseConfig, setPath, settingChanges, showSetting, themeVars, withDefaults, withNoteSubs } from './config';
 
 describe('config', () => {
   it('fills in missing fields from defaults', () => {
@@ -71,6 +71,30 @@ describe("a note's own substitutions", () => {
       'greek letters: same as all notes → on',
       '“->”: ⟶ → off',
     ]);
+  });
+});
+
+describe('the newer settings', () => {
+  it('filled in for a config saved before them, keeping what it has', () => {
+    const c = withDefaults({ ui: { toolbar: false } as any, pdf: { theme: 'midnight', paper: 'Letter' } as any, files: { recent: 20 } as any });
+    expect([c.ui.toolbar, c.ui.caretBlink, c.ui.motion, c.pdf.paper, c.pdf.margin, c.files.recent, c.files.historyMinutes]).toEqual([false, true, true, 'Letter', 0.7, 20, 5]);
+    expect([c.lineHeight, c.formulas.align, c.typing.listShortcuts, c.typing.takeBack, c.sketch.pressure]).toEqual([2.1, 'center', true, true, true]);
+  });
+  it('a note sets its own line spacing, fonts, formulas and PDF margins', () => {
+    const c = forNote(DEFAULT_CONFIG, { lineHeight: 1.8, fonts: { prose: 'Georgia, serif' }, formulas: { numbers: 'left' }, pdf: { margin: 1 } });
+    expect([c.lineHeight, c.fonts.prose, c.fonts.mono, c.formulas.align, c.formulas.numbers, c.pdf.margin]).toEqual([1.8, 'Georgia, serif', '', 'center', 'left', 1]);
+  });
+  it('the look reaches the page as CSS variables', () => {
+    const vars = Object.fromEntries(themeVars(forNote(DEFAULT_CONFIG, { lineHeight: 1.8, formulas: { align: 'left', numbers: 'left' } })).vars);
+    expect(vars).toMatchObject({ '--line-height': '1.8', '--display-align': 'left', '--display-indent': '4em', '--eqn-left': '0' });
+    expect(themeVars(DEFAULT_CONFIG).vars.map(([k]) => k)).not.toContain('--display-align');
+  });
+  it('in words', () => {
+    expect(showSetting('lineHeight', 2.2)).toBe('2.2×');
+    expect(showSetting('pdf.margin', 1)).toBe('1 in (2.5 cm)');
+    expect(showSetting('formulas.align', 'left')).toBe('at the left');
+    expect(showSetting('fonts.prose', '"Iowan Old Style", serif')).toBe('Iowan Old Style');
+    expect(fontName('')).toBe('theme default');
   });
 });
 

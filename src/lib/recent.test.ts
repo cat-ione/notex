@@ -14,4 +14,10 @@ describe('recent notes', () => {
     expect(list).toHaveLength(KEEP_RECENT);
     expect(list[0].name).toBe(String(KEEP_RECENT + 4));
   });
+
+  it('as many as the setting says', () => {
+    let list: Recent[] = [];
+    for (let i = 0; i < 30; i++) list = withRecent(list, { id: String(i), name: String(i) }, 20);
+    expect(list).toHaveLength(20);
+  });
 });

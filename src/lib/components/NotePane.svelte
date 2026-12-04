@@ -106,7 +106,7 @@
   });
 
   // Fingers tapped together, as in drawing apps: two undo, three redo (quick, and not moved:
-  // a pinch or a scroll isn't a tap).
+  // a pinch or a scroll isn't a tap; "finger taps undo" in settings turns it off).
   const taps = new Map<number, { x: number; y: number }>();
   let tapMost = 0, tapFrom = 0, tapMoved = false;
   function fingerTaps(e: PointerEvent) {
@@ -119,7 +119,7 @@
       const t = taps.get(e.pointerId);
       if (t && Math.hypot(e.clientX - t.x, e.clientY - t.y) > 14) tapMoved = true;
     } else if (taps.delete(e.pointerId) && !taps.size) {
-      if (e.type === 'pointerup' && tapMost >= 2 && !tapMoved && e.timeStamp - tapFrom < 400 && !ed.radial) {
+      if (e.type === 'pointerup' && tapMost >= 2 && !tapMoved && e.timeStamp - tapFrom < 400 && !ed.radial && ed.config.sketch.fingerTaps) {
         if (tapMost === 2) ed.undo();
         else ed.redo();
         ed.touch();
@@ -155,7 +155,8 @@
     if (root) C.applyPaneConfig(root, ed.paper.printing ? null : ed.config);
   });
 
-  // The caret stays solid while it moves (typing, arrows, clicks) and blinks once it rests.
+  // The caret stays solid while it moves (typing, arrows, clicks) and blinks once it rests (unless
+  // "caret blinks" is off: then it stays solid).
   let caretResting = $state(true);
   let restTimer: ReturnType<typeof setTimeout> | undefined;
   // (a relayout that leaves it where it was is not a move)
@@ -734,7 +735,7 @@
       {#if ed.caret && ed.mode !== 'sketch' && !ed.graphEd.id}
         <div
           class="caret {ed.caret.shape}"
-          class:resting={caretResting}
+          class:resting={caretResting && ed.config.ui.caretBlink}
           class:over={ed.noteEd.note?.shape}
           style="transform: translate({ed.caret.r.x}px, {ed.caret.r.y}px); width: {ed.caret.r.w}px; height: {ed.caret.r.h}px;"
         ></div>
@@ -814,7 +815,7 @@
     padding: 48px 32px 40vh;
     font-family: var(--prose);
     font-size: calc(var(--font-size, 16px) * var(--zoom, 1));
-    line-height: 2.1;
+    line-height: var(--line-height, 2.1);
     /* own stacking context so highlights (z-index -1) sit behind the text, not behind the page */
     isolation: isolate;
   }
@@ -824,14 +825,14 @@
   .block {
     white-space: pre-wrap;
     word-wrap: break-word;
-    min-height: 2.1em;
+    min-height: calc(var(--line-height, 2.1) * 1em);
     position: relative;
     padding-left: 0;
     transition: background-color 200ms ease;
     /* off-screen blocks skip rendering (long notes: every character is an element);
        their last size is remembered so the page doesn't jump */
     content-visibility: auto;
-    contain-intrinsic-size: auto 2.1em;
+    contain-intrinsic-size: auto calc(var(--line-height, 2.1) * 1em);
     /* (what's in the margin, as a heading's fold mark, must stay within this) */
     overflow-clip-margin: 40px;
   }

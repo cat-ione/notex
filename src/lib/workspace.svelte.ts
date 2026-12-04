@@ -33,7 +33,7 @@ export class Workspace {
   /** Which page of the settings panel: the main list, or the substitutions. */
   settingsView = $state<'main' | 'subs' | 'ring'>('main');
   /** Which settings the panel shows: the app's, those for all notes, or this note's own. */
-  settingsTab = $state<'app' | 'all' | 'note'>('all');
+  settingsTab = $state<'app' | 'note'>('app');
   /** Browser: the list of notes is open (ctrl+o). */
   showNotes = $state(false);
   /** Browser: the notes explorer, a tree of the folders and notes down the left (ctrl+shift+e); kept across visits. */

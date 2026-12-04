@@ -4,7 +4,7 @@
   import { cubicOut } from 'svelte/easing';
   import { mouseMoved } from '$lib/geom';
   import type { Editor } from '$lib/editor.svelte';
-  import { allThemes, configToText, DEFAULT_CONFIG, getPath, NOTE_LABEL, noteSubs, openConfigExternally, setPath, showSetting, type NoteKey, type NoteSubs, type SnippetKind } from '$lib/config';
+  import { allThemes, configToText, DEFAULT_CONFIG, FONTS, getPath, NOTE_LABEL, noteSubs, openConfigExternally, setPath, showSetting, type NoteKey, type NoteSubs, type SnippetKind } from '$lib/config';
   import { SUB_GROUPS } from '$lib/math/defs';
   import { isDesktop } from '$lib/files';
   import { ringOf, ringOptions, DEFAULT_RINGS, RING_CONTEXTS, RING_ITEMS, type RingContext, type RingId } from '$lib/sketch/ring';
@@ -13,15 +13,35 @@
   let { ed }: { ed: Editor } = $props();
 
   /** A row: a setting to change (←→), or something to open (⏎); `own`: the note sets it itself (`reset`: then follows all notes). */
-  type Row = { label: string; tip: string; section?: string; value?: () => string; change?: (dir: 1 | -1) => void; act?: () => void; hint?: string | (() => string); own?: () => boolean; reset?: () => void };
+  type Row = { label: string; tip: string; cat: Cat; value?: () => string; change?: (dir: 1 | -1) => void; act?: () => void; hint?: string | (() => string); own?: () => boolean; reset?: () => void };
+
+  /** The categories in the sidebar, in order. */
+  const CATS = [
+    { id: 'look', name: 'appearance' },
+    { id: 'typing', name: 'typing' },
+    { id: 'math', name: 'math' },
+    { id: 'numbers', name: 'numbering' },
+    { id: 'drawing', name: 'drawing & pen' },
+    { id: 'pdf', name: 'PDF' },
+    { id: 'ui', name: 'interface' },
+    { id: 'files', name: 'notes & files' },
+    { id: 'advanced', name: 'advanced' },
+  ] as const;
+  type Cat = (typeof CATS)[number]['id'];
 
   const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n));
   const cycle = <T,>(all: readonly T[], v: T, d: number) => all[(all.indexOf(v) + d + all.length) % all.length];
+  /** A step of `by` from `v`, kept between lo and hi (to a tenth: 2.1 + 0.1 is 2.2). */
+  const stepBy = (v: number, d: number, by: number, lo: number, hi: number) => clamp(Math.round((v + d * by) * 10) / 10, lo, hi);
+  /** The fonts to choose from, with one set in the config file among them. */
+  const fontsWith = (list: string[], v: string) => (list.includes(v) ? list : [...list, v]);
+
   /** The substitutions row, for all notes or this note: how many groups are on and how many custom ones there are. */
   const subsRow = (note: boolean): Row => {
     const c = () => (note ? ed.config : ed.globalConfig);
     return {
       label: 'substitutions…',
+      cat: 'typing',
       tip: note
         ? 'Text replaced as you type in this note, like -> with →. Switch groups of built-in substitutions on or off just for this note, or add ones of its own; the rest are the same as all notes.'
         : 'Text replaced as you type, like -> with →. Turn groups of built-in substitutions on or off, and add your own. A note can change these for itself (the "this note" tab).',
@@ -35,136 +55,173 @@
   };
 
   /** A setting a note can set for itself too: its next value either way (its name and how it shows: config.ts). */
-  type Setting = { key: NoteKey; tip: string; step: (v: any, d: 1 | -1) => unknown };
-  const toggle = (key: NoteKey, tip: string): Setting => ({ key, tip, step: (v) => !v });
-  const SETTINGS: Setting[] = [
-    {
-      key: 'numbering',
-      tip: 'Through the note: one sequence for the whole note, like (12) and Theorem 7. Within headings: numbering restarts at each # heading, like (2.5) and Theorem 2.3 (\\numberwithin changes it for one note).',
-      step: (v) => (v === 'heading' ? 'through' : 'heading'),
-    },
-    toggle('headings', 'On: headings are numbered 1, 1.1, 1.1.1, kept up to date as you add or remove sections. {-} at the end of a heading leaves that one out (\\numberheadings changes it for one note).'),
-    { key: 'theme', tip: 'Colour scheme: midnight, phosphor or paper. Define your own under "themes" in the config file.', step: (v, d) => cycle(allThemes(ed.globalConfig), v, d) },
-    { key: 'fontSize', tip: 'Font size of the note, in pixels.', step: (v, d) => clamp(v + d, 11, 28) },
-    { key: 'pageWidth', tip: 'Maximum width of the page, in pixels. Wider pages fit more on a line.', step: (v, d) => clamp(v + d * 40, 480, 1600) },
-    toggle('typing.latexScripts', 'LaTeX-style: ^ and _ take the next character or (…) group, so x^2+1 keeps +1 on the line. End with space: everything typed stays in the script until you press space.'),
-    toggle('typing.autoMath', 'Typing ^ or _ right after a word in text, like x^2 or a_n, turns it into math without typing $ first.'),
-    toggle('typing.pairBrackets', 'Typing ( [ { or " adds the closing one after the caret. Typing the closing one steps over it, and Backspace between an empty pair removes both. With text selected, the brackets go around it.'),
-    toggle('typing.pairMarkdown', 'Typing ` adds the closing backtick. Typing *, _, ` or ~ with text selected puts the marker on both sides of it, so selecting a word and typing ** makes it bold.'),
-    toggle('highlightCode', 'Colour code blocks by their language: ```py, ```js, ```cpp, ```julia, ```r, ```matlab and more. A theme sets the colours (--code-kw, --code-str, …).'),
-    toggle('sketch.snap', 'On: shapes in a diagram go to a grid, and a line ending on a box meets its edge. Off: they go where you put them (a line ending on a box still moves with it). Hold Alt while drawing to do the opposite.'),
-    toggle('sketch.join', 'On: a line\'s end snaps to another line\'s end, onto a line or onto a box, and a shape you move snaps to the corners and ends of others. Lines that meet at a point stay joined: drag the point and they all follow. Off, or with ctrl held while dragging, everything goes exactly where you put it. Press s while drawing, or use the ring menu, to switch it.'),
-    { key: 'pdf.theme', tip: 'The colour theme used for PDFs (\\savepdf, ctrl+p). Paper suits a PDF to print; any theme works.', step: (v, d) => cycle(allThemes(ed.globalConfig), v, d) },
-    { key: 'pdf.paper', tip: 'The paper size for PDFs and printing.', step: (v) => (v === 'A4' ? 'Letter' : 'A4') },
-  ];
+  type Setting = { key: NoteKey; cat: Cat; tip: string; step: (v: any, d: 1 | -1) => unknown };
+  const toggle = (key: NoteKey, cat: Cat, tip: string): Setting => ({ key, cat, tip, step: (v) => !v });
 
-  // all notes: each note setting as set for all of them (a note may set its own)
-  const allRows: Row[] = SETTINGS.map((s): Row => ({
-    label: NOTE_LABEL[s.key],
-    tip: s.tip,
-    value: () => showSetting(s.key, getPath(ed.globalConfig, s.key)),
-    change: (d) => ed.updateConfig(setPath(ed.globalConfig, s.key, s.step(getPath(ed.globalConfig, s.key), d))),
-  }));
-  allRows.push(subsRow(false));
+  /** A setting only for the app (no note sets it): on or off, at a dotted path into the config. */
+  const flag = (label: string, cat: Cat, tip: string, path: string, words: [string, string] = ['on', 'off']): Row => ({
+    label,
+    cat,
+    tip,
+    value: () => (getPath(ed.globalConfig, path) ? words[0] : words[1]),
+    change: () => ed.updateConfig(setPath(ed.globalConfig, path, !getPath(ed.globalConfig, path))),
+  });
+  /** A number only for the app, one of `steps` (shown with its unit). */
+  const count = (label: string, cat: Cat, tip: string, path: string, steps: number[], unit: (n: number) => string): Row => ({
+    label,
+    cat,
+    tip,
+    value: () => unit(getPath(ed.globalConfig, path) as number),
+    change: (d) => {
+      const v = getPath(ed.globalConfig, path) as number;
+      // (one set in the config file between the steps: to the next one either way)
+      const next = d > 0 ? (steps.find((s) => s > v) ?? steps.at(-1)!) : (steps.findLast((s) => s < v) ?? steps[0]);
+      ed.updateConfig(setPath(ed.globalConfig, path, next));
+    },
+  });
+  const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
 
-  // the app: how it looks and works whatever note is open (no note sets these)
-  const appRows: Row[] = [
+  /** Every setting, by category: a note's (`note`), the substitutions (`subs`), or the app's own (a row). */
+  type Entry = { note: Setting } | { subs: true } | Row;
+  const ENTRIES: Entry[] = [
+    // appearance
+    { note: { key: 'theme', cat: 'look', tip: 'Colour scheme: midnight, phosphor or paper. Define your own under "themes" in the config file.', step: (v, d) => cycle(allThemes(ed.globalConfig), v, d) } },
+    { note: { key: 'fontSize', cat: 'look', tip: 'Font size of the note, in pixels.', step: (v, d) => clamp(v + d, 11, 28) } },
+    { note: { key: 'lineHeight', cat: 'look', tip: 'The space each line of text takes, as a multiple of the text size. Smaller fits more on the screen; larger leaves room to write between the lines.', step: (v, d) => stepBy(v, d, 0.1, 1.4, 3) } },
+    { note: { key: 'pageWidth', cat: 'look', tip: 'Maximum width of the page, in pixels. Wider pages fit more on a line.', step: (v, d) => clamp(v + d * 40, 480, 1600) } },
+    { note: { key: 'fonts.prose', cat: 'look', tip: 'The font for text: the theme’s own, a serif, a sans-serif or a monospace one. Any font installed can be set under "fonts" in the config file.', step: (v, d) => cycle(fontsWith(FONTS.prose, v), v, d) } },
+    { note: { key: 'fonts.mono', cat: 'look', tip: 'The font for code, headings and the interface’s monospace parts. Any font installed can be set under "fonts" in the config file.', step: (v, d) => cycle(fontsWith(FONTS.mono, v), v, d) } },
+    { note: toggle('highlightCode', 'look', 'Colour code blocks by their language: ```py, ```js, ```cpp, ```julia, ```r, ```matlab and more. A theme sets the colours (--code-kw, --code-str, …).') },
+    flag('caret blinks', 'look', 'On: the caret blinks while it rests. Off: it stays solid.', 'ui.caretBlink'),
+    flag('animations', 'look', 'On: menus, panels and drawings slide and fade in. Off: everything appears at once (the system’s "reduce motion" does this too).', 'ui.motion'),
+    // typing
+    { note: toggle('typing.autoMath', 'typing', 'Typing ^ or _ right after a word in text, like x^2 or a_n, turns it into math without typing $ first.') },
+    { note: toggle('typing.pairBrackets', 'typing', 'Typing ( [ { or " adds the closing one after the caret. Typing the closing one steps over it, and Backspace between an empty pair removes both. With text selected, the brackets go around it.') },
+    { note: toggle('typing.pairMarkdown', 'typing', 'Typing ` adds the closing backtick, and enter after ```py adds the closing ``` of the code block. Typing *, _, ` or ~ with text selected puts the marker on both sides of it, so selecting a word and typing ** makes it bold.') },
+    { note: toggle('typing.listShortcuts', 'typing', 'On: typing - , 1. , a) , [ ]  or >  and a space at the start of a line makes a bullet, a numbered item, a box to tick or a quote. Off: they stay as typed (\\theorem and the other commands still work).') },
+    flag('backspace takes back', 'typing', 'On: Backspace right after a substitution (-> made →, x^2 made math) puts back what you typed. Off: Backspace deletes as usual (ctrl+z still takes it back).', 'typing.takeBack'),
+    { subs: true },
+    flag('suggest notes', 'typing', 'Typing [[ in text lists your notes so you can link to one: keep typing to filter, and press enter to pick. A name with no note yet links to a new note.', 'suggestNotes'),
+    flag('suggest sources', 'typing', 'Typing [@ in text lists the sources you can cite: the note’s own and those read from .bib files (\\importbib). Pick one and it’s written out under the note’s References.', 'suggestSources'),
+    // math
+    { note: toggle('typing.latexScripts', 'math', 'LaTeX-style: ^ and _ take the next character or (…) group, so x^2+1 keeps +1 on the line. End with space: everything typed stays in the script until you press space.') },
+    { note: { key: 'formulas.align', cat: 'math', tip: 'Display formulas ($$) centred on the page, or at the left with a small indent, as some books and papers set them.', step: (v) => (v === 'left' ? 'center' : 'left') } },
+    { note: { key: 'formulas.numbers', cat: 'math', tip: 'Where a numbered formula’s number goes: at the right, as in most books, or at the left.', step: (v) => (v === 'left' ? 'right' : 'left') } },
+    // numbering
     {
-      label: 'toolbar',
-      tip: 'The bar along the top with notes, saving, math, drawing, find and PDF. When it’s hidden, everything is still available from the keyboard (F1) and the \\ commands.',
-      value: () => (ed.globalConfig.ui.toolbar ? 'shown' : 'hidden'),
-      change: () => ed.toggleBar('toolbar'),
+      note: {
+        key: 'numbering',
+        cat: 'numbers',
+        tip: 'Through the note: one sequence for the whole note, like (12) and Theorem 7. Within headings: numbering restarts at each # heading, like (2.5) and Theorem 2.3 (\\numberwithin changes it for one note).',
+        step: (v) => (v === 'heading' ? 'through' : 'heading'),
+      },
     },
-    {
-      label: 'toolbar while typing',
-      tip: 'Fades: the toolbar disappears while you type and comes back when the mouse moves. Stays: always there.',
-      value: () => (ed.globalConfig.ui.fadeToolbar ? 'fades' : 'stays'),
-      change: () => ed.updateConfig({ ui: { ...ed.globalConfig.ui, fadeToolbar: !ed.globalConfig.ui.fadeToolbar } }),
-    },
-    {
-      label: 'status bar',
-      tip: 'The bar along the bottom, showing the mode, its shortcuts and the word count. When it’s hidden, messages show briefly in the corner.',
-      value: () => (ed.globalConfig.ui.statusBar ? 'shown' : 'hidden'),
-      change: () => ed.toggleBar('statusBar'),
-    },
-    {
-      label: 'focus mode',
-      tip: 'Focus mode (ctrl+shift+f or \\focus) hides both bars. Fades: the paragraphs you aren’t typing in are faded too. Bars only: just the bars.',
-      value: () => (ed.globalConfig.ui.focusFade ? 'fades' : 'bars only'),
-      change: () => ed.updateConfig({ ui: { ...ed.globalConfig.ui, focusFade: !ed.globalConfig.ui.focusFade } }),
-    },
-    {
-      label: 'screen reader',
-      tip: 'On: a screen reader is told what the caret moves over or lands on as you type (the letter, the word, the whole line, a formula in words) and which command is picked in the palette. Alt+shift+z or \screenreader turns it on or off.',
-      value: () => (ed.globalConfig.ui.screenReader ? 'on' : 'off'),
-      change: () => ed.toggleScreenReader(),
-    },
-    {
-      label: 'pen on the note',
-      tip: 'Draws: putting a pen on the note starts drawing right away, and typing goes back to the text. Off: the pen only draws in drawing mode (ctrl+shift+d or the toolbar pen) and otherwise works like a mouse.',
-      value: () => (ed.globalConfig.sketch.penDraws ? 'draws' : 'off'),
-      change: () => ed.updateConfig({ sketch: { ...ed.globalConfig.sketch, penDraws: !ed.globalConfig.sketch.penDraws } }),
-    },
+    { note: toggle('headings', 'numbers', 'On: headings are numbered 1, 1.1, 1.1.1, kept up to date as you add or remove sections. {-} at the end of a heading leaves that one out (\\numberheadings changes it for one note).') },
+    // drawing & pen
+    { note: toggle('sketch.snap', 'drawing', 'On: shapes in a diagram go to a grid, and a line ending on a box meets its edge. Off: they go where you put them (a line ending on a box still moves with it). Hold Alt while drawing to do the opposite.') },
+    { note: toggle('sketch.join', 'drawing', 'On: a line\'s end snaps to another line\'s end, onto a line or onto a box, and a shape you move snaps to the corners and ends of others. Lines that meet at a point stay joined: drag the point and they all follow. Off, or with ctrl held while dragging, everything goes exactly where you put it. Press s while drawing, or use the ring menu, to switch it.') },
+    flag('pen on the note', 'drawing', 'Draws: putting a pen on the note starts drawing right away, and typing goes back to the text. Off: the pen only draws in drawing mode (ctrl+shift+d or the toolbar pen) and otherwise works like a mouse.', 'sketch.penDraws', ['draws', 'off']),
     {
       label: 'fingers while drawing',
+      cat: 'drawing',
       tip: 'Auto: a finger draws until you use a pen, then it scrolls (and a resting palm is ignored). Draw and scroll always do that.',
       value: () => ed.globalConfig.sketch.touch,
       change: (d) => ed.updateConfig({ sketch: { ...ed.globalConfig.sketch, touch: cycle(['auto', 'draw', 'scroll'] as const, ed.globalConfig.sketch.touch, d) } }),
     },
-    {
-      label: 'scratch out to erase',
-      tip: 'On: scribbling quickly back and forth over a drawing with the pen erases the strokes it covers. A long stroke it only crosses stays, and so does a slow scribble or one over nothing. Off: a scribble is drawn like any other stroke.',
-      value: () => (ed.globalConfig.sketch.scratch ? 'on' : 'off'),
-      change: () => ed.updateConfig({ sketch: { ...ed.globalConfig.sketch, scratch: !ed.globalConfig.sketch.scratch } }),
-    },
+    flag('pen pressure', 'drawing', 'On: pressing harder with the pen draws a thicker line. Off: the pen draws an even line, as a mouse does.', 'sketch.pressure'),
+    flag('hold to straighten', 'drawing', 'On: holding the pen still at the end of a rough line, box, circle or diamond straightens it. Off: what you draw stays as drawn.', 'sketch.straighten'),
+    flag('scratch out to erase', 'drawing', 'On: scribbling quickly back and forth over a drawing with the pen erases the strokes it covers. A long stroke it only crosses stays, and so does a slow scribble or one over nothing. Off: a scribble is drawn like any other stroke.', 'sketch.scratch'),
+    flag('finger taps undo', 'drawing', 'On: tapping two fingers undoes, and three fingers redoes, as in drawing apps. Off: taps do nothing.', 'sketch.fingerTaps'),
+    flag('eraser taps undo', 'drawing', 'On: tapping the pen’s eraser button twice undoes, and each tap after that undoes once more. Off: a tap only goes back to the pen.', 'sketch.eraserTaps'),
     {
       label: 'ring menu…',
+      cat: 'drawing',
       tip: 'What the ring menu holds (a tap of the pen’s side button, or a finger held still), in the order you choose: one ring with nothing selected, one on a graph and one on a selection. Any of the tools, colours, line widths, dashes, fill, snapping, undo and redo, and what can be done to a selection or a graph.',
       act: () => openRing(),
       hint: () => RING_CONTEXTS.map((c) => ringOf(ed.globalConfig.sketch.ring, c.id).length).join(', ') + ' items',
     },
+    // PDF
+    { note: { key: 'pdf.theme', cat: 'pdf', tip: 'The colour theme used for PDFs (\\savepdf, ctrl+p). Paper suits a PDF to print; any theme works.', step: (v, d) => cycle(allThemes(ed.globalConfig), v, d) } },
+    { note: { key: 'pdf.paper', cat: 'pdf', tip: 'The paper size for PDFs and printing.', step: (v) => (v === 'A4' ? 'Letter' : 'A4') } },
+    { note: { key: 'pdf.margin', cat: 'pdf', tip: 'The space round the text on each page of a PDF, in inches (and centimetres).', step: (v, d) => stepBy(v, d, 0.1, 0.3, 1.5) } },
+    // interface
+    { label: 'toolbar', cat: 'ui', tip: 'The bar along the top with notes, saving, math, drawing, find and PDF. When it’s hidden, everything is still available from the keyboard (F1) and the \\ commands.', value: () => (ed.globalConfig.ui.toolbar ? 'shown' : 'hidden'), change: () => ed.toggleBar('toolbar') },
+    flag('toolbar while typing', 'ui', 'Fades: the toolbar disappears while you type and comes back when the mouse moves. Stays: always there.', 'ui.fadeToolbar', ['fades', 'stays']),
+    { label: 'status bar', cat: 'ui', tip: 'The bar along the bottom, showing the mode, its shortcuts and the word count. When it’s hidden, messages show briefly in the corner.', value: () => (ed.globalConfig.ui.statusBar ? 'shown' : 'hidden'), change: () => ed.toggleBar('statusBar') },
+    flag('focus mode', 'ui', 'Focus mode (ctrl+shift+f or \\focus) hides both bars. Fades: the paragraphs you aren’t typing in are faded too. Bars only: just the bars.', 'ui.focusFade', ['fades', 'bars only']),
+    flag('show tips', 'ui', 'Now and then, a short tip in the status bar about a faster way to do what you just did. Each tip shows at most twice.', 'tips'),
+    flag('remember commands', 'ui', 'The \\ palette lists your most-used and recent commands first. \\forget clears this history.', 'rememberCommands'),
     {
-      label: 'remember commands',
-      tip: 'The \\ palette lists your most-used and recent commands first. \\forget clears this history.',
-      value: () => (ed.globalConfig.rememberCommands ? 'on' : 'off'),
-      change: () => ed.updateConfig({ rememberCommands: !ed.globalConfig.rememberCommands }),
+      label: 'screen reader',
+      cat: 'ui',
+      tip: 'On: a screen reader is told what the caret moves over or lands on as you type (the letter, the word, the whole line, a formula in words) and which command is picked in the palette. Alt+shift+z or \\screenreader turns it on or off.',
+      value: () => (ed.globalConfig.ui.screenReader ? 'on' : 'off'),
+      change: () => ed.toggleScreenReader(),
     },
-    {
-      label: 'suggest notes',
-      tip: 'Typing [[ in text lists your notes so you can link to one: keep typing to filter, and press enter to pick. A name with no note yet links to a new note.',
-      value: () => (ed.globalConfig.suggestNotes ? 'on' : 'off'),
-      change: () => ed.updateConfig({ suggestNotes: !ed.globalConfig.suggestNotes }),
-    },
-    {
-      label: 'suggest sources',
-      tip: 'Typing [@ in text lists the sources you can cite: the note’s own and those read from .bib files (\\importbib). Pick one and it’s written out under the note’s References.',
-      value: () => (ed.globalConfig.suggestSources ? 'on' : 'off'),
-      change: () => ed.updateConfig({ suggestSources: !ed.globalConfig.suggestSources }),
-    },
-    { label: 'show tips', tip: 'Now and then, a short tip in the status bar about a faster way to do what you just did. Each tip shows at most twice.', value: () => (ed.globalConfig.tips ? 'on' : 'off'), change: () => ed.updateConfig({ tips: !ed.globalConfig.tips }) },
-    { label: 'edit config file…', tip: 'All settings as JSON, including custom themes and extra CSS.', act: () => openEditor(), hint: 'themes, css' },
+    // notes & files
+    count('save a version every', 'files', 'While you edit a note, a past version is kept this often, to look back at or restore in note history (\\history).', 'files.historyMinutes', [1, 2, 5, 10, 15, 30, 60], (n) => plural(n, 'minute')),
+    count('keep deleted notes', 'files', 'How long a deleted note stays in "recently deleted" (in the file menu) before it’s gone for good.', 'files.keepDeletedDays', [1, 7, 14, 30, 60, 90, 180, 365], (n) => plural(n, 'day')),
+    count('recent notes', 'files', 'How many notes the recent list (the file menu’s "recent") holds.', 'files.recent', [5, 10, 15, 20, 30], (n) => `${n}`),
+    // advanced
+    { label: 'edit config file…', cat: 'advanced', tip: 'All settings as JSON, including custom themes, fonts, templates and extra CSS.', act: () => openEditor(), hint: 'themes, css' },
     ...(isDesktop()
-      ? [{ label: 'open config in external editor', tip: 'Open the config file in your default editor. Changes apply when you come back to notex.', act: async () => { const p = await openConfigExternally(); if (p) ed.flash(`opened ${p}`); }, hint: '' } as Row]
+      ? [{ label: 'open config in external editor', cat: 'advanced', tip: 'Open the config file in your default editor. Changes apply when you come back to notex.', act: async () => { const p = await openConfigExternally(); if (p) ed.flash(`opened ${p}`); }, hint: '' } as Row]
       : []),
   ];
 
+  // the app: every setting; a note's as set for all notes (a note may set its own)
+  const appRows: Row[] = ENTRIES.map((e): Row =>
+    'note' in e
+      ? {
+          label: NOTE_LABEL[e.note.key],
+          cat: e.note.cat,
+          tip: `${e.note.tip} A note can set its own (the "this note" tab).`,
+          value: () => showSetting(e.note.key, getPath(ed.globalConfig, e.note.key)),
+          change: (d) => ed.updateConfig(setPath(ed.globalConfig, e.note.key, e.note.step(getPath(ed.globalConfig, e.note.key), d))),
+        }
+      : 'subs' in e
+        ? subsRow(false)
+        : e,
+  );
+
   // this note: each setting the note's own (kept in it, undone as an edit), or as for all notes
   const own = (s: Setting) => getPath(ed.doc.settings, s.key);
-  const noteRows: Row[] = SETTINGS.map((s) => ({
-    label: NOTE_LABEL[s.key],
-    tip: `${s.tip} Set here, it's this note's own; del resets it to the all-notes setting.`,
-    value: () => showSetting(s.key, getPath(ed.config, s.key)),
-    own: () => own(s) !== undefined,
-    change: (d) => ed.setNoteSetting(s.key, s.step(getPath(ed.config, s.key), d)),
-    reset: () => own(s) !== undefined && ed.setNoteSetting(s.key, undefined),
-  }));
-  noteRows.push(subsRow(true));
+  const noteRows: Row[] = ENTRIES.flatMap((e): Row[] =>
+    'note' in e
+      ? [
+          {
+            label: NOTE_LABEL[e.note.key],
+            cat: e.note.cat,
+            tip: `${e.note.tip} Set here, it's this note's own; del resets it to the setting for all notes.`,
+            value: () => showSetting(e.note.key, getPath(ed.config, e.note.key)),
+            own: () => own(e.note) !== undefined,
+            change: (d) => ed.setNoteSetting(e.note.key, e.note.step(getPath(ed.config, e.note.key), d)),
+            reset: () => own(e.note) !== undefined && ed.setNoteSetting(e.note.key, undefined),
+          },
+        ]
+      : 'subs' in e
+        ? [subsRow(true)]
+        : [],
+  );
   const TABS = [
     { id: 'app', name: 'app', rows: appRows },
-    { id: 'all', name: 'all notes', rows: allRows },
     { id: 'note', name: 'this note', rows: noteRows },
   ] as const;
-  const rows = $derived(TABS.find((t) => t.id === ed.settingsTab)!.rows);
+
+  // ── finding a setting: what's typed matches its name, its category or what it does ──
+  let query = $state('');
+  let searchEl: HTMLInputElement | undefined = $state();
+  const words = $derived(query.toLowerCase().split(/\s+/).filter(Boolean));
+  const matches = (r: Row) => {
+    const hay = `${r.label} ${CATS.find((c) => c.id === r.cat)!.name} ${r.tip}`.toLowerCase();
+    return words.every((w) => hay.includes(w));
+  };
+  const rows = $derived(TABS.find((t) => t.id === ed.settingsTab)!.rows.filter(matches));
+  /** The categories with a row shown, each with where its first row is. */
+  const cats = $derived(CATS.flatMap((c) => {
+    const at = rows.findIndex((r) => r.cat === c.id);
+    return at < 0 ? [] : [{ ...c, at }];
+  }));
 
   let sel = $state(0);
   let text = $state('');
@@ -239,7 +296,7 @@
 
   /** Substitutions for all notes, or this note's own. */
   function showSubsFor(note: boolean) {
-    ed.settingsTab = note ? 'note' : 'all';
+    ed.settingsTab = note ? 'note' : 'app';
     editing = null;
     subSel = Math.min(subSel, subCount - 1);
   }
@@ -408,12 +465,15 @@
   }
 
   let panel: HTMLDivElement | undefined = $state();
+  /** The settings' list (it scrolls by itself, beside the categories). */
+  let list: HTMLDivElement | undefined = $state();
   /** The row chosen with the keys, scrolled into sight (the first: the top, its heading too). */
   async function reveal() {
     await tick();
-    const row = panel?.querySelector<HTMLElement>('.row.sel');
-    if (!row || !panel) return;
-    if (row === panel.querySelector('.row')) panel.scrollTop = 0;
+    const box = ed.settingsView === 'main' && list ? list : panel;
+    const row = box?.querySelector<HTMLElement>('.row.sel');
+    if (!row || !box) return;
+    if (row === box.querySelector('.row')) box.scrollTop = 0;
     else row.scrollIntoView({ block: 'nearest' });
   }
 
@@ -427,27 +487,66 @@
     reveal();
     if (ed.settingsView === 'subs') return subsKey(e);
     if (ed.settingsView === 'ring') return ringKey(e);
-    const r = rows[sel];
+    const r = rows[Math.min(sel, rows.length - 1)];
+    // (letters find a setting; with something typed, space and backspace edit it too)
+    if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey && (e.key !== ' ' || query)) return typeQuery(e);
+    if (e.key === 'Backspace' && query) return typeQuery(e);
     switch (e.key) {
-      case 'Escape': close(); break;
-      case 'ArrowDown': sel = (sel + 1) % rows.length; break;
-      case 'ArrowUp': sel = (sel - 1 + rows.length) % rows.length; break;
-      case 'ArrowLeft': r.change?.(-1); break;
-      case 'ArrowRight': r.change?.(1); break;
-      case 'Enter': case ' ': r.act ? r.act() : r.change?.(1); break;
-      case 'Delete': case 'Backspace': r.reset?.(); break;
+      case 'Escape': if (query) setQuery(''); else close(); break;
+      case 'ArrowDown': if (e.ctrlKey) toCat(1); else sel = (sel + 1) % rows.length; break;
+      case 'ArrowUp': if (e.ctrlKey) toCat(-1); else sel = (sel - 1 + rows.length) % rows.length; break;
+      case 'PageDown': toCat(1); break;
+      case 'PageUp': toCat(-1); break;
+      case 'ArrowLeft': r?.change?.(-1); break;
+      case 'ArrowRight': r?.change?.(1); break;
+      case 'Enter': case ' ': if (r) r.act ? r.act() : r.change?.(1); break;
+      case 'Delete': case 'Backspace': r?.reset?.(); break;
       case 'Tab': showTab(nextTab(e.shiftKey ? -1 : 1)); break;
       default: return;
     }
     e.preventDefault();
   }
 
+  /** A key for the search field (wherever the focus is): it goes there and does as it would. */
+  function typeQuery(e: KeyboardEvent) {
+    if (document.activeElement === searchEl) return;
+    e.preventDefault();
+    setQuery(e.key === 'Backspace' ? query.slice(0, -1) : query + e.key);
+    searchEl?.focus();
+  }
+
+  function setQuery(q: string) {
+    query = q;
+    sel = 0;
+  }
+
+  /** The category the chosen row is in. */
+  const catNow = $derived(rows[Math.min(sel, rows.length - 1)]?.cat);
+
+  /** To a category: its first row chosen, and its heading at the top. */
+  function showCat(id: Cat) {
+    const c = cats.find((x) => x.id === id);
+    if (!c) return;
+    sel = c.at;
+    tick().then(() => list?.querySelector<HTMLElement>(`[data-cat="${id}"]`)?.scrollIntoView({ block: 'start' }));
+  }
+
+  /** The next category (or the one before). */
+  function toCat(d: 1 | -1) {
+    const i = cats.findIndex((c) => c.id === catNow);
+    const c = cats[clamp(i + d, 0, cats.length - 1)];
+    if (c) showCat(c.id);
+  }
+
   /** The tab after this one (or before it), round. */
   const nextTab = (d: 1 | -1) => cycle(TABS.map((t) => t.id), ed.settingsTab, d);
 
   function showTab(t: (typeof TABS)[number]['id']) {
+    // (in the same category, if this tab has it)
+    const c = catNow;
     ed.settingsTab = t;
-    sel = Math.min(sel, rows.length - 1);
+    const at = rows.findIndex((r) => r.cat === c);
+    sel = at >= 0 ? at : Math.min(sel, rows.length - 1);
   }
 
   onMount(() => {
@@ -459,7 +558,7 @@
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 <div class="scrim" onmousedown={(e) => e.target === e.currentTarget && close()}>
-  <div class="panel" bind:this={panel} role="dialog" aria-modal="true" aria-label="settings" class:wide={ed.settingsEditing} class:mid={!ed.settingsEditing && ed.settingsView === 'subs'} transition:fly={{ y: 8, duration: 180, easing: cubicOut }}>
+  <div class="panel" bind:this={panel} role="dialog" aria-modal="true" aria-label="settings" class:wide={ed.settingsEditing} class:mid={!ed.settingsEditing && ed.settingsView === 'subs'} class:main={!ed.settingsEditing && ed.settingsView === 'main'} transition:fly={{ y: 8, duration: 180, easing: cubicOut }}>
     {#if ed.settingsEditing}
       <div class="title">config</div>
       <textarea bind:this={area} bind:value={text} spellcheck="false"></textarea>
@@ -507,7 +606,7 @@
         <button class="back" onclick={() => (ed.settingsView = 'main')} data-tip="back to settings" aria-label="back to settings">‹</button>
         substitutions
         <span class="tab-row" role="tablist">
-          <button role="tab" class="tab" class:on={!forNoteOnly} aria-selected={!forNoteOnly} data-tip="Substitutions in every note" onclick={() => showSubsFor(false)}>all notes</button>
+          <button role="tab" class="tab" class:on={!forNoteOnly} aria-selected={!forNoteOnly} data-tip="Substitutions in every note" onclick={() => showSubsFor(false)}>app</button>
           <button role="tab" class="tab" class:on={forNoteOnly} aria-selected={forNoteOnly} data-tip="Substitutions in this note only, saved with it" onclick={() => showSubsFor(true)}>this note</button>
         </span>
       </div>
@@ -561,9 +660,9 @@
       </div>
       {#if formError}<div class="error inset" transition:fly={{ y: -4, duration: 150 }}>{formError}</div>{/if}
       <div class="foot" class:hidden={ed.input === 'mouse'}>
-        {#if subSel < SUB_GROUPS.length}↑↓ choose · ←→ switch{#if forNoteOnly} · del same as all notes{/if} · a add · tab {forNoteOnly ? 'all notes' : 'this note'} · esc back
-        {:else if subSel < subCount - 1 && forNoteOnly && !mine[subSel - SUB_GROUPS.length]?.own}↑↓ choose · ←→ switch · ⏎ change here · tab all notes · esc back
-        {:else if subSel < subCount - 1}↑↓ choose · ⏎ edit · del remove · tab {forNoteOnly ? 'all notes' : 'this note'} · esc back
+        {#if subSel < SUB_GROUPS.length}↑↓ choose · ←→ switch{#if forNoteOnly} · del same as all notes{/if} · a add · tab {forNoteOnly ? 'app' : 'this note'} · esc back
+        {:else if subSel < subCount - 1 && forNoteOnly && !mine[subSel - SUB_GROUPS.length]?.own}↑↓ choose · ←→ switch · ⏎ change here · tab app · esc back
+        {:else if subSel < subCount - 1}↑↓ choose · ⏎ edit · del remove · tab {forNoteOnly ? 'app' : 'this note'} · esc back
         {:else}⏎ add · esc done{/if}
       </div>
     {:else}
@@ -574,25 +673,37 @@
             <button role="tab" class="tab" class:on={ed.settingsTab === t.id} aria-selected={ed.settingsTab === t.id} onclick={() => showTab(t.id)}>{t.name}</button>
           {/each}
         </span>
+        <input class="search" bind:this={searchEl} value={query} oninput={(e) => setQuery(e.currentTarget.value)} placeholder="find a setting" aria-label="find a setting" spellcheck="false" />
       </div>
       {#if ed.settingsTab === 'note'}<div class="intro">Settings changed here apply only to this note and are saved with it. Faded ones are the same as all notes.</div>{/if}
-      {#each rows as r, i}
-        {#if r.section}<div class="section">{r.section}</div>{/if}
-        <div class="row" class:sel={i === sel} data-tip={r.tip} onmousemove={(e) => mouseMoved(e) && (sel = i)} onclick={() => (r.act ? r.act() : r.change?.(1))}>
-          <span class="label">{r.label}</span>
-          {#if r.value}
-            <span class="value" class:inherited={r.own && !r.own()}>
-              {#if r.own?.()}<button class="reset" tabindex="-1" data-tip="use the setting for all notes" aria-label="use the setting for all notes" onclick={(e) => { e.stopPropagation(); r.reset?.(); }}>↺</button>{/if}
-              <button tabindex="-1" aria-label="{r.label}: previous" onclick={(e) => { e.stopPropagation(); r.change?.(-1); }}>‹</button>
-              {r.value()}
-              <button tabindex="-1" aria-label="{r.label}: next" onclick={(e) => { e.stopPropagation(); r.change?.(1); }}>›</button>
-            </span>
+      <div class="body">
+        <nav class="cats" aria-label="categories">
+          {#each cats as c (c.id)}
+            <button class="cat" class:on={c.id === catNow} tabindex="-1" onclick={() => showCat(c.id)}>{c.name}</button>
+          {/each}
+        </nav>
+        <div class="list" bind:this={list}>
+          {#each rows as r, i}
+            {#if i === 0 || rows[i - 1].cat !== r.cat}<div class="section" data-cat={r.cat}>{CATS.find((c) => c.id === r.cat)!.name}</div>{/if}
+            <div class="row" class:sel={i === sel} data-tip={r.tip} onmousemove={(e) => mouseMoved(e) && (sel = i)} onclick={() => (r.act ? r.act() : r.change?.(1))}>
+              <span class="label">{r.label}</span>
+              {#if r.value}
+                <span class="value" class:inherited={r.own && !r.own()}>
+                  {#if r.own?.()}<button class="reset" tabindex="-1" data-tip="use the setting for all notes" aria-label="use the setting for all notes" onclick={(e) => { e.stopPropagation(); r.reset?.(); }}>↺</button>{/if}
+                  <button tabindex="-1" aria-label="{r.label}: previous" onclick={(e) => { e.stopPropagation(); r.change?.(-1); }}>‹</button>
+                  {r.value()}
+                  <button tabindex="-1" aria-label="{r.label}: next" onclick={(e) => { e.stopPropagation(); r.change?.(1); }}>›</button>
+                </span>
+              {:else}
+                <span class="hint">{typeof r.hint === 'function' ? r.hint() : r.hint} {ed.input === 'mouse' ? '›' : '⏎'}</span>
+              {/if}
+            </div>
           {:else}
-            <span class="hint">{typeof r.hint === 'function' ? r.hint() : r.hint} {ed.input === 'mouse' ? '›' : '⏎'}</span>
-          {/if}
+            <div class="none">no setting matches “{query}”</div>
+          {/each}
         </div>
-      {/each}
-      <div class="foot" class:hidden={ed.input === 'mouse'}>↑↓ choose · ←→ change{#if ed.settingsTab === 'note'} · del same as all notes{/if} · tab {TABS.find((t) => t.id === nextTab(1))!.name} · esc close</div>
+      </div>
+      <div class="foot" class:hidden={ed.input === 'mouse'}>↑↓ choose · ←→ change{#if ed.settingsTab === 'note'} · del same as all notes{/if} · pgup pgdn category · type to find · tab {TABS.find((t) => t.id === nextTab(1))!.name} · esc close</div>
     {/if}
   </div>
 </div>
@@ -622,6 +733,65 @@
     transition: width 220ms cubic-bezier(0.2, 0.9, 0.3, 1);
   }
   .panel.mid { width: min(600px, 94vw); }
+  /* the settings themselves: the categories at the left, the list beside them scrolling by itself */
+  .panel.main {
+    width: min(780px, 94vw);
+    height: min(640px, 88vh);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .body { flex: 1; min-height: 0; display: flex; }
+  .cats {
+    flex: none;
+    width: 150px;
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    padding: 4px 8px 0 10px;
+    border-right: 1px solid var(--border);
+    overflow-y: auto;
+  }
+  .cat {
+    background: none;
+    border: none;
+    border-left: 2px solid transparent;
+    color: var(--muted);
+    font: inherit;
+    text-align: left;
+    padding: 4px 8px;
+    cursor: pointer;
+    border-radius: 0 4px 4px 0;
+  }
+  .cat:hover { color: var(--accent); }
+  .cat.on { color: var(--fg); border-left-color: var(--accent); background: var(--sel-bg); }
+  .list { flex: 1; min-width: 0; overflow-y: auto; padding-bottom: 8px; }
+  .list .section:first-child { padding-top: 4px; }
+  .none { color: var(--muted); padding: 10px 18px; }
+  .search {
+    margin-left: auto;
+    width: 19ch;
+    min-width: 0;
+    background: var(--bg);
+    color: var(--fg);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 2px 8px;
+    font: inherit;
+    font-size: 12px;
+    font-weight: 400;
+    outline: none;
+  }
+  .search:focus { border-color: var(--accent); }
+  .search::placeholder { color: var(--muted); opacity: 0.7; }
+  /* a narrow window: the categories in a row over the list */
+  @media (max-width: 600px) {
+    .body { flex-direction: column; }
+    .cats { width: auto; flex-direction: row; overflow-x: auto; border-right: none; border-bottom: 1px solid var(--border); padding: 0 10px 6px; }
+    .cat { white-space: nowrap; border-left: none; border-bottom: 2px solid transparent; border-radius: 4px 4px 0 0; }
+    .cat.on { border-bottom-color: var(--accent); }
+    .search { width: auto; flex: 1; min-width: 6ch; }
+  }
   .panel.wide {
     width: min(760px, 94vw);
     padding: 16px 16px 12px;
@@ -734,7 +904,7 @@
     cursor: pointer;
   }
   .save:hover { border-color: var(--accent); color: var(--accent); }
-  .value { display: flex; align-items: center; gap: 8px; }
+  .value { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
   .value button {
     background: none;
     border: none;

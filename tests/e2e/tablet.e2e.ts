@@ -376,6 +376,10 @@ test('two fingers tapped together undo, three redo', async ({ page }) => {
   expect(await text(page)).not.toBe(before);
   await tap(3);
   expect(await text(page)).toBe(before);
+  // "finger taps undo" off: taps do nothing
+  await ed(page, (e) => e.updateConfig({ sketch: { ...e.globalConfig.sketch, fingerTaps: false } }));
+  await tap(2);
+  expect(await text(page)).toBe(before);
 });
 
 test('a selection made with a pen has a ⋯ beside it, which opens what can be done to it', async ({ page }) => {

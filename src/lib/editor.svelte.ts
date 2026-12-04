@@ -479,7 +479,7 @@ export class Editor {
   get settingsView() { return this.ws.settingsView; }
   set settingsView(v: 'main' | 'subs' | 'ring') { this.ws.settingsView = v; }
   get settingsTab() { return this.ws.settingsTab; }
-  set settingsTab(v: 'app' | 'all' | 'note') { this.ws.settingsTab = v; }
+  set settingsTab(v: 'app' | 'note') { this.ws.settingsTab = v; }
   get showNotes() { return this.ws.showNotes; }
   set showNotes(v: boolean) { this.ws.showNotes = v; }
   get focus() { return this.ws.focus; }
@@ -902,7 +902,7 @@ export class Editor {
     this.derive(0, Infinity);
     this.file = file;
     // (for the files menu's recent notes)
-    rememberRecent({ ...(file.id ? { id: file.id } : file.path ? { path: file.path } : {}), name: file.name });
+    rememberRecent({ ...(file.id ? { id: file.id } : file.path ? { path: file.path } : {}), name: file.name }, this.config.files.recent);
     this.handle = handle;
     this.dirty = false;
     // nothing to autosave until it's edited; the session backup is written when idle
@@ -1757,7 +1757,7 @@ export class Editor {
           this.deleteSelection();
           return true;
         }
-        if (k === 'Backspace' && this.takeBackNow()) return true;
+        if (k === 'Backspace' && this.config.typing.takeBack && this.takeBackNow()) return true;
         if (this.o === 0 && this.imageEdge(-1)) return true;
         if (k === 'C-Backspace' && this.o > 0) {
           const p = this.wordPos(-1);
@@ -2003,7 +2003,7 @@ export class Editor {
       let j = at + 2;
       while (blocks[j]?.kind === 'code') j++;
       const closed = blocks[j]?.kind === 'fence' && blocks[j].lang === undefined;
-      if (!closed) blocks.splice(at + 2, 0, block(chars('```')));
+      if (!closed && this.config.typing.pairMarkdown) blocks.splice(at + 2, 0, block(chars('```')));
     }
     this.b++;
     this.o = lead;
@@ -2406,7 +2406,7 @@ export class Editor {
 
   /** `- `, `1. `, `[ ] `, `> ` at a line's start: a list item, a box to tick, a quote; true if one was made. */
   private markdownShortcut(): boolean {
-    if (this.noteEd.note) return false; // (a note is no heading or list)
+    if (this.noteEd.note || !this.config.typing.listShortcuts) return false; // (a note is no heading or list)
     const blk = this.blk;
     const typed = blk.items.slice(0, this.o).map((i) => (i.t === 'c' ? i.ch : '\0')).join('');
     const listable = blk.kind === 'p' || isListKind(blk.kind);

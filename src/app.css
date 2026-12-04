@@ -147,3 +147,13 @@ body {
     scroll-behavior: auto !important;
   }
 }
+
+/* Animations off in settings: no sliding or fading (a blinking caret, or a sign that something
+   is busy, still moves; config.ts stops Svelte's transitions too). */
+html.nx-still *,
+html.nx-still *::before,
+html.nx-still *::after {
+  transition-duration: 0s !important;
+  transition-delay: 0s !important;
+  scroll-behavior: auto !important;
+}

@@ -16,6 +16,11 @@ import { plainText, round } from '../editor.svelte';
 export class Paper {
   constructor(private ed: Editor) {}
 
+  /** The margin round the text on paper, in inches (the setting "PDF margins"). */
+  private get margin() {
+    return Math.min(2, Math.max(0.2, this.ed.config.pdf.margin || C.PAPER_MARGIN));
+  }
+
   /** Laid out for paper (see beginPrint); the screen shows a veil meanwhile. */
   printing = $state(false);
   /**
@@ -40,15 +45,15 @@ export class Paper {
     const page = this.ed.page;
     const c = this.ed.config;
     const paper = C.PAPERS[c.pdf.paper] ?? C.PAPERS.A4;
-    const height = (paper.h - 2 * C.PAPER_MARGIN) * 96;
+    const height = (paper.h - 2 * this.margin) * 96;
     const theme = C.allThemes(c).includes(c.pdf.theme) ? c.pdf.theme : c.theme;
-    const pageWidth = Math.floor((paper.w - 2 * C.PAPER_MARGIN) * 96);
+    const pageWidth = Math.floor((paper.w - 2 * this.margin) * 96);
     C.applyConfig({ ...c, theme, pageWidth });
     const root = document.documentElement;
     root.classList.add('nx-print');
     // the theme's background over the whole sheet, margins too
     const bg = getComputedStyle(root).getPropertyValue('--bg').trim();
-    C.applyConfig({ ...c, theme, pageWidth }, `@page { size: ${paper.w}in ${paper.h}in; margin: ${C.PAPER_MARGIN}in; background: ${bg}; }`);
+    C.applyConfig({ ...c, theme, pageWidth }, `@page { size: ${paper.w}in ${paper.h}in; margin: ${this.margin}in; background: ${bg}; }`);
     const cull = this.ed.pageLayout.cullScreens;
     this.ed.pageLayout.cullScreens = Infinity;
     this.printing = true;
@@ -141,7 +146,7 @@ export class Paper {
     try {
       // (3D graphs drawn again in the PDF's theme first)
       await settled3d();
-      await F.savePdf(path, C.PAPERS[this.ed.config.pdf.paper] ?? C.PAPERS.A4, C.PAPER_MARGIN);
+      await F.savePdf(path, C.PAPERS[this.ed.config.pdf.paper] ?? C.PAPERS.A4, this.margin);
       this.ed.flash(`saved ${path.split(/[\\/]/).pop()}`);
     } catch (e) {
       this.ed.flash(`could not save the PDF: ${e}`);
@@ -257,12 +262,12 @@ export class Paper {
     try {
       const paper = C.PAPERS[this.ed.config.pdf.paper] ?? C.PAPERS.A4;
       const bg = hexColour(getComputedStyle(document.documentElement).getPropertyValue('--bg').trim() || '#ffffff');
-      const making = (this.pdfMaking = { count: 0, drawing: [], pictures: [], paper: paper.w / paper.h, margin: C.PAPER_MARGIN / paper.w, bg, theme });
+      const making = (this.pdfMaking = { count: 0, drawing: [], pictures: [], paper: paper.w / paper.h, margin: this.margin / paper.w, bg, theme });
       // (3D graphs drawn again in the PDF's theme first)
       await settled3d();
       const blob = await pdfOf(
         this.ed.page,
-        { w: paper.w, h: paper.h, margin: C.PAPER_MARGIN, textHeight: (paper.h - 2 * C.PAPER_MARGIN) * 96, bg },
+        { w: paper.w, h: paper.h, margin: this.margin, textHeight: (paper.h - 2 * this.margin) * 96, bg },
         {
           progress: (p) => {
             const m = this.pdfMaking ?? making;

@@ -98,14 +98,17 @@ Firefox), Ctrl+S saves the current note as a single file instead.
 
 ## Configuration
 
-Press **Ctrl+,** to open the settings. Everything there is also stored in a config file
-(`config.json` in the app's config folder on desktop), which you can edit directly:
+Press **Ctrl+,** to open the settings. They're sorted into categories (appearance, typing,
+math, numbering, drawing and pen, PDF, interface, notes and files) in a sidebar, and typing
+finds one by name. Everything there is also stored in a config file (`config.json` in the
+app's config folder on desktop), which you can edit directly:
 
 ```jsonc
 {
   "theme": "midnight",                  // midnight, phosphor, paper, or your own
   "fontSize": 16,
-  "fonts": { "prose": "", "mono": "" },
+  "lineHeight": 2.1,
+  "fonts": { "prose": "Georgia, serif", "mono": "" },   // any installed font
   "snippets": {
     "math": { "norm": "\\left\\| # \\right\\|" },   // # marks where the cursor goes
     "text": { "->": "→" }
@@ -117,7 +120,9 @@ Press **Ctrl+,** to open the settings. Everything there is also stored in a conf
 }
 ```
 
-Some settings, such as numbering and theme, can also be set for a single note.
+Settings for how a note looks and reads (theme, text size, line spacing, fonts, numbering,
+display formulas, substitutions, PDF paper and margins…) can also be set for a single note,
+in the "this note" tab. They're saved with the note.
 
 ## Development
 

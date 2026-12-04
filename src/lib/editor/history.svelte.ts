@@ -8,8 +8,6 @@ import { toLatex } from '../math/latex';
 import { uid, type Doc } from '../model';
 import type { Editor } from '../editor.svelte';
 
-/** A version at most this often while a note's edited (ms). */
-const EVERY = 5 * 60_000;
 
 /** A note's words, for telling its versions apart. */
 const wordsOf = (doc: Doc) => doc.blocks.reduce((n, b) => n + (b.items.map((it) => (it.t === 'c' ? it.ch : ' x ')).join('').match(/\S+/g)?.length ?? 0), 0);
@@ -45,6 +43,8 @@ export class NoteHistory {
    */
   async keep(soon = true) {
     if (typeof indexedDB === 'undefined') return;
+    // (a version at most this often while a note's edited: the setting "save a version every")
+    const EVERY = this.ed.config.files.historyMinutes * 60_000;
     try {
       const key = this.key(), now = Date.now();
       // (one kept only minutes ago: nothing to do, not even to write the note out)

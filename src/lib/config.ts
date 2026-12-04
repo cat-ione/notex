@@ -15,7 +15,12 @@ export type Config = {
   theme: string;
   fontSize: number;
   pageWidth: number;
+  /** The space a line of text takes, as a multiple of the text size. */
+  lineHeight: number;
+  /** The fonts for prose and for code (a CSS font list; empty: the theme's). */
   fonts: { prose: string; mono: string };
+  /** Display formulas: centred or at the left (indented), and their numbers at the right or the left. */
+  formulas: { align: 'center' | 'left'; numbers: 'right' | 'left' };
   /**
    * Your own substitutions, made as you type their trigger (they win over the built-in ones).
    * math: trigger → LaTeX (`#` marks where the caret goes).
@@ -39,11 +44,15 @@ export type Config = {
     pairBrackets: boolean;
     /** Text: `` ` `` types a pair; `*`, `_`, `` ` `` and `~` typed over a selection go around it. */
     pairMarkdown: boolean;
+    /** Text: `- `, `1. `, `[ ] ` and `> ` at a line's start make a list item, a box to tick, a quote. */
+    listShortcuts: boolean;
+    /** Backspace right after a substitution (or x^2 made math) puts back what was typed. */
+    takeBack: boolean;
     /** Built-in math substitutions, by group (see SUB_GROUPS): `alpha` → α only if `greek` is on. */
     substitutions: Record<string, boolean>;
   };
-  /** PDFs and printing: the theme the page is printed in, and the paper size. */
-  pdf: { theme: string; paper: Paper };
+  /** PDFs and printing: the theme the page is printed in, the paper size, and the margin round the text (inches). */
+  pdf: { theme: string; paper: Paper; margin: number };
   /** Colour code blocks by their language (```py, ```cpp …); the colours are --code-* in a theme. */
   highlightCode: boolean;
   /** The palette puts the commands you pick most (and lately) first. */
@@ -56,18 +65,30 @@ export type Config = {
    * The bars around the page: the toolbar (and whether it fades while you type) and the status
    * bar; and whether focus mode (ctrl+shift+f) fades the paragraphs but the one being typed in.
    */
-  ui: { toolbar: boolean; fadeToolbar: boolean; statusBar: boolean; focusFade: boolean; screenReader: boolean };
+  ui: { toolbar: boolean; fadeToolbar: boolean; statusBar: boolean; focusFade: boolean; screenReader: boolean; caretBlink: boolean; motion: boolean };
   /**
    * Drawing: a pen put on the note draws on it (else only while drawing, ctrl+shift+d);
    * a finger draws (`draw`), scrolls (`scroll`), or draws until a pen has been used (`auto`).
    * `scratch`: a stroke scratched back and forth over a drawing erases what it goes over.
+   * `straighten`: the pen held still at a stroke's end makes it a straight line, box or circle.
+   * `pressure`: how hard the pen presses sets the width of its line.
+   * `fingerTaps`: two fingers tapped undo, three redo. `eraserTaps`: the pen's eraser button
+   * tapped twice undoes.
    */
   /**
    * `snap`: in diagrams, to the grid, and a line's end to a box's edge (alt: the other way).
    * `join`: lines and shapes snap to other shapes, and lines meeting at a point move together there (ctrl: not).
    * `ring`: what the ring menu holds in each place it opens, in order (see sketch/ring.ts).
    */
-  sketch: { penDraws: boolean; touch: 'auto' | 'draw' | 'scroll'; scratch: boolean; snap: boolean; join: boolean; ring: Record<RingContext, string[]> };
+  sketch: {
+    penDraws: boolean; touch: 'auto' | 'draw' | 'scroll'; scratch: boolean; straighten: boolean; pressure: boolean; fingerTaps: boolean; eraserTaps: boolean;
+    snap: boolean; join: boolean; ring: Record<RingContext, string[]>;
+  };
+  /**
+   * Notes kept: a past version saved every `historyMinutes` while editing, deleted notes kept
+   * `keepDeletedDays`, and how many notes the recent list holds.
+   */
+  files: { historyMinutes: number; keepDeletedDays: number; recent: number };
   /**
    * Numbers: formulas and numbered boxes counted `through` the note or again within each #
    * heading (`heading`: (2.5), Theorem 2.3); `headings`: headings numbered, 1 and 1.1.
@@ -87,7 +108,9 @@ export const DEFAULT_CONFIG: Config = {
   theme: 'midnight',
   fontSize: 16,
   pageWidth: 820,
+  lineHeight: 2.1,
   fonts: { prose: '', mono: '' },
+  formulas: { align: 'center', numbers: 'right' },
   snippets: {
     math: {},
     text: {
@@ -105,14 +128,15 @@ export const DEFAULT_CONFIG: Config = {
   },
   css: '',
   tips: true,
-  typing: { latexScripts: true, autoMath: true, pairBrackets: true, pairMarkdown: true, substitutions: { ...SUB_DEFAULTS } },
-  pdf: { theme: 'paper', paper: 'A4' },
-  ui: { toolbar: true, fadeToolbar: true, statusBar: true, focusFade: true, screenReader: false },
+  typing: { latexScripts: true, autoMath: true, pairBrackets: true, pairMarkdown: true, listShortcuts: true, takeBack: true, substitutions: { ...SUB_DEFAULTS } },
+  pdf: { theme: 'paper', paper: 'A4', margin: PAPER_MARGIN },
+  ui: { toolbar: true, fadeToolbar: true, statusBar: true, focusFade: true, screenReader: false, caretBlink: true, motion: true },
   highlightCode: true,
   rememberCommands: true,
   suggestNotes: true,
   suggestSources: true,
-  sketch: { penDraws: true, touch: 'auto', scratch: true, snap: false, join: true, ring: { tools: [...DEFAULT_RINGS.tools], graph: [...DEFAULT_RINGS.graph], selection: [...DEFAULT_RINGS.selection] } },
+  files: { historyMinutes: 5, keepDeletedDays: 30, recent: 10 },
+  sketch: { penDraws: true, touch: 'auto', scratch: true, straighten: true, pressure: true, fingerTaps: true, eraserTaps: true, snap: false, join: true, ring: { tools: [...DEFAULT_RINGS.tools], graph: [...DEFAULT_RINGS.graph], selection: [...DEFAULT_RINGS.selection] } },
   numbering: 'through',
   headings: false,
 };
@@ -126,6 +150,8 @@ export function withDefaults(user: Partial<Config> | null | undefined): Config {
     ...DEFAULT_CONFIG,
     ...u,
     fonts: { ...DEFAULT_CONFIG.fonts, ...(u.fonts ?? {}) },
+    formulas: { ...DEFAULT_CONFIG.formulas, ...(u.formulas ?? {}) },
+    files: { ...DEFAULT_CONFIG.files, ...(u.files ?? {}) },
     snippets: {
       math: oldDefaults(u.snippets?.math) ? {} : (u.snippets?.math ?? DEFAULT_CONFIG.snippets.math),
       text: u.snippets?.text ?? DEFAULT_CONFIG.snippets.text,
@@ -191,7 +217,10 @@ export async function openConfigExternally(): Promise<string | null> {
 export function themeVars(c: Config): { base: string; vars: [string, string][] } {
   const custom = c.themes[c.theme];
   const base = BUILTIN_THEMES.includes(c.theme) ? c.theme : (custom?.base ?? 'midnight');
-  const vars: [string, string][] = [['--font-size', `${c.fontSize}px`], ['--page-width', `${c.pageWidth}px`]];
+  const vars: [string, string][] = [['--font-size', `${c.fontSize}px`], ['--page-width', `${c.pageWidth}px`], ['--line-height', String(c.lineHeight)]];
+  // (at the left, indented: past the numbers when they're at the left too)
+  if (c.formulas.align === 'left') vars.push(['--display-align', 'left'], ['--display-indent', c.formulas.numbers === 'left' ? '4em' : '2em']);
+  if (c.formulas.numbers === 'left') vars.push(['--eqn-left', '0'], ['--eqn-right', 'auto']);
   if (c.fonts.prose) vars.push(['--prose', c.fonts.prose]);
   if (c.fonts.mono) vars.push(['--mono', c.fonts.mono]);
   for (const [k, v] of Object.entries(custom?.colors ?? {})) vars.push([`--${k.replace(/^--/, '')}`, v]);
@@ -214,6 +243,7 @@ export function applyConfig(c: Config, extraCss = '') {
   const root = document.documentElement;
   const { base, vars: pairs } = themeVars(c);
   root.dataset.theme = base;
+  stillPage(!c.ui.motion);
   const vars = pairs.map(([k, v]) => `${k}: ${v};`);
 
   let el = document.getElementById('nx-user-style') as HTMLStyleElement | null;
@@ -226,14 +256,34 @@ export function applyConfig(c: Config, extraCss = '') {
   el.textContent = `html:root[data-theme] { ${vars.join(' ')} }\n${c.css}\n${extraCss}`;
 }
 
-export const allThemes = (c: Config) => [...BUILTIN_THEMES, ...Object.keys(c.themes).filter((t) => !BUILTIN_THEMES.includes(t))];
+/**
+ * Animations off ("animations" in settings): CSS transitions go at once, and so do Svelte's
+ * transitions, which run through Element.animate (so their duration is set to nothing there,
+ * rather than at each of the many places that use one). A blinking caret isn't one of these.
+ */
+let still = false;
+let animate: typeof Element.prototype.animate | undefined;
+function stillPage(on: boolean) {
+  still = on;
+  document.documentElement.classList.toggle('nx-still', on);
+  if (!on || animate) return;
+  animate = Element.prototype.animate;
+  const own = animate;
+  Element.prototype.animate = function (keys, opts) {
+    if (still) opts = typeof opts === 'number' ? 0 : { ...opts, duration: 0, delay: 0 };
+    return own.call(this, keys, opts);
+  };
+}
+
+export const allThemes =(c: Config) => [...BUILTIN_THEMES, ...Object.keys(c.themes).filter((t) => !BUILTIN_THEMES.includes(t))];
 
 // ── a note's own settings: some of the above, set for one note over what's set for all ──
 
 /** The settings a note can set for itself (dotted paths into Config). */
 export const NOTE_KEYS = [
-  'numbering', 'headings', 'theme', 'fontSize', 'pageWidth', 'typing.latexScripts', 'typing.autoMath',
-  'typing.pairBrackets', 'typing.pairMarkdown', 'highlightCode', 'sketch.snap', 'sketch.join', 'pdf.theme', 'pdf.paper',
+  'numbering', 'headings', 'theme', 'fontSize', 'pageWidth', 'lineHeight', 'fonts.prose', 'fonts.mono', 'formulas.align', 'formulas.numbers',
+  'typing.latexScripts', 'typing.autoMath', 'typing.pairBrackets', 'typing.pairMarkdown', 'typing.listShortcuts', 'highlightCode',
+  'sketch.snap', 'sketch.join', 'pdf.theme', 'pdf.paper', 'pdf.margin',
 ] as const;
 export type NoteKey = (typeof NOTE_KEYS)[number];
 
@@ -325,6 +375,8 @@ export const NOTE_LABEL: Record<NoteKey, string> = {
   numbering: 'numbering', headings: 'heading numbers', theme: 'theme', fontSize: 'text size', pageWidth: 'page width',
   'typing.latexScripts': 'superscripts & subscripts', 'typing.autoMath': 'detect math in text', 'typing.pairBrackets': 'close brackets',
   'typing.pairMarkdown': 'close markdown', highlightCode: 'code colours', 'sketch.snap': 'snap to the grid', 'sketch.join': 'snap to shapes', 'pdf.theme': 'PDF theme', 'pdf.paper': 'PDF paper',
+  lineHeight: 'line spacing', 'fonts.prose': 'text font', 'fonts.mono': 'code font', 'formulas.align': 'display formulas', 'formulas.numbers': 'formula numbers',
+  'typing.listShortcuts': 'start lists as you type', 'pdf.margin': 'PDF margins',
 };
 
 /** A setting's value in words: on, 17px, within headings… (undefined: a note following all notes). */
@@ -332,9 +384,22 @@ export function showSetting(key: NoteKey, v: unknown): string {
   if (v === undefined) return 'same as all notes';
   if (key === 'numbering') return v === 'heading' ? 'within headings' : 'through the note';
   if (key === 'typing.latexScripts') return v ? 'LaTeX-style' : 'end with space';
+  if (key === 'lineHeight') return `${v}×`;
+  if (key === 'pdf.margin') return `${v} in (${Math.round(Number(v) * 25.4) / 10} cm)`;
+  if (key === 'formulas.align') return v === 'left' ? 'at the left' : 'centred';
+  if (key === 'formulas.numbers') return v === 'left' ? 'at the left' : 'at the right';
+  if (key === 'fonts.prose' || key === 'fonts.mono') return fontName(String(v));
   if (typeof v === 'boolean') return v ? 'on' : 'off';
   return typeof v === 'number' ? `${v}px` : String(v);
 }
+
+/** Fonts to choose from in settings (another one set in the config file is kept among them). */
+export const FONTS = {
+  prose: ['', 'Georgia, serif', '"Iowan Old Style", "Palatino Linotype", Palatino, serif', 'system-ui, sans-serif', '"Segoe UI", Roboto, Helvetica, Arial, sans-serif', 'ui-monospace, Consolas, monospace'],
+  mono: ['', 'ui-monospace, Consolas, monospace', '"Cascadia Code", "Cascadia Mono", Consolas, monospace', '"JetBrains Mono", "Fira Code", monospace', '"Courier New", Courier, monospace'],
+};
+/** A font list's first font, without quotes ('': the theme's). */
+export const fontName = (f: string) => (f ? f.split(',')[0].trim().replace(/^["']|["']$/g, '') : 'theme default');
 
 /** What changed between two sets of a note's own settings, in words: `text size: 17px → same as all notes`. */
 export function settingChanges(before: object | undefined, after: object | undefined): string[] {

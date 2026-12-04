@@ -110,7 +110,7 @@ export class MathTyping {
       case 'C-z': this.ed.undo(); return true;
       case 'C-y': case 'C-S-z': this.ed.redo(); return true;
       case 'Backspace':
-        if (this.ed.takeBackNow()) return true;
+        if (this.ed.config.typing.takeBack && this.ed.takeBackNow()) return true;
         this.ed.checkpoint('type');
         if (!M.backspace(root, cur)) {
           if (!root.length) { this.ed.blk.items.splice(this.ed.o, 1); this.ed.setMode('text'); }

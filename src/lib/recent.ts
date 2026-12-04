@@ -4,15 +4,15 @@
 export type Recent = { id?: string; path?: string; name: string };
 
 const KEY = 'notex.recent';
-/** How many are kept. */
+/** How many are kept (unless the setting "recent notes" says another number). */
 export const KEEP_RECENT = 10;
 
 /** The same note (by id, or by path). */
 const same = (a: Recent, b: Recent) => (a.id ? a.id === b.id : !!a.path && a.path === b.path);
 
-/** `r` put first among `list`, once, the list cut down to KEEP_RECENT. */
-export function withRecent(list: Recent[], r: Recent): Recent[] {
-  return [r, ...list.filter((x) => !same(x, r))].slice(0, KEEP_RECENT);
+/** `r` put first among `list`, once, the list cut down to `keep`. */
+export function withRecent(list: Recent[], r: Recent, keep = KEEP_RECENT): Recent[] {
+  return [r, ...list.filter((x) => !same(x, r))].slice(0, keep);
 }
 
 export function readRecent(): Recent[] {
@@ -25,9 +25,9 @@ export function readRecent(): Recent[] {
 }
 
 /** A note just opened, remembered first. */
-export function rememberRecent(r: Recent) {
+export function rememberRecent(r: Recent, keep = KEEP_RECENT) {
   if (!r.id && !r.path) return;
   try {
-    localStorage.setItem(KEY, JSON.stringify(withRecent(readRecent(), r)));
+    localStorage.setItem(KEY, JSON.stringify(withRecent(readRecent(), r, keep)));
   } catch {}
 }

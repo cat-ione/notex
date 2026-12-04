@@ -1287,6 +1287,17 @@ test('a box moved near another snaps its corner to the other’s', async ({ page
   expect([b.x, b.y]).toEqual([a.x + a.w, a.y]);
 });
 
+test('with "pen pressure" off the pen draws an even line, and with "hold to straighten" off a held line stays as drawn', async ({ page }) => {
+  await ed(page, (e) => e.updateConfig({ sketch: { ...e.globalConfig.sketch, pressure: false, straighten: false } }));
+  const c = await diagram(page);
+  await page.keyboard.press('p');
+  await stroke(page, 'pen', Array.from({ length: 30 }, (_, i): P => [c.x + 60 + i * 8, c.y + 120 + Math.sin(i / 3) * 20, 0.1 + (i / 30) * 0.9]));
+  const [s] = await shapes(page);
+  expect(new Set(s.pts.filter((_: number, i: number) => i % 3 === 2))).toEqual(new Set([0.5]));
+  await held(page, line(c.x + 40, c.y + 200, c.x + 300, c.y + 220, 20));
+  expect((await shapes(page)).map((x) => x.k)).toEqual(['ink', 'ink']);
+});
+
 test('a pen’s straightened line snaps to another line’s end', async ({ page }) => {
   const c = await diagram(page);
   await page.keyboard.press('l');

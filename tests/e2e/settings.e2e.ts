@@ -32,7 +32,7 @@ test('a change for all notes leaves what a note sets itself as it is', async ({ 
   await page.keyboard.press('Control+,');
   await page.locator('.scrim .tab', { hasText: 'this note' }).click();
   await row(page, 'close brackets').click();
-  await page.locator('.scrim .tab', { hasText: 'all notes' }).click();
+  await page.locator('.scrim .tab', { hasText: 'app' }).click();
   await row(page, 'close brackets').click();
   await row(page, 'close brackets').click();
   await row(page, 'text size').locator('.value button').last().click();
@@ -56,31 +56,101 @@ test('a note’s own setting is undone as an edit, and opening another note foll
   await expect.poll(() => fontSize(page)).toBe('16px');
 });
 
-test('three tabs: the app, all notes, this note; tab goes round them, shift+tab back', async ({ page }) => {
+test('two tabs: the app and this note; tab goes from one to the other', async ({ page }) => {
   await page.keyboard.press('Control+,');
-  await expect(page.locator('.scrim .tab.on')).toHaveText('all notes');
-  await page.keyboard.press('Tab');
-  await expect(page.locator('.scrim .tab.on')).toHaveText('this note');
-  await page.keyboard.press('Tab');
   await expect(page.locator('.scrim .tab.on')).toHaveText('app');
-  // the app's own: the bars, the pen, the config file; no note setting there
+  // the app's: every setting, the bars and the config file as well as what a note can set
   await expect(row(page, 'toolbar')).toHaveCount(1);
   await expect(row(page, 'edit config file…')).toHaveCount(1);
-  await expect(row(page, 'text size')).toHaveCount(0);
-  await page.keyboard.press('Shift+Tab');
+  await expect(row(page, 'text size')).toHaveCount(1);
+  await page.keyboard.press('Tab');
   await expect(page.locator('.scrim .tab.on')).toHaveText('this note');
   await expect(row(page, 'toolbar')).toHaveCount(0);
+  await expect(row(page, 'text size')).toHaveCount(1);
+  await page.keyboard.press('Shift+Tab');
+  await expect(page.locator('.scrim .tab.on')).toHaveText('app');
 });
 
-test('substitutions are in both tabs, for all notes and for this note, and not the app’s', async ({ page }) => {
+test('settings are in categories: the sidebar follows the chosen one, and a click on one goes to it', async ({ page }) => {
+  await page.keyboard.press('Control+,');
+  const cats = page.locator('.scrim .cats .cat');
+  await expect(cats.first()).toHaveText('appearance');
+  await expect(page.locator('.scrim .cat.on')).toHaveText('appearance');
+  await cats.filter({ hasText: 'drawing & pen' }).click();
+  await expect(page.locator('.scrim .cat.on')).toHaveText('drawing & pen');
+  await expect(page.locator('.scrim .row.sel .label')).toHaveText(/^snap to the grid$/);
+  await expect(page.locator('.scrim .section[data-cat="drawing"]')).toBeInViewport();
+  // pgdn: the next category; in this note, only those a note has settings in
+  await page.keyboard.press('PageDown');
+  await expect(page.locator('.scrim .cat.on')).toHaveText('PDF');
+  await page.keyboard.press('Tab');
+  await expect(page.locator('.scrim .cat.on')).toHaveText('PDF');
+  await expect(cats.filter({ hasText: 'interface' })).toHaveCount(0);
+});
+
+test('typing finds a setting by its name or what it does; esc clears what was typed, then closes', async ({ page }) => {
+  await page.keyboard.press('Control+,');
+  await page.keyboard.type('pressure');
+  await expect(page.locator('.scrim .search')).toHaveValue('pressure');
+  await expect(page.locator('.scrim .list .row')).toHaveCount(1);
+  await expect(page.locator('.scrim .row.sel .label')).toHaveText('pen pressure');
+  await page.keyboard.press('ArrowRight');
+  expect(await ed(page, (e) => e.globalConfig.sketch.pressure)).toBe(false);
+  // (what it does: "thicker" is only in its description)
+  await page.locator('.scrim .search').fill('thicker');
+  await expect(page.locator('.scrim .row.sel .label')).toHaveText('pen pressure');
+  await page.locator('.scrim .search').fill('zzz');
+  await expect(page.locator('.scrim .none')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.scrim .search')).toHaveValue('');
+  await expect(page.locator('.scrim .list .row').first()).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.scrim')).toHaveCount(0);
+});
+
+test('substitutions are in both tabs, the app’s and this note’s', async ({ page }) => {
   await page.keyboard.press('Control+,');
   await expect(row(page, 'substitutions…')).toHaveCount(1);
   await page.keyboard.press('Tab');
   await expect(page.locator('.scrim .tab.on')).toHaveText('this note');
   await expect(row(page, 'substitutions…')).toHaveCount(1);
+});
+
+test('a note’s own line spacing, display formulas at the left and their numbers there too', async ({ page }) => {
+  await page.keyboard.press('Control+,');
   await page.keyboard.press('Tab');
-  await expect(page.locator('.scrim .tab.on')).toHaveText('app');
-  await expect(row(page, 'substitutions…')).toHaveCount(0);
+  await row(page, 'line spacing').locator('.value button').last().click();
+  await row(page, 'display formulas').click();
+  await row(page, 'formula numbers').click();
+  await page.keyboard.press('Escape');
+  await expect.poll(() => page.evaluate(() => getComputedStyle(document.querySelector('.page')!).lineHeight)).toBe(`${16 * 2.2}px`);
+  expect(await ed(page, (e) => e.doc.settings)).toEqual({ lineHeight: 2.2, formulas: { align: 'left', numbers: 'left' } });
+  await type(page, '$$x = 1');
+  await page.keyboard.press('Escape');
+  await type(page, String.fromCharCode(92) + 'number');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.eqn')).toHaveText('(1)');
+  const at = await page.evaluate(() => {
+    const m = document.querySelector('.math.display')!, n = m.querySelector('.eqn')!, k = m.querySelector('.katex-html, .katex')!.getBoundingClientRect();
+    const box = m.getBoundingClientRect();
+    return { num: n.getBoundingClientRect().left - box.left, formula: k.left - box.left, width: box.width };
+  });
+  expect(at.num).toBeLessThan(4);
+  expect(at.formula).toBeLessThan(at.width / 4);
+});
+
+test('lists as you type, switched off: - and a space stay as typed', async ({ page }) => {
+  await ed(page, (e) => e.updateConfig({ typing: { ...e.globalConfig.typing, listShortcuts: false } }));
+  await type(page, '- not a list');
+  expect(await ed(page, (e) => [e.blk.kind, e.blk.items.map((i: any) => i.ch).join('')])).toEqual(['p', '- not a list']);
+});
+
+test('the caret stays solid when "caret blinks" is off', async ({ page }) => {
+  await type(page, 'a');
+  await expect(page.locator('.caret.resting')).toHaveCount(1);
+  await ed(page, (e) => e.updateConfig({ ui: { ...e.globalConfig.ui, caretBlink: false } }));
+  await expect(page.locator('.caret.resting')).toHaveCount(0);
+  await expect(page.locator('.caret')).toHaveCount(1);
 });
 
 test('a substitution for all notes switched off in this note: typed as it is here, still made in another note', async ({ page }) => {
@@ -121,8 +191,8 @@ test('a substitution added in this note works only in it, and a group switched f
   await greek.click();
   await expect(greek).not.toHaveClass(/inherited/);
   expect(await ed(page, (e) => [e.config.typing.substitutions.greek, e.globalConfig.typing.substitutions.greek, e.config.snippets.text.iff, e.globalConfig.snippets.text.iff])).toEqual([!was, was, 'if and only if', undefined]);
-  // tab: the same page for all notes, where neither is
-  await page.locator('.scrim .tab', { hasText: 'all notes' }).click();
+  // the app's tab: the same page for all notes, where neither is
+  await page.locator('.scrim .tab', { hasText: 'app' }).click();
   await expect(page.locator('.scrim .row .trigger', { hasText: /^iff$/ })).toHaveCount(0);
   await expect(greek.locator('.switch')).toHaveText(was ? 'on' : 'off');
   await page.keyboard.press('Escape');

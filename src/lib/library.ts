@@ -197,12 +197,12 @@ export async function deleteNote(id: string, now = Date.now()) {
   if (r) await done(s.put({ ...r, deleted: now }));
 }
 
-/** The notes deleted lately, the latest first, with when; those deleted longer ago than KEEP_DELETED are gone for good. */
-export async function deletedNotes(now = Date.now()): Promise<(NoteMeta & { deleted: number })[]> {
+/** The notes deleted lately, the latest first, with when; those deleted longer ago than `keep` (ms) are gone for good. */
+export async function deletedNotes(now = Date.now(), keep = KEEP_DELETED): Promise<(NoteMeta & { deleted: number })[]> {
   const out: (NoteMeta & { deleted: number })[] = [];
   for (const r of await allRows()) {
     if (!r.deleted) continue;
-    if (now - r.deleted > KEEP_DELETED) await forgetNote(r.id);
+    if (now - r.deleted > keep) await forgetNote(r.id);
     else out.push({ ...metaOf(r), deleted: r.deleted });
   }
   return out.sort((a, b) => b.deleted - a.deleted);
