@@ -152,19 +152,30 @@ async function barrelThenTip(page: Page, [x, y]: [number, number], tip: boolean)
   }, [x, y, tip] as const);
 }
 
-test('the tip touched down with the pen’s side button held chooses the item under it; the button let go alone closes the ring', async ({ page }) => {
+test('the pen’s side button pressed over an item chooses it, in the air or with the tip down; pressed in the middle or away from the ring, it closes it', async ({ page }) => {
   const c = await diagram(page);
   await pointer(page, 'pen', [[c.x + 300, c.y + 140]], { barrel: true });
-  await barrelThenTip(page, await ringItem(page, 'arrow'), true);
+  await barrelThenTip(page, await ringItem(page, 'arrow'), false);
   await expect(page.locator('.radial')).toHaveCount(0);
   expect(await ed(page, (e) => e.sketch.tool)).toBe('arrow');
-  // (into a ring of colours: the tip lifted there chooses nothing more)
+  // (into a ring of colours, the button held and the tip touching down: the tip lifted there chooses nothing more)
   await pointer(page, 'pen', [[c.x + 300, c.y + 140]], { barrel: true });
   await barrelThenTip(page, await ringItem(page, 'colour'), true);
   await expect(page.locator('.radial .item .dot')).toHaveCount(5);
   await barrelThenTip(page, await ringItem(page, 'red'), false);
   await expect(page.locator('.radial')).toHaveCount(0);
-  expect(await ed(page, (e) => e.sketch.color)).not.toBe('red');
+  expect(await ed(page, (e) => e.sketch.color)).toBe('red');
+  // in the middle, or away from it: closed, nothing chosen
+  for (const away of [false, true]) {
+    await pointer(page, 'pen', [[c.x + 300, c.y + 140]], { barrel: true });
+    const [mx, my] = await ringItem(page, 'pen').then(async () => {
+      const b = (await page.locator('.radial .middle').boundingBox())!;
+      return [b.x + b.width / 2, b.y + b.height / 2] as [number, number];
+    });
+    await barrelThenTip(page, away ? [mx + 260, my] : [mx, my], false);
+    await expect(page.locator('.radial')).toHaveCount(0);
+    expect(await ed(page, (e) => [e.sketch.tool, e.sketch.color])).toEqual(['arrow', 'red']);
+  }
 });
 
 test('two fingers tapped together undo, three redo', async ({ page }) => {

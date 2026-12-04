@@ -106,7 +106,7 @@
       ['pen, after drawing a shape', 'the tool stays: drag its handles to resize it, or its lines (or just inside or outside them) to move it; press anywhere else to deselect it, then draw the next one'],
       ['pen', 'draws on the note any time (pressure sets the width; the eraser end erases); start typing to go back to text'],
       ['finger', 'draws until you use a pen; then it scrolls and ignores your palm'],
-      ['pen’s side button', 'drag with the tip down to lasso a selection (or to move a shape); tap to open the ring menu, and again to close it; while it’s open, hold it and touch the tip to an item to choose it'],
+      ['pen’s side button', 'drag with the tip down to lasso a selection (or to move a shape); tap to open the ring menu; press it again over an item to choose that item, or anywhere else to close the menu'],
       ['finger held still, a long press', 'opens the ring menu with tools, colours and undo (on a selection, actions for it)'],
       ['two / three fingers tapped', 'undo / redo'],
       ['tap the text', '(finger or pen) opens the touch keyboard'],
