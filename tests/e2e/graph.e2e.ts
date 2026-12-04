@@ -504,12 +504,16 @@ test('two fingers on a graph zoom and pan it, not the page; a stroke drawn on it
   await page.evaluate(() => localStorage.setItem('notex.penSeen', '1'));
   await page.reload();
   await page.waitForFunction(() => (window as any).__nx);
-  // a graph drawn with the pen (its formula typed): the pen's then the tool, to draw on it
+  // a graph drawn with the pen (its formula typed, its window opened for it): the pen's then the tool, to draw on it
   await type(page, B + 'diagram');
   await page.keyboard.press('Enter');
   await page.keyboard.press('g');
   const c = (await page.locator('svg.canvas').boundingBox())!;
   await pen(page, [[c.x + 60, c.y + 20], [c.x + 200, c.y + 100], [c.x + 400, c.y + 220]]);
+  // (no window for a graph made with the pen: it opens when asked, here with enter)
+  await expect(page.locator('.graph-ed')).toHaveCount(0);
+  expect(await ed(page, (e) => e.sketch.sel.length)).toBe(1);
+  await page.keyboard.press('Enter');
   await expect(page.locator('.graph-ed .win')).toBeVisible();
   await page.keyboard.type('y = x');
   await page.keyboard.press('Escape');
@@ -577,6 +581,11 @@ test('with the pen alone: the ring over a graph zooms it with a dial (round cloc
   await page.keyboard.press('g');
   const c = (await page.locator('svg.canvas').boundingBox())!;
   await pen(page, [[c.x + 60, c.y + 20], [c.x + 200, c.y + 100], [c.x + 400, c.y + 220]]);
+  // (no window for a graph made with the pen: it opens when asked, here with enter)
+  await expect(page.locator('.graph-ed')).toHaveCount(0);
+  expect(await ed(page, (e) => e.sketch.sel.length)).toBe(1);
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.graph-ed .win')).toBeVisible();
   await page.keyboard.type('y = x');
   await page.keyboard.press('Escape');
   const g = (await page.locator('svg.canvas .pframe').boundingBox())!;
@@ -642,6 +651,11 @@ test('the eraser takes what’s drawn on a graph, across it and over its edge, b
   await page.keyboard.press('g');
   const c = (await page.locator('svg.canvas').boundingBox())!;
   await pen(page, [[c.x + 60, c.y + 20], [c.x + 200, c.y + 100], [c.x + 400, c.y + 220]]);
+  // (no window for a graph made with the pen: it opens when asked, here with enter)
+  await expect(page.locator('.graph-ed')).toHaveCount(0);
+  expect(await ed(page, (e) => e.sketch.sel.length)).toBe(1);
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.graph-ed .win')).toBeVisible();
   await page.keyboard.type('y = x');
   await page.keyboard.press('Escape');
   const g = (await page.locator('svg.canvas .pframe').boundingBox())!;

@@ -881,9 +881,9 @@ export class Sketcher {
         if (!d) break;
         if (g.moved) {
           this.add(d);
-          // a box drawn: its label to type next (Esc leaves it without); with a pen, only a graph's
-          // (it's nothing till it's told what to plot)
-          if (isBox(d) && d.k !== 'text' && (d.k === 'plot' || this.lastType !== 'pen')) this.editLabel(d.id);
+          // a box drawn: its label to type next (Esc leaves it without); not with a pen (no keyboard
+          // popping up on a tablet: a graph's window too opens when asked, from the ring or a double tap)
+          if (isBox(d) && d.k !== 'text' && this.lastType !== 'pen') this.editLabel(d.id);
         }
         // a tap with a box tool: a box of the usual size, centred there
         else if (BOX_TOOLS.includes(g.tool)) {
@@ -983,8 +983,8 @@ export class Sketcher {
   private addBox(k: BoxKind, b: Box) {
     const s = boxShape(k, b, { ...this.style(), ...(this.fill && k !== 'text' && k !== 'plot' ? { fill: true } : {}) });
     this.add(s);
-    // (a graph is nothing till it's told what to plot: the keyboard even for a pen)
-    if (k === 'text' || k === 'plot' || this.lastType !== 'pen') this.editLabel(s.id);
+    // (a text is nothing till it's typed: the keyboard even for a pen; a graph's window, only when asked)
+    if (k === 'text' || this.lastType !== 'pen') this.editLabel(s.id);
   }
 
   /** \graph: a diagram with a graph filling it, what to plot to type. */
