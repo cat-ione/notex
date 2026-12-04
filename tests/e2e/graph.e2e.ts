@@ -669,6 +669,56 @@ test('the eraser takes what’s drawn on a graph, across it and over its edge, b
   expect(await kinds()).toEqual(['plot']);
 });
 
+test('a graph made with the pen, nothing in it yet: the ring from its ⋯ has zoom, pan and edit graph, which opens its window', async ({ page }) => {
+  await type(page, B + 'diagram');
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('g');
+  const c = (await page.locator('svg.canvas').boundingBox())!;
+  await pen(page, [[c.x + 60, c.y + 20], [c.x + 200, c.y + 100], [c.x + 400, c.y + 220]]);
+  await expect(page.locator('.selmore')).toBeVisible();
+  const b = (await page.locator('.selmore').boundingBox())!;
+  await penEvents(page, [['pointermove', b.x + b.width / 2, b.y + b.height / 2, 0, -1, 0], ['pointerdown', b.x + b.width / 2, b.y + b.height / 2, 1, 0, 0.5], ['pointerup', b.x + b.width / 2, b.y + b.height / 2, 0, 0, 0]]);
+  for (const l of ['zoom', 'pan', 'edit graph']) await expect(page.locator(`.radial .item[aria-label="${l}"]`)).toHaveCount(1);
+  const [ex, ey] = await centreOf(page, '.radial .item[aria-label="edit graph"]');
+  await penEvents(page, [['pointermove', ex, ey, 0, -1, 0], ['pointerdown', ex, ey, 1, 0, 0.5], ['pointerup', ex, ey, 0, 0, 0]]);
+  await expect(page.locator('.graph-ed .win')).toBeVisible();
+});
+
+test('an arrow drawn on a graph is on its values, not stuck to its box', async ({ page }) => {
+  await graph(page);
+  await page.keyboard.type('y = x');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('a');
+  const g = (await page.locator('svg.canvas .pframe').boundingBox())!;
+  await page.mouse.move(g.x + g.width * 0.3, g.y + g.height * 0.6);
+  await page.mouse.down();
+  await page.mouse.move(g.x + g.width * 0.6, g.y + g.height * 0.4, { steps: 6 });
+  await page.mouse.up();
+  const [plot, arrow] = (await shapes(page).then(() => ed(page, (e) => JSON.parse(JSON.stringify(e.doc.blocks.find((b: any) => b.kind === 'diagram').shapes))))) as any[];
+  expect(arrow.k).toBe('line');
+  expect([arrow.a.to, arrow.b.to]).toEqual([undefined, undefined]);
+  expect(arrow.on).toBe(plot.id);
+});
+
+test('on the note, a stroke on a graph is pinned where the graph is, so the two go together as the text moves', async ({ page }) => {
+  for (const l of ['one', 'two', 'three', 'four', 'five', 'six']) await type(page, l), await page.keyboard.press('Enter');
+  await page.keyboard.press('Control+Shift+d');
+  await page.keyboard.press('g');
+  const first = (await page.locator('.block').nth(0).boundingBox())!;
+  await page.mouse.move(first.x + 120, first.y + 4);
+  await page.mouse.down();
+  await page.mouse.move(first.x + 420, first.y + 150, { steps: 6 });
+  await page.mouse.up();
+  await page.keyboard.type('y = x');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('p');
+  // (near the graph's bottom, lines below its top)
+  await pen(page, [[first.x + 250, first.y + 110], [first.x + 280, first.y + 120], [first.x + 310, first.y + 125]]);
+  const [plot, stroke] = await ed(page, (e) => JSON.parse(JSON.stringify(e.doc.ink)));
+  expect(stroke.on).toBe(plot.id);
+  expect(stroke.at).toBe(plot.at);
+});
+
 // ── the graph's window ──
 
 const rowCount = (page: Page) => page.locator('.graph-ed .rows .row');

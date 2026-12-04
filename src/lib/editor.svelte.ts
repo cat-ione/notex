@@ -329,8 +329,9 @@ export class Editor {
     this.radialCanvas = (el?.closest('[data-diagram]') as HTMLElement | null)?.dataset.diagram ?? null;
     const sel = sk.active ? sk.selected : [];
     const one = sel.length === 1 ? sel[0] : null;
-    // (on a 2D graph: zoom and pan it, by the pen alone)
-    const g = sk.graphAt(x, y);
+    // (on a 2D graph, or one selected, wherever the ring is (beside it, from its ⋯): zoom and pan it, by the pen alone)
+    const view = one?.k === 'plot' && sk.on ? sk.graphView2d(sk.on, one.id) : null;
+    const g = one && view && sk.on ? { t: sk.on, id: one.id, view } : sk.graphAt(x, y);
     const ctx: RingContext = sel.length ? 'selection' : g ? 'graph' : 'tools';
     const colours = (): RadialItem[] =>
       INKS.map((c) => ({ label: c || 'text colour', icon: '', color: c ? `var(--ink-${c})` : 'var(--fg)', on: sk.color === c, run: () => sk.restyle({ color: c }) }));
@@ -351,7 +352,12 @@ export class Editor {
       if (TOOL_IDS.includes(id)) return tool(id as Tool, r.label, r.icon);
       const it = (run: () => void, on?: boolean): RadialItem => ({ label: r.label, icon: r.icon, run, ...(on !== undefined ? { on } : {}) });
       switch (id) {
-        case 'label': return one && labelled(one) ? { ...it(() => sk.editLabel(one.id)), label: one.k === 'plot' ? 'edit graph' : one.k === 'text' ? 'edit text' : 'label' } : null;
+        case 'label':
+          if (one && labelled(one)) return { ...it(() => sk.editLabel(one.id)), label: one.k === 'plot' ? 'edit graph' : one.k === 'text' ? 'edit text' : 'label' };
+          // (on a graph, nothing selected: that graph, drawing on what it's in)
+          return g && !sel.length
+            ? { ...it(() => { if (JSON.stringify(sk.on) !== JSON.stringify(g.t)) sk.enter(g.t); sk.select([g.id]); sk.editLabel(g.id); }), label: 'edit graph' }
+            : null;
         case 'duplicate': return sel.length ? it(() => void sk.key('C-d')) : null;
         case 'front': return sel.length ? it(() => sk.restack(1)) : null;
         case 'back': return sel.length ? it(() => sk.restack(-1)) : null;

@@ -270,15 +270,26 @@ export class Sketcher {
     const at = { ...this.inkAt };
     // (anchors are measured on the page as it's shown; shapes are kept at no zoom)
     const z = this.ed.zoom;
-    for (const s of list) {
-      if (!changed.has(s.id) && old.has(s.id)) {
-        out.push(old.get(s.id)!);
-        continue;
-      }
-      const a = this.anchorAt(bounds(s, lookupIn(list)).y * z);
-      if (!a) continue;
+    const find = lookupIn(list);
+    const place = (s: Shape): Placed | null => {
+      if (!changed.has(s.id) && old.has(s.id)) return old.get(s.id)!;
+      // (what's drawn on a graph is pinned where the graph is, so the two go together as the text moves)
+      const pin = s.on ? placed.get(s.on) : undefined, o = pin && at[pin.at];
+      if (pin && o) return { ...(moved(s, -o.x / z, -o.y / z) as Shape), at: pin.at } as Placed;
+      const a = this.anchorAt(bounds(s, find).y * z);
+      if (!a) return null;
       at[a.id] = a.off;
-      out.push({ ...(moved(s, -a.off.x / z, -a.off.y / z) as Shape), at: a.id } as Placed);
+      return { ...(moved(s, -a.off.x / z, -a.off.y / z) as Shape), at: a.id } as Placed;
+    };
+    // (the graphs first: what's on them is pinned with them)
+    const placed = new Map<Id, Placed>();
+    for (const s of list) {
+      const p = s.k === 'plot' ? place(s) : null;
+      if (p) placed.set(s.id, p);
+    }
+    for (const s of list) {
+      const p = s.k === 'plot' ? placed.get(s.id) : place(s);
+      if (p) out.push(p);
     }
     this.inkAt = at;
     this.ed.doc.ink = out;
@@ -1261,16 +1272,20 @@ export class Sketcher {
   /** The 2D graph at a point on the screen (the topmost; its plotting area there): where it is, and how it's laid out. */
   graphAt(x: number, y: number): { t: Target; id: Id; view: GraphView } | null {
     const p = { clientX: x, clientY: y };
-    const canvas = this.canvasAt(p);
-    const t: Target = canvas ? { kind: 'block', id: canvas } : { kind: 'free' };
-    const m = this.rawSurface(p, t);
-    const hit = this.shapes(t).findLast((s): s is BoxShape => {
-      if (s.k !== 'plot' || !s.label?.trim()) return false;
-      const a = this.layoutOf(s)?.area;
-      return !!a && m.x >= a.x && m.x <= a.x + a.w && m.y >= a.y && m.y <= a.y + a.h;
-    });
-    const view = hit && this.layoutOf(hit);
-    return hit && view ? { t, id: hit.id, view } : null;
+    // (one on the note is over the page; else the diagram there, whatever covers it: the sheet drawing on the note, a menu)
+    const svg = document.elementsFromPoint(x, y).find((el) => el.closest('[data-diagram] svg.canvas'));
+    const canvas = (svg?.closest('[data-diagram]') as HTMLElement | null)?.dataset.diagram;
+    for (const t of [{ kind: 'free' }, ...(canvas ? [{ kind: 'block', id: canvas }] : [])] as Target[]) {
+      const m = this.rawSurface(p, t);
+      const hit = this.shapes(t).findLast((s): s is BoxShape => {
+        if (s.k !== 'plot') return false;
+        const a = this.layoutOf(s)?.area;
+        return !!a && m.x >= a.x && m.x <= a.x + a.w && m.y >= a.y && m.y <= a.y + a.h;
+      });
+      const view = hit && this.layoutOf(hit);
+      if (hit && view) return { t, id: hit.id, view };
+    }
+    return null;
   }
 
   /** A graph as it's laid out now (null: gone, or 3D). */

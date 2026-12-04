@@ -35,7 +35,7 @@ export const RING_ITEMS: { id: RingId; label: string; icon: IconName; desc: stri
   { id: 'diamond', label: 'diamond', icon: 'diamond', desc: 'the diamond tool', in: ALL },
   { id: 'text', label: 'text', icon: 'text', desc: 'the text tool', in: ALL },
   { id: 'plot', label: 'graph', icon: 'plot', desc: 'the graph tool', in: ALL },
-  { id: 'label', label: 'edit', icon: 'label', desc: 'edit a box’s label, a text or a graph (one of them selected)', in: SEL },
+  { id: 'label', label: 'edit', icon: 'label', desc: 'edit a box’s label, a text or a graph (one of them selected, or the graph the ring is on)', in: GRAPH },
   { id: 'duplicate', label: 'duplicate', icon: 'duplicate', desc: 'a copy of what’s selected', in: SEL },
   { id: 'front', label: 'to front', icon: 'front', desc: 'bring what’s selected to the front', in: SEL },
   { id: 'back', label: 'to back', icon: 'back', desc: 'send what’s selected to the back', in: SEL },
@@ -55,7 +55,7 @@ export const RING_ITEMS: { id: RingId; label: string; icon: IconName; desc: stri
 
 export const DEFAULT_RINGS: Record<RingContext, RingId[]> = {
   tools: ['pen', 'marker', 'arrow', 'rect', 'ellipse', 'plot', 'eraser', 'colour'],
-  graph: ['zoom', 'pan', 'pen', 'marker', 'arrow', 'eraser', 'colour'],
+  graph: ['zoom', 'pan', 'label', 'pen', 'marker', 'arrow', 'eraser', 'colour'],
   selection: ['label', 'zoom', 'pan', 'duplicate', 'front', 'back', 'delete', 'colour', 'snap'],
 };
 

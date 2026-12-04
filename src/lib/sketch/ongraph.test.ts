@@ -53,6 +53,28 @@ describe('drawing on a graph', () => {
     expect(followGraphs([g, a], [g, a2], new Set([a.id]), view).list[1].on).toBeUndefined();
   });
 
+  it('a text on a graph goes where its value goes and keeps its size; a box on it is fitted as the graph zooms', () => {
+    const g = graph([-2, 2, -1, 1]);
+    const t = { ...boxShape('text', { x: 90, y: 40, w: 20, h: 20 }, { label: 'max' }), on: g.id };
+    const r = { ...boxShape('rect', { x: 90, y: 40, w: 20, h: 20 }), on: g.id };
+    // (zoomed in twice round the middle)
+    const g2 = { ...g, label: JSON.stringify([-1, 1, -0.5, 0.5]) };
+    const { list } = followGraphs([g, t, r], [g2, t, r], new Set([g.id]), view);
+    expect(list[1]).toMatchObject({ x: 90, y: 40, w: 20, h: 20 });
+    expect(list[2]).toMatchObject({ x: 80, y: 30, w: 40, h: 40 });
+    // (off the middle: a text's middle goes where its value went)
+    const t2 = { ...t, x: 140 };
+    expect(followGraphs([g, t2], [g2, t2], new Set([g.id]), view).list[1]).toMatchObject({ x: 190, y: 40, w: 20, h: 20 });
+  });
+
+  it('a box drawn inside a graph is on it; one drawn round it (a frame) is not', () => {
+    const g = graph([-2, 2, -1, 1], 20, 20);
+    const inner = boxShape('ellipse', { x: 90, y: 50, w: 30, h: 20 }), frame = boxShape('rect', { x: 10, y: 10, w: 220, h: 120 });
+    const { list } = followGraphs([g], [g, inner, frame], null, view);
+    expect(list[1].on).toBe(g.id);
+    expect(list[2].on).toBeUndefined();
+  });
+
   it('copied with its graph, a stroke is on the copy; copied alone, on nothing', () => {
     const g = graph([-2, 2, -1, 1]);
     const a = { ...stroke([[100, 50], [110, 60]]), on: g.id };

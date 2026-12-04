@@ -320,6 +320,9 @@ export function detach(list: Shape[], ids: Set<Id>, find: Lookup = lookupIn(list
 export function attachTarget(list: Shape[], p: Pt, tol: number, not?: Id): BoxShape | null {
   for (let i = list.length - 1; i >= 0; i--) {
     const s = list[i];
+    // (a graph only near its frame: a line drawn on it is on its values, see ongraph.ts, not stuck to its box)
+    const r = Math.max(tol, 6);
+    if (s.k === 'plot' && p.x > s.x + r && p.x < s.x + s.w - r && p.y > s.y + r && p.y < s.y + s.h - r) continue;
     if (isBox(s) && s.id !== not && hits(s, p, tol)) return s;
   }
   return null;
