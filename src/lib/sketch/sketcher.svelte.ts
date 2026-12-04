@@ -807,16 +807,28 @@ export class Sketcher {
     // (gone and back somewhere else, or a while later: the pen taken away and brought back)
     if (e.timeStamp - was.t > 250 || Math.hypot(e.clientX - was.x, e.clientY - was.y) > 40) return;
     this.swaps = { n: e.timeStamp - this.swaps.t < ERASER_TAPS_MS ? this.swaps.n + 1 : 1, t: e.timeStamp };
-    if (this.swaps.n >= 4 && this.swaps.n % 2 === 0) this.ed.undo(), this.ed.touch();
+    if (this.swaps.n === 2) this.backToPen();
+    else if (this.swaps.n >= 4 && this.swaps.n % 2 === 0) this.ed.undo(), this.ed.touch();
   }
 
   /** The eraser button's taps in a row (each within ERASER_TAPS_MS of the last), and when the last was. */
   private taps = { n: 0, t: -Infinity };
-  /** The pen's eraser button tapped in the air: the second tap in a row undoes, and so does each one after it. */
+  /**
+   * The pen's eraser button tapped in the air: the first tap in a row puts another tool down for
+   * the pen; the second undoes, and so does each one after it.
+   */
   private eraserTap() {
     const now = performance.now();
     this.taps = { n: now - this.taps.t < ERASER_TAPS_MS ? this.taps.n + 1 : 1, t: now };
-    if (this.taps.n >= 2) this.ed.undo(), this.ed.touch();
+    if (this.taps.n === 1) this.backToPen();
+    else this.ed.undo(), this.ed.touch();
+  }
+
+  /** Drawing with another tool: back to the pen (a tap of the pen's eraser button). */
+  private backToPen() {
+    if (!this.on || this.tool === 'pen') return;
+    this.tool = 'pen';
+    this.ed.touch();
   }
 
   /** When the pen's side button last went down (the right-click the browser makes of it is swallowed). */

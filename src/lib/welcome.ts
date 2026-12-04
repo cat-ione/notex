@@ -192,7 +192,7 @@ export function welcomeDoc(): Doc {
       joined,
       P('A line’s end snaps onto another line’s end, onto a line, or onto a box, and a box you move snaps to the corners of others. Lines that meet stay joined: drag the point where they meet, or one of the lines, and the others follow. Hold Ctrl while dragging to put something exactly where you want it, or press S to turn snapping off (on a tablet, use snap to shapes in the ring menu).'),
       P('Ctrl+Shift+D draws in a diagram, or anywhere on the note, and the drawing stays with the line under it. A pen just draws, and its eraser end erases; once a pen has been used, a finger scrolls instead.'),
-      P('On a tablet, tap the pen’s side button or hold a finger still to open a ring of tools (on a selection, it shows actions for it; choose its tools in settings). Tap the pen’s eraser button twice in the air to undo. Drag with the side button to lasso. Tap with two fingers to undo and three to redo, and pinch to zoom. Tap the text to bring up the touch keyboard.'),
+      P('On a tablet, tap the pen’s side button or hold a finger still to open a ring of tools (on a selection, it shows actions for it; choose its tools in settings). Tap the pen’s eraser button in the air to go back to the pen, or twice to undo. Drag with the side button to lasso. Tap with two fingers to undo and three to redo, and pinch to zoom. Tap the text to bring up the touch keyboard.'),
       graph,
       graph3d,
       graphMore,

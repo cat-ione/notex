@@ -108,7 +108,7 @@
       ['finger', 'draws until you use a pen; then it scrolls and ignores your palm'],
       ['pen’s side button', 'drag with the tip down to lasso a selection (or to move a shape); tap to open the ring menu; press it again over an item to choose that item, or anywhere else to close the menu'],
       ['ring menu', 'pen, highlighter, arrow, box, ellipse, graph, eraser and colour to start with; on a graph, zoom and pan too; on a selection, what can be done to it, delete always at the bottom. Choose what each holds, and in what order, in settings (app, ring menu); colour and line width open a ring of their own where you chose them'],
-      ['pen’s eraser button', 'tap it twice in the air to undo; each tap after that undoes once more'],
+      ['pen’s eraser button', 'tap it in the air to go back to the pen from another tool; tap it twice to undo, and each tap after that undoes once more'],
       ['finger held still, a long press', 'opens the ring menu with tools, colours and undo (on a selection, actions for it)'],
       ['two / three fingers tapped', 'undo / redo'],
       ['tap the text', '(finger or pen) opens the touch keyboard'],

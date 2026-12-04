@@ -194,7 +194,7 @@ test('the pen’s side button pressed over an item chooses it, in the air or wit
   }
 });
 
-test('the pen’s eraser button tapped twice in the air undoes, and each tap after that undoes once more; once, or pressed in the air, it erases nothing', async ({ page }) => {
+test('the pen’s eraser button tapped twice in the air undoes, and each tap after that undoes once more; once, it puts another tool down for the pen; pressed in the air, it erases nothing', async ({ page }) => {
   const c = await diagram(page);
   await page.keyboard.press('p');
   for (const y of [40, 80, 120, 160]) await pointer(page, 'pen', [[c.x + 40, c.y + y], [c.x + 120, c.y + y], [c.x + 200, c.y + y]]);
@@ -209,6 +209,12 @@ test('the pen’s eraser button tapped twice in the air undoes, and each tap aft
     }, [x, y]);
   // once, over a stroke: nothing
   await tap(c.x + 120, c.y + 40);
+  expect(await shapes(page)).toHaveLength(4);
+  await page.waitForTimeout(600);
+  // once, with another tool: back to the pen, nothing undone
+  await page.keyboard.press('r');
+  await tap(c.x + 300, c.y + 200);
+  expect(await ed(page, (e) => e.sketch.tool)).toBe('pen');
   expect(await shapes(page)).toHaveLength(4);
   await page.waitForTimeout(600);
   // twice: undone once; a third and a fourth tap: once more each
@@ -248,10 +254,12 @@ test('the pen’s eraser button tapped twice in the air undoes, and each tap aft
       ev('pointerover', id + 1);
       ev('pointermove', id + 1);
     }, [x, y, id++]);
-  // one tap (down, up): nothing; a second: undone; a third: once more
+  // one tap (down, up), with another tool: back to the pen; a second: undone; a third: once more
+  await page.keyboard.press('a');
   await swap(c.x + 300, c.y + 200);
   await swap(c.x + 300, c.y + 200);
   expect(await shapes(page)).toHaveLength(2);
+  expect(await ed(page, (e) => e.sketch.tool)).toBe('pen');
   await swap(c.x + 300, c.y + 200);
   await swap(c.x + 300, c.y + 200);
   expect(await shapes(page)).toHaveLength(1);
