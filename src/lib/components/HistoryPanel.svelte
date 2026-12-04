@@ -3,14 +3,13 @@
   // text on the right; ↑ ↓ choose, Enter restores it (one undo step), Esc closes.
   import { fly } from 'svelte/transition';
   import { glide } from '$lib/candy';
-  import { animationsNow } from '$lib/config';
   import { cubicOut } from 'svelte/easing';
   import type { Editor } from '$lib/editor.svelte';
   import { when } from '$lib/editor/history.svelte';
   import { renderLabel } from '$lib/labels';
 
   let { ed }: { ed: Editor } = $props();
-  const extra = $derived(animationsNow(ed.config.ui.animations) === 'extra');
+  const extra = $derived(ed.config.ui.animations === 'extra');
   const h = $derived(ed.history);
   let listEl = $state<HTMLElement>();
 

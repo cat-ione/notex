@@ -93,23 +93,20 @@
     // (just under the caret: the keyboard and the browser think that's where typing goes)
     if (a !== sink) (resetSink(), sink.focus({ preventScroll: true }));
   }
-  // the page's animations that depend on what an edit changed (see candy.ts), at the level set;
-  // and the palette's highlight gliding, at extra
-  const anim = $derived(C.animationsNow(ed.config.ui.animations));
-  const extra = $derived(anim === 'extra');
+  // animations: extra, small touches on the page (see candy.ts), and the caret's pop when the mode changes
+  const extra = $derived(ed.config.ui.animations === 'extra');
   let touches: ReturnType<typeof candy> | undefined;
   $effect(() => {
-    const a = anim;
-    if (a === 'none' || !page) return;
-    touches = candy(page, a);
+    if (!extra || !page) return;
+    touches = candy(page);
     return () => (touches?.stop(), (touches = undefined));
   });
   let modeWas = untrack(() => ed.mode);
   $effect(() => {
     const m = ed.mode;
     if (m === modeWas) return;
-    untrack(() => touches?.modeChanged(modeWas, m));
     modeWas = m;
+    touches?.modeChanged();
   });
 
   // drawing, a panel open: the keyboard goes
@@ -848,13 +845,19 @@
     min-height: calc(var(--line-height, 2.1) * 1em);
     position: relative;
     padding-left: 0;
-    transition: background-color 200ms ease;
+    transition: background-color 200ms ease, opacity calc(160ms * var(--anim-t, 1)) ease-out;
     /* off-screen blocks skip rendering (long notes: every character is an element);
        their last size is remembered so the page doesn't jump */
     content-visibility: auto;
     contain-intrinsic-size: auto calc(var(--line-height, 2.1) * 1em);
     /* (what's in the margin, as a heading's fold mark, must stay within this) */
     overflow-clip-margin: 40px;
+  }
+  /* a new line, or one shown by unfolding, fades in (motion.css: more or less of this) */
+  @starting-style {
+    .block {
+      opacity: 0;
+    }
   }
   .block::before {
     content: '';
@@ -917,6 +920,13 @@
     top: 0;
     color: var(--accent);
     transform: scale(0.85);
+    animation: nx-bullet calc(220ms * var(--anim-t, 1)) var(--spring) backwards;
+  }
+  @keyframes nx-bullet {
+    from {
+      transform: scale(0);
+      opacity: 0;
+    }
   }
   .block.li[data-depth='1']::after,
   .block.li[data-depth='3']::after {
@@ -953,7 +963,10 @@
     border: 1.5px solid var(--accent);
     border-radius: 3px;
     cursor: pointer;
-    transition: background-color 120ms ease;
+    transition: background-color 120ms ease, transform calc(200ms * var(--anim-t, 1)) var(--spring);
+  }
+  .tick:active {
+    transform: scale(0.82);
   }
   .tick:hover {
     background: var(--sel-bg);
@@ -971,6 +984,12 @@
     border: solid var(--bg);
     border-width: 0 2px 2px 0;
     transform: rotate(45deg);
+    animation: nx-tick calc(260ms * var(--anim-t, 1)) var(--spring) backwards;
+  }
+  @keyframes nx-tick {
+    from {
+      transform: rotate(45deg) scale(0);
+    }
   }
   .block.done .ch:not(.mk) {
     color: var(--muted);

@@ -7,7 +7,6 @@
   // restores one, del twice deletes it for good.
   import { onMount, tick } from 'svelte';
   import { glide } from '$lib/candy';
-  import { animationsNow } from '$lib/config';
   import { fly } from 'svelte/transition';
   import { cubicOut } from 'svelte/easing';
   import type { Editor } from '$lib/editor.svelte';
@@ -16,7 +15,7 @@
   import { vault } from '$lib/vault.svelte';
 
   let { ed }: { ed: Editor } = $props();
-  const extra = $derived(animationsNow(ed.config.ui.animations) === 'extra');
+  const extra = $derived(ed.config.ui.animations === 'extra');
 
   let notes = $state<NoteMeta[]>([]);
   /** The notes deleted lately, with when. */

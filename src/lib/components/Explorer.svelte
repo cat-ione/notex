@@ -8,6 +8,7 @@
   // opens a folder, ← closes it or goes to the one it's in, enter opens, F2 renames, del twice
   // deletes, esc goes back to the note. Which folders are open is kept for next time.
   import { onMount, tick, untrack } from 'svelte';
+  import { glide } from '$lib/candy';
   import type { Workspace } from '$lib/workspace.svelte';
   import { folderName, folderPath, listFolders, listNotes, onNotesChange, parentOf, shownName, within, type NoteMeta } from '$lib/library';
   import { vault } from '$lib/vault.svelte';
@@ -16,6 +17,7 @@
   import { NOTE_DRAG } from '$lib/workspace.svelte';
 
   let { ws }: { ws: Workspace } = $props();
+  const extra = $derived(ws.ed.config.ui.animations === 'extra');
   const ed = $derived(ws.ed);
 
   let notes = $state<NoteMeta[]>([]);
@@ -369,7 +371,7 @@
     <div class="warn">{vault.error}</div>
   {/if}
   <!-- svelte-ignore a11y_no_static_element_interactions -->
-  <div class="list" role="tree" tabindex="-1" class:drop={dropOn === ''} ondragover={(e) => dragOver(e, '')} ondragleave={() => dropOn === '' && (dropOn = null)} ondrop={(e) => drop(e, '')}>
+  <div class="list" role="tree" tabindex="-1" use:glide={extra} class:drop={dropOn === ''} ondragover={(e) => dragOver(e, '')} ondragleave={() => dropOn === '' && (dropOn = null)} ondrop={(e) => drop(e, '')}>
     {#each rows as r (keyOf(r))}
       {@const key = keyOf(r)}
       {@const target = dropTarget(r)}

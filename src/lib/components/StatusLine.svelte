@@ -61,17 +61,11 @@
   );
   // Counts don't need to follow every keystroke: refresh them when typing pauses.
   let counts = $state({ words: 0, maths: 0, drawings: 0 });
-  /** The word count went down (animations: extra, it rolls down to its new number rather than up). */
-  let fewer = $state(false);
   let countTimer: ReturnType<typeof setTimeout>;
   $effect(() => {
     ed.version;
     clearTimeout(countTimer);
-    countTimer = setTimeout(() => {
-      const next = ed.counts();
-      fewer = next.words < counts.words;
-      counts = next;
-    }, counts.words || counts.maths ? 300 : 0);
+    countTimer = setTimeout(() => (counts = ed.counts()), counts.words || counts.maths ? 300 : 0);
     return () => clearTimeout(countTimer);
   });
 </script>
@@ -95,7 +89,7 @@
       {ed.file.name}{#if ed.dirty}<span class="dot" class:warn={!ed.file.path} in:fly={{ y: -4, duration: 150 }}>●</span>{/if}
     </span>
   {/if}
-  <span class="stat">{#key counts.words}<span class="n" class:fewer>{counts.words}</span>{/key}w · {counts.maths}∑ · {counts.drawings}↗</span>
+  <span class="stat">{#key counts.words}<span class="n">{counts.words}</span>{/key}w · {counts.maths}∑ · {counts.drawings}↗</span>
   <span class="pos">{ed.b + 1}:{ed.o + 1}</span>
 </footer>
 
