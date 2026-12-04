@@ -5,7 +5,8 @@
 
   // A ring of choices round the pen or finger (the pen's side button tapped, a finger held
   // down): the tools, or what can be done to what's selected. Tap one, or slide to it and
-  // lift; tap the middle or away from the ring, or press the pen's side button again, to close it. Which item a pointer is on comes
+  // lift; tap the middle or away from the ring, or press the pen's side button again, to close it
+  // (the tip touched down while that button is held chooses the item under it instead). Which item a pointer is on comes
   // from where it is (its distance and angle from the middle), not from what's under it: a
   // finger keeps the element it went down on.
   let { ed }: { ed: Editor } = $props();
@@ -53,6 +54,9 @@
   let opener = $state<number | null>(null);
   /** A press that started on the ring (its lift chooses). */
   let pressed = false;
+  /** The pen whose side button went down in the air over the ring (let go, it closes the ring;
+   * the tip touching down first chooses). */
+  let barrel: number | null = null;
 
   function pick(i: number | null) {
     if (i === null || i === -1) return ed.closeRadial();
@@ -67,17 +71,30 @@
     const move = (e: PointerEvent) => {
       if (!ed.radial) return;
       hover = itemAt(e.clientX, e.clientY);
+      if (e.pointerId === barrel) {
+        // (the tip down, the side button still held)
+        if (e.pressure > 0) (barrel = null), pick(hover);
+        return;
+      }
       // (a press already down when the ring came, its own down unseen (a long press, the
-      // browser's right-click): it's the one that opened it, its lift on an item chooses)
-      if (e.buttons && opener === null && !pressed && hover !== null) opener = e.pointerId;
+      // browser's right-click): it's the one that opened it, its lift on an item chooses; not
+      // the pen with its side button held, which chose with its tip and opened this ring)
+      if (e.buttons && !(e.buttons & 2) && opener === null && !pressed && hover !== null) opener = e.pointerId;
     };
     const down = (e: PointerEvent) => {
       if (!ed.radial) return;
       const i = itemAt(e.clientX, e.clientY);
       e.preventDefault();
       e.stopPropagation();
-      // (the pen's side button again, as it opened it: closed, whatever it's over)
-      if (e.pointerType === 'pen' && (e.button === 2 || (e.buttons & 2) !== 0)) return ed.sketch.barrelPressed(), ed.closeRadial();
+      // the pen's side button again, as it opened it: let go in the air, it closes the ring, whatever
+      // it's over; the tip touching down with it held chooses the item under the tip
+      if (e.pointerType === 'pen' && (e.button === 2 || (e.buttons & 2) !== 0)) {
+        ed.sketch.barrelPressed();
+        hover = i;
+        if (e.pressure > 0) return pick(i);
+        barrel = e.pointerId;
+        return;
+      }
       if (i === null) return ed.closeRadial();
       pressed = true;
       hover = i;
@@ -85,6 +102,12 @@
     const up = (e: PointerEvent) => {
       if (!ed.radial) return;
       const i = itemAt(e.clientX, e.clientY);
+      if (e.pointerId === barrel) {
+        barrel = null;
+        e.preventDefault();
+        e.stopPropagation();
+        return ed.closeRadial();
+      }
       // the press that opened it, lifted in the middle (or nowhere): stay, to be tapped
       if (e.pointerId === opener) {
         opener = null;

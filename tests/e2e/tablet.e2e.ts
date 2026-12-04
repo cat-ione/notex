@@ -140,6 +140,33 @@ test('colour opens a ring of colours', async ({ page }) => {
   expect(await ed(page, (e) => e.sketch.color)).toBe('red');
 });
 
+/** The pen's side button pressed in the air at a point, then the tip touched down (or not) and lifted. */
+async function barrelThenTip(page: Page, [x, y]: [number, number], tip: boolean) {
+  await page.evaluate(([x, y, tip]) => {
+    const ev = (type: string, button: number, buttons: number, pressure: number) =>
+      (document.elementFromPoint(x, y) ?? document.body).dispatchEvent(new PointerEvent(type, { pointerType: 'pen', pointerId: 7, isPrimary: true, clientX: x, clientY: y, pressure, buttons, button, bubbles: true, cancelable: true, composed: true }));
+    ev('pointermove', -1, 0, 0);
+    ev('pointerdown', 2, 2, 0);
+    if (tip) ev('pointermove', 0, 3, 0.5), ev('pointermove', -1, 3, 0.5), ev('pointermove', 0, 2, 0);
+    ev('pointerup', 2, 0, 0);
+  }, [x, y, tip] as const);
+}
+
+test('the tip touched down with the pen’s side button held chooses the item under it; the button let go alone closes the ring', async ({ page }) => {
+  const c = await diagram(page);
+  await pointer(page, 'pen', [[c.x + 300, c.y + 140]], { barrel: true });
+  await barrelThenTip(page, await ringItem(page, 'arrow'), true);
+  await expect(page.locator('.radial')).toHaveCount(0);
+  expect(await ed(page, (e) => e.sketch.tool)).toBe('arrow');
+  // (into a ring of colours: the tip lifted there chooses nothing more)
+  await pointer(page, 'pen', [[c.x + 300, c.y + 140]], { barrel: true });
+  await barrelThenTip(page, await ringItem(page, 'colour'), true);
+  await expect(page.locator('.radial .item .dot')).toHaveCount(5);
+  await barrelThenTip(page, await ringItem(page, 'red'), false);
+  await expect(page.locator('.radial')).toHaveCount(0);
+  expect(await ed(page, (e) => e.sketch.color)).not.toBe('red');
+});
+
 test('two fingers tapped together undo, three redo', async ({ page }) => {
   await type(page, 'one');
   await page.keyboard.press('Enter');
