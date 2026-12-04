@@ -96,7 +96,15 @@ export class Sketcher {
   on = $state<Target | null>(null);
   /** Started by putting a pen on the note: keys go back to typing. */
   auto = $state(false);
-  tool = $state<Tool>('pen');
+  private toolNow = $state<Tool>('pen');
+  /** The tool drawing with. Another one taken (but select) lets go of what's selected. */
+  get tool(): Tool {
+    return this.toolNow;
+  }
+  set tool(t: Tool) {
+    if (t !== this.toolNow && t !== 'select') this.sel = [];
+    this.toolNow = t;
+  }
   /** A 3D graph being turned: how it's turned so far (kept with the note once it's let go). */
   turning = $state<{ id: Id; view: [number, number] } | null>(null);
   private turnFrame = 0;
@@ -560,9 +568,12 @@ export class Sketcher {
         this.g = { k: 'move', id, from: p, orig: this.selected.map((s) => structuredClone($state.snapshot(s) as Shape)), start: $state.snapshot(this.shapes()) as Shape[], done: false };
       } else this.sel = [];
     } else if (tool === 'eraser') {
+      // (drawing or erasing: nothing stays selected)
+      this.sel = [];
       this.g = { k: 'erase', id, last: p, hit: false };
       this.eraseTo(p, type);
     } else if (tool === 'pen' || tool === 'marker') {
+      this.sel = [];
       const hl = tool === 'marker';
       this.g = { k: 'draw', id, pen: type === 'pen' && !hl, pts: [p.x, p.y, this.pressure(e)], hl };
       this.draft = { ...inkShape(this.g.pts.slice(), type === 'pen' && !hl, this.style()), ...(hl ? { hl: true as const } : {}) };

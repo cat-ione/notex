@@ -298,6 +298,24 @@ test('the ring menu’s items are set in settings, a ring for each place it open
   expect(await page.locator('.radial .item').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')))).toEqual(['pen', 'arrow', 'box', 'ellipse', 'graph', 'eraser', 'select', 'colour']);
 });
 
+test('another tool taken, or the pen drawing again, lets go of what’s selected', async ({ page }) => {
+  const c = await diagram(page);
+  await page.keyboard.press('p');
+  await pointer(page, 'pen', [[c.x + 60, c.y + 40], [c.x + 120, c.y + 80], [c.x + 200, c.y + 110]]);
+  // lassoed with the side button held, the pen still the tool
+  const loop: [number, number][] = [[c.x + 40, c.y + 20], [c.x + 230, c.y + 20], [c.x + 230, c.y + 130], [c.x + 40, c.y + 130], [c.x + 40, c.y + 22]];
+  await pointer(page, 'pen', loop, { barrel: true });
+  expect(await ed(page, (e) => [e.sketch.tool, e.sketch.sel.length])).toEqual(['pen', 1]);
+  await pointer(page, 'pen', [[c.x + 300, c.y + 60], [c.x + 340, c.y + 90], [c.x + 380, c.y + 120]]);
+  expect(await ed(page, (e) => e.sketch.sel.length)).toBe(0);
+  expect(await shapes(page)).toHaveLength(2);
+  // selected, then the box tool taken from the ring: let go of
+  await pointer(page, 'pen', loop, { barrel: true });
+  expect(await ed(page, (e) => e.sketch.sel.length)).toBe(1);
+  await page.evaluate(() => ((window as any).__nx.ed.sketch.tool = 'rect'));
+  expect(await ed(page, (e) => e.sketch.sel.length)).toBe(0);
+});
+
 test('two fingers tapped together undo, three redo', async ({ page }) => {
   await type(page, 'one');
   await page.keyboard.press('Enter');

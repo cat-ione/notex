@@ -514,6 +514,8 @@ test('two fingers on a graph zoom and pan it, not the page; a stroke drawn on it
   await page.keyboard.type('y = x');
   await page.keyboard.press('Escape');
   expect(await ed(page, (e) => e.sketch.tool)).toBe('pen');
+  // (another tool: the graph no longer selected)
+  expect(await ed(page, (e) => e.sketch.sel.length)).toBe(0);
   const g = (await page.locator('svg.canvas .pframe').boundingBox())!;
   const cx = g.x + g.width / 2, cy = g.y + g.height / 2;
   await pen(page, [[cx + 20, cy - 10], [cx + 40, cy - 20], [cx + 60, cy - 30]]);
