@@ -2782,14 +2782,6 @@ export class Editor {
     this.updateConfig({ ui: { ...this.globalConfig.ui, [bar]: !this.globalConfig.ui[bar] } });
   }
 
-  /** The next level of animations: none, subtle, normal, extra, and round again. */
-  cycleAnimations() {
-    const all = C.ANIMATIONS, now = this.globalConfig.ui.animations;
-    const next = all[(all.indexOf(now) + 1) % all.length];
-    this.updateConfig({ ui: { ...this.globalConfig.ui, animations: next } });
-    this.flash(`animations: ${next}`);
-  }
-
   /** Focus mode on or off (see focus). */
   toggleFocus() {
     this.focus = !this.focus;

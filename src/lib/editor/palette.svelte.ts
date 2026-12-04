@@ -603,7 +603,6 @@ export class Palette {
       { name: 'replace', desc: 'find and replace  ctrl+h', run: () => this.ed.finder.openFind(true) },
       { name: 'zoom', desc: `back to 100% (now ${Math.round(this.ed.zoom * 100)}%)  ctrl+0`, run: () => this.ed.setZoom(1) },
       { name: 'theme', desc: `next theme (${this.ed.config.theme})`, run: () => this.ed.cycleTheme() },
-      { name: 'animations', desc: `next animation level (${this.ed.config.ui.animations}): none, subtle, normal, extra`, run: () => this.ed.cycleAnimations(), tags: 'motion effects eye candy reduce' },
       { name: 'focus', desc: 'focus mode (hide the bars, fade other paragraphs)  ctrl+shift+f', run: () => this.ed.toggleFocus(), tags: 'zen distraction free hide bars' },
       { name: 'importbib', desc: 'read a .bib file into your sources, to cite with [@', run: () => void this.ed.cites.importBib(), tags: 'bibtex bibliography citation references zotero sources' },
       { name: 'references', desc: 'write out every source cited under References', run: () => this.ed.cites.fillReferences(), tags: 'bibliography citation sources cite' },

@@ -77,15 +77,8 @@ describe("a note's own substitutions", () => {
 describe('the newer settings', () => {
   it('filled in for a config saved before them, keeping what it has', () => {
     const c = withDefaults({ ui: { toolbar: false } as any, pdf: { theme: 'midnight', paper: 'Letter' } as any, files: { recent: 20 } as any });
-    expect([c.ui.toolbar, c.ui.caretBlink, c.ui.animations, c.pdf.paper, c.pdf.margin, c.files.recent, c.files.historyMinutes]).toEqual([false, true, 'normal', 'Letter', 0.7, 20, 5]);
+    expect([c.ui.toolbar, c.ui.caretBlink, c.ui.motion, c.pdf.paper, c.pdf.margin, c.files.recent, c.files.historyMinutes]).toEqual([false, true, true, 'Letter', 0.7, 20, 5]);
     expect([c.lineHeight, c.formulas.align, c.typing.listShortcuts, c.typing.takeBack, c.sketch.pressure]).toEqual([2.1, 'center', true, true, true]);
-  });
-  it('animations once switched off (motion: false) are none, and on are normal', () => {
-    expect(withDefaults({ ui: { motion: false } as any }).ui.animations).toBe('none');
-    expect(withDefaults({ ui: { motion: true } as any }).ui.animations).toBe('normal');
-    expect(withDefaults({ ui: { animations: 'extra' } as any }).ui.animations).toBe('extra');
-    expect(withDefaults({ ui: { animations: 'lots' } as any }).ui.animations).toBe('normal');
-    expect('motion' in withDefaults({ ui: { motion: false } as any }).ui).toBe(false);
   });
   it('a note sets its own line spacing, fonts, formulas and PDF margins', () => {
     const c = forNote(DEFAULT_CONFIG, { lineHeight: 1.8, fonts: { prose: 'Georgia, serif' }, formulas: { numbers: 'left' }, pdf: { margin: 1 } });

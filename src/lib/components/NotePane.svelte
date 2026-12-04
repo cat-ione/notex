@@ -27,7 +27,6 @@
   import { listLabels } from '$lib/numbering';
   import { highlight, preload, whenReady, type Tk } from '$lib/highlight';
   import { cellSpans, findTables } from '$lib/tables';
-  import { candy, ring } from '$lib/candy';
 
   // One pane's note (see App.svelte for the window round the panes): its page, what's drawn on
   // it and its menus. The pointer's gestures that start in it are its own; keys come from the
@@ -93,22 +92,6 @@
     // (just under the caret: the keyboard and the browser think that's where typing goes)
     if (a !== sink) (resetSink(), sink.focus({ preventScroll: true }));
   }
-  // animations: extra, eye candy on the page (see candy.ts), and a ring from the caret when the mode changes
-  const extra = $derived(ed.config.ui.animations === 'extra');
-  $effect(() => {
-    if (extra && page) return candy(page);
-  });
-  let modeWas = untrack(() => ed.mode);
-  $effect(() => {
-    const m = ed.mode;
-    if (m === modeWas) return;
-    modeWas = m;
-    if (!untrack(() => extra) || !page) return;
-    const c = page.querySelector(':scope > .caret')?.getBoundingClientRect();
-    const colour = getComputedStyle(page).getPropertyValue(m === 'math' || m === 'palette' ? '--mode-math' : m === 'text' ? '--mode-text' : '--mode-arrow').trim();
-    if (c) ring(c.left + c.width / 2, c.top + c.height / 2, colour);
-  });
-
   // drawing, a panel open: the keyboard goes
   $effect(() => {
     if (!wantKeys() && document.activeElement === sink) sink?.blur();
@@ -845,19 +828,13 @@
     min-height: calc(var(--line-height, 2.1) * 1em);
     position: relative;
     padding-left: 0;
-    transition: background-color 200ms ease, opacity calc(160ms * var(--anim-t, 1)) ease-out;
+    transition: background-color 200ms ease;
     /* off-screen blocks skip rendering (long notes: every character is an element);
        their last size is remembered so the page doesn't jump */
     content-visibility: auto;
     contain-intrinsic-size: auto calc(var(--line-height, 2.1) * 1em);
     /* (what's in the margin, as a heading's fold mark, must stay within this) */
     overflow-clip-margin: 40px;
-  }
-  /* a new line, or one shown by unfolding, fades in (motion.css: more or less of this) */
-  @starting-style {
-    .block {
-      opacity: 0;
-    }
   }
   .block::before {
     content: '';
@@ -920,13 +897,6 @@
     top: 0;
     color: var(--accent);
     transform: scale(0.85);
-    animation: nx-bullet calc(220ms * var(--anim-t, 1)) var(--spring) backwards;
-  }
-  @keyframes nx-bullet {
-    from {
-      transform: scale(0);
-      opacity: 0;
-    }
   }
   .block.li[data-depth='1']::after,
   .block.li[data-depth='3']::after {
@@ -963,10 +933,7 @@
     border: 1.5px solid var(--accent);
     border-radius: 3px;
     cursor: pointer;
-    transition: background-color 120ms ease, transform calc(200ms * var(--anim-t, 1)) var(--spring);
-  }
-  .tick:active {
-    transform: scale(0.82);
+    transition: background-color 120ms ease;
   }
   .tick:hover {
     background: var(--sel-bg);
@@ -984,12 +951,6 @@
     border: solid var(--bg);
     border-width: 0 2px 2px 0;
     transform: rotate(45deg);
-    animation: nx-tick calc(260ms * var(--anim-t, 1)) var(--spring) backwards;
-  }
-  @keyframes nx-tick {
-    from {
-      transform: rotate(45deg) scale(0);
-    }
   }
   .block.done .ch:not(.mk) {
     color: var(--muted);
@@ -1101,11 +1062,9 @@
     content: '▾';
     font-size: max(0.7em, 13px);
     line-height: 1;
-    transition: rotate calc(180ms * var(--anim-t, 1)) var(--spring);
   }
-  /* (folded: the mark turns to point at the heading) */
   .foldbtn.folded::after {
-    rotate: -90deg;
+    content: '▸';
   }
   .block:hover > .foldbtn,
   .block.current > .foldbtn,
@@ -1181,7 +1140,6 @@
     left: 0;
     top: 0;
     z-index: -1;
-    animation: nx-frame calc(180ms * var(--anim-t, 1)) ease-out;
     background: var(--math-edit-bg);
     box-shadow: 0 0 0 1px var(--math-edit-ring);
     border-radius: 4px;
@@ -1209,22 +1167,6 @@
   .findhit.cur {
     background: color-mix(in srgb, var(--ink-purple, var(--accent)) 45%, transparent);
     box-shadow: 0 0 0 1px var(--ink-purple, var(--accent));
-    animation: nx-hit calc(360ms * var(--anim-t, 1)) ease-out;
-  }
-  /* (the match gone to: a ring that settles on it) */
-  @keyframes nx-hit {
-    from {
-      box-shadow: 0 0 0 6px color-mix(in srgb, var(--ink-purple, var(--accent)) 0%, transparent);
-    }
-    30% {
-      box-shadow: 0 0 0 4px color-mix(in srgb, var(--ink-purple, var(--accent)) 40%, transparent);
-    }
-  }
-  @keyframes nx-frame {
-    from {
-      opacity: 0;
-      box-shadow: 0 0 0 4px var(--math-edit-ring);
-    }
   }
   .ch.b {
     font-weight: 700;
@@ -1691,7 +1633,7 @@
     padding: 2px 10px;
     color: var(--muted);
     cursor: pointer;
-    transition: background-color 80ms ease, box-shadow 120ms ease;
+    transition: background-color 80ms ease;
   }
   .prompt .what {
     color: var(--muted);
@@ -1722,7 +1664,6 @@
   }
   .opt.sel {
     background: var(--sel-bg);
-    box-shadow: inset 2px 0 0 var(--accent);
   }
   .opt.sel .name {
     color: var(--accent);

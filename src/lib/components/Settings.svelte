@@ -4,7 +4,7 @@
   import { cubicOut } from 'svelte/easing';
   import { mouseMoved } from '$lib/geom';
   import type { Editor } from '$lib/editor.svelte';
-  import { allThemes, ANIMATIONS, configToText, DEFAULT_CONFIG, FONTS, getPath, NOTE_LABEL, noteSubs, openConfigExternally, setPath, showSetting, type NoteKey, type NoteSubs, type SnippetKind } from '$lib/config';
+  import { allThemes, configToText, DEFAULT_CONFIG, FONTS, getPath, NOTE_LABEL, noteSubs, openConfigExternally, setPath, showSetting, type NoteKey, type NoteSubs, type SnippetKind } from '$lib/config';
   import { SUB_GROUPS } from '$lib/math/defs';
   import { isDesktop } from '$lib/files';
   import { ringOf, ringOptions, DEFAULT_RINGS, RING_CONTEXTS, RING_ITEMS, type RingContext, type RingId } from '$lib/sketch/ring';
@@ -93,13 +93,7 @@
     { note: { key: 'fonts.mono', cat: 'look', tip: 'The font for code, headings and the interface’s monospace parts. Any font installed can be set under "fonts" in the config file.', step: (v, d) => cycle(fontsWith(FONTS.mono, v), v, d) } },
     { note: toggle('highlightCode', 'look', 'Colour code blocks by their language: ```py, ```js, ```cpp, ```julia, ```r, ```matlab and more. A theme sets the colours (--code-kw, --code-str, …).') },
     flag('caret blinks', 'look', 'On: the caret blinks while it rests. Off: it stays solid.', 'ui.caretBlink'),
-    {
-      label: 'animations',
-      cat: 'look',
-      tip: 'None: everything appears at once (the system’s "reduce motion" does this too). Subtle: short fades, nothing bounces. Normal: menus and panels slide in, boxes tick with a pop, folds turn. Extra: far too much, just for fun. Letters pop in with sparks as you type, ticked boxes throw confetti, and the caret glows.',
-      value: () => ed.globalConfig.ui.animations,
-      change: (d) => ed.updateConfig({ ui: { ...ed.globalConfig.ui, animations: cycle(ANIMATIONS, ed.globalConfig.ui.animations, d) } }),
-    },
+    flag('animations', 'look', 'On: menus, panels and drawings slide and fade in. Off: everything appears at once (the system’s "reduce motion" does this too).', 'ui.motion'),
     // typing
     { note: toggle('typing.autoMath', 'typing', 'Typing ^ or _ right after a word in text, like x^2 or a_n, turns it into math without typing $ first.') },
     { note: toggle('typing.pairBrackets', 'typing', 'Typing ( [ { or " adds the closing one after the caret. Typing the closing one steps over it, and Backspace between an empty pair removes both. With text selected, the brackets go around it.') },
@@ -697,7 +691,7 @@
                 <span class="value" class:inherited={r.own && !r.own()}>
                   {#if r.own?.()}<button class="reset" tabindex="-1" data-tip="use the setting for all notes" aria-label="use the setting for all notes" onclick={(e) => { e.stopPropagation(); r.reset?.(); }}>↺</button>{/if}
                   <button tabindex="-1" aria-label="{r.label}: previous" onclick={(e) => { e.stopPropagation(); r.change?.(-1); }}>‹</button>
-                  {#key r.value()}<span class="v" in:fly={{ y: 5, duration: 160, easing: cubicOut }}>{r.value()}</span>{/key}
+                  {r.value()}
                   <button tabindex="-1" aria-label="{r.label}: next" onclick={(e) => { e.stopPropagation(); r.change?.(1); }}>›</button>
                 </span>
               {:else}

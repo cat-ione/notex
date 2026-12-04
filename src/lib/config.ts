@@ -64,9 +64,8 @@ export type Config = {
   /**
    * The bars around the page: the toolbar (and whether it fades while you type) and the status
    * bar; and whether focus mode (ctrl+shift+f) fades the paragraphs but the one being typed in.
-   * `animations`: how much moves (see Animations).
    */
-  ui: { toolbar: boolean; fadeToolbar: boolean; statusBar: boolean; focusFade: boolean; screenReader: boolean; caretBlink: boolean; animations: Animations };
+  ui: { toolbar: boolean; fadeToolbar: boolean; statusBar: boolean; focusFade: boolean; screenReader: boolean; caretBlink: boolean; motion: boolean };
   /**
    * Drawing: a pen put on the note draws on it (else only while drawing, ctrl+shift+d);
    * a finger draws (`draw`), scrolls (`scroll`), or draws until a pen has been used (`auto`).
@@ -97,13 +96,6 @@ export type Config = {
   numbering: 'through' | 'heading';
   headings: boolean;
 };
-
-/**
- * How much moves: `none` (everything appears at once), `subtle` (short fades, nothing springs),
- * `normal`, or `extra` (eye candy: letters pop in with sparks, confetti, a glowing caret…).
- */
-export type Animations = 'none' | 'subtle' | 'normal' | 'extra';
-export const ANIMATIONS: Animations[] = ['none', 'subtle', 'normal', 'extra'];
 
 export type Paper = 'A4' | 'Letter';
 /** Paper sizes and the margin around the text, in inches. */
@@ -138,7 +130,7 @@ export const DEFAULT_CONFIG: Config = {
   tips: true,
   typing: { latexScripts: true, autoMath: true, pairBrackets: true, pairMarkdown: true, listShortcuts: true, takeBack: true, substitutions: { ...SUB_DEFAULTS } },
   pdf: { theme: 'paper', paper: 'A4', margin: PAPER_MARGIN },
-  ui: { toolbar: true, fadeToolbar: true, statusBar: true, focusFade: true, screenReader: false, caretBlink: true, animations: 'normal' },
+  ui: { toolbar: true, fadeToolbar: true, statusBar: true, focusFade: true, screenReader: false, caretBlink: true, motion: true },
   highlightCode: true,
   rememberCommands: true,
   suggestNotes: true,
@@ -172,17 +164,9 @@ export function withDefaults(user: Partial<Config> | null | undefined): Config {
       substitutions: { ...SUB_DEFAULTS, ...(u.typing?.substitutions ?? {}) },
     },
     pdf: { ...DEFAULT_CONFIG.pdf, ...(u.pdf ?? {}) },
-    ui: uiWithDefaults(u.ui),
+    ui: { ...DEFAULT_CONFIG.ui, ...(u.ui ?? {}) },
     sketch: { ...DEFAULT_CONFIG.sketch, ...(u.sketch ?? {}) },
   };
-}
-
-/** The bars and such, with "animations" (once on or off, as `motion`) one of the levels. */
-function uiWithDefaults(ui: Partial<Config['ui']> & { motion?: boolean } = {}): Config['ui'] {
-  const { motion, ...rest } = ui;
-  const out = { ...DEFAULT_CONFIG.ui, ...rest };
-  if (!ANIMATIONS.includes(rest.animations as Animations)) out.animations = motion === false ? 'none' : DEFAULT_CONFIG.ui.animations;
-  return out;
 }
 
 /** The math snippets configs used to start with, now the built-in `shorthands` group (off). */
@@ -259,7 +243,7 @@ export function applyConfig(c: Config, extraCss = '') {
   const root = document.documentElement;
   const { base, vars: pairs } = themeVars(c);
   root.dataset.theme = base;
-  setAnimations(c.ui.animations);
+  stillPage(!c.ui.motion);
   const vars = pairs.map(([k, v]) => `${k}: ${v};`);
 
   let el = document.getElementById('nx-user-style') as HTMLStyleElement | null;
@@ -273,30 +257,20 @@ export function applyConfig(c: Config, extraCss = '') {
 }
 
 /**
- * How much moves ("animations" in settings): `html[data-anim]` for the CSS (motion.css), and
- * Svelte's transitions, which run through Element.animate, made shorter or longer there (rather
- * than at each of the many places that use one). None: CSS transitions go at once too (a
- * blinking caret isn't one of these).
+ * Animations off ("animations" in settings): CSS transitions go at once, and so do Svelte's
+ * transitions, which run through Element.animate (so their duration is set to nothing there,
+ * rather than at each of the many places that use one). A blinking caret isn't one of these.
  */
-let speed = 1;
-let level: Animations = 'normal';
+let still = false;
 let animate: typeof Element.prototype.animate | undefined;
-/** The time a transition takes at each level, as a multiple of its own. */
-const SPEED: Record<Animations, number> = { none: 0, subtle: 0.6, normal: 1, extra: 1.6 };
-export const animations = () => level;
-function setAnimations(a: Animations) {
-  level = a;
-  speed = SPEED[a] ?? 1;
-  document.documentElement.dataset.anim = a;
-  document.documentElement.classList.toggle('nx-still', a === 'none');
-  if (speed === 1 || animate) return;
+function stillPage(on: boolean) {
+  still = on;
+  document.documentElement.classList.toggle('nx-still', on);
+  if (!on || animate) return;
   animate = Element.prototype.animate;
   const own = animate;
   Element.prototype.animate = function (keys, opts) {
-    if (speed !== 1 && opts !== undefined) {
-      const scale = (n: unknown) => (typeof n === 'number' ? n * speed : n);
-      opts = typeof opts === 'number' ? opts * speed : { ...opts, duration: scale(opts.duration) as number, delay: scale(opts.delay ?? 0) as number };
-    }
+    if (still) opts = typeof opts === 'number' ? 0 : { ...opts, duration: 0, delay: 0 };
     return own.call(this, keys, opts);
   };
 }
