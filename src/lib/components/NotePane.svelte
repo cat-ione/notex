@@ -707,7 +707,10 @@
             e.preventDefault();
             e.stopPropagation();
             const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
-            ed.openRadial(r.left + r.width / 2, r.top + r.height / 2);
+            // (the pen's side button: its right-click, when it's let go, is no menu)
+            if (e.pointerType === 'pen' && (e.button === 2 || (e.buttons & 2) !== 0)) ed.sketch.barrelPressed();
+            // (this press opened it: slid to an item, the side button held or not, and let go there, it chooses it)
+            ed.openRadial(r.left + r.width / 2, r.top + r.height / 2, e.pointerId);
             ed.touch();
           }}>⋯</button>
       {/if}

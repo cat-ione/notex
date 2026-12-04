@@ -207,6 +207,32 @@ test('a selection made with a pen has a ⋯ beside it, which opens what can be d
   await expect(page.locator('.radial .item[aria-label="duplicate"]')).toBeVisible();
 });
 
+test('the pen’s side button pressed on the ⋯ in the air, held and slid to an item, chooses it as it’s let go; let go on the ⋯, the ring stays', async ({ page }) => {
+  const c = await diagram(page);
+  await pointer(page, 'pen', [[c.x + 60, c.y + 40], [c.x + 120, c.y + 80], [c.x + 200, c.y + 110]]);
+  await page.keyboard.press('v');
+  await pointer(page, 'pen', [[c.x + 130, c.y + 75]]);
+  const b = (await page.locator('.selmore').boundingBox())!;
+  const at: [number, number] = [b.x + b.width / 2, b.y + b.height / 2];
+  const air = (evs: [string, number, number, number, number][]) =>
+    page.evaluate((evs) => {
+      for (const [type, x, y, buttons, button] of evs)
+        (document.elementFromPoint(x, y) ?? document.body).dispatchEvent(new PointerEvent(type, { pointerType: 'pen', pointerId: 7, isPrimary: true, clientX: x, clientY: y, pressure: 0, buttons, button, bubbles: true, cancelable: true, composed: true }));
+    }, evs);
+  // let go where it was pressed: the ring stays, to choose from
+  await air([['pointermove', ...at, 0, -1], ['pointerdown', ...at, 2, 2], ['pointerup', ...at, 0, 2]]);
+  await expect(page.locator('.radial .middle')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.radial')).toHaveCount(0);
+  // held, slid to duplicate in the air, let go there: duplicated
+  await air([['pointermove', ...at, 0, -1], ['pointerdown', ...at, 2, 2]]);
+  const [dx, dy] = await ringItem(page, 'duplicate');
+  await air([['pointermove', (at[0] + dx) / 2, (at[1] + dy) / 2, 2, -1], ['pointermove', dx, dy, 2, -1], ['pointerup', dx, dy, 0, 2]]);
+  await expect(page.locator('.radial')).toHaveCount(0);
+  await expect(page.locator('.menu')).toHaveCount(0);
+  expect(await shapes(page)).toHaveLength(2);
+});
+
 test('a long press’s ring (its press’s own down unseen): sliding to an item and lifting takes it', async ({ page }) => {
   await type(page, 'some text');
   // the browser's right-click from a finger held down, then the same finger slid and lifted

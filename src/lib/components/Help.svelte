@@ -110,7 +110,7 @@
       ['finger held still, a long press', 'opens the ring menu with tools, colours and undo (on a selection, actions for it)'],
       ['two / three fingers tapped', 'undo / redo'],
       ['tap the text', '(finger or pen) opens the touch keyboard'],
-      ['⋯ beside a selection', '(with a pen or finger) more actions'],
+      ['⋯ beside a selection', '(with a pen or finger) more actions; press on it and slide to an action to choose it as you let go, with the pen’s side button too'],
     ]],
   ];
 
