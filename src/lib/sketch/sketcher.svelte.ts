@@ -352,14 +352,10 @@ export class Sketcher {
   }
 
   /**
-   * On the note, a point kept on the page: what's drawn stops at its sides (past them, beside
-   * the page, it would be out of reach, and never in a PDF).
+   * A press beside the page, on the note: nothing is drawn from there (it would be out of
+   * reach, and never in a PDF). What's drawn on the page and goes past its side is cut off
+   * there (see NoteInk.svelte), not stopped.
    */
-  private onPage(p: Pt): Pt {
-    if (this.on?.kind !== 'free' || !this.page) return p;
-    return { x: Math.max(0, Math.min(this.page.clientWidth / this.ed.zoom, p.x)), y: p.y };
-  }
-  /** A press beside the page, on the note (not on it: see onPage). */
   private besidePage(e: { clientX: number }): boolean {
     const r = this.page?.getBoundingClientRect();
     return !!r && (e.clientX < r.left || e.clientX > r.right);
@@ -676,12 +672,12 @@ export class Sketcher {
     if (g.k === 'resize') return this.resizeTo(e);
     // every point the pen went through (the browser coalesces them between frames)
     const evs = (g.k === 'draw' || g.k === 'lasso') && typeof e.getCoalescedEvents === 'function' ? e.getCoalescedEvents() : [];
-    let p = this.toSurface(e);
+    const p = this.toSurface(e);
     switch (g.k) {
       case 'draw': {
         let went = false;
         for (const c of evs.length ? evs : [e]) {
-          const q = this.onPage(this.toSurface(c));
+          const q = this.toSurface(c);
           const n = g.pts.length;
           if (Math.hypot(q.x - g.pts[n - 3], q.y - g.pts[n - 2]) < 0.6) continue;
           g.pts.push(q.x, q.y, this.pressure(c));
@@ -698,7 +694,6 @@ export class Sketcher {
         break;
       }
       case 'shape': {
-        p = this.onPage(p);
         g.moved ||= Math.hypot(p.x - g.raw.x, p.y - g.raw.y) > 3;
         if (g.a) {
           // (shift: at a multiple of 15°)

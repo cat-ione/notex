@@ -762,7 +762,7 @@ test('drawing on the note shows the edges of what a PDF shows (the text’s, as 
   await expect(page.locator('.note-ink path')).toHaveCount(1);
 });
 
-test('nothing is drawn beside the page: a stroke started there draws nothing, one going past its side stops there; the eraser still works there', async ({ page }) => {
+test('nothing is drawn beside the page: a stroke started there draws nothing, one going past its side is cut off there; the eraser still works there', async ({ page }) => {
   await type(page, 'some text');
   const pg = (await page.locator('.page').boundingBox())!;
   const y = pg.y + 80;
@@ -770,11 +770,16 @@ test('nothing is drawn beside the page: a stroke started there draws nothing, on
   expect(pg.x).toBeGreaterThan(60);
   await stroke(page, 'pen', line(pg.x - 50, y, pg.x - 10, y + 20));
   expect(await ink(page)).toHaveLength(0);
-  // from the page out past its right side: kept to the page
+  // from the page out past its right side: drawn as it went, shown cut off at the side
   await stroke(page, 'pen', line(pg.x + pg.width - 100, y, pg.x + pg.width + 60, y + 10));
   const [s] = await ink(page);
   const xs = (s.pts as number[]).filter((_, i) => i % 3 === 0);
-  expect(Math.max(...xs)).toBeLessThanOrEqual(Math.ceil(pg.width));
+  expect(Math.max(...xs) + (await ed(page, (e) => e.sketch.textLeft()))).toBeGreaterThan(pg.width + 40);
+  expect(await page.locator('.note-ink').evaluate((el) => getComputedStyle(el).clipPath)).toMatch(/inset\(-100000px 0px/);
+  // (the part past the side not drawn: the window there as empty as beside the page)
+  const shot = await page.screenshot({ clip: { x: pg.x + pg.width + 10, y: y - 10, width: 40, height: 30 } });
+  const empty = await page.screenshot({ clip: { x: pg.x + pg.width + 10, y: y + 200, width: 40, height: 30 } });
+  expect(shot.equals(empty)).toBe(true);
   // ink beside the page from before (older notes): the eraser takes it from there
   await page.evaluate((w) => {
     const e = (window as any).__nx.ed;

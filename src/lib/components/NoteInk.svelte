@@ -53,6 +53,8 @@
     width: 100%;
     height: 100%;
     overflow: visible;
+    /* (cut off at the page's sides: what goes past them isn't seen, nor printed; up and down, free) */
+    clip-path: inset(-100000px 0);
     pointer-events: none;
     z-index: 4;
   }
