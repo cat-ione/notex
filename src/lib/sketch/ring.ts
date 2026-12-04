@@ -1,7 +1,8 @@
 // What the ring menu (round the pen or finger) can hold, in each of the places it opens: with
 // nothing selected, on a graph (nothing selected), and on a selection. Which items each holds,
 // in what order, is a setting (sketch.ring); an item that can't be used where the ring opens
-// (zoom off a graph, done when not drawing) isn't shown.
+// (zoom off a graph, done when not drawing) isn't shown, and the ring turns to put delete at its
+// bottom.
 
 import type { IconName } from '../icons';
 
@@ -55,7 +56,7 @@ export const RING_ITEMS: { id: RingId; label: string; icon: IconName; desc: stri
 export const DEFAULT_RINGS: Record<RingContext, RingId[]> = {
   tools: ['pen', 'marker', 'arrow', 'rect', 'ellipse', 'plot', 'eraser', 'colour'],
   graph: ['zoom', 'pan', 'pen', 'marker', 'arrow', 'eraser', 'colour'],
-  selection: ['label', 'zoom', 'pan', 'duplicate', 'front', 'back', 'delete', 'colour', 'snap', 'undo', 'redo'],
+  selection: ['label', 'zoom', 'pan', 'duplicate', 'front', 'back', 'delete', 'colour', 'snap'],
 };
 
 /** The items that can go in a context's ring. */

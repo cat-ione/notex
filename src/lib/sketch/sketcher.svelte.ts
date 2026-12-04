@@ -475,6 +475,7 @@ export class Sketcher {
   pointerDown(e: PointerEvent, canvas: Id | null): boolean {
     const ed = this.ed;
     const type = e.pointerType;
+    this.eraserButton(e);
     if (type === 'pen') this.sawPen();
     // a palm while the pen is near or drawing
     if (type === 'touch' && (this.penNear || performance.now() - this.lastPen < 600 || this.g?.k === 'draw' && this.g.pen)) return !!this.on || this.penSeen;
@@ -586,6 +587,7 @@ export class Sketcher {
   }
 
   pointerMove(e: PointerEvent) {
+    this.eraserButton(e);
     const g = this.g;
     // (the side button dragged, not tapped: no ring menu when it's let go)
     const bd = this.barrelDown;
@@ -756,6 +758,24 @@ export class Sketcher {
     this.snapAt = null;
   }
 
+  /** When the pen's eraser button went down with the pen in the air (null: it isn't down). */
+  private eraserFrom: number | null = null;
+  /**
+   * The pen's eraser button pressed and let go with the pen in the air, however the pen's driver
+   * sends it (a press and a lift of its own, or the buttons of the pen's moves changing as it
+   * hovers): a tap of it, if it was short and the pen didn't touch down meanwhile.
+   */
+  private eraserButton(e: PointerEvent) {
+    if (e.pointerType !== 'pen') return;
+    const held = (e.buttons & 32) !== 0 && !(e.pressure > 0);
+    if (held && this.eraserFrom === null) this.eraserFrom = e.timeStamp;
+    else if (!held && this.eraserFrom !== null) {
+      const from = this.eraserFrom;
+      this.eraserFrom = null;
+      if (!(e.pressure > 0) && e.timeStamp - from < 400) this.eraserTap();
+    }
+  }
+
   /** The eraser button's taps in a row (each within ERASER_TAPS_MS of the last), and when the last was. */
   private taps = { n: 0, t: -Infinity };
   /** The pen's eraser button tapped in the air: the second tap in a row undoes, and so does each one after it. */
@@ -781,6 +801,7 @@ export class Sketcher {
   private fingers = new Map<number, Pt>();
 
   pointerUp(e: PointerEvent) {
+    this.eraserButton(e);
     this.fingers.delete(e.pointerId);
     clearTimeout(this.holdTimer);
     // the pen's side button tapped (not dragged): the ring menu there (on a shape: it's picked first)
@@ -808,7 +829,8 @@ export class Sketcher {
     if (!g || e.pointerId !== g.id) return;
     this.g = null;
     this.snapAt = null;
-    if (g.k === 'airErase') return void (e.timeStamp - g.t < 400 && this.eraserTap());
+    // (a tap of it: see eraserButton)
+    if (g.k === 'airErase') return;
     switch (g.k) {
       case 'draw': {
         clearTimeout(g.still);

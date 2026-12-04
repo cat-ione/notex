@@ -401,7 +401,7 @@
       {#each ringRows as id, i (id)}
         {@const r = ringItem(id)}
         {@const on = i < ringIds.length}
-        {#if i === 0}<div class="section">in the ring <span>· clockwise from the top</span></div>{/if}
+        {#if i === 0}<div class="section">in the ring <span>· {ringIds.includes('delete') ? 'clockwise, delete always at the bottom' : 'clockwise from the top'}</span></div>{/if}
         {#if i === ringIds.length}<div class="section">not in the ring</div>{/if}
         <div class="row ringrow" class:sel={i === ringSel} data-tip={r.desc} onmousemove={(e) => mouseMoved(e) && (ringSel = i)} onclick={() => toggleRing(id)}>
           <span class="ricon"><Icon name={r.icon} /></span>

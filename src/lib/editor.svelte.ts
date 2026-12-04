@@ -93,8 +93,8 @@ export type Pos = { b: number; o: number };
 /** `short`: names it's known by in LaTeX (thm, defn), which find it first when typed whole. */
 export type PaletteEntry = { name: string; desc: string; run: () => void; draw?: boolean; keep?: true; tags?: string; short?: string[] };
 /** A choice on the ring menu: does `run`, or opens a ring of its own (`sub`). `color`: shown as a dot of it. */
-/** An item of the ring menu: its icon (see icons.ts), or a colour's dot, or a line `width` wide. */
-export type RadialItem = { label: string; icon: IconName | ''; run?: () => void; sub?: () => RadialItem[]; on?: boolean; off?: boolean; color?: string; width?: number };
+/** An item of the ring menu: its icon (see icons.ts), or a colour's dot, or a line `width` wide; `bottom`: the ring turns to put it at the bottom. */
+export type RadialItem = { label: string; icon: IconName | ''; run?: () => void; sub?: () => RadialItem[]; on?: boolean; off?: boolean; color?: string; width?: number; bottom?: boolean };
 
 /** Which palette: text's commands, math's, drawing's, a drawing's actions, or what to refer to. */
 export type PaletteCtx = 'math' | 'text' | 'draw' | 'style' | 'ref' | 'note' | 'cite' | 'folder';
@@ -355,7 +355,8 @@ export class Editor {
         case 'duplicate': return sel.length ? it(() => void sk.key('C-d')) : null;
         case 'front': return sel.length ? it(() => sk.restack(1)) : null;
         case 'back': return sel.length ? it(() => sk.restack(-1)) : null;
-        case 'delete': return sel.length ? it(() => sk.removeSelected()) : null;
+        // (always at the bottom, out of the way of the rest, wherever it is in the order)
+        case 'delete': return sel.length ? { ...it(() => sk.removeSelected()), bottom: true } : null;
         case 'zoom': return g ? it(() => (this.graphDial = { kind: 'zoom', x, y, t: g.t, id: g.id })) : null;
         case 'pan': return g ? it(() => (this.graphDial = { kind: 'pan', x, y, t: g.t, id: g.id })) : null;
         // (showing the colour now in use)

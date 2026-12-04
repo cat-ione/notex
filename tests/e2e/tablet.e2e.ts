@@ -99,6 +99,11 @@ test('the side button tapped on a shape: it’s picked, and the ring says what i
   // (what it is, in the middle)
   await expect(page.locator('.radial .middle')).toHaveText('box');
   await expect(page.locator('.radial .item[aria-label="dashed"]')).toHaveCount(0);
+  // delete at the bottom, straight below the middle
+  const [dx, dy] = await ringItem(page, 'delete');
+  const mid = (await page.locator('.radial .middle').boundingBox())!;
+  expect(dx).toBeCloseTo(mid.x + mid.width / 2, 0);
+  expect(dy).toBeGreaterThan(mid.y + mid.height);
   await pointer(page, 'touch', [await ringItem(page, 'delete')]);
   expect(await shapes(page)).toHaveLength(0);
 });
@@ -218,6 +223,19 @@ test('the pen’s eraser button tapped twice in the air undoes, and each tap aft
   await page.waitForTimeout(600);
   await tap(c.x + 300, c.y + 200);
   expect(await shapes(page)).toHaveLength(1);
+  // a pen whose driver sends the button only as the buttons of its moves as it hovers: the same
+  await page.waitForTimeout(600);
+  await page.keyboard.press('Control+y');
+  await page.keyboard.press('Control+y');
+  expect(await shapes(page)).toHaveLength(3);
+  const hoverTap = (x: number, y: number) =>
+    page.evaluate(([x, y]) => {
+      for (const buttons of [0, 32, 0])
+        (document.elementFromPoint(x, y) ?? document.body).dispatchEvent(new PointerEvent('pointermove', { pointerType: 'pen', pointerId: 7, isPrimary: true, clientX: x, clientY: y, pressure: 0, buttons, button: buttons ? 5 : -1, bubbles: true, cancelable: true, composed: true }));
+    }, [x, y]);
+  await hoverTap(c.x + 300, c.y + 200);
+  await hoverTap(c.x + 300, c.y + 200);
+  expect(await shapes(page)).toHaveLength(2);
 });
 
 test('the ring menu’s items are set in settings, a ring for each place it opens: one put in comes last, one moved goes earlier, one taken out is gone', async ({ page }) => {

@@ -17,6 +17,11 @@
   let kept = untrack(() => ed.radial!);
   const m = $derived.by(() => (ed.radial ? (kept = ed.radial) : kept));
   const n = $derived(m.items.length);
+  /** How far round the ring is turned (clockwise from the first item at the top): enough to put an item that goes at the bottom there. */
+  const turn = $derived.by(() => {
+    const b = m.items.findIndex((it) => it.bottom);
+    return b < 0 ? 0 : Math.PI - (2 * Math.PI * b) / n;
+  });
   // (round enough for its items to sit apart)
   const R = $derived(Math.max(76, (n * 54) / (2 * Math.PI)));
   /** The middle's radius: as big as fits inside the items, one of them swollen (not so big it's a lot of empty space). */
@@ -27,7 +32,7 @@
   /** Where an item sits, and how big, with the one hovered `h` grown and its neighbours
    * pushed aside along the ring (the one hovered stays put, so a tap lands where it aimed). */
   const place = (i: number, h: number | null) => {
-    let a = -Math.PI / 2 + (2 * Math.PI * i) / n;
+    let a = -Math.PI / 2 + (2 * Math.PI * i) / n + turn;
     let s = 1;
     if (h !== null && h >= 0 && n > 1) {
       // (the way round the ring, either side of the one hovered)

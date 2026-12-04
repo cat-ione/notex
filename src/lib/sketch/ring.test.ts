@@ -15,7 +15,7 @@ describe('the ring menu setting', () => {
     expect(ringOf(['pen', 'eraser'], 'tools')).toEqual(['pen', 'eraser']);
     expect(ringOf(['pen', 'eraser'], 'selection')).toEqual(DEFAULT_RINGS.selection);
   });
-  it('the ring on a selection has no dashed in it to start with', () => {
-    expect(DEFAULT_RINGS.selection).not.toContain('dash');
+  it('the ring on a selection has no dashed, undo or redo in it to start with', () => {
+    for (const id of ['dash', 'undo', 'redo'] as const) expect(DEFAULT_RINGS.selection).not.toContain(id);
   });
 });
