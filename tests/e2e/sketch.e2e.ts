@@ -350,7 +350,7 @@ test('a pen with the select tool selects (a drag round some too); a box drawn by
   expect(await shapes(page)).toHaveLength(2);
 });
 
-test('a box just drawn by pen moves when pressed just outside its lines, resizes by a side, and is let go by a press inside it; a small one shows only its corners’ handles but still resizes by a side and moves from just outside', async ({ page }) => {
+test('a box just drawn by pen moves when pressed just outside its lines or on them away from a handle, resizes by a side’s handle, and is let go by a press inside it; a small one shows only its corners’ handles but still resizes by a side and moves from just outside', async ({ page }) => {
   const c = await diagram(page);
   await stroke(page, 'pen', line(c.x + 40, c.y + 40, c.x + 160, c.y + 96));
   const box0 = (await shapes(page))[0];
@@ -366,11 +366,16 @@ test('a box just drawn by pen moves when pressed just outside its lines, resizes
   const wide = (await shapes(page))[0];
   expect(wide.w).toBeGreaterThan(box0.w + 30);
   expect([wide.x, wide.y, wide.h]).toEqual([s[0].x, s[0].y, s[0].h]);
-  // its top line, away from the handles: taller, as wide
+  // its top line, away from its handle: it moves
   await stroke(page, 'pen', line(c.x + wide.x + 24, c.y + wide.y, c.x + wide.x + 24, c.y + wide.y - 20));
+  const up = (await shapes(page))[0];
+  expect(up.y).toBeLessThan(wide.y - 12);
+  expect([up.x, up.w, up.h]).toEqual([wide.x, wide.w, wide.h]);
+  // its top handle: taller, as wide
+  await stroke(page, 'pen', line(c.x + up.x + up.w / 2, c.y + up.y, c.x + up.x + up.w / 2, c.y + up.y - 20));
   const tall = (await shapes(page))[0];
-  expect(tall.h).toBeGreaterThan(wide.h + 12);
-  expect([tall.x, tall.w, tall.y + tall.h]).toEqual([wide.x, wide.w, wide.y + wide.h]);
+  expect(tall.h).toBeGreaterThan(up.h + 12);
+  expect([tall.x, tall.w, tall.y + tall.h]).toEqual([up.x, up.w, up.y + up.h]);
   // a little way in from its left side: it moves too
   await stroke(page, 'pen', line(c.x + tall.x + 24, c.y + tall.y + tall.h / 2, c.x + tall.x + 64, c.y + tall.y + tall.h / 2));
   const went = (await shapes(page))[0];
@@ -410,8 +415,8 @@ test('the cursor over a selected box shows what a press there does: resize from 
   expect(await cursor(b.x + b.w, b.y)).toBe('nesw-resize');
   expect(await cursor(b.x + b.w / 2, b.y + b.h)).toBe('ns-resize');
   expect(await cursor(b.x + b.w, b.y + b.h / 2)).toBe('ew-resize');
-  // (on a side away from its handle too)
-  expect(await cursor(b.x + b.w / 4, b.y)).toBe('ns-resize');
+  // (on a side away from its handle: it moves)
+  expect(await cursor(b.x + b.w / 4, b.y)).toBe('move');
   expect(await cursor(b.x + b.w / 2, b.y + b.h / 2)).toBe('move');
   // (just outside it)
   expect(await cursor(b.x + b.w + 12, b.y + b.h / 2)).toBe('move');

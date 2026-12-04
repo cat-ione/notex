@@ -920,15 +920,19 @@ export class Sketcher {
   private handleAt(p: Pt, type: string) {
     const reach = this.handleReach(type);
     let best: { h: Handle; p: Pt } | undefined, d = reach;
-    for (const h of this.handles()) {
+    const shown = this.handles();
+    for (const h of shown) {
       const e = Math.hypot(h.p.x - p.x, h.p.y - p.y);
       if (e <= d) (best = h), (d = e);
     }
-    return best ?? this.sideAt(p, type);
+    return best ?? this.sideAt(p, type, new Set(shown.map((h) => h.h)));
   }
 
-  /** The side of the selection's box p is on (the nearest, in a box too small to tell), or undefined. */
-  private sideAt(p: Pt, type: string): { h: Handle; p: Pt } | undefined {
+  /**
+   * The side of the selection's box p is on (the nearest, in a box too small to tell), or undefined.
+   * Only a side too short for its handle: one with it shown is resized by it, and moves the shape elsewhere.
+   */
+  private sideAt(p: Pt, type: string, shown: Set<Handle>): { h: Handle; p: Pt } | undefined {
     const b = this.selBox, list = this.selected;
     if (!b || (list.length === 1 && list[0].k === 'line')) return undefined;
     const t = this.tol(type);
@@ -938,7 +942,7 @@ export class Sketcher {
       ['w', Math.abs(p.x - b.x), down], ['e', Math.abs(p.x - b.x - b.w), down],
     ];
     let best: Handle | undefined, d = t;
-    for (const [h, e, along] of sides) if (along && e <= d) (best = h), (d = e);
+    for (const [h, e, along] of sides) if (along && !shown.has(h) && e <= d) (best = h), (d = e);
     return best && { h: best, p };
   }
 
