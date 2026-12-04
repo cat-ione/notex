@@ -214,6 +214,14 @@ export function hits(s: Shape, p: Pt, tol: number, find: Lookup = () => undefine
   return inside(grown, p);
 }
 
+/** Whether p is within `tol` of a shape's lines (a box's outline, not its inside). */
+export function nearOutline(s: Shape, p: Pt, tol: number, find: Lookup = () => undefined): boolean {
+  if (s.k === 'ink' || s.k === 'line') return hits(s, p, tol, find);
+  const grown = { ...s, x: s.x - tol, y: s.y - tol, w: s.w + 2 * tol, h: s.h + 2 * tol };
+  const shrunk = { ...s, x: s.x + tol, y: s.y + tol, w: s.w - 2 * tol, h: s.h - 2 * tol };
+  return inside(grown, p) && !(shrunk.w > 0 && shrunk.h > 0 && inside(shrunk, p));
+}
+
 /** The topmost shape at p (the last drawn), or null. */
 export function shapeAt(list: Shape[], p: Pt, tol: number, find: Lookup = lookupIn(list)): Shape | null {
   for (let i = list.length - 1; i >= 0; i--) if (hits(list[i], p, tol, find)) return list[i];

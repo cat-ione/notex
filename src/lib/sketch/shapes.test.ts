@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   attachTarget, boundsOf, bounds, boxOf, boxShape, cloneShapes, detach, erased, hits, inkShape, lineEnds, lineShape, lookupIn,
-  endsAt, keepJoined, snapEnd, snapMove, inPolygon, labelled, lineLabelBox, moved, outlinePoint, penOutline, scaled, shapeAt, shapesIn, shapesInLasso, simplify, smoothPath, type BoxShape, type LineShape,
+  endsAt, keepJoined, snapEnd, snapMove, inPolygon, labelled, lineLabelBox, moved, nearOutline, outlinePoint, penOutline, scaled, shapeAt, shapesIn, shapesInLasso, simplify, smoothPath, type BoxShape, type LineShape,
 } from './shapes';
 
 const rect = (x: number, y: number, w = 100, h = 50, k: BoxShape['k'] = 'rect') => boxShape(k, { x, y, w, h });
@@ -24,6 +24,15 @@ describe('boxes', () => {
     const q = outlinePoint(d, { x: 100, y: 100 }, 0);
     expect(q.x).toBeCloseTo(75);
     expect(q.y).toBeCloseTo(75);
+  });
+  it('a point is near a box’s outline on its lines, not in the middle or far outside', () => {
+    const r = rect(0, 0, 100, 50);
+    expect(nearOutline(r, { x: 3, y: 25 }, 6)).toBe(true);
+    expect(nearOutline(r, { x: 50, y: -4 }, 6)).toBe(true);
+    expect(nearOutline(r, { x: 50, y: 25 }, 6)).toBe(false);
+    expect(nearOutline(r, { x: 50, y: 70 }, 6)).toBe(false);
+    // (smaller than the band: all of it is near)
+    expect(nearOutline(rect(0, 0, 8, 8), { x: 4, y: 4 }, 6)).toBe(true);
   });
 });
 

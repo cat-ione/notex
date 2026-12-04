@@ -15,7 +15,7 @@ import { recognize } from './recognize';
 import { isPlot3d, parsePlot, plotGeometry, rangeLine, VIEW, withRanges, zoom3d } from './plot';
 import {
   attachTarget, boundsOf, boxOf, boxShape, centre, cloneShapes, detach, erased, inkShape, isBox, labelled, lineShape, lookupIn,
-  endOn, lineEnds, moved, scaled, shapeAt, shapesIn, shapesInLasso, simplify, WIDTHS, bounds, endsAt, keepJoined, snapEnd, snapMove,
+  endOn, lineEnds, moved, nearOutline, scaled, shapeAt, shapesIn, shapesInLasso, simplify, WIDTHS, bounds, endsAt, keepJoined, snapEnd, snapMove,
   type Box, type BoxKind, type BoxShape, type End, type EndRef, type LineShape, type Placed, type Pt, type Shape, type Width,
 } from './shapes';
 
@@ -53,7 +53,7 @@ const HOLD_MS = 550;
 /** A diagram's grid: shapes drawn and moved in it keep to it (the dots on its canvas are twice as far apart). */
 const GRID = 8;
 
-type Handle = 'nw' | 'ne' | 'sw' | 'se' | 'a' | 'b';
+type Handle = 'nw' | 'ne' | 'sw' | 'se' | 'n' | 's' | 'e' | 'w' | 'a' | 'b';
 type Gesture =
   | { k: 'draw'; id: number; pen: boolean; pts: number[]; hl?: boolean; snapped?: Shape; still?: ReturnType<typeof setTimeout> }
   /** A shape being drawn (a line's: its first end, as it goes). */
@@ -498,9 +498,13 @@ export class Sketcher {
     if (tool !== 'select' && tool !== 'eraser' && this.sel.length && this.handleAt(p, type)) {
       // (a handle of what's selected, whatever the tool: it resizes, as the box just drawn by pen)
       this.selectDown(e, p);
-    } else if (type === 'pen' && !barrel && SHAPE_TOOLS.includes(tool) && this.sel.length && !this.inSelection(p, type)) {
-      // (a shape just drawn by pen stays selected, the tool kept: a press away from it lets it go first, drawing nothing)
-      this.sel = [];
+    } else if (type === 'pen' && !barrel && SHAPE_TOOLS.includes(tool) && this.sel.length) {
+      // (a shape just drawn by pen stays selected, the tool kept: a press on its lines moves it; anywhere
+      // else, inside it too, lets it go first, drawing nothing)
+      const list = this.shapes(), find = lookupIn(list), tol = this.tol(type) * 2;
+      if (this.selected.some((s) => nearOutline(s, p, tol, find))) {
+        this.g = { k: 'move', id, from: p, orig: this.selected.map((s) => structuredClone($state.snapshot(s) as Shape)), start: $state.snapshot(list) as Shape[], done: false };
+      } else this.sel = [];
     } else if (tool === 'eraser') {
       this.g = { k: 'erase', id, last: p, hit: false };
       this.eraseTo(p, type);
@@ -865,13 +869,15 @@ export class Sketcher {
     return list.length ? boundsOf(list, lookupIn(this.shapes())) : null;
   }
 
-  /** Is p on the selection's box (or near it)? */
-  private inSelection(p: Pt, type: string): boolean {
-    const b = this.selBox, t = this.tol(type);
-    return !!b && p.x >= b.x - t && p.x <= b.x + b.w + t && p.y >= b.y - t && p.y <= b.y + b.h + t;
+  /** How far from a handle a pointer may be to take hold of it (a pen's or finger's are drawn bigger: as big to take hold of). */
+  private handleReach(type: string): number {
+    return this.tol(type) + (type === 'mouse' ? 3 : 6);
   }
 
-  /** Where the handles are: the selection's corners, or a lone line's ends. */
+  /**
+   * Where the handles are: the selection's corners, and the middle of each side long enough to
+   * leave room between them to take hold of it and move it; or a lone line's ends.
+   */
   handles(): { h: Handle; p: Pt }[] {
     const list = this.selected;
     if (list.length === 1 && list[0].k === 'line') {
@@ -881,18 +887,27 @@ export class Sketcher {
     }
     const b = this.selBox;
     if (!b) return [];
+    // (a side's handle and its two corners' take 4 reaches of it; a little more is left to move it by)
+    const room = this.handleReach(this.ed.pointer) * 4.5;
     return [
       { h: 'nw', p: { x: b.x, y: b.y } },
       { h: 'ne', p: { x: b.x + b.w, y: b.y } },
       { h: 'sw', p: { x: b.x, y: b.y + b.h } },
       { h: 'se', p: { x: b.x + b.w, y: b.y + b.h } },
+      ...(b.w >= room ? [{ h: 'n' as const, p: { x: b.x + b.w / 2, y: b.y } }, { h: 's' as const, p: { x: b.x + b.w / 2, y: b.y + b.h } }] : []),
+      ...(b.h >= room ? [{ h: 'w' as const, p: { x: b.x, y: b.y + b.h / 2 } }, { h: 'e' as const, p: { x: b.x + b.w, y: b.y + b.h / 2 } }] : []),
     ];
   }
 
+  /** The nearest handle within reach of p. */
   private handleAt(p: Pt, type: string) {
-    const tol = this.tol(type);
-    // (a pen's or finger's handles are drawn bigger: as big to take hold of)
-    return this.handles().find((h) => Math.hypot(h.p.x - p.x, h.p.y - p.y) <= tol + (type === 'mouse' ? 3 : 6));
+    const reach = this.handleReach(type);
+    let best: { h: Handle; p: Pt } | undefined, d = reach;
+    for (const h of this.handles()) {
+      const e = Math.hypot(h.p.x - p.x, h.p.y - p.y);
+      if (e <= d) (best = h), (d = e);
+    }
+    return best;
   }
 
   /**
@@ -982,7 +997,10 @@ export class Sketcher {
     const b = g.box;
     const fixed = { x: g.h.includes('w') ? b.x + b.w : b.x, y: g.h.includes('n') ? b.y + b.h : b.y };
     let to = boxOf(fixed, p);
-    if (e.shiftKey && b.w && b.h) {
+    // (a side's handle: only that side moves)
+    if (g.h === 'n' || g.h === 's') to = { ...to, x: b.x, w: b.w };
+    else if (g.h === 'e' || g.h === 'w') to = { ...to, y: b.y, h: b.h };
+    else if (e.shiftKey && b.w && b.h) {
       const s = Math.max(to.w / b.w, to.h / b.h);
       to = boxOf(fixed, { x: fixed.x + Math.sign(p.x - fixed.x || 1) * b.w * s, y: fixed.y + Math.sign(p.y - fixed.y || 1) * b.h * s });
     }

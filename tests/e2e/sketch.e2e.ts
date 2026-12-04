@@ -350,6 +350,31 @@ test('a pen with the select tool selects (a drag round some too); a box drawn by
   expect(await shapes(page)).toHaveLength(2);
 });
 
+test('a box just drawn by pen moves when its lines are pressed, widens by a side’s handle, and is let go by a press inside it; a small one has only corner handles', async ({ page }) => {
+  const c = await diagram(page);
+  await stroke(page, 'pen', line(c.x + 40, c.y + 40, c.x + 160, c.y + 96));
+  const box0 = (await shapes(page))[0];
+  expect(await sk(page, (s) => s.handles().map((h: any) => h.h))).toEqual(['nw', 'ne', 'sw', 'se', 'n', 's', 'w', 'e']);
+  // on its top line (between handles), dragged down: it moves, nothing drawn
+  await stroke(page, 'pen', line(c.x + 68, c.y + 40, c.x + 68, c.y + 80));
+  let s = await shapes(page);
+  expect(s).toHaveLength(1);
+  expect(s[0].y).toBeGreaterThan(box0.y + 30);
+  expect([s[0].w, s[0].h]).toEqual([box0.w, box0.h]);
+  // its right side's handle: wider, as tall
+  await stroke(page, 'pen', line(c.x + s[0].x + s[0].w, c.y + s[0].y + s[0].h / 2, c.x + s[0].x + s[0].w + 40, c.y + s[0].y + s[0].h / 2 + 20));
+  const wide = (await shapes(page))[0];
+  expect(wide.w).toBeGreaterThan(box0.w + 30);
+  expect([wide.x, wide.y, wide.h]).toEqual([s[0].x, s[0].y, s[0].h]);
+  // a press in its middle: let go, nothing drawn
+  await stroke(page, 'pen', [[c.x + wide.x + wide.w / 2, c.y + wide.y + wide.h / 2]]);
+  expect(await sk(page, (s) => s.sel.length)).toBe(0);
+  expect(await shapes(page)).toHaveLength(1);
+  // a small box: its corners only
+  await stroke(page, 'pen', line(c.x + 300, c.y + 40, c.x + 336, c.y + 70));
+  expect(await sk(page, (s) => s.handles().map((h: any) => h.h))).toEqual(['nw', 'ne', 'sw', 'se']);
+});
+
 test('the pen’s side button lassoes what it goes round, whatever the tool, with no right-click menu', async ({ page }) => {
   const c = await diagram(page);
   await stroke(page, 'pen', line(c.x + 40, c.y + 40, c.x + 160, c.y + 96));
