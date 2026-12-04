@@ -359,6 +359,22 @@ test('a scratch drawn slowly is a drawing: it stays, and what is under it too', 
   expect(await shapes(page)).toHaveLength(2);
 });
 
+test('a long scratch along a line of writing erases it, back and forth or zigzagging, though each pass takes a while', async ({ page }) => {
+  const c = await diagram(page);
+  await page.keyboard.press('p');
+  const writing = () => stroke(page, 'pen', Array.from({ length: 60 }, (_, i): P => [c.x + 40 + i * 7, c.y + 100 + Math.sin(i * 1.3) * 10, 0.5]));
+  await writing();
+  // back and forth along it, five times, some 300ms a pass
+  const across: P[] = Array.from({ length: 5 }, (_, k) => line(k % 2 ? c.x + 460 : c.x + 30, c.y + 100 + k * 3, k % 2 ? c.x + 30 : c.x + 460, c.y + 100 + k * 3, 16).slice(k ? 1 : 0)).flat();
+  await stroke(page, 'pen', across, { ms: 20 });
+  expect(await shapes(page)).toHaveLength(0);
+  // a loose zigzag along it, moving on further than it goes up and down
+  await writing();
+  const zig: P[] = Array.from({ length: 13 }, (_, i) => [c.x + 30 + i * 36, c.y + (i % 2 ? 125 : 75), 0.5]);
+  await stroke(page, 'pen', zig.flatMap((p, i) => (i ? line(zig[i - 1][0], zig[i - 1][1], p[0], p[1], 4).slice(1) : [p])), { ms: 15 });
+  expect(await shapes(page)).toHaveLength(0);
+});
+
 test('a small mark under a scratch goes; a long stroke it only crosses stays', async ({ page }) => {
   const c = await diagram(page);
   await page.keyboard.press('p');

@@ -49,27 +49,39 @@ export function recognize(pts: number[]): Recognized | null {
   return round < 0.14 ? { k: 'ellipse', box } : null;
 }
 
-/** How long a scratch's passes take at most (the middle one of them: a pause at an end doesn't count). */
+/**
+ * How quick a scratch's passes are: each in this long at most, or (a long one, across a line
+ * of text) at this speed at least, in pixels a millisecond. Half of them, so a pause at an end
+ * doesn't count.
+ */
 export const SCRATCH_PASS_MS = 200;
+export const SCRATCH_SPEED = 0.6;
 
 /**
  * A stroke scratched back and forth (to scratch something out), as its passes: four or more
  * along one direction, each turning back over the last, whether in one place or zigzagging along
- * a word. Null: not a scratch (a line, a loop, a wave that moves on further than it goes back).
- * Each pass is its points, as in `pts` (x, y, pressure). Given when each point was drawn (ms),
- * the passes must be quick, as a scratch is: drawn slowly, it's a drawing that looks like one.
+ * a line of text. Null: not a scratch (a line, a loop, a wave that moves on further than it goes
+ * back). Each pass is its points, as in `pts` (x, y, pressure). Given when each point was drawn
+ * (ms), the passes must be quick, as a scratch is: drawn slowly, it's a drawing that looks like one.
  */
 export function scratchPasses(pts: number[], times?: number[]): number[][] | null {
   const ps = pairs(pts);
   if (ps.length < 8) return null;
-  // the direction it mostly moves in, either way (the steps' own, not the line it drifts along)
+  const len = [0];
+  for (let i = 1; i < ps.length; i++) len.push(len[i - 1] + Math.hypot(ps[i].x - ps[i - 1].x, ps[i].y - ps[i - 1].y));
+  const total = len[len.length - 1];
+  if (!total) return null;
+  // the way it goes back and forth: with how far it moves on taken out (a zigzag along a line moves
+  // along it further than up and down, but it's the up and down that turns back), its steps' direction
+  const a = ps[0], z = ps[ps.length - 1];
+  const q = ps.map((p, i) => ({ x: p.x - ((z.x - a.x) * len[i]) / total, y: p.y - ((z.y - a.y) * len[i]) / total }));
   let xx = 0, yy = 0, xy = 0;
-  for (let i = 1; i < ps.length; i++) {
-    const dx = ps[i].x - ps[i - 1].x, dy = ps[i].y - ps[i - 1].y;
+  for (let i = 1; i < q.length; i++) {
+    const dx = q[i].x - q[i - 1].x, dy = q[i].y - q[i - 1].y;
     (xx += dx * dx), (yy += dy * dy), (xy += dx * dy);
   }
   const ang = 0.5 * Math.atan2(2 * xy, xx - yy), u = { x: Math.cos(ang), y: Math.sin(ang) };
-  const along = ps.map((p) => p.x * u.x + p.y * u.y), across = ps.map((p) => p.y * u.x - p.x * u.y);
+  const along = q.map((p) => p.x * u.x + p.y * u.y), across = ps.map((p) => p.y * u.x - p.x * u.y);
   const extent = Math.max(...along) - Math.min(...along);
   if (extent < 8) return null;
   // where it turns back (once it's come back past a margin: a wobble isn't a turn)
@@ -89,10 +101,13 @@ export function scratchPasses(pts: number[], times?: number[]): number[][] | nul
   const mean = spans.reduce((n, [a, b]) => n + Math.abs(along[b] - along[a]), 0) / spans.length;
   // (how far it moves on with each pass, against how long a pass is)
   const drift = (Math.max(...across) - Math.min(...across)) / spans.length;
-  if (drift > 0.8 * mean) return null;
+  if (drift > 1.5 * mean) return null;
   if (times && times.length === ps.length) {
-    const ms = spans.map(([a, b]) => times[b] - times[a]).sort((a, b) => a - b);
-    if (ms[Math.floor(ms.length / 2)] > SCRATCH_PASS_MS) return null;
+    const quick = spans.filter(([a, b]) => {
+      const ms = times[b] - times[a];
+      return ms <= SCRATCH_PASS_MS || (len[b] - len[a]) / ms >= SCRATCH_SPEED;
+    });
+    if (quick.length * 2 < spans.length) return null;
   }
   return spans.map(([a, b]) => pts.slice(a * 3, b * 3 + 3));
 }

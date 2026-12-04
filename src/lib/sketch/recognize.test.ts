@@ -72,16 +72,27 @@ describe('a stroke scratched out', () => {
     const paused = at(90).map((t, i) => (i === n - 1 ? t + 2000 : t));
     expect(scratchPasses(pts, paused)).not.toBeNull();
   });
+  it('a long one across a line of text is quick by its speed, though each pass takes a while', () => {
+    const pts = scratch(5, 400, 20), n = pts.length / 3;
+    // (400 pixels a pass in 350ms; drawn as slowly as 2 seconds a pass, it's a drawing)
+    const at = (msPerPass: number) => Array.from({ length: n }, (_, i) => (i * msPerPass * 5) / (n - 1));
+    expect(scratchPasses(pts, at(350))).not.toBeNull();
+    expect(scratchPasses(pts, at(2000))).toBeNull();
+  });
+  it('a loose zigzag along a line, moving on further than it goes up and down, is a scratch', () => {
+    expect(isScratch(scratch(12, 30, 500, Math.PI / 2))).toBe(true);
+    expect(scratchPasses(scratch(12, 30, 500, Math.PI / 2))).toHaveLength(12);
+  });
   it('its passes, one for each way it went', () => {
     expect(scratchPasses(scratch(6, 80, 20))).toHaveLength(6);
   });
   it('too few passes, or moving on further than it goes back, is not', () => {
     expect(isScratch(scratch(3, 80, 10))).toBe(false);
-    expect(isScratch(scratch(6, 20, 150, Math.PI / 2))).toBe(false);
+    expect(isScratch(scratch(6, 20, 300, Math.PI / 2))).toBe(false);
   });
   it('a line, a circle or a wave is not', () => {
     expect(isScratch(path((t) => [10 + 200 * t, 50 + 30 * t]))).toBe(false);
     expect(isScratch(path((t) => [100 + 80 * Math.cos(t * 2 * Math.PI), 60 + 40 * Math.sin(t * 2 * Math.PI)]))).toBe(false);
-    expect(isScratch(path((t) => [t * 300, Math.sin(t * 20) * 20], 200))).toBe(false);
+    expect(isScratch(path((t) => [t * 300, Math.sin(t * 20) * 8], 200))).toBe(false);
   });
 });
