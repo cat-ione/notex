@@ -1,7 +1,6 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte';
-  import { scale } from 'svelte/transition';
-  import { cubicOut } from 'svelte/easing';
+  import { fade } from 'svelte/transition';
   import type { Editor } from '$lib/editor.svelte';
 
   // A ring of choices round the pen or finger (the pen's side button tapped, a finger held
@@ -21,9 +20,20 @@
   // (kept on the screen: a ring at the edge moves in)
   const cx = $derived(Math.max(R + ITEM + 8, Math.min(window.innerWidth - R - ITEM - 8, m.x)));
   const cy = $derived(Math.max(R + ITEM + 8, Math.min(window.innerHeight - R - ITEM - 8, m.y)));
-  const at = (i: number) => {
-    const a = -Math.PI / 2 + (2 * Math.PI * i) / n;
-    return { x: cx + R * Math.cos(a), y: cy + R * Math.sin(a) };
+  /** Where an item sits, and how big, with the one hovered `h` grown and its neighbours
+   * pushed aside along the ring (the one hovered stays put, so a tap lands where it aimed). */
+  const place = (i: number, h: number | null) => {
+    let a = -Math.PI / 2 + (2 * Math.PI * i) / n;
+    let s = 1;
+    if (h !== null && h >= 0 && n > 1) {
+      // (the way round the ring, either side of the one hovered)
+      let d = (((i - h) % n) + n) % n;
+      if (d > n / 2) d -= n;
+      const k = Math.abs(d);
+      if (k === 0) s = 1.32;
+      else if (k <= 2) (a += (Math.sign(d) * (k === 1 ? 14 : 5)) / R), (s = k === 1 ? 0.86 : 0.95);
+    }
+    return { x: cx + R * Math.cos(a), y: cy + R * Math.sin(a), s };
   };
   /** The item at a point (nearest, if near enough), -1 for the middle, null for nothing. */
   function itemAt(x: number, y: number): number | null {
@@ -32,7 +42,7 @@
     if (d > R + ITEM + 18) return null;
     let best = 0, bd = Infinity;
     for (let i = 0; i < n; i++) {
-      const p = at(i), e = Math.hypot(x - p.x, y - p.y);
+      const p = place(i, hover), e = Math.hypot(x - p.x, y - p.y);
       if (e < bd) (bd = e), (best = i);
     }
     return bd < ITEM + 20 ? best : null;
@@ -105,17 +115,18 @@
   const shown = $derived(hover !== null && hover >= 0 ? m.items[hover]?.label : m.title);
 </script>
 
-<div class="radial" style="left: {cx}px; top: {cy}px; --rr: {R + ITEM + 8}px" transition:scale={{ start: 0.6, duration: 140, easing: cubicOut }} role="menu" aria-label={m.title}>
+<div class="radial" class:closing={!ed.radial} style="left: {cx}px; top: {cy}px; --r: {R}px; --rr: {R + ITEM + 8}px" out:fade={{ duration: 150 }} role="menu" aria-label={m.title}>
   <div class="ring"></div>
+  <div class="track"></div>
   <div class="middle" class:hot={hover === -1}><span>{shown ?? ''}</span></div>
   {#each m.items as it, i (it.label)}
-    {@const p = at(i)}
+    {@const p = place(i, hover)}
     <div
       class="item"
       class:hot={hover === i}
       class:on={it.on}
       class:off={it.off}
-      style="left: {p.x - cx}px; top: {p.y - cy}px; {it.color ? `--dot: ${it.color}` : ''}"
+      style="--x: {p.x - cx}px; --y: {p.y - cy}px; --s: {p.s}; --i: {i}; {it.color ? `--dot: ${it.color}` : ''}"
       role="menuitem"
       aria-label={it.label}
     >
@@ -125,6 +136,8 @@
 </div>
 
 <style>
+  /* Bubbles: they fly out from the middle one after another and spring into place; the one
+     hovered swells and nudges its neighbours aside; closing, they fall back into the middle. */
   .radial {
     position: fixed;
     z-index: 60;
@@ -133,6 +146,7 @@
     font-family: var(--mono);
     touch-action: none;
     user-select: none;
+    --spring: cubic-bezier(0.34, 1.56, 0.64, 1);
   }
   .ring {
     position: absolute;
@@ -141,10 +155,23 @@
     width: calc(var(--rr) * 2);
     height: calc(var(--rr) * 2);
     border-radius: 50%;
-    background: radial-gradient(circle, color-mix(in srgb, var(--panel) 70%, transparent) 0 40%, color-mix(in srgb, var(--panel) 88%, transparent) 41% 70%, transparent 71%);
-    border: 1px solid color-mix(in srgb, var(--border) 60%, transparent);
-    box-shadow: 0 12px 40px rgba(0, 0, 0, 0.35);
-    backdrop-filter: blur(4px);
+    background: radial-gradient(circle, color-mix(in srgb, var(--panel) 80%, transparent) 0 30%, color-mix(in srgb, var(--panel) 55%, transparent) 60%, transparent 72%);
+    backdrop-filter: blur(3px);
+    -webkit-mask: radial-gradient(circle, #000 60%, transparent 72%);
+    mask: radial-gradient(circle, #000 60%, transparent 72%);
+    animation: grow 220ms ease-out backwards;
+  }
+  /* (the circle the bubbles sit on) */
+  .track {
+    position: absolute;
+    left: calc(var(--r) * -1);
+    top: calc(var(--r) * -1);
+    width: calc(var(--r) * 2);
+    height: calc(var(--r) * 2);
+    box-sizing: border-box;
+    border-radius: 50%;
+    border: 1px dashed color-mix(in srgb, var(--border) 70%, transparent);
+    animation: grow 260ms var(--spring) backwards;
   }
   .middle {
     position: absolute;
@@ -161,9 +188,13 @@
     color: var(--fg);
     background: var(--panel);
     border: 1px solid var(--border);
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25);
+    animation: grow 200ms var(--spring) backwards;
+    transition: border-color 120ms ease, transform 160ms var(--spring);
   }
   .middle.hot {
     border-color: var(--accent);
+    transform: scale(1.08);
   }
   .middle span {
     max-width: 56px;
@@ -171,6 +202,8 @@
   }
   .item {
     position: absolute;
+    left: 0;
+    top: 0;
     width: 46px;
     height: 46px;
     margin: -23px 0 0 -23px;
@@ -183,20 +216,35 @@
     color: var(--fg);
     background: var(--bg);
     border: 1px solid var(--border);
-    transition: transform 90ms ease, background-color 90ms ease;
+    box-shadow: 0 3px 10px rgba(0, 0, 0, 0.22);
+    transform: translate(var(--x), var(--y)) scale(var(--s));
+    transition: transform 220ms var(--spring), background-color 120ms ease, border-color 120ms ease, box-shadow 160ms ease, opacity 140ms ease;
+    animation: fly 300ms var(--spring) calc(var(--i) * 14ms) backwards;
   }
   .item.on {
     color: var(--accent);
     border-color: var(--accent);
   }
   .item.hot {
-    transform: scale(1.14);
+    z-index: 1;
     background: var(--sel-bg);
     border-color: var(--accent);
     color: var(--accent);
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.3), 0 0 0 4px color-mix(in srgb, var(--accent) 22%, transparent);
   }
   .item.off {
     opacity: 0.35;
+  }
+  .closing .item {
+    transform: translate(0, 0) scale(0.3);
+    opacity: 0;
+    transition-duration: 140ms;
+    transition-timing-function: ease-in;
+  }
+  .closing .middle,
+  .closing .track {
+    transform: scale(0.6);
+    transition: transform 140ms ease-in;
   }
   .dot {
     width: 20px;
@@ -204,5 +252,23 @@
     border-radius: 50%;
     background: var(--dot);
     box-shadow: 0 0 0 2px var(--bg), 0 0 0 3px var(--border);
+  }
+  @keyframes fly {
+    from {
+      transform: translate(0, 0) scale(0.2);
+      opacity: 0;
+    }
+  }
+  @keyframes grow {
+    from {
+      transform: scale(0.4);
+      opacity: 0;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .radial * {
+      animation: none !important;
+      transition: none !important;
+    }
   }
 </style>

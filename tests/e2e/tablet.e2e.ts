@@ -65,6 +65,22 @@ test('the pen’s side button tapped: the tools round the pen; tapping one takes
   expect(await ed(page, (e) => e.sketch.tool)).toBe('arrow');
 });
 
+test('the ring’s bubbles: the one hovered swells and pushes its neighbours aside, and stays where it was', async ({ page }) => {
+  const c = await diagram(page);
+  await pointer(page, 'pen', [[c.x + 300, c.y + 140]], { barrel: true });
+  const labels = await page.locator('.radial .item').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')!));
+  const [prev, mid, next] = [labels[3], labels[4], labels[5]];
+  const at = { prev: await ringItem(page, prev), mid: await ringItem(page, mid), next: await ringItem(page, next) };
+  const size = async (l: string) => (await page.locator(`.radial .item[aria-label="${l}"]`).boundingBox())!.width;
+  const w = await size(mid);
+  await page.mouse.move(...at.mid);
+  const after = { prev: await ringItem(page, prev), mid: await ringItem(page, mid), next: await ringItem(page, next) };
+  expect(await size(mid)).toBeGreaterThan(w * 1.2);
+  expect(Math.hypot(after.mid[0] - at.mid[0], after.mid[1] - at.mid[1])).toBeLessThan(1);
+  for (const k of ['prev', 'next'] as const) expect(Math.hypot(after[k][0] - at.mid[0], after[k][1] - at.mid[1])).toBeGreaterThan(Math.hypot(at[k][0] - at.mid[0], at[k][1] - at.mid[1]) + 8);
+  await expect(page.locator('.radial .middle')).toHaveText(mid);
+});
+
 test('the side button tapped on a shape: it’s picked, and the ring says what can be done to it', async ({ page }) => {
   const c = await diagram(page);
   await page.mouse.move(c.x + 60, c.y + 40);
