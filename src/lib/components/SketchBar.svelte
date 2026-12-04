@@ -29,7 +29,6 @@
     ed.touch();
   };
   const NAMES: Record<Tool, string> = { select: 'select', pen: 'pen', marker: 'highlighter', line: 'line', arrow: 'arrow', rect: 'box', ellipse: 'ellipse', diamond: 'diamond', text: 'text', plot: 'graph', eraser: 'eraser' };
-  const where = $derived(sk.on?.kind === 'block' ? 'diagram' : 'on the note');
   const fingers = $derived(ed.config.sketch.touch);
 </script>
 
@@ -51,7 +50,7 @@
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div class="sbar" onpointerdown={down} onmousedown={down} transition:fly={{ y: -6, duration: 140, easing: cubicOut }}>
-  <span class="where">{where}</span>
+  {#if sk.on?.kind === 'block'}<span class="where">diagram</span>{/if}
   <div class="group">
     {#each TOOLS as t (t.tool)}
       <button class:on={sk.tool === t.tool} aria-pressed={sk.tool === t.tool} data-tip={t.desc} data-tip-key={t.num ? `${t.key} / ${t.num}` : t.key} aria-label={NAMES[t.tool]} onpointerdown={act(() => ((sk.tool = t.tool), t.tool !== 'select' && (sk.sel = [])))}>{@render icon(t.tool)}</button>
@@ -117,6 +116,11 @@
     white-space: nowrap;
     user-select: none;
     touch-action: none;
+  }
+  /* (drawing on the note: no label, the tools first) */
+  .sbar > .group:first-child {
+    padding-left: 0;
+    border-left: 0;
   }
   .where {
     padding: 0 8px 0 6px;

@@ -85,6 +85,7 @@ test('\\diagram puts a diagram after the line and draws in it; esc goes back to 
   expect(await ed(page, (e) => e.doc.blocks.map((b: any) => b.kind))).toEqual(['p', 'diagram', 'p']);
   expect(await mode(page)).toBe('sketch');
   await expect(page.locator('.sbar')).toBeVisible();
+  await expect(page.locator('.sbar .where')).toHaveText('diagram');
   await expect(page.locator('.status .mode')).toHaveText('DIAGRAM');
   await page.keyboard.press('Escape');
   expect(await mode(page)).toBe('text');
@@ -637,6 +638,9 @@ test('ctrl+shift+d draws on the note; a drawing is pinned to the line under it',
   expect(await mode(page)).toBe('sketch');
   await expect(page.locator('.status .mode')).toHaveText('SKETCH');
   await expect(page.locator('.toolbar .b-pen')).toHaveClass(/here/);
+  // (the drawing bar, with no label)
+  await expect(page.locator('.sbar')).toBeVisible();
+  await expect(page.locator('.sbar .where')).toHaveCount(0);
   const second = (await page.locator('.block').nth(1).boundingBox())!;
   await drag(page, [second.x + 10, second.y + second.height / 2], [second.x + 200, second.y + second.height / 2 + 4]);
   const [s] = await ink(page);
