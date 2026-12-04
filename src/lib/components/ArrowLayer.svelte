@@ -27,11 +27,11 @@
   <defs>
     {#each INKS as c}
       <marker id="nx-head-{c || 'base'}" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-        <path d="M1,1 L9,5 L1,9 L3,5 Z" fill={inkVar(c)} />
+        <path class="tip" d="M1,1 L9,5 L1,9 L3,5 Z" style="fill: {inkVar(c)}" />
       </marker>
     {/each}
     <marker id="nx-head-sel" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-      <path d="M1,1 L9,5 L1,9 L3,5 Z" fill="var(--accent)" />
+      <path class="tip" d="M1,1 L9,5 L1,9 L3,5 Z" style="fill: var(--accent)" />
     </marker>
   </defs>
 
@@ -105,6 +105,12 @@
     stroke-width: 1.6;
     stroke-linecap: round;
     transition: stroke 160ms ease;
+  }
+  /* a head, in its marker: filled with its own ink (set on it), not outlined as the line is.
+     (the rule above reaches it too, and a fill attribute loses to it: the head was outlined
+     in the plain arrow colour whatever the arrow's) */
+  path.tip {
+    stroke: none;
   }
   path.dash {
     stroke-dasharray: 5 4;

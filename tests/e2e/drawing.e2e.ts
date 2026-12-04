@@ -63,6 +63,27 @@ test('a note on an arrow, its colour, and deleting it', async ({ page }) => {
   await expect(page.locator('.dlabel:visible')).toHaveCount(0);
 });
 
+test('an arrow’s head is filled in the arrow’s own colour', async ({ page }) => {
+  const a = await rectOfText(page, 'start');
+  const b = await rectOfText(page, 'end');
+  await drag(page, { x: a.cx, y: a.cy }, { x: b.cx, y: b.cy }, ['Alt']);
+  await page.keyboard.press('c');
+  const colours = () =>
+    page.evaluate(() => {
+      const line = document.querySelector('svg.arrows g.arrow path')!;
+      const id = line.getAttribute('marker-end')!.match(/#([^)]+)/)![1];
+      const tip = document.getElementById(id)!.querySelector('path')!;
+      return { line: getComputedStyle(line).stroke, fill: getComputedStyle(tip).fill, stroke: getComputedStyle(tip).stroke };
+    });
+  // (the line's colour fades in)
+  await expect.poll(async () => { const c = await colours(); return c.fill === c.line; }).toBe(true);
+  expect((await colours()).stroke).toBe('none');
+  // and in the plain colour too
+  await page.keyboard.press('Escape');
+  await ed(page, (e) => { e.doc.arrows[0].color = undefined; e.touch(); });
+  await expect.poll(async () => { const c = await colours(); return c.fill === c.line; }).toBe(true);
+});
+
 test('drawings stay on their words while the text around them changes', async ({ page }) => {
   const a = await rectOfText(page, 'start');
   const b = await rectOfText(page, 'end');
