@@ -7,9 +7,9 @@ import type { IconName } from '../icons';
 
 export type RingContext = 'tools' | 'graph' | 'selection';
 export const RING_CONTEXTS: { id: RingContext; label: string; desc: string }[] = [
-  { id: 'tools', label: 'nothing selected', desc: 'the ring with nothing selected' },
-  { id: 'graph', label: 'on a graph', desc: 'the ring opened on a graph, nothing selected' },
-  { id: 'selection', label: 'a selection', desc: 'the ring on what’s selected' },
+  { id: 'tools', label: 'empty', desc: 'the ring with nothing selected' },
+  { id: 'selection', label: 'selection', desc: 'the ring on what’s selected' },
+  { id: 'graph', label: 'graph', desc: 'the ring opened on a graph, nothing selected' },
 ];
 
 export type RingId =

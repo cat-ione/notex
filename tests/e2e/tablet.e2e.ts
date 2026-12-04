@@ -233,9 +233,9 @@ test('the ring menu’s items are set in settings, a ring for each place it open
   await page.locator('.panel .ringrow', { hasText: 'select' }).getByLabel('select: earlier').click();
   expect(await ed(page, (e) => e.globalConfig.sketch.ring.tools)).toEqual(['pen', 'arrow', 'rect', 'ellipse', 'plot', 'eraser', 'select', 'colour']);
   // the ring on a selection is set apart: tab to it (it has no dashed to start with), and duplicate taken out
+  expect(await page.locator('.panel .tab').allTextContents()).toEqual(['empty', 'selection', 'graph']);
   await page.keyboard.press('Tab');
-  await page.keyboard.press('Tab');
-  await expect(page.locator('.panel .tab.on')).toHaveText('a selection');
+  await expect(page.locator('.panel .tab.on')).toHaveText('selection');
   await expect(page.locator('.panel .ringrow', { hasText: 'dashed' }).locator('.switch')).toHaveText('off');
   await page.locator('.panel .ringrow', { hasText: 'duplicate' }).click();
   // ↓ to the last row, out of sight at first: scrolled to
