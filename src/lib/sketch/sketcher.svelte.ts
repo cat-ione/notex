@@ -765,8 +765,9 @@ export class Sketcher {
    * sends it (a press and a lift of its own, or the buttons of the pen's moves changing as it
    * hovers): a tap of it, if it was short and the pen didn't touch down meanwhile.
    */
-  private eraserButton(e: PointerEvent) {
+  eraserButton(e: PointerEvent) {
     if (e.pointerType !== 'pen') return;
+    this.penSwap(e);
     const held = (e.buttons & 32) !== 0 && !(e.pressure > 0);
     if (held && this.eraserFrom === null) this.eraserFrom = e.timeStamp;
     else if (!held && this.eraserFrom !== null) {
@@ -774,6 +775,28 @@ export class Sketcher {
       this.eraserFrom = null;
       if (!(e.pressure > 0) && e.timeStamp - from < 400) this.eraserTap();
     }
+  }
+
+  /** The pen as last seen: its pointer, where and when. */
+  private lastPenAt: { id: number; x: number; y: number; t: number } | null = null;
+  /** The pen's pointer changed in place in a row (each within ERASER_TAPS_MS of the last), and when the last was. */
+  private swaps = { n: 0, t: -Infinity };
+  /**
+   * Some pens' drivers send the eraser button as the pen turning into an eraser and back, which
+   * the browser sees as the pen going and a new one coming where it was (a new pointer, its
+   * buttons saying nothing). Each is the button going down or up: two make a tap, so four in a
+   * row are a double tap (an undo), and each two after that another tap.
+   */
+  private penSwap(e: PointerEvent) {
+    const was = this.lastPenAt;
+    this.lastPenAt = { id: e.pointerId, x: e.clientX, y: e.clientY, t: e.timeStamp };
+    // (the tip touching: writing, not the eraser button, whatever its pointers do)
+    if (e.pressure > 0) return void (this.swaps.n = 0);
+    if (!was || was.id === e.pointerId) return;
+    // (gone and back somewhere else, or a while later: the pen taken away and brought back)
+    if (e.timeStamp - was.t > 250 || Math.hypot(e.clientX - was.x, e.clientY - was.y) > 40) return;
+    this.swaps = { n: e.timeStamp - this.swaps.t < ERASER_TAPS_MS ? this.swaps.n + 1 : 1, t: e.timeStamp };
+    if (this.swaps.n >= 4 && this.swaps.n % 2 === 0) this.ed.undo(), this.ed.touch();
   }
 
   /** The eraser button's taps in a row (each within ERASER_TAPS_MS of the last), and when the last was. */

@@ -233,6 +233,9 @@
       }),
       // (a pen gone from the screen: gone from every pane)
       on('pointerout', (e) => e.pointerType === 'pen' && !e.relatedTarget && ed.sketch.penHover(e, false)),
+      // (a pen coming or going, held still: its eraser button can be that, see eraserButton)
+      on('pointerover', (e) => e.pointerType === 'pen' && inPane(e) && ed.sketch.eraserButton(e)),
+      on('pointerout', (e) => e.pointerType === 'pen' && inPane(e) && ed.sketch.eraserButton(e)),
       on('mousemove', (e) => inPane(e) && ed.mouse.mouseMove(e)),
       on('mouseup', (e) => {
         if (inPane(e)) ed.mouse.mouseUp();

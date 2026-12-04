@@ -236,6 +236,32 @@ test('the pen’s eraser button tapped twice in the air undoes, and each tap aft
   await hoverTap(c.x + 300, c.y + 200);
   await hoverTap(c.x + 300, c.y + 200);
   expect(await shapes(page)).toHaveLength(2);
+  // a pen whose driver sends it as the pen going and a new one coming in its place (a new pointer each time, its buttons saying nothing)
+  await page.waitForTimeout(600);
+  let id = 100;
+  const swap = (x: number, y: number) =>
+    page.evaluate(([x, y, id]) => {
+      const el = document.elementFromPoint(x, y) ?? document.body;
+      const ev = (type: string, pointerId: number) => el.dispatchEvent(new PointerEvent(type, { pointerType: 'pen', pointerId, isPrimary: true, clientX: x, clientY: y, pressure: 0, buttons: 0, button: -1, bubbles: true, cancelable: true, composed: true }));
+      ev('pointermove', id);
+      ev('pointerout', id);
+      ev('pointerover', id + 1);
+      ev('pointermove', id + 1);
+    }, [x, y, id++]);
+  // one tap (down, up): nothing; a second: undone; a third: once more
+  await swap(c.x + 300, c.y + 200);
+  await swap(c.x + 300, c.y + 200);
+  expect(await shapes(page)).toHaveLength(2);
+  await swap(c.x + 300, c.y + 200);
+  await swap(c.x + 300, c.y + 200);
+  expect(await shapes(page)).toHaveLength(1);
+  // (writing in between, a new pointer each stroke: no undo)
+  await page.waitForTimeout(600);
+  for (let i = 0; i < 4; i++) {
+    await swap(c.x + 120, c.y + 200);
+    await pointer(page, 'pen', [[c.x + 120, c.y + 200], [c.x + 140, c.y + 210]], { id: id });
+  }
+  expect(await shapes(page)).toHaveLength(5);
 });
 
 test('the ring menu’s items are set in settings, a ring for each place it opens: one put in comes last, one moved goes earlier, one taken out is gone', async ({ page }) => {
