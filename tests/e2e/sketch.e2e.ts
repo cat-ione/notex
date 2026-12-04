@@ -350,13 +350,13 @@ test('a pen with the select tool selects (a drag round some too); a box drawn by
   expect(await shapes(page)).toHaveLength(2);
 });
 
-test('a box just drawn by pen moves when its lines are pressed, widens by a side’s handle, and is let go by a press inside it; a small one has only corner handles', async ({ page }) => {
+test('a box just drawn by pen moves when pressed just outside its lines, resizes by a side, and is let go by a press inside it; a small one shows only its corners’ handles but still resizes by a side and moves from just outside', async ({ page }) => {
   const c = await diagram(page);
   await stroke(page, 'pen', line(c.x + 40, c.y + 40, c.x + 160, c.y + 96));
   const box0 = (await shapes(page))[0];
   expect(await sk(page, (s) => s.handles().map((h: any) => h.h))).toEqual(['nw', 'ne', 'sw', 'se', 'n', 's', 'w', 'e']);
-  // on its top line (between handles), dragged down: it moves, nothing drawn
-  await stroke(page, 'pen', line(c.x + 68, c.y + 40, c.x + 68, c.y + 80));
+  // just above its top line, dragged down: it moves, nothing drawn
+  await stroke(page, 'pen', line(c.x + 68, c.y + 30, c.x + 68, c.y + 70));
   let s = await shapes(page);
   expect(s).toHaveLength(1);
   expect(s[0].y).toBeGreaterThan(box0.y + 30);
@@ -366,16 +366,33 @@ test('a box just drawn by pen moves when its lines are pressed, widens by a side
   const wide = (await shapes(page))[0];
   expect(wide.w).toBeGreaterThan(box0.w + 30);
   expect([wide.x, wide.y, wide.h]).toEqual([s[0].x, s[0].y, s[0].h]);
+  // its top line, away from the handles: taller, as wide
+  await stroke(page, 'pen', line(c.x + wide.x + 24, c.y + wide.y, c.x + wide.x + 24, c.y + wide.y - 20));
+  const tall = (await shapes(page))[0];
+  expect(tall.h).toBeGreaterThan(wide.h + 12);
+  expect([tall.x, tall.w, tall.y + tall.h]).toEqual([wide.x, wide.w, wide.y + wide.h]);
   // a press in its middle: let go, nothing drawn
-  await stroke(page, 'pen', [[c.x + wide.x + wide.w / 2, c.y + wide.y + wide.h / 2]]);
+  await stroke(page, 'pen', [[c.x + tall.x + tall.w / 2, c.y + tall.y + tall.h / 2]]);
   expect(await sk(page, (s) => s.sel.length)).toBe(0);
   expect(await shapes(page)).toHaveLength(1);
-  // a small box: its corners only
+  // a small box: its corners' handles only
   await stroke(page, 'pen', line(c.x + 300, c.y + 40, c.x + 336, c.y + 70));
+  const small = (await shapes(page))[1];
   expect(await sk(page, (s) => s.handles().map((h: any) => h.h))).toEqual(['nw', 'ne', 'sw', 'se']);
+  // its right side still widens it
+  await stroke(page, 'pen', line(c.x + small.x + small.w, c.y + small.y + small.h / 2, c.x + small.x + small.w + 20, c.y + small.y + small.h / 2));
+  const wider = (await shapes(page))[1];
+  expect(wider.w).toBeGreaterThan(small.w + 12);
+  expect([wider.x, wider.y, wider.h]).toEqual([small.x, small.y, small.h]);
+  // and from a little way below it (past its bottom handle, now it's wide enough for one), it moves
+  await stroke(page, 'pen', line(c.x + wider.x + wider.w / 2, c.y + wider.y + wider.h + 15, c.x + wider.x + wider.w / 2 + 40, c.y + wider.y + wider.h + 55));
+  const moved = (await shapes(page))[1];
+  expect(moved.y).toBeGreaterThan(wider.y + 24);
+  expect([moved.w, moved.h]).toEqual([wider.w, wider.h]);
+  expect(await shapes(page)).toHaveLength(2);
 });
 
-test('the cursor over a selected box shows what a press there does: resize from a corner or a side, move on it', async ({ page }) => {
+test('the cursor over a selected box shows what a press there does: resize from a corner or a side, move on it or just outside it', async ({ page }) => {
   const c = await diagram(page);
   await page.keyboard.press('r');
   await drag(page, [c.x + 40, c.y + 40], [c.x + 160, c.y + 120]);
@@ -388,7 +405,11 @@ test('the cursor over a selected box shows what a press there does: resize from 
   expect(await cursor(b.x + b.w, b.y)).toBe('nesw-resize');
   expect(await cursor(b.x + b.w / 2, b.y + b.h)).toBe('ns-resize');
   expect(await cursor(b.x + b.w, b.y + b.h / 2)).toBe('ew-resize');
+  // (on a side away from its handle too)
+  expect(await cursor(b.x + b.w / 4, b.y)).toBe('ns-resize');
   expect(await cursor(b.x + b.w / 2, b.y + b.h / 2)).toBe('move');
+  // (just outside it)
+  expect(await cursor(b.x + b.w + 12, b.y + b.h / 2)).toBe('move');
   expect(await cursor(b.x + b.w + 100, b.y + b.h / 2)).toBe('default');
 });
 

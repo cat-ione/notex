@@ -505,11 +505,10 @@ export class Sketcher {
       // (a handle of what's selected, whatever the tool: it resizes, as the box just drawn by pen)
       this.selectDown(e, p);
     } else if (type === 'pen' && !barrel && SHAPE_TOOLS.includes(tool) && this.sel.length) {
-      // (a shape just drawn by pen stays selected, the tool kept: a press on its lines moves it; anywhere
-      // else, inside it too, lets it go first, drawing nothing)
-      const list = this.shapes(), find = lookupIn(list), tol = this.tol(type) * 2;
-      if (this.selected.some((s) => nearOutline(s, p, tol, find))) {
-        this.g = { k: 'move', id, from: p, orig: this.selected.map((s) => structuredClone($state.snapshot(s) as Shape)), start: $state.snapshot(list) as Shape[], done: false };
+      // (a shape just drawn by pen stays selected, the tool kept: its edges resize it (above), a press a
+      // little way off its lines moves it; anywhere else, inside it too, lets it go first, drawing nothing)
+      if (this.offLines(p, type)) {
+        this.g = { k: 'move', id, from: p, orig: this.selected.map((s) => structuredClone($state.snapshot(s) as Shape)), start: $state.snapshot(this.shapes()) as Shape[], done: false };
       } else this.sel = [];
     } else if (tool === 'eraser') {
       this.g = { k: 'erase', id, last: p, hit: false };
@@ -912,15 +911,12 @@ export class Sketcher {
     if (tool === 'eraser') return null;
     const h = this.sel.length ? this.handleAt(p, type) : undefined;
     if (h) return HANDLE_CURSOR[h.h];
-    if (tool === 'select') return shapeAt(this.shapes(), p, this.tol(type)) ? 'move' : null;
-    if (type === 'pen' && SHAPE_TOOLS.includes(tool) && this.sel.length) {
-      const list = this.shapes(), find = lookupIn(list);
-      if (this.selected.some((s) => nearOutline(s, p, this.tol(type) * 2, find))) return 'move';
-    }
+    if (tool === 'select') return shapeAt(this.shapes(), p, this.tol(type)) || this.aroundSelection(p, type) ? 'move' : null;
+    if (type === 'pen' && SHAPE_TOOLS.includes(tool) && this.sel.length && this.offLines(p, type)) return 'move';
     return null;
   }
 
-  /** The nearest handle within reach of p. */
+  /** The nearest handle within reach of p; else a side of the selection's box near p (its handle shown or not). */
   private handleAt(p: Pt, type: string) {
     const reach = this.handleReach(type);
     let best: { h: Handle; p: Pt } | undefined, d = reach;
@@ -928,7 +924,38 @@ export class Sketcher {
       const e = Math.hypot(h.p.x - p.x, h.p.y - p.y);
       if (e <= d) (best = h), (d = e);
     }
-    return best;
+    return best ?? this.sideAt(p, type);
+  }
+
+  /** The side of the selection's box p is on (the nearest, in a box too small to tell), or undefined. */
+  private sideAt(p: Pt, type: string): { h: Handle; p: Pt } | undefined {
+    const b = this.selBox, list = this.selected;
+    if (!b || (list.length === 1 && list[0].k === 'line')) return undefined;
+    const t = this.tol(type);
+    const across = p.x > b.x && p.x < b.x + b.w, down = p.y > b.y && p.y < b.y + b.h;
+    const sides: [Handle, number, boolean][] = [
+      ['n', Math.abs(p.y - b.y), across], ['s', Math.abs(p.y - b.y - b.h), across],
+      ['w', Math.abs(p.x - b.x), down], ['e', Math.abs(p.x - b.x - b.w), down],
+    ];
+    let best: Handle | undefined, d = t;
+    for (const [h, e, along] of sides) if (along && e <= d) (best = h), (d = e);
+    return best && { h: best, p };
+  }
+
+  /**
+   * Is p a little way off the selected shapes' lines (past where their edges are taken hold of)? A
+   * press there moves them, which leaves even a shape too small to have an inside to take hold of a
+   * place to move it by.
+   */
+  private offLines(p: Pt, type: string): boolean {
+    const list = this.shapes(), find = lookupIn(list), t = this.tol(type) * 3;
+    return this.selected.some((s) => nearOutline(s, p, t, find));
+  }
+
+  /** Is p on the selection's box or a little way round it (a press there moves it)? */
+  private aroundSelection(p: Pt, type: string): boolean {
+    const b = this.selBox, t = this.tol(type) * 3;
+    return !!b && p.x >= b.x - t && p.x <= b.x + b.w + t && p.y >= b.y - t && p.y <= b.y + b.h + t;
   }
 
   /**
@@ -963,6 +990,11 @@ export class Sketcher {
       return;
     }
     const hit = shapeAt(this.shapes(), p, tol);
+    // (round the selection, on none of it: it moves, as a small box is moved from just outside it)
+    if (!hit && !e.shiftKey && this.aroundSelection(p, e.pointerType)) {
+      this.g = { k: 'move', id, from: p, orig: this.selected.map((s) => structuredClone($state.snapshot(s) as Shape)), start: $state.snapshot(this.shapes()) as Shape[], done: false };
+      return;
+    }
     if (hit && this.double && labelled(hit)) return void this.editLabel(hit.id);
     if (!hit && this.double) return void this.addBox('text', { x: p.x, y: p.y - 12, w: 40, h: 24 });
     // a drag inside a 3D graph already selected turns it (near its edge: it moves, as anything does)
@@ -1018,9 +1050,9 @@ export class Sketcher {
     const b = g.box;
     const fixed = { x: g.h.includes('w') ? b.x + b.w : b.x, y: g.h.includes('n') ? b.y + b.h : b.y };
     let to = boxOf(fixed, p);
-    // (a side's handle: only that side moves)
-    if (g.h === 'n' || g.h === 's') to = { ...to, x: b.x, w: b.w };
-    else if (g.h === 'e' || g.h === 'w') to = { ...to, y: b.y, h: b.h };
+    // (a side: only it moves, by as much as the pointer has, wherever along it it was taken hold of)
+    if (g.h === 'n' || g.h === 's') to = boxOf(fixed, { x: b.x + b.w, y: (g.h === 'n' ? b.y : b.y + b.h) + p.y - g.from.y });
+    else if (g.h === 'e' || g.h === 'w') to = boxOf(fixed, { x: (g.h === 'w' ? b.x : b.x + b.w) + p.x - g.from.x, y: b.y + b.h });
     else if (e.shiftKey && b.w && b.h) {
       const s = Math.max(to.w / b.w, to.h / b.h);
       to = boxOf(fixed, { x: fixed.x + Math.sign(p.x - fixed.x || 1) * b.w * s, y: fixed.y + Math.sign(p.y - fixed.y || 1) * b.h * s });
