@@ -51,6 +51,8 @@
       ['ctrl+shift+o', 'outline of headings and theorems; click one to go there'],
       ['file', 'the toolbar’s file menu: new note or folder, recent notes, open, save, import, note history, recently deleted'],
       ['ctrl+o', 'recent notes, the one opened last first; type to find any note by name, folder or what it says'],
+      ['\\tour', 'a short tour of the basics, a step at a time, in a note of its own (it starts with the palette: press \\ and type what you want)'],
+      ['\\resetnotex', 'reset notex to as it was newly installed: settings, the notes kept and their history, open PDFs (asked first; note files on disk stay; also in the settings, advanced)'],
       ['\\checkupdates', 'the desktop app: look for a newer build now (it looks by itself now and then, and asks before updating; “check for updates” in the settings turns that off)'],
       ['\\notesfolder', 'the desktop app: the folder on disk your notes are saved in, every note a file, in folders as in the explorer; what another program changes there shows up; pick another to move your notes there (also in the file menu)'],
       ['ctrl+shift+e  ☰  \\explorer', 'the notes explorer: your folders and notes as a tree at the left; click to open, drag onto a folder to move or onto a pane’s side to open it beside, + folder makes one, a double click on its empty space makes a note, F2 renames, del twice deletes (a folder with its notes); ↑ ↓ → ← and enter with the keys, esc back to the note'],

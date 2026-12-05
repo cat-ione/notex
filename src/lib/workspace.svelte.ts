@@ -28,6 +28,10 @@ export class Workspace {
   /** The settings for all notes (what's saved in the config). */
   globalConfig = $state<C.Config>(C.DEFAULT_CONFIG);
   showHelp = $state(false);
+  /** The first start's setup (the notes folder, a theme, the offer of a tour), see onboarding.ts. */
+  onboarding = $state(false);
+  /** The tour's step while it's on (Tour.svelte), else null. */
+  tour = $state<number | null>(null);
   showSettings = $state(false);
   settingsEditing = $state(false);
   /** Which page of the settings panel: the main list, or the substitutions. */
@@ -158,6 +162,12 @@ export class Workspace {
   /** Something said in the active note's status bar. */
   flash(msg: string) {
     this.ed.flash(msg);
+  }
+
+  /** The tour, in a note of its own (\tour, or offered at the first start). */
+  async startTour() {
+    await this.ed.files.createNote({ text: '# Trying notex\n\n{{cursor}}' });
+    this.tour = 0;
   }
 
   /** Every open note saved now (before the app restarts into an update). */

@@ -179,7 +179,7 @@ export function welcomeDoc(): Doc {
       P('The basics', 'h2'),
       P('Just start typing. Notes are saved automatically, and Ctrl+N starts a new one.', 'li'),
       P('Type $ to start a formula, or $$ for one on its own line. Press Esc to go back to text.', 'li'),
-      P('Press \\ or Ctrl+K to open the command palette and search every command.', 'li'),
+      P('Press \\ or Ctrl+K to open the command palette and search every command. When you don’t know how to do something, type what you want there. \\tour shows the basics a step at a time.', 'li'),
       ...(isDesktop() ? [P('Press Ctrl+Shift+E to see your notes and folders, and Ctrl+O to find a note by name.', 'li')] : []),
 
       P('Annotate your math', 'h2'),

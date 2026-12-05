@@ -69,6 +69,11 @@ You can also [build it from source](#development).
 
 ### First steps
 
+The first time the desktop app opens, it asks where to keep your notes (a folder on your
+computer, so saving never has to ask later), lets you pick a theme, and offers a short tour.
+The tour starts with the one thing worth remembering: when you don't know how to do something,
+press **`\`** or **Ctrl+K** and type what you want. `\tour` runs it again any time.
+
 The app opens with a welcome note that walks through every feature. You can edit it freely and
 bring it back at any time with `\welcome`.
 
@@ -148,6 +153,10 @@ app's config folder on desktop), which you can edit directly:
 Settings for how a note looks and reads (theme, text size, line spacing, fonts, numbering,
 display formulas, substitutions…) can also be set for a single note,
 in the "this note" tab. They're saved with the note.
+
+**Reset notex** (in the settings' advanced category, or `\resetnotex`) returns the app to how it
+was newly installed: settings, the notes notex keeps and their history, and open PDFs are
+cleared. Note files on disk stay.
 
 ## Development
 

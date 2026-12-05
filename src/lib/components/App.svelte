@@ -21,6 +21,9 @@
   import PdfProgress from './PdfProgress.svelte';
   import PdfDialog from './PdfDialog.svelte';
   import NoteSetup from './NoteSetup.svelte';
+  import Onboarding from './Onboarding.svelte';
+  import Tour from './Tour.svelte';
+  import { needsOnboarding } from '$lib/onboarding';
   import Help from './Help.svelte';
   import Settings from './Settings.svelte';
   import NotesPanel from './NotesPanel.svelte';
@@ -137,7 +140,8 @@
     const away = () => document.visibilityState === 'hidden' && ws.editors.forEach((e) => void e.files.persist().then(() => e.history.keep(false)));
     document.addEventListener('visibilitychange', away);
     offs.push(() => document.removeEventListener('visibilitychange', away));
-    void ws.loadConfig();
+    // (the first start of the desktop app: its setup, once the settings are in, see onboarding.ts)
+    void ws.loadConfig().then(() => (ws.onboarding = needsOnboarding(isDesktop())));
     ws.ed.files.initLibrary();
     // the notes folder: read back, and looked at every little while (a note changed there by another program shows)
     void vault.load();
@@ -271,6 +275,13 @@
     <PdfProgress {ed} />
   {:else if ed.paper.printing}
     <div class="veil"><span>saving PDF…</span></div>
+  {/if}
+
+  {#if ws.tour !== null}
+    <Tour {ws} />
+  {/if}
+  {#if ws.onboarding}
+    <Onboarding {ws} />
   {/if}
 
   {#if ws.showHelp}

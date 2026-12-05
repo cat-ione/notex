@@ -1,0 +1,122 @@
+// The desktop app's first start: the notes folder, a theme and the offer of a tour (stood in for
+// in the browser with ?onboarding, and the folder picker by the browser's private storage); the
+// tour, a step at a time; and resetting notex to as it was newly installed.
+import { test, expect, open, type, text, ed, saved } from './helpers';
+import type { Page } from '@playwright/test';
+
+/** A folder picker that hands out a folder in the browser's private storage. */
+async function fakeFolderPicker(page: Page) {
+  await page.addInitScript(() => {
+    (window as any).showDirectoryPicker = async () => (await navigator.storage.getDirectory()).getDirectoryHandle('notes', { create: true });
+  });
+}
+
+const dialog = (page: Page) => page.locator('[role=dialog][aria-label="welcome to notex"]');
+const card = (page: Page) => page.locator('aside.tour');
+
+test('the first start asks for the notes folder, then a theme, then offers the tour; it isn’t shown again', async ({ page }) => {
+  await fakeFolderPicker(page);
+  await open(page, '&notesfolder&onboarding');
+  await expect(dialog(page)).toBeVisible();
+  await expect(dialog(page)).toContainText('Where should your notes go?');
+  await dialog(page).getByRole('button', { name: 'choose a folder…' }).click();
+  await expect(dialog(page)).toContainText('How should it look?');
+  expect(await ed(page, (e) => e.files.savedWhere)).toContain('notes');
+  await dialog(page).getByRole('radio', { name: /paper/ }).click();
+  await expect.poll(() => ed(page, (e) => e.globalConfig.theme)).toBe('paper');
+  await dialog(page).getByRole('button', { name: 'next' }).click();
+  await expect(dialog(page)).toContainText('press \\ or ctrl+k and type what you want');
+  await dialog(page).getByRole('button', { name: 'start writing' }).click();
+  await expect(dialog(page)).toHaveCount(0);
+  await expect(card(page)).toHaveCount(0);
+  await page.reload();
+  await page.waitForFunction(() => (window as any).__nx);
+  await page.waitForTimeout(500);
+  await expect(dialog(page)).toHaveCount(0);
+});
+
+test('esc skips the setup, and the first save asks for the folder as before', async ({ page }) => {
+  await open(page, '&notesfolder&onboarding');
+  await expect(dialog(page)).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(dialog(page)).toHaveCount(0);
+  // (keys go to the note again)
+  await type(page, 'hello');
+  await expect.poll(() => text(page)).toBe('hello');
+});
+
+test('the tour starts with the palette, goes on as each thing is done, and ends', async ({ page }) => {
+  await open(page, '&onboarding');
+  await page.keyboard.press('Enter'); // the theme as it is
+  await dialog(page).getByRole('button', { name: 'take the tour' }).click();
+  await expect(card(page)).toContainText('The one thing to remember');
+  await expect.poll(() => text(page)).toBe('# Trying notex\n');
+  // 1: the palette, typed into
+  await page.keyboard.press('Control+k');
+  await type(page, 'table');
+  await expect(card(page)).toContainText('Run it with enter');
+  // 2: run (a table goes in)
+  await page.keyboard.press('Enter');
+  await expect(card(page)).toContainText('Math as you type');
+  // 3: a formula
+  await page.keyboard.press('Control+End');
+  await page.keyboard.press('Enter');
+  await type(page, '$x^2');
+  await page.keyboard.press('Escape');
+  await expect(card(page)).toContainText('Arrows and marks');
+  // 4: skipped; 5 and 6 by next
+  await card(page).getByRole('button', { name: 'skip' }).click();
+  await expect(card(page)).toContainText('Your notes');
+  await card(page).getByRole('button', { name: 'next' }).click();
+  await expect(card(page)).toContainText('That’s it');
+  await card(page).getByRole('button', { name: 'done' }).click();
+  await expect(card(page)).toHaveCount(0);
+});
+
+test('\\tour starts the tour any time, and × ends it', async ({ page }) => {
+  await open(page);
+  await type(page, String.fromCharCode(92) + 'tour');
+  await page.keyboard.press('Enter');
+  await expect(card(page)).toContainText('The one thing to remember');
+  await card(page).getByRole('button', { name: 'end tour' }).click();
+  await expect(card(page)).toHaveCount(0);
+});
+
+test('resetting notex clears the settings and the notes kept, and the first start’s setup shows again', async ({ page }) => {
+  await open(page, '&onboarding');
+  await page.keyboard.press('Escape');
+  await type(page, 'a note to lose');
+  await saved(page);
+  await ed(page, (e) => e.updateConfig({ theme: 'paper' }));
+  await expect.poll(() => ed(page, (e) => e.globalConfig.theme)).toBe('paper');
+  page.once('dialog', (d) => d.accept());
+  await type(page, String.fromCharCode(92) + 'resetnotex');
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => (window as any).__nx && document.querySelector('[role=dialog][aria-label="welcome to notex"]'));
+  expect(await ed(page, (e) => e.globalConfig.theme)).toBe('midnight');
+  expect(await text(page)).toBe('');
+  const kept = await page.evaluate(
+    () =>
+      new Promise<number>((ok) => {
+        const r = indexedDB.open('notex');
+        r.onsuccess = () => {
+          const db = r.result;
+          if (!db.objectStoreNames.contains('notes')) return ok(0), db.close();
+          const all = db.transaction('notes', 'readonly').objectStore('notes').getAll();
+          all.onsuccess = () => (ok(all.result.length), db.close());
+        };
+      }),
+  );
+  expect(kept).toBe(0);
+});
+
+test('saying no to the reset keeps everything', async ({ page }) => {
+  await open(page);
+  await type(page, 'keep me');
+  await saved(page);
+  page.once('dialog', (d) => d.dismiss());
+  await type(page, ' ' + String.fromCharCode(92) + 'resetnotex');
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(500);
+  expect(await text(page)).toBe('keep me ');
+});
