@@ -247,6 +247,19 @@ test('a new note is called New and its preset till it has a heading, which names
   expect(await ed(page, (e) => e.shownName)).toBe('Limits');
 });
 
+test('a new note nothing is typed in yet is listed by its preset, not as untitled', async ({ page }) => {
+  await page.keyboard.press('Control+n');
+  await page.keyboard.type('exam');
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('[role=dialog]')).toHaveCount(0);
+  await page.keyboard.press('Control+o');
+  await expect(page.locator('.name.current')).toHaveText('New Exam');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Control+Shift+E');
+  await expect(page.locator('.explorer .row.current .name')).toHaveText('New Exam');
+});
+
 test('an IEEE paper sets its headings in Times like its text, and a note can set them back in the code font', async ({ page }) => {
   await fromPreset(page, 'IEEE');
   await type(page, 'Title');

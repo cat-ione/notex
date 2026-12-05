@@ -9,7 +9,7 @@
   // deletes, esc goes back to the note. Which folders are open is kept for next time.
   import { onMount, tick, untrack } from 'svelte';
   import type { Workspace } from '$lib/workspace.svelte';
-  import { folderName, folderPath, listFolders, listNotes, onNotesChange, parentOf, shownName, within, type NoteMeta } from '$lib/library';
+  import { folderName, folderPath, listFolders, listNotes, onNotesChange, parentOf, shownName, titleOf, within, type NoteMeta } from '$lib/library';
   import { vault } from '$lib/vault.svelte';
   import { newNoteKeys } from '$lib/files';
   import { keyLabel } from '$lib/editor.svelte';
@@ -80,7 +80,7 @@
     const [ns, fs] = await Promise.all([listNotes(), listFolders()]);
     // the open notes may not be saved yet (an empty new one): listed anyway
     for (const e of ws.editors)
-      if (e.file.id && !e.file.path && !ns.some((n) => n.id === e.file.id)) ns.push({ id: e.file.id, name: e.file.name, title: '', updated: Date.now(), folder: e.file.folder ?? '' });
+      if (e.file.id && !e.file.path && !ns.some((n) => n.id === e.file.id)) ns.push({ id: e.file.id, name: e.file.name, title: titleOf(e.doc), updated: Date.now(), folder: e.file.folder ?? '' });
     for (const n of ns) for (let f = n.folder; f && !fs.includes(f); f = parentOf(f)) fs.push(f);
     notes = ns;
     folders = fs.sort(byName);

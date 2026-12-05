@@ -9,7 +9,7 @@
   import { fly } from 'svelte/transition';
   import { cubicOut } from 'svelte/easing';
   import type { Editor } from '$lib/editor.svelte';
-  import { deletedNotes, keptForGood, listNotes, searchNotes, shownName, type NoteMeta } from '$lib/library';
+  import { deletedNotes, keptForGood, listNotes, searchNotes, shownName, titleOf, type NoteMeta } from '$lib/library';
   import { readRecent } from '$lib/recent';
   import { vault } from '$lib/vault.svelte';
 
@@ -70,7 +70,7 @@
     notes = (await listNotes()).sort((a, b) => rank(a) - rank(b) || b.updated - a.updated);
     deleted = await deletedNotes(Date.now(), ed.config.files.keepDeletedDays * 864e5);
     // the open note may not be saved yet (an empty new one): list it anyway
-    if (ed.file.id && !notes.some((n) => n.id === ed.file.id)) notes.unshift({ id: ed.file.id, name: ed.file.name, title: '', updated: Date.now(), folder: ed.file.folder ?? '' });
+    if (ed.file.id && !notes.some((n) => n.id === ed.file.id)) notes.unshift({ id: ed.file.id, name: ed.file.name, title: titleOf(ed.doc), updated: Date.now(), folder: ed.file.folder ?? '' });
     sel = Math.max(0, Math.min(sel, rows.length - 1));
   }
 
