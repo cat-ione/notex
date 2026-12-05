@@ -105,3 +105,17 @@ describe('settings in words', () => {
     expect(settingChanges({ theme: 'paper' }, { theme: 'paper' })).toEqual([]);
   });
 });
+
+describe('what a note allows', () => {
+  it('a config or note saved before links, checklists and PDF pages allows them', () => {
+    const c = withDefaults({ allow: { typing: false } } as any);
+    expect(c.allow).toEqual({ typing: false, drawing: true, annotations: true, links: true, checklists: true, pdfpages: true });
+    expect(forNote(DEFAULT_CONFIG, { allow: { drawing: false } }).allow.links).toBe(true);
+  });
+
+  it('a note turns links, checklists and PDF pages off for itself', () => {
+    const c = forNote(DEFAULT_CONFIG, { allow: { links: false, checklists: false, pdfpages: false } });
+    expect(c.allow).toMatchObject({ typing: true, links: false, checklists: false, pdfpages: false });
+    expect(DEFAULT_CONFIG.allow.links).toBe(true);
+  });
+});

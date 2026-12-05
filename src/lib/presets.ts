@@ -2,13 +2,15 @@
 // NoteSettings), and text to start with (a template's markdown: {{date}}, {{cursor}}, see
 // templates.ts). Built in here; your own are kept in the settings (config.presets).
 
-import type { Config, NotePreset } from './config';
+import { ALLOW_KEYS, type Config, type NotePreset } from './config';
 
 /** A built-in preset: its name (the key it's remembered by), what it's called, and its group in the list. */
 export type BuiltinPreset = NotePreset & { name: string; label: string; group: PresetGroup };
 export type PresetGroup = 'notes' | 'school' | 'writing' | 'drawing';
 export const GROUP_NAMES: Record<PresetGroup | 'yours', string> = { notes: 'notes', school: 'school', writing: 'papers & reports', drawing: 'drawing', yours: 'your presets' };
 
+// (papers and reports: none of a notebook's tools, which only get in the way of writing one)
+const formal = { drawing: false, annotations: false, links: false, checklists: false, pdfpages: false };
 const serif = '"Iowan Old Style", "Palatino Linotype", Palatino, serif';
 
 export const BUILTIN_PRESETS: BuiltinPreset[] = [
@@ -61,6 +63,7 @@ export const BUILTIN_PRESETS: BuiltinPreset[] = [
     group: 'school',
     desc: 'Letter paper: your name, course and date at the top left, numbered problems, “page 1 of 3” at the foot.',
     settings: {
+      allow: { links: false, checklists: false, pdfpages: false },
       page: { size: 'Letter', titleBlock: 'left', header: { right: '{author} · {course}' }, footer: { center: 'page {page} of {pages}' }, firstHeader: false },
     },
     text: '# {{cursor}}\n\n> [!problem]\n> \n',
@@ -71,6 +74,7 @@ export const BUILTIN_PRESETS: BuiltinPreset[] = [
     group: 'school',
     desc: 'A4 with a title page, numbered sections and figures, and the usual sections to fill in.',
     settings: {
+      allow: formal,
       page: { size: 'A4', titleBlock: 'page', firstHeader: false, figureNumbers: true, header: { left: '{title}', right: '{date}' } },
       headings: true,
     },
@@ -81,7 +85,7 @@ export const BUILTIN_PRESETS: BuiltinPreset[] = [
     label: 'exam or quiz',
     group: 'school',
     desc: 'Letter paper with a line for a name, numbered problems, and page numbers.',
-    settings: { page: { size: 'Letter', titleBlock: 'center', header: { left: '{course}', right: 'Name: ____________________' }, footer: { center: 'page {page} of {pages}' } } },
+    settings: { allow: formal, page: { size: 'Letter', titleBlock: 'center', header: { left: '{course}', right: 'Name: ____________________' }, footer: { center: 'page {page} of {pages}' } } },
     text: '# {{cursor}}\n\n> [!problem]\n> \n\n> [!problem]\n> \n',
   },
   {
@@ -111,6 +115,7 @@ export const BUILTIN_PRESETS: BuiltinPreset[] = [
     group: 'writing',
     desc: 'Letter paper, 1 inch margins, double spaced in a serif font. Your name, instructor, course and date at the top left, and your name and page number at the top right.',
     settings: {
+      allow: formal,
       page: { size: 'Letter', titleBlock: 'left', indent: true, header: { right: '{author} {page}' }, footer: { center: '' } },
       lineHeight: 2,
       fonts: { prose: serif },
@@ -123,6 +128,7 @@ export const BUILTIN_PRESETS: BuiltinPreset[] = [
     group: 'writing',
     desc: 'Letter paper with a title page, double spaced, indented paragraphs, page numbers at the top right and citations by author and year.',
     settings: {
+      allow: formal,
       page: { size: 'Letter', titleBlock: 'page', indent: true, header: { right: '{page}' }, footer: { center: '' } },
       lineHeight: 2,
       fonts: { prose: serif },
@@ -136,6 +142,7 @@ export const BUILTIN_PRESETS: BuiltinPreset[] = [
     group: 'writing',
     desc: 'Letter paper in two columns, the title across them, an abstract, numbered sections, and LaTeX export as IEEE’s.',
     settings: {
+      allow: formal,
       page: { size: 'Letter', columns: 2, titleBlock: 'center', margins: { top: 0.75, right: 0.65, bottom: 0.75, left: 0.65 } },
       headings: true,
       fontSize: 13,
@@ -150,6 +157,7 @@ export const BUILTIN_PRESETS: BuiltinPreset[] = [
     group: 'writing',
     desc: 'A4 with a title page and contents, each chapter on a new page, numbered sections, and the chapter at the top of each page.',
     settings: {
+      allow: formal,
       page: { size: 'A4', titleBlock: 'page', breakHeadings: true, firstHeader: false, header: { right: '{section}' }, footer: { center: '{page}' } },
       headings: true,
       numbering: 'heading',
@@ -214,7 +222,8 @@ export function describeSetup(c: Config): string {
   }
   if (p.titleBlock === 'left' || p.titleBlock === 'center') parts.push('title block');
   if (p.indent) parts.push('indented paragraphs');
-  const off = (['typing', 'drawing', 'annotations'] as const).filter((k) => !c.allow[k]);
-  if (off.length) parts.push(`no ${off.join(' or ')}`);
+  // (the first two that are off by name, the rest counted)
+  const off = ALLOW_KEYS.filter((a) => !c.allow[a.key]).map((a) => a.label);
+  if (off.length) parts.push(`no ${off.slice(0, 2).join(' or ')}${off.length > 2 ? `, and ${off.length - 2} more off` : ''}`);
   return parts.join(' · ');
 }

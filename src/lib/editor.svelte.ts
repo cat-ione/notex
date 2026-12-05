@@ -2589,12 +2589,13 @@ export class Editor {
   }
 
   /**
-   * Whether this note allows typing in it, drawing on it or annotating it (page setup can turn
-   * each off); when it doesn't, said so (unless `quiet`).
+   * Whether this note allows typing in it, drawing on it, annotating it, links, checklists or
+   * PDF pages (page setup can turn each off); when it doesn't, said so (unless `quiet`).
    */
-  allowed(what: 'typing' | 'drawing' | 'annotations', quiet = false): boolean {
+  allowed(what: C.AllowKey, quiet = false): boolean {
     if (this.config.allow[what]) return true;
-    if (!quiet) this.flash(`${what} is off in this note: turn it on in page setup (\\pagesetup)`);
+    const a = C.ALLOW_KEYS.find((a) => a.key === what)!;
+    if (!quiet) this.flash(`${a.label} ${a.are ? 'are' : 'is'} off in this note: turn ${a.are ? 'them' : 'it'} on in page setup (\\pagesetup)`);
     return false;
   }
 

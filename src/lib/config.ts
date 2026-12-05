@@ -103,8 +103,12 @@ export type Config = {
   page: PageSetup;
   /** The note's details, for its title block and its header and footer (the title is its first # heading). */
   details: { author: string; course: string; instructor: string; date: string };
-  /** What can be done in a note: type in it, draw on it, annotate its text (arrows, circles, boxes…). */
-  allow: { typing: boolean; drawing: boolean; annotations: boolean };
+  /**
+   * What can be done in a note: type in it, draw on it, annotate its text (arrows, circles,
+   * boxes…), link to other notes, tick checklists, put in PDF pages to write on. What's off is
+   * left out of the palette, the toolbar and the ring menu (see ALLOW_KEYS).
+   */
+  allow: Record<AllowKey, boolean>;
   /** Citations shown as numbers, [1], or by author and year, (Rudin 1976). */
   cites: 'numbers' | 'author-year';
   /** The LaTeX document class a note is exported with. */
@@ -162,6 +166,17 @@ export type PageSetup = {
   /** Pictures with a caption numbered: Figure 1. */
   figureNumbers: boolean;
 };
+/** The parts of the app a note can turn off (page setup), each with what it's called and whether that takes “is” or “are”. */
+export const ALLOW_KEYS = [
+  { key: 'typing', label: 'typing', are: false },
+  { key: 'drawing', label: 'drawing on the note', are: false },
+  { key: 'annotations', label: 'annotations', are: true },
+  { key: 'links', label: 'links between notes', are: true },
+  { key: 'checklists', label: 'checklists', are: true },
+  { key: 'pdfpages', label: 'PDF pages', are: true },
+] as const;
+export type AllowKey = (typeof ALLOW_KEYS)[number]['key'];
+
 export type LatexClass = 'article' | 'report' | 'amsart' | 'IEEEtran' | 'acmart';
 export const LATEX_CLASSES: LatexClass[] = ['article', 'report', 'amsart', 'IEEEtran', 'acmart'];
 
@@ -224,7 +239,7 @@ export const DEFAULT_CONFIG: Config = {
   headings: false,
   page: DEFAULT_PAGE,
   details: { author: '', course: '', instructor: '', date: '' },
-  allow: { typing: true, drawing: true, annotations: true },
+  allow: { typing: true, drawing: true, annotations: true, links: true, checklists: true, pdfpages: true },
   cites: 'numbers',
   latexClass: 'article',
   newNote: { ask: true, preset: 'blank' },
@@ -390,7 +405,7 @@ export const NOTE_KEYS = [
   'page.header.left', 'page.header.center', 'page.header.right', 'page.footer.left', 'page.footer.center', 'page.footer.right',
   'page.firstHeader', 'page.numberStyle', 'page.numberFrom',
   'details.author', 'details.course', 'details.instructor', 'details.date',
-  'allow.typing', 'allow.drawing', 'allow.annotations', 'cites', 'latexClass',
+  'allow.typing', 'allow.drawing', 'allow.annotations', 'allow.links', 'allow.checklists', 'allow.pdfpages', 'cites', 'latexClass',
 ] as const;
 export type NoteKey = (typeof NOTE_KEYS)[number];
 
@@ -491,7 +506,8 @@ export const NOTE_LABEL: Record<NoteKey, string> = {
   'page.footer.left': 'footer left', 'page.footer.center': 'footer middle', 'page.footer.right': 'footer right',
   'page.firstHeader': 'header on first page', 'page.numberStyle': 'page numbers', 'page.numberFrom': 'first page number',
   'details.author': 'author', 'details.course': 'course', 'details.instructor': 'instructor', 'details.date': 'date',
-  'allow.typing': 'typing', 'allow.drawing': 'drawing', 'allow.annotations': 'annotations', cites: 'citations', latexClass: 'LaTeX class',
+  'allow.typing': 'typing', 'allow.drawing': 'drawing on the note', 'allow.annotations': 'annotations',
+  'allow.links': 'links between notes', 'allow.checklists': 'checklists', 'allow.pdfpages': 'PDF pages', cites: 'citations', latexClass: 'LaTeX class',
 };
 
 /** A PDF's margins in words: in inches, and centimetres. */
