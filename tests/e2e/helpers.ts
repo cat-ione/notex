@@ -19,10 +19,13 @@ export { expect };
 /**
  * Open the app (fresh storage: a new test context) and wait for it to be ready. On an empty
  * note: drawing the welcome note, with every kind of drawing in it, took most of what a test
- * took. (`welcome`: as a new visitor opens it, the welcome note first, for a test of it.)
+ * took. (`welcome`: as a new visitor opens it, the welcome note first, for a test of it.
+ * `oneNote`: the web version as it is, holding one note; otherwise many notes are kept, as the
+ * desktop app keeps them in its notes folder.)
  */
-export async function open(page: Page, query = '', { welcome = false } = {}) {
-  await page.goto(`/?lab${welcome ? '' : '&blank'}${query}`);
+export async function open(page: Page, query = '', { welcome = false, oneNote = false } = {}) {
+  // (many notes kept, as the desktop app keeps them; `oneNote`: the web version's one note)
+  await page.goto(`/?lab${welcome ? '' : '&blank'}${oneNote ? '' : '&library'}${query}`);
   await page.waitForFunction(() => (window as any).__nx);
   // (the text's fonts, which an empty note hasn't asked for yet: else they come in as a test
   // types, and what it typed moves)

@@ -459,3 +459,14 @@ export const vault = new Vault();
 
 /** Whether notes are kept by notex (in the browser, or on the desktop once there's a notes folder), rather than saved to files one at a time. */
 export const usesLibrary = () => !F.isDesktop() || vault.on;
+
+/**
+ * The web version (a preview of the desktop app): one note at a time, kept in the browser for
+ * the next visit. Starting or opening another replaces it (asked first while it has changes
+ * that weren't downloaded). The browser tests stand in for the desktop's many notes with
+ * `?library` (or `?notesfolder`).
+ */
+export const oneNote = () => !F.isDesktop() && !(typeof location !== 'undefined' && /[?&](library|notesfolder)\b/.test(location.search));
+
+/** Many notes kept, listed and in folders: the notes list, the explorer, links between notes. */
+export const keepsNotes = () => usesLibrary() && !oneNote();

@@ -63,7 +63,7 @@ test('offline, notes are written and kept as usual', async ({ page, context }) =
 test('offline, any address in the app opens it', async ({ page, context }) => {
   await installed(page);
   await context.setOffline(true);
-  await page.goto('/?lab&from=bookmark');
+  await page.goto('/?lab&library&from=bookmark');
   await page.waitForFunction(() => (window as any).__nx);
   await expect(page.locator('.block.h1')).toContainText('notex');
 });

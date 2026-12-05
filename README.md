@@ -45,9 +45,9 @@ arrows, boxes and annotations directly on the parts of an equation you want to p
 ### Browser
 
 Open **[cat-ione.github.io/notex](https://cat-ione.github.io/notex/)** to try notex. The web
-version is a preview: notes are saved in your browser automatically, and you can import and
-export them, but to save notes as files on disk you need the desktop app. After the first visit
-notex works offline, and you can install it as an app from your browser's menu.
+version is a preview: it holds one note at a time, saved in your browser and there again on your
+next visit. To keep many notes, in folders, as files on disk, you need the desktop app. After the
+first visit notex works offline, and you can install it as an app from your browser's menu.
 
 ### Desktop
 
@@ -85,8 +85,8 @@ bring it back at any time with `\welcome`.
 | Ctrl+B / Ctrl+I | Bold / italic |
 | Ctrl+F / Ctrl+H | Find / find and replace |
 | Ctrl+N | New note (Alt+N in a browser tab) |
-| Ctrl+O | Open a note |
-| Ctrl+Shift+E | Show the notes explorer |
+| Ctrl+O | Open a note (in the browser, a file in place of the note) |
+| Ctrl+Shift+E | Show the notes explorer (desktop) |
 | Ctrl+S | Save to a folder on disk (in the browser, download the note) |
 | Ctrl+P | Export as PDF |
 | Ctrl+, | Settings |
@@ -94,24 +94,26 @@ bring it back at any time with `\welcome`.
 
 ## Saving your notes
 
-Notes are saved automatically as you type, and the explorer (**Ctrl+Shift+E**) shows them in
-folders. Deleted notes stay in **Recently deleted** in the file menu for 30 days. `\history`
-shows past versions of the current note and lets you restore one.
+Notes are saved automatically as you type. `\history` shows past versions of the current note
+and lets you restore one.
 
-**Desktop app.** Press **Ctrl+S** on your first note to choose a notes folder; every note is saved
-there from then on as a `.ntx` file, in the same folders as in the explorer, so you can back them
-up or sync them with any tool you like, and changes made to the folder by other programs show up
-in notex. A note you open from a file is saved back to that file. Until you choose a folder, a
-new note isn't saved to disk, and closing it asks first.
+**Desktop app.** The explorer (**Ctrl+Shift+E**) shows your notes in folders, and deleted notes
+stay in **Recently deleted** in the file menu for 30 days. Press **Ctrl+S** on your first note to
+choose a notes folder; every note is saved there from then on as a `.ntx` file, in the same
+folders as in the explorer, so you can back them up or sync them with any tool you like, and
+changes made to the folder by other programs show up in notex. A note you open from a file is
+saved back to that file. Until you choose a folder, a new note isn't saved to disk, and closing
+it asks first.
 
-**Browser.** Notes are kept in the browser's storage. **Ctrl+S** downloads a copy of the current
-note as a `.ntx` file, and `\exportnotes` (also in the file menu) saves every note to one zip
-file, in their folders. Clearing the site's data, or browsing in a private window, loses the
-notes kept there, so export them now and then. If the browser asks whether notex may keep its
-data on your device, allow it, so it isn't cleared when space runs low.
+**Browser.** The web version holds one note, kept in the browser's storage and there again on
+your next visit. **Ctrl+S** downloads it as a `.ntx` file, and **Ctrl+O** opens a file in its
+place. Starting or opening another note replaces it, so download it first; notex asks while it
+has changes you haven't downloaded. Clearing the site's data, or browsing in a private window,
+loses the note kept there.
 
-`.ntx` files are compact JSON. Markdown (`.md`) and LaTeX (`.tex`) files open as notes too, and
-`\importnotes` imports a batch of notes from files or a zip, such as one `\exportnotes` made.
+`.ntx` files are compact JSON. Markdown (`.md`) and LaTeX (`.tex`) files open as notes too. In
+the desktop app, `\importnotes` imports a batch of notes from files or a zip, such as one
+`\exportnotes` made.
 
 ## Configuration
 

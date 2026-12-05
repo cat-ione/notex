@@ -12,8 +12,13 @@ import { copySettings, describeSetup, presetOf, withDetails } from '../presets';
 import { docToMarkdown } from '../mdfile';
 import { fromTemplate, longDate, templateCommand } from '../templates';
 import { titleOf } from '../library';
-import { usesLibrary, vault } from '../vault.svelte';
+import { oneNote, usesLibrary, vault } from '../vault.svelte';
 import type { Editor } from '../editor.svelte';
+
+/** (localStorage) The id of the web version's note while it has changes that weren't downloaded. */
+const UNDOWNLOADED = 'notex.undownloaded';
+/** (localStorage) Set once the web version has told of the notes an older version kept. */
+const TOLD_OLD = 'notex.toldOld';
 
 export class NoteFiles {
   constructor(private ed: Editor) {}
@@ -23,12 +28,15 @@ export class NoteFiles {
     // caret moves bump the version too: only write when something was edited (or the note is
     // new and not kept yet)
     const unkept = this.leavingUnkept();
-    if (!unkept && this.ed.edits === this.ed.persistedEdits && !(this.ed.file.path && this.ed.dirty)) return;
+    const edited = this.ed.edits !== this.ed.persistedEdits;
+    if (!unkept && !edited && !(this.ed.file.path && this.ed.dirty)) return;
     this.ed.persistedEdits = this.ed.edits;
     this.ed.writeBackup();
     if (this.ed.file.path && this.ed.dirty) await this.writeTo(this.ed.file.path, true);
     // (only edits: opening a note doesn't make it the latest)
     else if (usesLibrary() && (this.ed.dirty || unkept)) await this.keepInBrowser();
+    // (once it's kept, and has its id)
+    if (edited && oneNote()) this.undownloaded = true;
     // a version for its history, every few minutes as it's edited
     await this.ed.history.keep();
   }
@@ -53,6 +61,35 @@ export class NoteFiles {
     }
   }
   private askedToKeep = false;
+  /** The note's backup was too big to keep: it's read back from the notes kept (see initLibrary). */
+  fromKept = false;
+
+  /** The web version's one note has changes that weren't downloaded (kept across visits, as the note is). */
+  get undownloaded() {
+    try {
+      return !!this.ed.file.id && localStorage.getItem(UNDOWNLOADED) === this.ed.file.id;
+    } catch {
+      return false;
+    }
+  }
+  set undownloaded(v: boolean) {
+    try {
+      if (v && this.ed.file.id) localStorage.setItem(UNDOWNLOADED, this.ed.file.id);
+      else if (!v) localStorage.removeItem(UNDOWNLOADED);
+    } catch {}
+  }
+  /** The web version's one note, being replaced: taken out of the browser once the next one is in (see loaded). */
+  private leaving: string | undefined;
+  /** A note put in the editor: the one it replaced, in the web version, taken out of the browser. */
+  loaded() {
+    const gone = this.leaving;
+    this.leaving = undefined;
+    if (!gone || gone === this.ed.file.id) return;
+    this.undownloaded = false;
+    // (after the one being left was written, if it was: see createNote)
+    void Promise.resolve(this.saving).then(() => L.forgetNote(gone)).then(() => this.notesChanged++);
+  }
+  private saving: Promise<unknown> | undefined;
   /**
    * A new note not kept yet: made on purpose, so kept when it's left even with nothing typed in
    * it (not as soon as it's made: what's typed straight after ctrl+n could be saved first, and then
@@ -134,9 +171,19 @@ export class NoteFiles {
     if (!usesLibrary()) return;
     try {
       const row = this.ed.file.id ? await L.loadNote(this.ed.file.id) : null;
-      if (row) this.ed.file.folder = row.folder;
+      if (row && this.fromKept) {
+        this.fromKept = false;
+        const dirty = this.ed.dirty;
+        this.ed.load(row.doc, { ...this.ed.file, folder: row.folder });
+        this.ed.dirty = dirty;
+      } else if (row) this.ed.file.folder = row.folder;
       // (not the welcome note, or an empty one, till they're edited: nothing of the user's yet)
       else if (this.ed.dirty || (this.ed.file.name !== 'welcome' && !this.empty())) await this.keepInBrowser();
+      // (the web version holds one note: those an older version kept, out of sight now, told of once)
+      if (oneNote() && !localStorage.getItem(TOLD_OLD) && (await L.listNotes()).some((n) => n.id !== this.ed.file.id)) {
+        localStorage.setItem(TOLD_OLD, '1');
+        this.ed.flash('notes from before are still kept in this browser: \\exportnotes saves them all to a zip');
+      }
     } catch {}
   }
 
@@ -159,6 +206,7 @@ export class NoteFiles {
   /** Browser: a note, markdown or LaTeX file from disk read in as a note kept here, in `folder` (a PDF: a note of its slides). */
   async openFromDisk(folder = this.ed.file.folder ?? '') {
     await this.persist();
+    if (oneNote() && !(await this.okToReplace())) return;
     try {
       const [file] = await F.pickBrowserFiles(`.${F.EXT},application/json,.md,.markdown,text/markdown,.tex,.pdf,application/pdf`);
       if (!file) return;
@@ -345,6 +393,7 @@ export class NoteFiles {
     if (!F.isDesktop()) {
       await this.persist();
       F.downloadNote(this.ed.fileName, this.ed.snapshot(), this.ed.fileParts);
+      this.undownloaded = false;
       this.ed.flash(`downloaded ${this.ed.fileName}.${F.EXT}`);
       return true;
     }
@@ -360,6 +409,14 @@ export class NoteFiles {
 
   /** Untitled notes with changes would be lost; ask before replacing them. */
   async okToReplace(): Promise<boolean> {
+    // (the web version's one note: replaced, once it's downloaded or the user says so)
+    if (oneNote()) {
+      // (already said yes, as ctrl+n asks before the note's setup)
+      if (this.leaving && this.leaving === this.ed.file.id) return true;
+      if (this.undownloaded && !(await this.ask(`“${this.ed.shownName}” has changes you haven't downloaded (ctrl+s downloads it). The web version holds one note at a time: replace it anyway?`, 'Replace'))) return false;
+      this.leaving = this.ed.file.id;
+      return true;
+    }
     // (every note is kept, in the browser or the notes folder: save this one and go)
     if (usesLibrary() && !this.ed.file.path) return await this.persist(), true;
     if (!this.ed.dirty || this.ed.file.path) return true;
@@ -383,6 +440,7 @@ export class NoteFiles {
 
   async openNote() {
     // (in the browser, or with a notes folder: the notes kept, and files from elsewhere)
+    if (oneNote()) return this.openFromDisk();
     if (usesLibrary()) return void (this.ed.showNotes = true);
     if (!(await this.okToReplace())) return;
     try {
@@ -398,6 +456,8 @@ export class NoteFiles {
    * asked first (see NoteSetup.svelte), unless the settings say to make one as the last was.
    */
   async newNote(folder = this.ed.file.folder, ask = this.ed.globalConfig.newNote.ask) {
+    // (the web version: asked whether to replace its note before choosing the next)
+    if (oneNote() && !(await this.okToReplace())) return;
     if (ask) return void (this.ed.setup = { mode: 'new', folder });
     const c = this.ed.globalConfig;
     const name = presetOf(c, c.newNote.preset) ? c.newNote.preset : 'blank';
@@ -432,8 +492,9 @@ export class NoteFiles {
     // (notes kept by notex: the one being left saved as it is now, and the new one there at
     // once, so what's typed straight after ctrl+n goes into it, not into the note being left)
     if (usesLibrary() && !this.ed.file.path) {
+      if (oneNote() && !(await this.okToReplace())) return;
       this.ed.writeBackup();
-      const saving = this.ed.dirty || this.leavingUnkept() ? this.keepInBrowser() : Promise.resolve();
+      const saving = (this.saving = !oneNote() && (this.ed.dirty || this.leavingUnkept()) ? this.keepInBrowser() : Promise.resolve());
       this.ed.load(doc, { path: null, name, id: uid(), folder });
       place();
       this.unkept = this.ed.file.id;

@@ -23,7 +23,7 @@ import { BOLD, CITE, CODE, FOOT, HIGHLIGHT, ITALIC, LINK, MARK, OBJ, STRIKE, SUB
 import { rawInk, settingsOf, withMarkdown, type FileParts } from './format';
 import { welcomeDoc } from './welcome';
 import * as F from './files';
-import { usesLibrary } from './vault.svelte';
+import { keepsNotes, usesLibrary } from './vault.svelte';
 import * as L from './library';
 import { cellSpans, findTables, isWall, wall } from './tables';
 import * as C from './config';
@@ -527,10 +527,13 @@ export class Editor {
     try {
       const [docKey, fileKey] = opts.restore === 'pane' ? [`${this.backupKey}.doc`, `${this.backupKey}.file`] : [STORAGE_KEY, 'notex.file'];
       const saved = localStorage.getItem(docKey);
+      const kept = !saved && !!JSON.parse(localStorage.getItem(fileKey) ?? '{}').id;
       if (saved) {
         const { inkFrom, ...d } = JSON.parse(saved);
         this.doc = withMarkdown({ marks: [], ...d, ...(d.ink ? { ink: rawInk({ ink: d.ink, inkFrom }) } : {}) });
       }
+      // (a kept note with no backup, too big for one: read back from those kept, see initLibrary)
+      else if (kept) this.files.fromKept = true;
       // (nothing saved: the welcome note; or with ?blank, as the browser tests start, an empty one)
       else if (!/[?&]blank\b/.test(location.search)) (this.doc = welcomeDoc()), (this.file.name = 'welcome');
       this.derive(0, Infinity);
@@ -690,7 +693,15 @@ export class Editor {
       const doc = fileOnly ? null : this.docJSON(this.snapshot()), file = JSON.stringify({ ...this.file, dirty: this.dirty });
       // (every view of the note: they're saved as one, whichever is saved)
       for (const ed of [this, ...this.ws.twinsOf(this)]) {
-        if (doc !== null) localStorage.setItem(`${ed.backupKey}.doc`, doc);
+        if (doc !== null) {
+          try {
+            localStorage.setItem(`${ed.backupKey}.doc`, doc);
+          } catch {
+            // (too big for the browser's room for it, as with large images: no backup rather
+            // than an older one; a kept note is read back from those kept, see files.fromKept)
+            localStorage.removeItem(`${ed.backupKey}.doc`);
+          }
+        }
         localStorage.setItem(`${ed.backupKey}.file`, file);
       }
     } catch {}
@@ -776,7 +787,8 @@ export class Editor {
     // (placed from the text's edge: see rawInk)
     const ink = d.ink?.length ? `,"ink":${JSON.stringify(d.ink)},"inkFrom":"text"` : '';
     const settings = d.settings ? `,"settings":${JSON.stringify(d.settings)}` : '';
-    return `{"blocks":[${parts.join(',')}],"arrows":${JSON.stringify(d.arrows)},"marks":${JSON.stringify(d.marks)}${ink}${settings}}`;
+    const kind = d.kind ? `,"kind":${JSON.stringify(d.kind)}` : '';
+    return `{"blocks":[${parts.join(',')}],"arrows":${JSON.stringify(d.arrows)},"marks":${JSON.stringify(d.marks)}${ink}${settings}${kind}}`;
   }
 
   // ── tips ──
@@ -926,6 +938,7 @@ export class Editor {
     this.doc = rest;
     this.derive(0, Infinity);
     this.file = file;
+    this.files.loaded();
     // (for the files menu's recent notes)
     rememberRecent({ ...(file.id ? { id: file.id } : file.path ? { path: file.path } : {}), name: file.name }, this.config.files.recent);
     this.dirty = false;
@@ -1497,7 +1510,7 @@ export class Editor {
       this.ws.moveFocus(k === 'C-A-Left' ? -1 : 1);
       return;
     }
-    if (k === 'C-S-e' && usesLibrary()) {
+    if (k === 'C-S-e' && keepsNotes()) {
       e.preventDefault();
       // (shown, or the keys put in it if it is; ctrl+shift+e there hides it)
       if (this.ws.showExplorer) this.ws.explorerFocus++;

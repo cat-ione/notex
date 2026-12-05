@@ -9,7 +9,7 @@
   import { keyName } from '$lib/editor.svelte';
   import * as C from '$lib/config';
   import { isDesktop, setWindowTitle } from '$lib/files';
-  import { usesLibrary, vault } from '$lib/vault.svelte';
+  import { keepsNotes, vault } from '$lib/vault.svelte';
   import { base } from '$app/paths';
   import NotePane from './NotePane.svelte';
   import PdfPane from './PdfPane.svelte';
@@ -185,7 +185,7 @@
   {/if}
   <div class="work">
     <!-- (the notes explorer at the left: the notes kept in the browser) -->
-    {#if ws.showExplorer && usesLibrary()}
+    {#if ws.showExplorer && keepsNotes()}
       <Explorer {ws} />
     {/if}
     {#each ws.panes as p, k (p.id)}

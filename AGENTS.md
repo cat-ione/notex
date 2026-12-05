@@ -44,6 +44,11 @@ pnpm exec playwright test table sketch   # some of them, by file name
 Playwright's own. The browser tests reuse a server already on :4173, so after changing
 `src/` stop that server (or let the run build afresh) or you are testing old code.
 
+The web version is a preview holding one note at a time (`oneNote()` in `vault.svelte.ts`);
+many notes kept, listed and in folders are the desktop app's. The browser tests stand in for the
+desktop with `?library` (the `open` helper adds it; `open(page, '', { oneNote: true })` tests the
+web version as it is) and `?notesfolder` for the notes folder.
+
 Opening the app with `?lab` exposes the editor as `window.__nx` (`src/lib/dev.ts`): `__nx.ed`
 is the Editor, `__nx.tex()` the LaTeX export, `__nx.formulas()` each formula's LaTeX. The
 browser tests drive the app through real keys and pointer events and read the state there.

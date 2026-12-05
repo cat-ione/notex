@@ -5,7 +5,7 @@
   // the mouse moves; it can be hidden (▴, the settings, or \toolbar).
   import { onMount, tick } from 'svelte';
   import type { Editor } from '$lib/editor.svelte';
-  import { usesLibrary } from '$lib/vault.svelte';
+  import { keepsNotes } from '$lib/vault.svelte';
   import type { AllowKey } from '$lib/config';
 
   let { ed }: { ed: Editor } = $props();
@@ -97,7 +97,7 @@
 {/snippet}
 
 <header class="toolbar" class:quiet={quiet && ed.config.ui.fadeToolbar} bind:this={bar}>
-  {#if usesLibrary()}
+  {#if keepsNotes()}
     <!-- (the notes explorer, a tree of the folders and notes at the left) -->
     <button
       class="b glyph b-explorer"

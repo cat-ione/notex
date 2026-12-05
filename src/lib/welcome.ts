@@ -180,7 +180,7 @@ export function welcomeDoc(): Doc {
       P('Just start typing. Notes are saved automatically, and Ctrl+N starts a new one.', 'li'),
       P('Type $ to start a formula, or $$ for one on its own line. Press Esc to go back to text.', 'li'),
       P('Press \\ or Ctrl+K to open the command palette and search every command.', 'li'),
-      P('Press Ctrl+Shift+E to see your notes and folders, and Ctrl+O to find a note by name.', 'li'),
+      ...(isDesktop() ? [P('Press Ctrl+Shift+E to see your notes and folders, and Ctrl+O to find a note by name.', 'li')] : []),
 
       P('Annotate your math', 'h2'),
       eulerIntro,
@@ -275,9 +275,8 @@ export function welcomeDoc(): Doc {
       ...(isDesktop()
         ? [P('The first time you press Ctrl+S, notex asks for a folder for your notes. From then on every note is saved there as a .ntx file as you type, and Ctrl+Shift+E shows them in folders.', 'li')]
         : [
-            P('Notes are saved in this browser as you type. Ctrl+Shift+E, or ☰ at the left of the toolbar, shows your notes and folders. Use “+ folder” to make a folder, and drag a note onto it or type \\move to move it. Deleted notes stay in “recently deleted” in the file menu for 30 days.', 'li'),
-            P('Ctrl+S downloads the note as a .ntx file. \\exportnotes saves every note to one zip file, in their folders, and \\importnotes reads notes back in from a zip file, .ntx files or .md files. Clearing the browser’s data loses the notes kept here, so export them now and then.', 'li'),
-            P('The web version is a preview. To save your notes as files on disk, get the desktop app (“get the desktop app” in the file menu).', 'li'),
+            P('The web version is a preview of the desktop app, and holds one note at a time. It is saved in this browser as you type and is here again on your next visit. Ctrl+S downloads it as a .ntx file, and Ctrl+O opens a .ntx, markdown or LaTeX file in its place. Starting or opening another note replaces this one, so download it first: notex asks while it has changes you haven’t downloaded.', 'li'),
+            P('To keep many notes, in folders, saved as files on disk, get the desktop app (“get the desktop app” in the file menu).', 'li'),
             P('After your first visit, notex works offline, and you can install it as an app from your browser.', 'li'),
           ]),
       P('\\loadpdf inserts the pages of a PDF, such as lecture slides, so you can draw and highlight on each page and type notes below it.', 'li'),

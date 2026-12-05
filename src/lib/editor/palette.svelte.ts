@@ -9,7 +9,7 @@ import * as U from '../usage';
 import { docToMarkdown } from '../mdfile';
 import { headingOf } from '../markdown';
 import * as F from '../files';
-import { usesLibrary, vault } from '../vault.svelte';
+import { keepsNotes, oneNote, usesLibrary, vault } from '../vault.svelte';
 import { templateCommand } from '../templates';
 import * as L from '../library';
 import { sources } from '../sources.svelte';
@@ -162,7 +162,7 @@ export class Palette {
     const p = this.ed.palette!;
     p.open = open;
     p.notes = [];
-    if (!usesLibrary()) return;
+    if (!keepsNotes()) return;
     const here = this.ed.file;
     void (async () => {
       const all = await L.listNotes();
@@ -625,7 +625,7 @@ export class Palette {
       { name: 'pdfpane', desc: 'open a PDF in a new pane, like a problem set', run: () => void this.ed.ws.pickPdf(), tags: 'split side beside open view pdf problem set' },
       ...(this.ed.ws.panes.length > 1 ? [{ name: 'closepane', desc: 'close this pane', run: () => void this.ed.ws.close(this.ed.ws.activeId), tags: 'split side' }] : []),
       { name: 'link', desc: 'link to a note with [[note name]] (web addresses become links on their own)', run: () => (this.ed.typeText('[[]]', 2), this.ed.config.suggestNotes && this.openNotes(false)), needs: 'links' },
-      ...(!usesLibrary() ? [] : [{ name: 'backlinks', desc: 'notes that link here', run: () => this.openNotes(true, 'backlinks'), tags: 'link', needs: 'links' as const }]),
+      ...(!keepsNotes() ? [] : [{ name: 'backlinks', desc: 'notes that link here', run: () => this.openNotes(true, 'backlinks'), tags: 'link', needs: 'links' as const }]),
       { name: 'fold', desc: 'fold or unfold the section under this heading  ctrl+.', run: () => this.ed.sections.toggleFold() },
       { name: 'foldall', desc: 'fold every section', run: () => this.ed.sections.foldAll(true) },
       { name: 'unfoldall', desc: 'unfold every section', run: () => this.ed.sections.foldAll(false) },
@@ -660,7 +660,9 @@ export class Palette {
       { name: 'savetemplate', desc: 'save this note as a template', run: () => this.ed.files.saveAsTemplate(), tags: 'template' },
       { name: 'open', desc: 'open a note  ctrl+o', run: () => this.ed.files.openNote() },
       ...(vault.canPick() ? [{ name: 'notesfolder', desc: vault.on ? `the notes folder: “${vault.name}” (pick another to move your notes there)` : 'pick a folder on disk to save your notes in', run: () => void this.ed.files.chooseFolder(), tags: 'folder vault disk save root files' }] : []),
-      ...(!usesLibrary()
+      // (the web version's one note: the notes kept by older versions can still be exported)
+      ...(oneNote() ? [{ name: 'exportnotes', desc: 'export every note kept in this browser to one zip file', run: () => void this.ed.files.exportNotes(), tags: 'backup zip download save all' }] : []),
+      ...(!keepsNotes()
         ? []
         : [
             { name: 'notes', desc: 'your notes  ctrl+o', run: () => this.ed.files.openNote() },

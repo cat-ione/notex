@@ -3,7 +3,7 @@
 
 import * as F from '../files';
 import * as L from '../library';
-import { usesLibrary } from '../vault.svelte';
+import { oneNote, usesLibrary } from '../vault.svelte';
 import { parseInline, type Link } from '../markdown';
 import { block, chars, uid, type Doc } from '../model';
 import type { Editor, Pos } from '../editor.svelte';
@@ -90,6 +90,7 @@ export class Links {
 
   private async openNote(name: string) {
     const want = name.trim().toLowerCase();
+    if (oneNote()) return this.ed.flash('the web version holds one note at a time: links between notes open in the desktop app');
     if (!usesLibrary()) {
       if (!this.ed.file.path) return this.ed.flash('save this note first, since [[links]] open notes in the same folder');
       const path = F.siblingPath(this.ed.file.path, name.trim());
