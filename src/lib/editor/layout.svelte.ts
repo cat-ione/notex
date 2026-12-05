@@ -177,6 +177,8 @@ export class PageLayout {
     this.makeRoom(mgeos, origin, active, near);
     // what's drawn on the note follows its blocks
     this.ed.sketch.measure();
+    // (an endless canvas: room past what's drawn, measured as it is now)
+    this.ed.sheets.reachOut();
 
     // Keep the caret in view (after an action; not while the page is being scrolled)
     if (this.ed.version !== this.followed) {

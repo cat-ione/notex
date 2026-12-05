@@ -12,14 +12,15 @@
   const shapes = $derived(ed.doc.ink?.length || on ? sk.shapes({ kind: 'free' }) : []);
   // the paper's edges, while drawing on the note (as set): a PDF cuts off what's past them
   // (where the text starts, and the text's width on paper from there), so what's there is faded
-  const edge = $derived(on && ed.config.sketch.guides && !ed.paper.printing ? { left: sk.textLeft(), w: ed.paper.width } : null);
+  // (not on paper, where the sheet shows its edges, nor on an endless canvas)
+  const edge = $derived(on && ed.config.sketch.guides && !ed.paper.printing && !ed.sheets.paged && !ed.sheets.canvas ? { left: sk.textLeft(), w: ed.paper.width } : null);
   const uid = $props.id();
   const mask = `nx-paper-${uid}`;
 </script>
 
 {#if shapes.length || on}
   <!-- (drawn at no zoom, shown at the page's: see Sketcher, free surface) -->
-  <svg class="note-ink" aria-hidden="true">
+  <svg class="note-ink" class:endless={ed.sheets.canvas} aria-hidden="true">
     <g transform={ed.zoom === 1 ? undefined : `scale(${ed.zoom})`}>
       {#if edge !== null}
         <mask id={mask} maskUnits="userSpaceOnUse" x="-100000" y="-100000" width="200000" height="200000">
@@ -57,6 +58,10 @@
     clip-path: inset(-100000px 0);
     pointer-events: none;
     z-index: 4;
+  }
+  /* (an endless canvas: nothing cut off) */
+  .note-ink.endless {
+    clip-path: none;
   }
   /* over the text while drawing on it: a pointer goes to the drawing */
   .sheet {

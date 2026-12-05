@@ -9,6 +9,7 @@ import { titleOf } from '../library';
 import type { Editor } from '../editor.svelte';
 import { plainText } from '../editor.svelte';
 import { pageBreakBlock } from '../markdown';
+import { boundsOf } from '../sketch/shapes';
 
 /** What each sheet shows above and below its text, its three parts each. */
 export type Heads = { header: string[]; footer: string[] }[];
@@ -222,8 +223,57 @@ export class Sheets {
     return true;
   }
 
+  // ── an endless canvas: room round the text to draw in, every way ──
+
+  /**
+   * How far the canvas reaches past the text to the left, the right and above it (CSS px at
+   * the zoom; below, the page grows with what's drawn as every note's does). It grows as what's
+   * drawn nears its edge, and doesn't shrink while the note is open (the view would jump). On
+   * paper (printing), just what's drawn there.
+   */
+  reach = $state({ left: 0, right: 0, top: 0 });
+  /** The canvas's reach on paper: what's drawn past the text, no more (null: not printing). */
+  printReach = $state<{ left: number; right: number; top: number } | null>(null);
+  /** The reach as the page uses it now. */
+  get reachNow() {
+    return this.ed.paper.printing ? (this.printReach ?? { left: 0, right: 0, top: 0 }) : this.reach;
+  }
+
+  /** The canvas's reach, from what's drawn now (after each layout). */
+  reachOut() {
+    const page = this.ed.page;
+    if (!this.canvas || !page) {
+      if (this.reach.left || this.reach.right || this.reach.top) this.reach = { left: 0, right: 0, top: 0 };
+      return;
+    }
+    const z = this.ed.zoom;
+    const ink = this.ed.sketch.shapes({ kind: 'free' });
+    const b = ink.length ? boundsOf(ink) : null;
+    const cs = getComputedStyle(page);
+    const padL = parseFloat(cs.paddingLeft) || 0, padT = parseFloat(cs.paddingTop) || 0;
+    const textR = page.clientWidth - (parseFloat(cs.paddingRight) || 0);
+    // how far what's drawn goes past the text's edges (CSS px at the zoom)
+    const past = b ? { left: Math.max(0, padL - b.x * z), right: Math.max(0, (b.x + b.w) * z - textR), top: Math.max(0, padT - b.y * z) } : { left: 0, right: 0, top: 0 };
+    let next: { left: number; right: number; top: number };
+    if (this.ed.paper.printing) {
+      // (on paper: just what's drawn; the screen's room is kept for after)
+      next = { left: Math.ceil(past.left), right: Math.ceil(past.right), top: Math.ceil(past.top) };
+      const pr = this.printReach;
+      if (!pr || next.left !== pr.left || next.right !== pr.right || next.top !== pr.top) this.printReach = next;
+      return;
+    } else {
+      // a screen's worth of room past what's drawn, in steps of half a screen
+      const W = Math.max(400, window.innerWidth), H = Math.max(300, window.innerHeight);
+      const room = (v: number, s: number) => Math.ceil((v + s) / (s / 2)) * (s / 2);
+      const r = this.reach;
+      next = { left: Math.max(r.left, room(past.left, W)), right: Math.max(r.right, room(past.right, W)), top: Math.max(r.top, room(past.top, H * 0.6)) };
+    }
+    const r = this.reach;
+    if (next.left !== r.left || next.right !== r.right || next.top !== r.top) this.reach = next;
+  }
+
   /** A key for what's worked out, to see when it's settled (see Paper.beginPrint). */
   get key() {
-    return JSON.stringify([this.push, this.shift, this.count]);
+    return JSON.stringify([this.push, this.shift, this.count, this.printReach]);
   }
 }

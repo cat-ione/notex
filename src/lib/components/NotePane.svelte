@@ -407,6 +407,8 @@
    */
   function pointerDown(e: PointerEvent) {
     const t = e.target as Element;
+    // an endless canvas: the middle button held drags it about
+    if (ed.sheets.canvas && e.button === 1 && e.pointerType === 'mouse') return pan(e);
     // (what it was made with: drawing may stop it before the window hears of it)
     ed.pointer = e.pointerType === 'pen' || e.pointerType === 'touch' ? e.pointerType : 'mouse';
     // while drawing, a press outside an open menu just closes it
@@ -433,6 +435,38 @@
       e.stopPropagation();
     }
   }
+
+  /** The view dragged about with the pointer (an endless canvas, the middle button). */
+  function pan(e: PointerEvent) {
+    e.preventDefault();
+    e.stopPropagation();
+    const sc = page.parentElement!;
+    let x = e.clientX, y = e.clientY;
+    const move = (m: PointerEvent) => {
+      sc.scrollLeft -= m.clientX - x;
+      sc.scrollTop -= m.clientY - y;
+      (x = m.clientX), (y = m.clientY);
+    };
+    const up = () => (removeEventListener('pointermove', move), removeEventListener('pointerup', up), (sc.style.cursor = ''));
+    sc.style.cursor = 'grabbing';
+    addEventListener('pointermove', move);
+    addEventListener('pointerup', up);
+  }
+
+  // An endless canvas growing to the left or upwards: the view moved as much, so what's shown
+  // stays put (and opening one, the text in sight).
+  let reached = { left: 0, top: 0 };
+  $effect(() => {
+    const r = ed.sheets.reach;
+    const dl = r.left - reached.left, dt = r.top - reached.top;
+    reached = { left: r.left, top: r.top };
+    const sc = page?.parentElement;
+    if (!sc || (!dl && !dt)) return;
+    // (opened: the text in the middle of the view)
+    if (dl === r.left && r.left) sc.scrollLeft = r.left - Math.max(0, (sc.clientWidth - (page.offsetWidth - r.left - r.right)) / 2);
+    else sc.scrollLeft += dl;
+    sc.scrollTop += dt;
+  });
 
   /** Dragging an image's corner: it grows on both sides (it's centred), one undo step. */
   function resizeImage(e: MouseEvent, b: number) {
@@ -518,16 +552,22 @@
   const sheeted = $derived(!!geo && ed.sheets.asSheets);
   const pageStyle = $derived.by(() => {
     const g = geo;
+    if (ed.sheets.canvas) {
+      // an endless canvas: room round the text to draw in (see Sheets.reach)
+      const r = ed.sheets.reachNow, print = ed.paper.printing;
+      const pad = print ? `${r.top}px ${r.right}px 0 ${r.left}px` : `${48 + r.top}px ${32 + r.right}px 40vh ${32 + r.left}px`;
+      return { style: `max-width: none; width: calc(var(--page-width, 820px) * var(--zoom, 1) + ${r.left + r.right}px); padding: ${pad}; margin: 0;`, minHeight: undefined };
+    }
     if (!g) return undefined;
     // (in columns: the page's text is one column wide, the others beside it in its right margin)
     const extra = sheeted && g.columns > 1 ? (g.columns - 1) * (g.colW + g.colGap) : 0;
     const pitch = ed.sheets.pitch;
     const h = ed.sheets.count * pitch - (pitch - (ed.paper.printing ? pitch : g.h));
     const pad = sheeted ? `0 ${g.right + extra}px 0 ${g.left}px` : `${g.top}px ${g.right}px ${g.bottom}px ${g.left}px`;
-    return { style: `width: ${g.w}px; padding: ${pad};${sheeted && g.columns > 1 ? ` height: ${h}px;` : ''}`, minHeight: sheeted ? `${h}px` : undefined };
+    return { style: `width: ${g.w}px; padding: ${pad}; --text-w: ${g.textW}px;${sheeted && g.columns > 1 ? ` height: ${h}px;` : ''}`, minHeight: sheeted ? `${h}px` : undefined };
   });
   /** How tall the page is at least: its sheets, or room to scroll on past what's drawn. */
-  const minHeight = $derived(pageStyle ? pageStyle.minHeight : ed.sketch.inkBottom && !ed.paper.printing ? `calc(${Math.ceil(ed.sketch.inkBottom * ed.zoom)}px + 100vh)` : undefined);
+  const minHeight = $derived(pageStyle && !ed.sheets.canvas ? pageStyle.minHeight : ed.sketch.inkBottom && !ed.paper.printing ? `calc(${Math.ceil(ed.sketch.inkBottom * ed.zoom)}px + 100vh)` : undefined);
   /** Where the title's details go: before the first block (at the top left, or with no title heading), after it, or nowhere. */
   const detailsAt = $derived.by(() => {
     const t = ed.sheets.titleStyle;
@@ -664,6 +704,7 @@
   <div
     class="scroller"
     class:paged={!!geo}
+    class:endless={ed.sheets.canvas}
     class:sheeted={sheeted && !ed.paper.printing}
     class:outlined={ed.sections.showOutline}
     class:pen-ready={!ed.sketch.active && ed.config.sketch.penDraws && (ed.sketch.penNear || ed.sketch.penSeen)}
@@ -1744,7 +1785,8 @@
     background: var(--border);
   }
   /* ── a note on paper (see Sheets): the page as wide as the paper, its margins its padding ── */
-  .scroller.paged {
+  .scroller.paged,
+  .scroller.endless {
     overflow-x: auto;
   }
   .scroller.sheeted {
@@ -1765,8 +1807,10 @@
     overflow-y: clip;
     overflow-clip-margin: 400px;
   }
-  .page.cols > .block:not(.title) {
-    will-change: transform;
+  /* (the title goes across the columns) */
+  .page.cols > .block.title,
+  .page.cols > .tdetails {
+    width: var(--text-w);
   }
   .push {
     pointer-events: none;

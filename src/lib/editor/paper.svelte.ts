@@ -55,7 +55,9 @@ export class Paper {
   }
   /** How much the page is shrunk to fit the paper's text width (never grown: a narrow page stays its size). */
   get scale() {
-    return Math.min(1, ((this.paper.w - 2 * this.margin) * 96) / this.width);
+    // (an endless canvas: what's drawn beside the text too)
+    const r = this.printing && this.ed.sheets.canvas ? this.ed.sheets.reachNow : null;
+    return Math.min(1, ((this.paper.w - 2 * this.margin) * 96) / (this.width + (r ? r.left + r.right : 0)));
   }
   /**
    * How tall a sheet's worth of the page is, in CSS px (the paper's text height, shrunk as the
@@ -208,6 +210,7 @@ export class Paper {
       this.ed.setRoom(screenRoom);
       root.classList.remove('nx-print');
       this.ed.pageLayout.cullScreens = cull;
+      this.ed.sheets.printReach = null;
       C.applyConfig(this.ed.config);
       this.printing = false;
       this.system = false;

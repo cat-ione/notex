@@ -374,6 +374,8 @@ export class Sketcher {
    * there (see NoteInk.svelte), not stopped.
    */
   private besidePage(e: { clientX: number }): boolean {
+    // (an endless canvas has no side)
+    if (this.ed.sheets.canvas) return false;
     const r = this.page?.getBoundingClientRect();
     return !!r && (e.clientX < r.left || e.clientX > r.right);
   }
