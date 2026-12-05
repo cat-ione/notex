@@ -48,7 +48,7 @@
       ['\\importnotes', 'in the browser, import notes from a zip, .ntx or .md files (also in the file menu)'],
       ['\\markdown  \\copymarkdown', 'save / copy as markdown (.md files open too)'],
       ['ctrl+n  \\newfrom', 'a new note: pick a preset (lecture notes, problem set, essay, report, cheat sheet, whiteboard…), change any part, enter makes it; type to find a preset, ↑ ↓ to choose one; “ask every time” off makes ctrl+n use the last one at once (\\newfrom still asks)'],
-      ['\\pagesetup', 'page setup for this note: fits the screen, paper (A4, Letter, A5… portrait or landscape, as sheets or one long page) or an endless canvas; margins, header and footer with {page} {pages} {title} {author} {section}…, title block, columns, page numbers; whether typing, drawing and annotations are on; ctrl+z undoes it'],
+      ['\\pagesetup', 'page setup for this note: fits the screen, paper (A4, Letter, A5… portrait or landscape, as sheets or one long page) or an endless canvas; margins, header and footer with {page} {pages} {title} {author} {section}…, title block, columns, page numbers; what the note allows (typing, drawing on it, annotations, links between notes, checklists, PDF pages): what’s off is gone from the palette, toolbar and menus, and essays, papers, reports and exams start with the notebook tools off; ctrl+z undoes it'],
       ['\\copyas', 'a copy of this note set up another way (a preset, or any part changed), or saved as a markdown, LaTeX or PDF file'],
       ['\\savepreset', 'keep this note’s setup as a preset for new notes (or “save as preset…” in the setup); × deletes one of yours there'],
       ['\\latex  \\export', 'save / copy as LaTeX, with the note’s class, paper, header and footer, title and columns in its preamble'],
