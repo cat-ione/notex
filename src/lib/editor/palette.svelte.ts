@@ -169,6 +169,9 @@ export class Palette {
       const named = (n: L.NoteMeta) => L.shownName(n) || 'untitled';
       // (this note too, for a pane: another view of it)
       let ns = all.filter((n) => open === 'pane' || n.id !== here.id);
+      // (a link names a note: an untitled one nothing names yet, empty or only New Exam, has
+      // nothing to be linked by)
+      if (!open) ns = ns.filter((n) => n.name !== 'untitled' || (n.title && !n.placeholder));
       if (which === 'backlinks') {
         // (by its name, or by its folder and name: [[math/limits]])
         const names = [here.name, L.titleOf(this.ed.doc)];

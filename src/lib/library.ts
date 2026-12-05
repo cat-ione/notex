@@ -12,6 +12,8 @@ export type NoteMeta = {
   name: string;
   /** Its first line, to tell untitled notes apart. */
   title: string;
+  /** Its title is only New and its preset (New Exam): nothing in it names it yet. */
+  placeholder?: true;
   /** Last saved (ms since 1970). */
   updated: number;
   /** The folder it's in: a path of folder names ("math/analysis"), '' for none. */
@@ -99,15 +101,20 @@ function lineName(text: string): string | null {
  * the preset while that's empty (New Lecture Notes); with no heading at all, by its first line.
  */
 export function titleOf(doc: Doc): string {
+  return ownTitle(doc) || (doc.kind ? newName(doc.kind) : '');
+}
+
+/** What a note's own text calls it (see titleOf), without New and its preset: '' while nothing does. */
+export function ownTitle(doc: Doc): string {
   // (a formula as plain text, as short as it would be typed: x²+1; a long one cut short)
   const lines = doc.blocks.map((b) => b.items.map((i) => (i.t === 'c' ? i.ch : shortMath(plainMath(i.root)))).join(''));
   const heading = doc.kind ? lines.find((t) => /^#{1,3}\s/.test(t)) : undefined;
-  if (heading !== undefined) return lineName(heading) ?? newName(doc.kind!);
+  if (heading !== undefined) return lineName(heading) ?? '';
   for (const t of lines) {
     const n = lineName(t);
     if (n) return n;
   }
-  return doc.kind ? newName(doc.kind) : '';
+  return '';
 }
 
 /** How a note is listed: its name, or for an untitled one its first line. */
@@ -144,6 +151,7 @@ export async function saveNote(n: { id: string; name: string; doc: Doc; folder?:
   const s = await store('readwrite');
   const was = (await done(s.get(n.id))) as Row | undefined;
   const row: Row = { id: n.id, name: n.name, title: titleOf(n.doc), updated: Date.now(), doc: serialize(n.doc, parts), folder: was ? (was.folder ?? '') : (n.folder ?? '') };
+  if (row.title && !ownTitle(n.doc)) row.placeholder = true;
   // (its file in the notes folder kept track of, to be written next)
   if (was?.disk) (row.disk = was.disk), (row.diskTime = was.diskTime);
   await done(s.put(row));
