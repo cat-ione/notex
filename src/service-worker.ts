@@ -8,7 +8,12 @@
 import { base, build, files, version } from '$service-worker';
 
 const sw = self as unknown as ServiceWorkerGlobalScope;
-const CACHE = `notex-${version}`;
+// (named by where the app is: the release at /notex/ and the nightly at /notex/nightly/ share an
+// origin, and so the caches; each looks after its own, and the ones named as before, notex-…)
+const PREFIX = `notex${base}-`;
+const CACHE = `${PREFIX}${version}`;
+/** The nightly's addresses, inside the release's: the nightly's own worker answers for them. */
+const NIGHTLY = `${base}/nightly/`;
 /** The page itself (every address in the app is this one page) and everything it loads. */
 const SHELL = `${base}/`;
 const ASSETS = [SHELL, ...build, ...files];
@@ -28,14 +33,15 @@ sw.addEventListener('activate', (e) => {
   e.waitUntil(
     caches
       .keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => (k.startsWith(PREFIX) || /^notex-\d/.test(k)) && k !== CACHE).map((k) => caches.delete(k))))
       .then(() => sw.clients.claim()),
   );
 });
 
 sw.addEventListener('fetch', (e) => {
   const req = e.request;
-  if (req.method !== 'GET' || new URL(req.url).origin !== location.origin) return;
+  const url = new URL(req.url);
+  if (req.method !== 'GET' || url.origin !== location.origin || url.pathname.startsWith(NIGHTLY)) return;
   e.respondWith(
     (async () => {
       const cache = await caches.open(CACHE);

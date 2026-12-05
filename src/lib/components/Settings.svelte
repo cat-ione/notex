@@ -8,6 +8,8 @@
   import { describeSetup } from '$lib/presets';
   import { SUB_GROUPS } from '$lib/math/defs';
   import { isDesktop } from '$lib/files';
+  import { canUpdate } from '$lib/updates';
+  import { CHANNEL } from '$lib/channel';
   import { ringOf, ringOptions, DEFAULT_RINGS, RING_CONTEXTS, RING_ITEMS, type RingContext, type RingId } from '$lib/sketch/ring';
   import Icon from './Icon.svelte';
 
@@ -187,6 +189,17 @@
     count('save a version every', 'files', 'While you edit a note, a past version is kept this often, to look back at or restore in note history (\\history).', 'files.historyMinutes', [1, 2, 5, 10, 15, 30, 60], (n) => plural(n, 'minute')),
     count('keep deleted notes', 'files', 'How long a deleted note stays in "recently deleted" (in the file menu) before it’s gone for good.', 'files.keepDeletedDays', [1, 7, 14, 30, 60, 90, 180, 365], (n) => plural(n, 'day')),
     count('recent notes', 'files', 'How many notes the recent list (the file menu’s "recent") holds.', 'files.recent', [5, 10, 15, 20, 30], (n) => `${n}`),
+    ...(canUpdate()
+      ? [
+          {
+            label: 'check for updates',
+            cat: 'files',
+            tip: `On: notex looks for a newer ${CHANNEL} build now and then, and asks before installing it. Off: it never looks; \checkupdates still looks when you ask.`,
+            value: () => (ed.globalConfig.files.updates ? 'on' : 'off'),
+            change: () => ed.updateConfig({ files: { ...ed.globalConfig.files, updates: !ed.globalConfig.files.updates } }),
+          } as Row,
+        ]
+      : []),
     // advanced
     { label: 'edit config file…', cat: 'advanced', tip: 'All settings as JSON, including custom themes, fonts, templates and extra CSS.', act: () => openEditor(), hint: 'themes, css' },
     ...(isDesktop()

@@ -10,6 +10,8 @@
   import * as C from '$lib/config';
   import { isDesktop, setWindowTitle } from '$lib/files';
   import { keepsNotes, vault } from '$lib/vault.svelte';
+  import { watchForUpdates } from '$lib/updates';
+  import { APP_NAME } from '$lib/channel';
   import { base } from '$app/paths';
   import NotePane from './NotePane.svelte';
   import PdfPane from './PdfPane.svelte';
@@ -95,6 +97,8 @@
     window.addEventListener('keydown', first, { capture: true });
     const offs = [
       () => window.removeEventListener('keydown', first, { capture: true }),
+      // (the desktop app: a newer build of its channel looked for now and then, see updates.ts)
+      watchForUpdates(ws),
       // keys or the mouse, whichever was used last (bare modifiers, as for alt+drag, aren't typing)
       on('keydown', (e) => {
         if (!['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) ws.input = 'keys';
@@ -170,7 +174,7 @@
   });
 
   $effect(() => {
-    setWindowTitle(`${ed.dirty ? '● ' : ''}${ed.shownName} — notex`);
+    setWindowTitle(`${ed.dirty ? '● ' : ''}${ed.shownName} — ${APP_NAME}`);
   });
 </script>
 

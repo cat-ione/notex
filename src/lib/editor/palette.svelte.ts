@@ -9,6 +9,8 @@ import * as U from '../usage';
 import { docToMarkdown } from '../mdfile';
 import { headingOf } from '../markdown';
 import * as F from '../files';
+import { canUpdate, checkForUpdate } from '../updates';
+import { CHANNEL } from '../channel';
 import { keepsNotes, oneNote, usesLibrary, vault } from '../vault.svelte';
 import { templateCommand } from '../templates';
 import * as L from '../library';
@@ -678,6 +680,7 @@ export class Palette {
           ]
         : [{ name: 'save', desc: 'download the note as a .ntx file  ctrl+s', run: () => this.ed.files.saveNote(), tags: 'download export file' }]),
       { name: 'welcome', desc: 'open the welcome note', run: () => this.ed.openWelcome() },
+      ...(canUpdate() ? [{ name: 'checkupdates', desc: `look for a newer ${CHANNEL} build of notex now`, run: () => void checkForUpdate(this.ed.ws, false), tags: 'update upgrade version new' }] : []),
       { name: 'loadpdf', desc: 'insert PDF pages to write on, like lecture slides', run: () => void this.ed.files.insertSlides(), tags: 'open import pages slides lecture', needs: 'pdfpages' },
       { name: 'history', desc: 'note history: past versions of this note', run: () => void this.ed.history.show() },
       { name: 'forget', desc: 'forget which commands you use most', run: () => (U.forget(), this.ed.flash('command order reset')) },

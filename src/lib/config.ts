@@ -91,9 +91,10 @@ export type Config = {
   };
   /**
    * Notes kept: a past version saved every `historyMinutes` while editing, deleted notes kept
-   * `keepDeletedDays`, and how many notes the recent list holds.
+   * `keepDeletedDays`, and how many notes the recent list holds. `updates`: the desktop app
+   * looks for a newer build of its channel (nightly or release) and asks to install it.
    */
-  files: { historyMinutes: number; keepDeletedDays: number; recent: number };
+  files: { historyMinutes: number; keepDeletedDays: number; recent: number; updates: boolean };
   /**
    * Numbers: formulas and numbered boxes counted `through` the note or again within each #
    * heading (`heading`: (2.5), Theorem 2.3); `headings`: headings numbered, 1 and 1.1.
@@ -256,7 +257,7 @@ export const DEFAULT_CONFIG: Config = {
   rememberCommands: true,
   suggestNotes: true,
   suggestSources: true,
-  files: { historyMinutes: 5, keepDeletedDays: 30, recent: 10 },
+  files: { historyMinutes: 5, keepDeletedDays: 30, recent: 10, updates: true },
   sketch: { penDraws: true, touch: 'auto', scratch: true, straighten: true, pressure: true, fingerTaps: true, eraserTaps: true, snap: false, join: true, guides: true, ring: { tools: [...DEFAULT_RINGS.tools], graph: [...DEFAULT_RINGS.graph], selection: [...DEFAULT_RINGS.selection] } },
   numbering: 'through',
   headings: false,

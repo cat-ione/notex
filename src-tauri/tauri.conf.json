@@ -42,5 +42,12 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ]
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDhGRjAxQzVEQkQ3NzY3QTEKUldTaFozZTlYUnp3ajFFUGJ3T3Z3NHpFOFBWclVNc24vRUdWeGlZV2Fqd1Z3S20yOXRnRUxBTVoK",
+      "endpoints": ["https://github.com/cat-ione/notex/releases/download/release/latest.json"],
+      "windows": { "installMode": "passive" }
+    }
   }
 }

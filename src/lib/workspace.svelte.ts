@@ -155,6 +155,16 @@ export class Workspace {
     return this.panes.flatMap((p) => (p.kind === 'note' ? [p.ed] : []));
   }
 
+  /** Something said in the active note's status bar. */
+  flash(msg: string) {
+    this.ed.flash(msg);
+  }
+
+  /** Every open note saved now (before the app restarts into an update). */
+  async saveAll() {
+    await Promise.all(this.editors.map((e) => e.files.persist()));
+  }
+
   /** The pane an editor is in. */
   paneOf(ed: Editor): Pane | undefined {
     return this.panes.find((p) => p.kind === 'note' && p.ed === ed);
