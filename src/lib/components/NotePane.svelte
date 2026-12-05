@@ -981,7 +981,7 @@
     opacity: 0;
   }
   .block.h1 {
-    font-family: var(--mono);
+    font-family: var(--heading-font, var(--mono));
     font-size: 1.7em;
     font-weight: 700;
     line-height: 1.6;
@@ -995,14 +995,14 @@
     background: linear-gradient(90deg, var(--border), transparent);
   }
   .block.h2 {
-    font-family: var(--mono);
+    font-family: var(--heading-font, var(--mono));
     font-size: 1.25em;
     font-weight: 600;
     margin-top: 0.6em;
     color: var(--heading);
   }
   .block.h3 {
-    font-family: var(--mono);
+    font-family: var(--heading-font, var(--mono));
     font-size: 1.05em;
     font-weight: 600;
     color: var(--heading);

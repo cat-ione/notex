@@ -17,8 +17,9 @@ export type Config = {
   pageWidth: number;
   /** The space a line of text takes, as a multiple of the text size. */
   lineHeight: number;
-  /** The fonts for prose and for code (a CSS font list; empty: the theme's). */
-  fonts: { prose: string; mono: string };
+  /** The fonts for prose and for code (a CSS font list; empty: the theme's), and for headings
+   *  (empty: the code font; 'body': the prose one). */
+  fonts: { prose: string; mono: string; heading: string };
   /** Display formulas: centred or at the left (indented), and their numbers at the right or the left. */
   formulas: { align: 'center' | 'left'; numbers: 'right' | 'left' };
   /**
@@ -207,7 +208,7 @@ export const DEFAULT_CONFIG: Config = {
   fontSize: 16,
   pageWidth: 820,
   lineHeight: 2.1,
-  fonts: { prose: '', mono: '' },
+  fonts: { prose: '', mono: '', heading: '' },
   formulas: { align: 'center', numbers: 'right' },
   snippets: {
     math: {},
@@ -339,6 +340,7 @@ export function themeVars(c: Config): { base: string; vars: [string, string][] }
   if (c.formulas.numbers === 'left') vars.push(['--eqn-left', '0'], ['--eqn-right', 'auto']);
   if (c.fonts.prose) vars.push(['--prose', c.fonts.prose]);
   if (c.fonts.mono) vars.push(['--mono', c.fonts.mono]);
+  if (c.fonts.heading) vars.push(['--heading-font', c.fonts.heading === 'body' ? 'var(--prose)' : c.fonts.heading]);
   for (const [k, v] of Object.entries(custom?.colors ?? {})) vars.push([`--${k.replace(/^--/, '')}`, v]);
   return { base, vars };
 }
@@ -397,7 +399,7 @@ export const allThemes =(c: Config) => [...BUILTIN_THEMES, ...Object.keys(c.them
 
 /** The settings a note can set for itself (dotted paths into Config). */
 export const NOTE_KEYS = [
-  'numbering', 'headings', 'theme', 'fontSize', 'pageWidth', 'lineHeight', 'fonts.prose', 'fonts.mono', 'formulas.align', 'formulas.numbers',
+  'numbering', 'headings', 'theme', 'fontSize', 'pageWidth', 'lineHeight', 'fonts.prose', 'fonts.mono', 'fonts.heading', 'formulas.align', 'formulas.numbers',
   'typing.latexScripts', 'typing.autoMath', 'typing.pairBrackets', 'typing.pairMarkdown', 'typing.listShortcuts', 'highlightCode',
   'sketch.snap', 'sketch.join',
   'page.size', 'page.landscape', 'page.view', 'page.columns', 'page.indent', 'page.titleBlock', 'page.breakHeadings', 'page.figureNumbers',
@@ -497,7 +499,7 @@ export const NOTE_LABEL: Record<NoteKey, string> = {
   numbering: 'numbering', headings: 'heading numbers', theme: 'theme', fontSize: 'text size', pageWidth: 'page width',
   'typing.latexScripts': 'superscripts & subscripts', 'typing.autoMath': 'detect math in text', 'typing.pairBrackets': 'close brackets',
   'typing.pairMarkdown': 'close markdown', highlightCode: 'code colours', 'sketch.snap': 'snap to the grid', 'sketch.join': 'snap to shapes',
-  lineHeight: 'line spacing', 'fonts.prose': 'text font', 'fonts.mono': 'code font', 'formulas.align': 'display formulas', 'formulas.numbers': 'formula numbers',
+  lineHeight: 'line spacing', 'fonts.prose': 'text font', 'fonts.mono': 'code font', 'fonts.heading': 'heading font', 'formulas.align': 'display formulas', 'formulas.numbers': 'formula numbers',
   'typing.listShortcuts': 'start lists as you type',
   'page.size': 'layout', 'page.landscape': 'orientation', 'page.view': 'view', 'page.columns': 'columns', 'page.indent': 'first-line indent',
   'page.titleBlock': 'title placement', 'page.breakHeadings': 'chapters start a new page', 'page.figureNumbers': 'number figures',
@@ -522,6 +524,7 @@ export function showSetting(key: NoteKey, v: unknown): string {
   if (key === 'formulas.align') return v === 'left' ? 'left-aligned' : 'centred';
   if (key === 'formulas.numbers') return v === 'left' ? 'on the left' : 'on the right';
   if (key === 'fonts.prose' || key === 'fonts.mono') return fontName(String(v));
+  if (key === 'fonts.heading') return headingFontName(String(v));
   if (key === 'page.size') return v === 'screen' ? 'pageless' : v === 'canvas' ? 'infinite canvas' : String(v);
   if (key === 'page.landscape') return v ? 'landscape' : 'portrait';
   if (key === 'page.view') return v === 'continuous' ? 'continuous' : 'separate pages';
@@ -538,10 +541,13 @@ export function showSetting(key: NoteKey, v: unknown): string {
 /** Fonts to choose from in settings (another one set in the config file is kept among them). */
 export const FONTS = {
   prose: ['', 'Georgia, serif', '"Iowan Old Style", "Palatino Linotype", Palatino, serif', '"Times New Roman", Times, "Nimbus Roman", serif', 'system-ui, sans-serif', '"Segoe UI", Roboto, Helvetica, Arial, sans-serif', 'ui-monospace, Consolas, monospace'],
+  heading: ['', 'body', 'Georgia, serif', '"Iowan Old Style", "Palatino Linotype", Palatino, serif', '"Times New Roman", Times, "Nimbus Roman", serif', 'system-ui, sans-serif'],
   mono: ['', 'ui-monospace, Consolas, monospace', '"Cascadia Code", "Cascadia Mono", Consolas, monospace', '"JetBrains Mono", "Fira Code", monospace', '"Courier New", Courier, monospace'],
 };
 /** A font list's first font, without quotes ('': the theme's). */
 export const fontName = (f: string) => (f ? f.split(',')[0].trim().replace(/^["']|["']$/g, '') : 'theme default');
+/** A heading font in words: the code font (''), the body font ('body') or the font's name. */
+export const headingFontName = (f: string) => (f === 'body' ? 'body font' : f ? fontName(f) : 'code font');
 
 /** What changed between two sets of a note's own settings, in words: `text size: 17px → same as all notes`. */
 export function settingChanges(before: object | undefined, after: object | undefined): string[] {

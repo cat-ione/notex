@@ -451,6 +451,7 @@
               <span class="name">fonts</span>
               <label class="mini">body<select aria-label="text font" value={eff.fonts.prose} onchange={(e) => set('fonts.prose', e.currentTarget.value)}>{#each fontsWith(C.FONTS.prose, eff.fonts.prose) as f (f)}<option value={f}>{C.fontName(f)}</option>{/each}</select></label>
               <label class="mini">code<select aria-label="code font" value={eff.fonts.mono} onchange={(e) => set('fonts.mono', e.currentTarget.value)}>{#each fontsWith(C.FONTS.mono, eff.fonts.mono) as f (f)}<option value={f}>{C.fontName(f)}</option>{/each}</select></label>
+              <label class="mini">headings<select aria-label="heading font" value={eff.fonts.heading} onchange={(e) => set('fonts.heading', e.currentTarget.value)}>{#each fontsWith(C.FONTS.heading, eff.fonts.heading) as f (f)}<option value={f}>{C.headingFontName(f)}</option>{/each}</select></label>
             </div>
             <div class="row">
               <span class="name">equations</span>

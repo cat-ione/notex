@@ -10,6 +10,13 @@ describe('presets', () => {
       expect(preset(p).allow, p).toEqual({ typing: true, drawing: false, annotations: false, links: false, checklists: false, pdfpages: false });
   });
 
+  it('papers and reports set their headings in the text font, and notes keep the code font', () => {
+    for (const p of BUILTIN_PRESETS.filter((p) => p.group === 'writing').map((p) => p.name).concat('labreport', 'exam'))
+      expect(preset(p).fonts.heading, p).toBe('body');
+    expect(preset('lecture').fonts.heading).toBe('');
+    expect(preset('article').fonts).toEqual({ prose: '"Times New Roman", Times, "Nimbus Roman", serif', mono: '', heading: 'body' });
+  });
+
   it('a problem set keeps drawing and annotations for the working, and nothing else of a notebook', () => {
     expect(preset('problemset').allow).toEqual({ typing: true, drawing: true, annotations: true, links: false, checklists: false, pdfpages: false });
   });

@@ -3,9 +3,10 @@ import { allThemes, configToText, DEFAULT_CONFIG, fontName, forNote, getPath, no
 
 describe('config', () => {
   it('fills in missing fields from defaults', () => {
-    const c = withDefaults({ fontSize: 20, fonts: { prose: 'Georgia', mono: '' } });
+    // (a config from before heading fonts)
+    const c = withDefaults({ fontSize: 20, fonts: { prose: 'Georgia', mono: '' } as any });
     expect(c.fontSize).toBe(20);
-    expect(c.fonts.prose).toBe('Georgia');
+    expect(c.fonts).toEqual({ prose: 'Georgia', mono: '', heading: '' });
     expect(c.pageWidth).toBe(DEFAULT_CONFIG.pageWidth);
     expect(c.snippets.math).toEqual(DEFAULT_CONFIG.snippets.math);
   });
@@ -94,6 +95,7 @@ describe('the newer settings', () => {
     expect(showMargin(1)).toBe('1 in (2.5 cm)');
     expect(showSetting('formulas.align', 'left')).toBe('left-aligned');
     expect(showSetting('fonts.prose', '"Iowan Old Style", serif')).toBe('Iowan Old Style');
+    expect([showSetting('fonts.heading', ''), showSetting('fonts.heading', 'body'), showSetting('fonts.heading', 'Georgia, serif')]).toEqual(['code font', 'body font', 'Georgia']);
     expect(fontName('')).toBe('theme default');
   });
 });
@@ -117,5 +119,14 @@ describe('what a note allows', () => {
     const c = forNote(DEFAULT_CONFIG, { allow: { links: false, checklists: false, pdfpages: false } });
     expect(c.allow).toMatchObject({ typing: true, links: false, checklists: false, pdfpages: false });
     expect(DEFAULT_CONFIG.allow.links).toBe(true);
+  });
+});
+
+describe('heading font', () => {
+  it('headings take the code font unless a note sets them in the body font or another one', () => {
+    const vars = (fonts: object) => themeVars(forNote(DEFAULT_CONFIG, { fonts } as any)).vars.find(([k]) => k === '--heading-font')?.[1];
+    expect(vars({})).toBeUndefined();
+    expect(vars({ heading: 'body' })).toBe('var(--prose)');
+    expect(vars({ heading: 'Georgia, serif' })).toBe('Georgia, serif');
   });
 });

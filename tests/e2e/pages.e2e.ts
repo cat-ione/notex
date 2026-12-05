@@ -208,6 +208,15 @@ test('a new note is called New and its preset till it has a heading, which names
   expect(await ed(page, (e) => e.shownName)).toBe('Limits');
 });
 
+test('an IEEE paper sets its headings in Times like its text, and a note can set them back in the code font', async ({ page }) => {
+  await fromPreset(page, 'IEEE');
+  await type(page, 'Title');
+  const font = () => page.locator('.block.h1').first().evaluate((el) => getComputedStyle(el).fontFamily);
+  expect(await font()).toContain('Times New Roman');
+  await setNote(page, { 'fonts.heading': '' });
+  await expect.poll(font).not.toContain('Times');
+});
+
 test('on an infinite canvas, a stroke drawn left of the text stays, and the canvas grows to hold it', async ({ page }) => {
   await type(page, 'Some text.');
   await setNote(page, { 'page.size': 'canvas' });
