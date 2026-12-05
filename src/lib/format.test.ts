@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { decode, deserialize, encode, OLD_INK_SHIFT, rawInk, serialize, type FileParts } from './format';
-import { block, chars, cmd, math, sym, type Doc } from './model';
+import { block, ch, chars, cmd, math, sym, type Doc } from './model';
 import { boxShape, inkShape } from './sketch/shapes';
 
 function sample(): Doc {
@@ -117,6 +117,16 @@ describe('boxes, numbered formulas and references', () => {
     expect(back.blocks.map((x) => x.align)).toEqual(['center', 'right', undefined]);
     // (a value it doesn't know: none)
     expect(decode({ format: 'notex', version: 3, blocks: [{ kind: 'p', content: ['x'], align: 'sideways' as any }], arrows: [] }).blocks[0].align).toBeUndefined();
+  });
+  it('keep an image in a line of text, and an image the text wraps round', () => {
+    const items = [...chars('see '), Object.assign(ch('￼'), { src: 'data:image/png;base64,AA' }), ...chars(' here')];
+    const img = Object.assign(block([], 'img'), { src: 'data:image/png;base64,BB', float: 'left' as const });
+    const back = deserialize(serialize({ blocks: [block(items), img], arrows: [], marks: [] }));
+    expect(back.blocks[0].items.map((i) => (i.t === 'c' && i.src ? 'IMG' : i.t === 'c' ? i.ch : '?')).join('')).toBe('see IMG here');
+    expect(back.blocks[1].float).toBe('left');
+    // (an address that isn't an image's: plain text)
+    const odd = decode({ format: 'notex', version: 3, blocks: [{ kind: 'p', content: [{ s: '￼', img: 'javascript:alert(1)' }] }], arrows: [] });
+    expect((odd.blocks[0].items[0] as any).src).toBeUndefined();
   });
   it('keep coloured text, its colour by run', () => {
     const items = chars('red and plain');

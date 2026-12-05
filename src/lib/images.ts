@@ -46,6 +46,9 @@ export async function imageSrc(file: Blob): Promise<{ src: string; w: number }> 
   return { src, w: Math.round((im.naturalWidth * scale) / dpr) };
 }
 
+/** An address an image may come from: one kept in the note (a data URL), or the web's. */
+export const isImageSrc = (s: unknown): s is string => typeof s === 'string' && /^(data:image\/[\w.+-]+[;,]|https?:\/\/\S)/i.test(s);
+
 /** Ask for image files (the system's file picker). */
 export function pickImageFiles(): Promise<File[]> {
   return new Promise((ok) => {

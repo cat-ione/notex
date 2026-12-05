@@ -17,7 +17,8 @@ arrows, boxes and annotations directly on the parts of an equation you want to p
 - **Markdown built in.** Headings, lists, checklists, tables, links, footnotes and code blocks
   with syntax highlighting. Formatting is read from what you type, so there's no separate
   editing mode. The format menu adds underline, superscript, subscript and colour, and aligns,
-  indents and spaces paragraphs, images and tables.
+  indents and spaces paragraphs, images and tables. Images come from a file, a link or
+  `![caption](address)`, on their own line, in a line of text, or with the text wrapping round.
 - **Structured lecture notes.** Theorem, definition and proof boxes, numbered equations, and
   cross-references that stay up to date. Cite sources from a BibTeX file.
 - **Diagrams and graphs.** Sketch flowcharts and figures whose lines snap together, and plot

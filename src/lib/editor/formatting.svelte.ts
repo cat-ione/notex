@@ -229,6 +229,11 @@ export class Formatting {
       { name: 'nocolour', desc: 'no colour', keys: ['\\nocolour'], run: () => this.colour(null), off: !sel },
       { name: 'clearformatting', desc: 'clear formatting', keys: ['\\clearformatting'], run: () => this.clear(), off: !sel },
       ...aligns.map(([a, name, desc], i): DrawingAction => ({ name, desc, keys: [`\\${name}`], run: () => this.align(a), off: !alignable, on: alignable && cur === a, ...(i === 0 ? { sep: true as const } : {}) })),
+      ...(blk.kind === 'img'
+        ? ([['left', 'wrapleft', 'wrap text, image at the left'], ['right', 'wrapright', 'wrap text, image at the right'], [null, 'nowrap', 'image on its own line']] as const).map(
+            ([side, name, desc], i): DrawingAction => ({ name, desc, keys: [`\\${name}`], run: () => ed.images.wrap(side), on: (blk.float ?? null) === side, ...(i === 0 ? { sep: true as const } : {}) }),
+          )
+        : []),
       { name: 'indentmore', desc: 'indent', keys: ['Tab'], run: () => this.indent(1), off: !indentable, sep: true },
       { name: 'indentless', desc: 'indent less', keys: ['S-Tab'], run: () => this.indent(-1), off: !indentable || !blk.indent },
       { name: 'spacebefore', desc: `space before: ${this.spaceWords('before')}`, keys: ['\\spacebefore'], run: () => this.space('before') },

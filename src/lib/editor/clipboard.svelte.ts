@@ -4,7 +4,7 @@
 
 import * as F from '../files';
 import { usesLibrary } from '../vault.svelte';
-import { imageSrc, pickImageFiles } from '../images';
+import { pickImageFiles } from '../images';
 import * as M from '../math/edit';
 import { toLatex } from '../math/latex';
 import { parseLatex } from '../math/parse';
@@ -164,40 +164,7 @@ export class Clipboard {
    * a line with text is split around them), and carry on typing after them.
    */
   async insertImages(files: Blob[]) {
-    const got: { src: string; w: number }[] = [];
-    for (const f of files) {
-      try {
-        got.push(await imageSrc(f));
-      } catch {
-        this.ed.flash("couldn't read that image");
-      }
-    }
-    if (!got.length || this.ed.noteEd.note || !this.ed.allowed('typing')) return;
-    this.ed.withFrame(() => {
-      if (this.ed.mode === 'math') this.ed.exitMath(true);
-      if (this.ed.mode !== 'text') this.ed.setMode('text');
-      this.ed.checkpoint();
-      this.ed.deleteSelection();
-      const blk = this.ed.blk;
-      const imgs = got.map(({ src, w }) => Object.assign(block([], 'img'), { src, w }));
-      const blocks = this.ed.doc.blocks;
-      if (!blk.items.length && !isFigure(blk.kind)) {
-        // an empty line: the images, then the line to go on typing on
-        blocks.splice(this.ed.b, 0, ...imgs);
-        this.ed.b += imgs.length;
-      } else if (this.ed.o === 0 && !isFigure(blk.kind)) {
-        blocks.splice(this.ed.b, 0, ...imgs);
-        this.ed.b += imgs.length;
-      } else {
-        const rest = blk.items.splice(this.ed.o);
-        blocks.splice(this.ed.b + 1, 0, ...imgs, block(rest));
-        this.ed.b += imgs.length + 1;
-        this.ed.o = 0;
-      }
-      this.ed.o = 0;
-      this.ed.anchor = null;
-      this.ed.touch();
-    });
+    await this.ed.images.insert(files);
   }
 
   /** Width of an image block, by hand (the mouse on its corner, or Alt+← →). */
@@ -272,6 +239,8 @@ export class Clipboard {
       this.ed.b += rest.length;
     }
     this.ed.derive(this.ed.b - blocks.length, this.ed.b + 1);
+    // (![caption](address) pasted: an image)
+    if (text.includes('![')) this.ed.images.markdownIn(this.ed.b - blocks.length + 1, this.ed.b);
     this.ed.touch();
   }
 }
@@ -279,5 +248,6 @@ export class Clipboard {
 const cloneItem = (it: Item): Item => (it.t === 'c' ? { ...it, id: uid() } : { ...it, id: uid(), root: cloneRow(it.root) });
 
 function itemsToText(items: Item[]): string {
-  return items.map((it) => (it.t === 'c' ? it.ch : it.display ? `$$${toLatex(it.root)}$$` : `$${toLatex(it.root)}$`)).join('');
+  // (an image in the line as markdown's, which pasting turns back into one)
+  return items.map((it) => (it.t === 'c' ? (it.src ? `![](${it.src})` : it.ch) : it.display ? `$$${toLatex(it.root)}$$` : `$${toLatex(it.root)}$`)).join('');
 }

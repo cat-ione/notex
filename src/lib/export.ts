@@ -134,6 +134,7 @@ const PKG = {
   xcolor: '\\usepackage{xcolor}',
   amsmath: '\\usepackage{amsmath}',
   graphicx: '\\usepackage{graphicx}',
+  wrapfig: '\\usepackage{wrapfig}',
   soul: '\\usepackage{soul}',
   amssymb: '\\usepackage{amssymb}',
   amsthm: '\\usepackage{amsthm}',
@@ -346,7 +347,7 @@ export function docToLatex(doc: Doc, num: Numbering = numberingOf(doc.settings),
       const marker = !!link && (o < link.start + link.open || o >= link.end - link.close);
       out +=
         it.t === 'c'
-          ? it.m || marker ? '' : bare ? urlChar(it.ch) : (ESC[it.ch] ?? it.ch)
+          ? it.src ? (need.add('graphicx'), `\\includegraphics[height=1em]{image${++images}.${extOf(it.src)}}`) : it.m || marker ? '' : bare ? urlChar(it.ch) : (ESC[it.ch] ?? it.ch)
           : it.display && it.num
             ? `\n\\begin{equation} ${toLatexWrapped(it.root, mathWraps)} \\label{${labelOf(it.id)}} \\end{equation}\n`
             : it.display ? `\n\\[ ${toLatexWrapped(it.root, mathWraps)} \\]\n` : `$${toLatexWrapped(it.root, mathWraps)}$`;
@@ -361,6 +362,8 @@ export function docToLatex(doc: Doc, num: Numbering = numberingOf(doc.settings),
   const lists: string[] = [];
   const pad = (n: number) => '  '.repeat(n);
   let images = 0;
+  // (an image's file, named in order: its kind from the data it's kept as)
+  const extOf = (src: string) => /^data:image\/(\w+)/.exec(src)?.[1]?.replace('jpeg', 'jpg').replace('svg+xml', 'svg') ?? 'png';
   const tables = findTables(doc.blocks);
   const closeList = () => out.push(`${pad(lists.length - 1)}\\end{${lists.pop()!.replace(/\[.*/, '')}}`);
   const closeLists = () => {
@@ -411,7 +414,16 @@ export function docToLatex(doc: Doc, num: Numbering = numberingOf(doc.settings),
     if (blk.kind === 'img') {
       need.add('graphicx');
       const caption = inline(blk.items, b);
-      const ext = /^data:image\/(\w+)/.exec(blk.src ?? '')?.[1]?.replace('jpeg', 'jpg').replace('svg+xml', 'svg') ?? 'png';
+      const ext = extOf(blk.src ?? '');
+      // (the text wrapping round it: wrapfigure, at its side, as wide as it's shown)
+      if (blk.float) {
+        need.add('wrapfig');
+        const w = blk.w ? `${Math.round(blk.w * 0.75)}pt` : '0.4\\linewidth';
+        out.push(`\\begin{wrapfigure}{${blk.float === 'left' ? 'l' : 'r'}}{${w}}`, `  \\includegraphics[width=${w}]{image${++images}.${ext}}`);
+        if (caption) out.push(`  \\caption${figures ? '' : '*'}{${caption}}`);
+        out.push('\\end{wrapfigure}\n');
+        return;
+      }
       out.push('\\begin{figure}[h]', `  ${ALIGN_FIG[blk.align ?? 'center'] ?? '\\centering'}`, `  \\includegraphics[width=${blk.w ? `${Math.round(blk.w * 0.75)}pt` : '\\linewidth'}]{image${++images}.${ext}}`);
       if (caption) out.push(`  \\caption${figures ? '' : '*'}{${caption}}`);
       out.push('\\end{figure}\n');

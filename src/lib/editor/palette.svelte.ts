@@ -583,6 +583,11 @@ export class Palette {
         ? ([['left', 'tableleft', 'put this table at the left'], ['center', 'tablecenter', 'put this table in the middle of the page'], ['right', 'tableright', 'put this table at the right']] as const).map(([a, name, desc]): PaletteEntry => ({ name, desc, run: () => this.ed.formatting.placeTable(a), keep: true, tags: 'table align place format' }))
         : ([['left', 'flushleft', 'align the paragraph left (an image: at the left)'], ['center', 'center', 'centre the paragraph (an image: in the middle)'], ['right', 'flushright', 'align the paragraph right (an image: at the right)'], ['justify', 'justify', 'justify the paragraph, both edges straight']] as const).map(([a, name, desc]): PaletteEntry => ({ name, desc, run: () => this.ed.formatting.align(a), keep: true, tags: 'align alignment paragraph format centre' }))),
       { name: 'image', desc: 'insert an image (or paste / drop one)', run: () => void this.ed.clipboard.chooseImages() },
+      { name: 'imagelink', desc: 'insert an image from its address on the web (or type ![caption](address))', run: () => this.ed.images.askLink(), tags: 'image picture url web link' },
+      { name: 'inlineimage', desc: 'put an image in the line of text, the height of the text', run: () => void this.ed.images.chooseInline(), tags: 'image picture icon inline' },
+      ...(this.ed.blk.kind === 'img'
+        ? ([['left', 'wrapleft', 'the text after this image wraps round it, the image at the left'], ['right', 'wrapright', 'the text after this image wraps round it, the image at the right'], [null, 'nowrap', 'this image on a line of its own again']] as const).map(([side, name, desc]): PaletteEntry => ({ name, desc, run: () => this.ed.images.wrap(side), keep: true, tags: 'image wrap float text' }))
+        : []),
       { name: 'indentmore', desc: 'indent the paragraph a step more (tab)', run: () => this.ed.formatting.indent(1), keep: true, tags: 'indent format paragraph' },
       { name: 'indentless', desc: 'indent the paragraph a step less (shift+tab)', run: () => this.ed.formatting.indent(-1), keep: true, tags: 'indent outdent format paragraph' },
       { name: 'spacebefore', desc: `room above the paragraph: ${this.ed.formatting.spaceWords('before')} (again for more)`, run: () => this.ed.formatting.space('before'), keep: true, tags: 'spacing space format paragraph' },

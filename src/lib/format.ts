@@ -17,16 +17,17 @@
 import { ALIGNS, TEXT_COLOURS, block, ch, chars, type Align, type Arrow, type Box, type Mark, type Block, type BlockKind, type Doc, type Id, type Item, type ListMarker, type MRow, type NoteSettings } from './model';
 import { moved, type Placed, type Shape } from './sketch/shapes';
 import { headingOf } from './markdown';
+import { isImageSrc } from './images';
 import { structureTables } from './tables';
 
 /** Plain text, styled text (bold / italic / inline code), or a formula. */
-/** (`k`: coloured text, its colour) */
-type Content = string | { s: string; b?: 1; i?: 1; c?: 1; k?: string } | { m: MRow; id: Id; d?: 1; n?: 1 };
+/** (`k`: coloured text, its colour; `img`: an image in the line, its address) */
+type Content = string | { s: string; b?: 1; i?: 1; c?: 1; k?: string; img?: string } | { m: MRow; id: Id; d?: 1; n?: 1 };
 /**
  * A table row (`tr`) is its text with | for each cell wall; `lit` lists the | that are typed
  * text, not walls. Its table's header has `head` and the columns' alignment.
  */
-type FileBlock = { kind: BlockKind; content: Content[]; indent?: number; lang?: string; src?: string; w?: number; h?: number; shapes?: Shape[]; head?: 1; aligns?: Block['aligns']; lit?: number[]; check?: boolean; box?: Box; fold?: 1; marker?: ListMarker; align?: Align; before?: number; after?: number };
+type FileBlock = { kind: BlockKind; content: Content[]; indent?: number; lang?: string; src?: string; w?: number; h?: number; shapes?: Shape[]; head?: 1; aligns?: Block['aligns']; lit?: number[]; check?: boolean; box?: Box; fold?: 1; marker?: ListMarker; align?: Align; before?: number; after?: number; float?: 'left' | 'right' };
 type FileArrow = Omit<Arrow, 'id'>;
 type FileMark = Omit<Mark, 'id'>;
 /** What's drawn on the note: each shape's block (`at`) as `b<index>`. */
@@ -90,7 +91,10 @@ function encodeBlock(b: Block): FileBlock {
     run = '';
   };
   for (const it of b.items) {
-    if (it.t === 'c') {
+    if (it.t === 'c' && it.src) {
+      flush();
+      content.push({ s: it.ch, img: it.src, ...(it.k ? { k: it.k } : {}) });
+    } else if (it.t === 'c') {
       if (it.k !== colour) flush(), (colour = it.k);
       run += it.ch;
     } else {
@@ -118,6 +122,7 @@ function encodeBlock(b: Block): FileBlock {
     ...(b.align ? { align: b.align } : {}),
     ...(b.before !== undefined ? { before: b.before } : {}),
     ...(b.after !== undefined ? { after: b.after } : {}),
+    ...(b.kind === 'img' && b.float ? { float: b.float } : {}),
   };
 }
 
@@ -133,6 +138,7 @@ export function decode(file: NoteFile): Doc {
           if (c.i) x.i = true;
           if (c.c) x.c = true;
           if (typeof c.k === 'string' && (TEXT_COLOURS as readonly string[]).includes(c.k)) x.k = c.k;
+          if (isImageSrc(c.img)) x.src = c.img;
           items.push(x);
         }
       else items.push({ t: 'm', id: c.id, root: c.m, display: !!c.d, ...(c.n ? { num: true as const } : {}) });
@@ -156,6 +162,7 @@ export function decode(file: NoteFile): Doc {
     if (fb.align && ALIGNS.includes(fb.align)) blk.align = fb.align;
     if (typeof fb.before === 'number' && fb.before >= 0 && fb.before <= 4) blk.before = fb.before;
     if (typeof fb.after === 'number' && fb.after >= 0 && fb.after <= 4) blk.after = fb.after;
+    if (fb.kind === 'img' && (fb.float === 'left' || fb.float === 'right')) blk.float = fb.float;
     return blk;
   });
   const resolve = (ref: string): Id => {

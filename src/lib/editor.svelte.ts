@@ -52,6 +52,7 @@ import { Clipboard } from './editor/clipboard.svelte';
 import { References } from './editor/refs.svelte';
 import { Tables } from './editor/tables.svelte';
 import { Formatting } from './editor/formatting.svelte';
+import { NoteImages } from './editor/images.svelte';
 import { ScreenReader } from './editor/reader.svelte';
 import { Citations } from './editor/cites.svelte';
 import { Sheets } from './editor/sheets.svelte';
@@ -260,6 +261,7 @@ export class Editor {
   drawings = new Drawings(this);
   menus = new Menus(this);
   formatting = new Formatting(this);
+  images = new NoteImages(this);
   noteEd = new NoteTyping(this);
   graphEd = new GraphEditing(this);
   history = new NoteHistory(this);
@@ -1923,6 +1925,8 @@ export class Editor {
       // a word typed is an undo step (not the whole run of typing since the last pause)
       if (k === ' ') this.lastKind = '';
       if (literal) return true; // code is typed as it is
+      // (![caption](address) closed: an image)
+      if (k === ')' && this.images.markdownAt(this.b, this.o)) return true;
       const back = this.lineNow();
       let made = k === ' ' && this.markdownShortcut();
       made = this.textSnippet() || made;
@@ -2006,7 +2010,12 @@ export class Editor {
     }
     const prev = this.charAt(this.o - 1), next = this.charAt(this.o);
     const steps = (t.pairBrackets && CLOSERS.includes(k)) || (t.pairMarkdown && k === '`');
-    if (steps && next === k) return this.moveTo({ b: this.b, o: this.o + 1 }, false), true;
+    if (steps && next === k) {
+      this.moveTo({ b: this.b, o: this.o + 1 }, false);
+      // (stepping over the ) that closes ![caption](address): an image)
+      if (k === ')') this.images.markdownAt(this.b, this.o);
+      return true;
+    }
     // pairs only before space, the line's end, a closing bracket or punctuation; a quote
     // or backtick not straight after a word (or another of itself: ``` is typed as it is)
     const free = next === '' || /[\s)\]}.,;:!?]/.test(next);
@@ -2828,11 +2837,12 @@ export class Editor {
   }
 
   /** What's open over the page, by the toolbar button that opens it (null: nothing, or something else). */
-  get openByToolbar(): 'draw' | 'table' | 'files' | 'format' | 'settings' | 'help' | 'notes' | null {
+  get openByToolbar(): 'draw' | 'table' | 'files' | 'format' | 'image' | 'settings' | 'help' | 'notes' | null {
     if (this.palette?.ctx === 'draw' && this.paletteAt) return 'draw';
     if (this.menus.menu?.table) return 'table';
     if (this.menus.menu?.files) return 'files';
     if (this.menus.menu?.format) return 'format';
+    if (this.menus.menu?.image) return 'image';
     return this.showSettings ? 'settings' : this.showHelp ? 'help' : this.showNotes ? 'notes' : null;
   }
 

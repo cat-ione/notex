@@ -24,9 +24,10 @@ export type MRow = MNode[];
  */
 /**
  * A character: its flags read from the text's markdown (bold… a marker, a link's), and `k`,
- * its colour, which markdown can't say (one of the inks: red, green, blue, purple).
+ * its colour, which markdown can't say (one of the inks: red, green, blue, purple). An image
+ * in a line of text is a character too (its `ch` the object character), with its `src`.
  */
-export type Char = { t: 'c'; id: Id; ch: string; b?: true; i?: true; c?: true; m?: true; s?: true; h?: true; l?: true; fn?: true; cn?: true; cell?: true; u?: true; sup?: true; sub?: true; k?: string };
+export type Char = { t: 'c'; id: Id; ch: string; b?: true; i?: true; c?: true; m?: true; s?: true; h?: true; l?: true; fn?: true; cn?: true; cell?: true; u?: true; sup?: true; sub?: true; k?: string; src?: string };
 /** The colours text can be: the inks drawings have, so a theme colours them alike. */
 export const TEXT_COLOURS = ['red', 'green', 'blue', 'purple'] as const;
 /** A formula; `num`: a display formula with a number, (1), (2)… */
@@ -47,6 +48,7 @@ export type BlockKind = 'p' | 'h1' | 'h2' | 'h3' | 'li' | 'ol' | 'code' | 'fence
  * `check`: a list item with a box to tick (true: ticked). `box`: the block is in a box — a
  * theorem, a definition, a proof, a quote… — with the blocks next to it that share its `id`.
  * `fold`: a heading whose section is folded away. `marker`: a numbered list item's style, a) or (i).
+ * `float`: an image with the text after it wrapping round it, at the left or the right.
  * `indent` on a paragraph: how far it's indented from the left, a step at a time. `before`
  * and `after`: room above and below it, in lines (none: the usual room for its kind).
  * `align`: a paragraph's text lined up other than at the left, an image or a diagram placed
@@ -71,6 +73,7 @@ export type Block = {
   align?: Align;
   before?: number;
   after?: number;
+  float?: 'left' | 'right';
 };
 /** The room a paragraph can have above or below it, in lines, in the order the menu steps through. */
 export const SPACINGS = [0.5, 1, 2];

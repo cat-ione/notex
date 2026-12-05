@@ -17,13 +17,14 @@ export class Menus {
   // ── right-click menu ──
 
   /** The open right-click menu, at a window position: a drawing's (`id`), or the page's. */
-  menu = $state<{ id: Id | null; x: number; y: number; sel: number; table?: true; sketch?: true; files?: true; format?: true } | null>(null);
+  menu = $state<{ id: Id | null; x: number; y: number; sel: number; table?: true; sketch?: true; files?: true; format?: true; image?: true } | null>(null);
 
   get menuItems(): DrawingAction[] {
     if (!this.menu) return [];
     if (this.menu.table) return this.tableActions();
     if (this.menu.files) return this.fileActions();
     if (this.menu.format) return this.ed.formatting.actions();
+    if (this.menu.image) return this.imageActions();
     if (this.menu.sketch) return this.ed.sketch.actions();
     return this.menu.id ? this.ed.drawings.drawingActions(this.menu.id).filter((a) => a.menu !== false && !a.keyOnly) : this.pageActions();
   }
@@ -71,6 +72,22 @@ export class Menus {
     const x = 'left' in at ? at.left : at.x, y = 'bottom' in at ? at.bottom + 2 : at.y;
     this.menu = { id: null, x, y, sel: 0, format: true };
     this.menu.sel = Math.max(0, this.menuItems.findIndex((a) => !a.off));
+  }
+
+  /** The toolbar's image menu, under its button. */
+  openImageMenu(under: DOMRect) {
+    this.menu = { id: null, x: under.left, y: under.bottom + 2, sel: 0, image: true };
+    this.menuAt = { x: under.left, y: under.bottom + 2 };
+  }
+
+  /** Where an image can come from: a file, a link, or a file into the line of text. */
+  imageActions(): DrawingAction[] {
+    const im = this.ed.images;
+    return [
+      { name: 'image', desc: 'image from a file…', keys: ['\\image'], run: () => void this.ed.clipboard.chooseImages(), more: 'or paste or drop one' },
+      { name: 'imagelink', desc: 'image from a link…', keys: ['\\imagelink'], run: () => im.askLink(this.menuAt), more: 'or type ![caption](address)' },
+      { name: 'inlineimage', desc: 'image in the line…', keys: ['\\inlineimage'], run: () => void im.chooseInline(), more: 'the height of the text' },
+    ];
   }
 
   /** What the files menu offers: new, open, save, and the rest a note's file can do (no notes: they're in ctrl+o and the explorer). */

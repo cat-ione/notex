@@ -205,3 +205,59 @@ test('selected text coloured red stays red as you type on from it, and clear for
   expect(await line(page)).toBe('a warning! here');
   expect(await ed(page, (e) => e.doc.blocks[0].items.some((i: any) => i.k))).toBe(false);
 });
+
+// ── images ──
+
+/** A 1×1 GIF, short enough to type. */
+const DOT = 'data:image/gif;base64,R0lGODlhAQABAIAAAP///wAAACwAAAAAAQABAAACAkQBADs=';
+
+test('![caption](address) typed alone on a line becomes the image, the caption under it', async ({ page }) => {
+  await type(page, `![a dot](${DOT})`);
+  await expect(page.locator('.figure img')).toHaveCount(1);
+  expect(await ed(page, (e) => [e.doc.blocks[0].kind, e.doc.blocks[0].src, e.doc.blocks[0].items.map((i: any) => i.ch).join(''), e.b])).toEqual(['img', DOT, 'a dot', 1]);
+  // (one undo step takes it back to the text)
+  await page.keyboard.press('Control+z');
+  expect(await ed(page, (e) => e.doc.blocks[0].kind)).toBe('p');
+});
+
+test('typed in a line of text, ![](address) is an image in the line, the height of the text', async ({ page }) => {
+  await type(page, `see ![](${DOT}) here`);
+  await expect(page.locator('.ch .iimg')).toHaveCount(1);
+  expect(await line(page)).toBe('see ￼ here');
+  const [img, ch] = await Promise.all([page.locator('.iimg').boundingBox(), page.locator('.ch').first().boundingBox()]);
+  expect(img!.height).toBeGreaterThan(ch!.height * 0.6);
+  expect(img!.height).toBeLessThan(ch!.height * 1.6);
+});
+
+test('the toolbar’s image menu takes an image’s link in a field, and enter puts it in', async ({ page }) => {
+  await page.locator('.toolbar .b-image').click();
+  await choose(page, 'image from a link');
+  const field = page.getByLabel('image address');
+  await expect(field).toBeFocused();
+  await field.fill(DOT);
+  await field.press('Enter');
+  await expect(field).toHaveCount(0);
+  await expect(page.locator('.figure img')).toHaveCount(1);
+  expect(await ed(page, (e) => e.doc.blocks[0].src)).toBe(DOT);
+});
+
+test('an image the text wraps round: the paragraph after it runs beside it', async ({ page }) => {
+  await image(page);
+  await type(page, 'words that wrap round the picture at the left, '.repeat(3));
+  await page.keyboard.press('Control+Home');
+  expect(await ed(page, (e) => e.blk.kind)).toBe('img');
+  await page.locator('.toolbar .b-format').click();
+  await choose(page, 'wrap text, image at the left');
+  const [img, first] = await Promise.all([page.locator('.figure img').boundingBox(), page.locator('.page > .block').nth(1).locator('.ch').first().boundingBox()]);
+  expect(first!.x).toBeGreaterThan(img!.x + img!.width);
+  expect(first!.y).toBeLessThan(img!.y + img!.height);
+  await type(page, B + 'nowrap');
+  await page.keyboard.press('Enter');
+  expect(await ed(page, (e) => e.doc.blocks[0].float)).toBeUndefined();
+});
+
+test('markdown images pasted in become images', async ({ page }) => {
+  await page.evaluate((dot) => (window as any).__nx.ed.clipboard.pasteText(`a ![](${dot}) b`), DOT);
+  await expect(page.locator('.ch .iimg')).toHaveCount(1);
+  expect(await line(page)).toBe('a ￼ b');
+});

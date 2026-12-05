@@ -18,7 +18,7 @@ import { withMarkdown } from './format';
 /** A line's text as markdown: its characters as they are, formulas as $…$, references as what they say. */
 function lineText(items: Item[]): string {
   return items
-    .map((it) => (it.t === 'c' ? it.ch : isRefItem(it) ? (it.root[0] as MSym).v : it.display ? `$$${toLatex(it.root).trim()}$$` : `$${toLatex(it.root).trim()}$`))
+    .map((it) => (it.t === 'c' ? (it.src ? `![](${it.src})` : it.ch) : isRefItem(it) ? (it.root[0] as MSym).v : it.display ? `$$${toLatex(it.root).trim()}$$` : `$${toLatex(it.root).trim()}$`))
     .join('');
 }
 

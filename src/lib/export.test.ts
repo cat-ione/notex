@@ -423,4 +423,13 @@ describe('alignment', () => {
     expect(tex).toContain(String.raw`\usepackage[normalem]{ulem}`);
     expect(tex).toContain('xcolor');
   });
+
+  it('an image the text wraps round is a wrapfigure; one in a line, an \includegraphics the text’s height', () => {
+    const img = Object.assign(block([], 'img'), { src: 'data:image/png;base64,AA', float: 'right' as const, w: 200 });
+    const line = block([...chars('a '), Object.assign(chars('￼')[0], { src: 'data:image/jpeg;base64,BB' }), ...chars(' b')]);
+    const tex = docToLatex({ blocks: [img, line], arrows: [], marks: [] });
+    expect(tex).toContain(String.raw`\begin{wrapfigure}{r}{150pt}`);
+    expect(tex).toContain(String.raw`\usepackage{wrapfig}`);
+    expect(tex).toContain(String.raw`a \includegraphics[height=1em]{image2.jpg} b`);
+  });
 });

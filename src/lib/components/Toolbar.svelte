@@ -43,7 +43,7 @@
     { id: 'draw', glyph: '✎', label: 'draw', tip: 'draw: arrows, boxes, circles… (alt+drag draws an arrow)', keys: 'ctrl+d', run: (at) => ed.openDrawMenu(at) },
     // (in a table: that table's rows, columns and alignment)
     { id: 'table', glyph: '▦', label: 'table', tip: 'a table (tab: next cell, enter: new row)', run: (at) => ed.menus.openTableMenu(at) || ed.tables.insertTable() },
-    { id: 'image', glyph: '▣', label: 'image', tip: 'an image (or paste / drop one)', run: () => ed.clipboard.chooseImages() },
+    { id: 'image', glyph: '▣', label: 'image', tip: 'an image: from a file, a link, or in the line (or paste / drop one)', run: (at) => ed.menus.openImageMenu(at) },
     { id: 'diagram', glyph: '◇', label: 'diagram', tip: 'a diagram: boxes, arrows, the pen', run: () => ed.sketch.insertDiagram() },
     // (on: drawing on the note; a pen draws on it anyway)
     { id: 'pen', glyph: '✐', label: 'pen', tip: 'draw on the note (a pen draws on it anyway)', keys: 'ctrl+shift+d', run: () => ed.sketch.toggleFree() },

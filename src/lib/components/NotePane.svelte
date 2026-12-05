@@ -15,6 +15,7 @@
   import MarkLayer from './MarkLayer.svelte';
   import LabelLayer from './LabelLayer.svelte';
   import DrawingMenu from './DrawingMenu.svelte';
+  import ImageLink from './ImageLink.svelte';
   import DrawingBar from './DrawingBar.svelte';
   import FindBar from './FindBar.svelte';
   import Outline from './Outline.svelte';
@@ -617,7 +618,7 @@
       data-tk={blk.kind === 'code' ? codeTokens[blk.id]?.[o] : undefined}
       title={it.l && !it.m ? 'ctrl+click to open' : it.cn ? ed.cites.tip(blk.items, o) : it.fn ? 'ctrl+click: where it’s written out, and back' : undefined}
       data-n={it.cn ? ed.cites.label(blk.items, o) : undefined}
-      data-nx={it.id}>{it.ch}</span>{/snippet}
+      data-nx={it.id}>{#if it.src}<img class="iimg" src={it.src} alt="" draggable="false" />{:else}{it.ch}{/if}</span>{/snippet}
 
 <!-- One item of a block: a character, or a formula (with what makes room for drawings).
      (Whether a character has room made after it is part of the one choice each item makes:
@@ -693,6 +694,7 @@
 
 <div class="pane-note" class:active={ed.ws.ed === ed} bind:this={root}>
   <DrawingMenu {ed} />
+  {#if ed.images.asking}<ImageLink {ed} />{/if}
   <FindBar {ed} />
   {#if ed.radial}
     <RadialMenu {ed} />
@@ -822,6 +824,7 @@
           style:--hang={reveal?.b === b && reveal.hang ? reveal.hang : undefined}
           class:title={b === 0 && titled}
           data-align={blk.align && blk.kind !== 'tr' ? blk.align : undefined}
+          data-float={blk.kind === 'img' ? blk.float : undefined}
           data-before={blk.before}
           data-after={blk.after}
           style:--before={blk.before}
@@ -1451,6 +1454,40 @@
   }
   .page .block.block[data-after] {
     padding-bottom: calc(var(--after) * 1lh);
+  }
+  /* an image in a line of text: the text's height, sitting on its line */
+  .iimg {
+    height: 1.2em;
+    width: auto;
+    vertical-align: -0.25em;
+    border-radius: 2px;
+  }
+  /* an image the text after it wraps round, at the left or the right (at most half the page
+     wide); the blocks after it drawn whole (an off-screen block that skips drawing makes a box
+     of its own, which can't wrap round anything), and a heading starts below it */
+  .block.img[data-float] {
+    width: fit-content;
+    max-width: 50%;
+    padding-top: 0.2em;
+    padding-bottom: 0.4em;
+  }
+  .block.img[data-float='left'] {
+    float: left;
+    padding-right: 1.2em;
+  }
+  .block.img[data-float='right'] {
+    float: right;
+    padding-left: 1.2em;
+  }
+  .block.img[data-float] + .block,
+  .block.img[data-float] + .block + .block,
+  .block.img[data-float] + .block + .block + .block {
+    content-visibility: visible;
+  }
+  .block.h1,
+  .block.h2,
+  .block.h3 {
+    clear: both;
   }
   /* an image or a diagram placed at the left or right (its caption with it) */
   .block[data-align='left'] > .figure {
