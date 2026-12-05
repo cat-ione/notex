@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cleanPath, folderName, folderPath, newName, parentOf, titleOf, within } from './library';
+import { cleanPath, exportNames, folderName, folderPath, newName, parentOf, titleOf, within } from './library';
 import { block, chars } from './model';
 
 describe('folders', () => {
@@ -48,5 +48,14 @@ describe('a note named by its preset', () => {
     expect(titleOf({ ...doc, blocks: [block(chars('# ')), block(chars('5 December'))] })).toBe('New Lecture Notes');
     expect(titleOf({ ...doc, blocks: [block(chars('5 December')), block(chars('## Limits'))] })).toBe('Limits');
     expect(titleOf({ ...doc, blocks: [block(chars('# ')), block(chars('## Summary'))] })).toBe('New Lecture Notes');
+  });
+});
+
+describe('exporting notes', () => {
+  const row = (name: string, folder: string, updated: number, title = '') => ({ name, title, folder, updated, doc: name });
+
+  it('names each file as the list shows the note, in its folder, the latest first and none twice', () => {
+    const files = exportNames([row('limits', 'math', 1), row('untitled', '', 3, 'Groups: a set'), row('limits', 'math', 2), row('Limits', '', 4)]);
+    expect(files.map((f) => f.name)).toEqual(['Limits.ntx', 'Groups- a set.ntx', 'math/limits.ntx', 'math/limits (2).ntx']);
   });
 });

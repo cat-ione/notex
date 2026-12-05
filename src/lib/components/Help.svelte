@@ -46,6 +46,7 @@
       ['\\loadpdf  (or open a PDF)', 'insert PDF pages to write on, like lecture slides: draw and highlight on each page, with a line for notes under it'],
       ['\\history', 'note history: past versions of this note, saved every few minutes; restore one (ctrl+z undoes it)'],
       ['\\importnotes', 'in the browser, import notes from a zip, .ntx or .md files (also in the file menu)'],
+      ['\\exportnotes', 'in the browser, export every note to one zip file, in their folders, to keep as a backup (also in the file menu)'],
       ['\\markdown  \\copymarkdown', 'save / copy as markdown (.md files open too)'],
       ['ctrl+n  \\newfrom', 'a new note: pick a preset (lecture notes, problem set, essay, report, cheat sheet, whiteboard…), change any part, enter makes it; type to find a preset, ↑ ↓ to choose one; “ask every time” off makes ctrl+n use the last one at once (\\newfrom still asks)'],
       ['\\pagesetup', 'page setup for this note: pageless, pages (A4, Letter, A5… portrait or landscape, shown separately or as one continuous page) or an infinite canvas; margins, header and footer with {page} {pages} {title} {author} {section}…, title placement, columns, page numbers; which tools the note uses (typing, drawing, annotations, note links, checklists, PDF slides), where a tool that’s turned off is hidden from the palette, toolbar and menus, and essays, papers, reports and exams start with the notebook tools turned off; ctrl+z undoes it'],

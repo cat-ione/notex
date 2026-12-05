@@ -4,7 +4,7 @@
 
 import * as F from '../files';
 import * as L from '../library';
-import { unzip } from '../zip';
+import { unzip, zip } from '../zip';
 import { pdfPages, slideBlocks, slidesDoc, type Page } from '../slides';
 import { block, uid, type Doc, type NoteSettings } from '../model';
 import { settingsOf } from '../format';
@@ -101,6 +101,22 @@ export class NoteFiles {
       this.ed.flash(`couldn't import: ${e}`);
     }
   }
+  /** Browser: every note kept here saved to one zip of .ntx files, in their folders (\importnotes reads it back). */
+  async exportNotes() {
+    await this.persist();
+    try {
+      const files = await L.exportFiles();
+      if (!files.length) return this.ed.flash('no notes to export yet');
+      const save = await F.browserSaveTarget(`notex notes ${new Date().toISOString().slice(0, 10)}`, 'zip', 'notes', 'application/zip');
+      if (!save) return;
+      const enc = new TextEncoder();
+      const name = await save(new Blob([zip(files.map((f) => ({ name: f.name, data: enc.encode(f.text) }))) as BlobPart], { type: 'application/zip' }));
+      this.ed.flash(`exported ${files.length} note${files.length === 1 ? '' : 's'} to ${name}`);
+    } catch (e) {
+      this.ed.flash(`couldn't export: ${e}`);
+    }
+  }
+
   /** Bumped when notes are added to those kept here by other means than typing (the list shows them). */
   notesChanged = $state(0);
 

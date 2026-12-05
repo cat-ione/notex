@@ -387,6 +387,27 @@ export async function keptForGood(): Promise<boolean | null> {
 export const fileName = (s: string) => s.replace(/[\/:*?"<>|\x00-\x1f]+/g, '-').replace(/^[\s.]+|[\s.]+$/g, '').slice(0, 80) || 'untitled';
 
 /**
+ * Notes as the files of an export: each in its folder, named as the list shows it, no two in a
+ * folder the same, the latest first (restoreFiles reads them back in that order).
+ */
+export function exportNames(rows: Pick<NoteRow, 'name' | 'title' | 'folder' | 'updated' | 'doc'>[]): { name: string; text: string }[] {
+  const taken = new Set<string>();
+  return [...rows]
+    .sort((a, b) => b.updated - a.updated)
+    .map((r) => {
+      const dir = r.folder ? `${r.folder}/` : '';
+      const base = fileName(shownName(r));
+      let name = `${dir}${base}.ntx`;
+      for (let k = 2; taken.has(name.toLowerCase()); k++) name = `${dir}${base} (${k}).ntx`;
+      taken.add(name.toLowerCase());
+      return { name, text: r.doc };
+    });
+}
+
+/** Every note kept here (not those deleted) as the files of an export. */
+export const exportFiles = async () => exportNames(await liveRows());
+
+/**
  * Notes from a backup (or any note files), each kept as a new note, in the folders it has
  * them in. One already here (the same name and the very same file) is left out, so restoring
  * a backup twice adds nothing.

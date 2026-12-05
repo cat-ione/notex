@@ -2,7 +2,7 @@
 // tied to files on disk where the browser can (the file pickers are stood in for by the
 // browser's private file storage, which hands out real file handles).
 import { test, expect, open, fresh, type, text, ed, saved } from './helpers';
-import { zip } from '../../src/lib/zip';
+import { unzip, zip } from '../../src/lib/zip';
 import type { Page } from '@playwright/test';
 
 type Kept = { id: string; name: string; title: string; file?: string; folder?: string };
@@ -105,16 +105,17 @@ test('opening another note from the list, by keys', async ({ page }) => {
   await page.keyboard.press('Control+o');
   await page.keyboard.press('Enter');
   await expect(page.locator('.panel')).toHaveCount(0);
-  expect(await text(page)).toBe('alpha');
+  // (a note is opened once it's read: not at once)
+  await expect.poll(() => text(page)).toBe('alpha');
   await page.keyboard.press('Control+o');
   await page.keyboard.press('Enter');
-  expect(await text(page)).toBe('beta');
+  await expect.poll(() => text(page)).toBe('beta');
   // or pick by arrows: down from the other note is the next one (here: + new note)
   await page.keyboard.press('Control+o');
   await page.keyboard.press('ArrowUp');
   await expect(page.locator('.panel .row.sel .name')).toHaveText('beta');
   await page.keyboard.press('Enter');
-  expect(await text(page)).toBe('beta');
+  await expect.poll(() => text(page)).toBe('beta');
 });
 
 test('typing straight after ctrl+n goes into the new note, and the note left is kept as it was', async ({ page }) => {
@@ -214,6 +215,7 @@ test('ctrl+o lists only the notes, the one opened last first', async ({ page }) 
   await page.keyboard.press('Control+o');
   await expect(page.locator('.panel .title')).toContainText('recent notes');
   await page.locator('.panel .row', { hasText: 'first' }).click();
+  await expect.poll(() => text(page)).toBe('first');
   await page.keyboard.press('Control+o');
   await expect(panelRows(page)).toHaveText(['first', 'third', 'second']);
 });
@@ -404,6 +406,22 @@ test('importing a zip of notes (as older versions’ backups are) brings them in
   await page.keyboard.press('Control+o');
   await page.locator('.panel .row', { hasText: 'first note' }).click();
   await expect.poll(() => text(page)).toBe('first note');
+});
+
+test('export all notes saves every note to one zip, in their folders, and importing it back finds them all there', async ({ page }) => {
+  await fakePickers(page);
+  await open(page);
+  await page.keyboard.press('Control+o');
+  await pickFor(page, 'import notes…', [{ name: 'a.md', bytes: bytesOf('first note') }, { name: 'week 2/b.md', bytes: bytesOf('second note') }]);
+  await expect.poll(() => ed(page, (e) => e.message)).toBe('2 notes imported');
+  await page.evaluate(() => ((window as any).__saveAs = 'out.zip'));
+  await page.keyboard.press('Control+o');
+  await fromFile(page, 'export all notes…');
+  await expect.poll(() => ed(page, (e) => e.message)).toMatch(/^exported 2 notes to out\.zip$/);
+  const bytes = await page.evaluate(async () => Array.from(new Uint8Array(await (await (await (await navigator.storage.getDirectory()).getFileHandle('out.zip')).getFile()).arrayBuffer())));
+  expect((await unzip(new Uint8Array(bytes))).map((e) => e.name).sort()).toEqual(['a.ntx', 'week 2/b.ntx']);
+  await pickFor(page, 'import notes…', [{ name: 'out.zip', bytes }]);
+  await expect.poll(() => ed(page, (e) => e.message)).toBe('0 notes imported, 2 already here');
 });
 
 test('importing takes markdown files too, each a note named after its file', async ({ page }) => {

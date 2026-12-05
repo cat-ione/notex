@@ -105,7 +105,6 @@ test('the preview shows text only where typing is on: a canvas has some, a white
   await page.keyboard.press('Control+n');
   const shown = async (name: string) => {
     await page.locator(`.preset[data-preset=${name}]`).click();
-    if (process.env.SHOTS) await page.locator('.preview').screenshot({ path: `test-results/preview-${name}.png` });
     return [await page.locator('.preview .txt').count(), await page.locator('.preview .ink').count()];
   };
   const [text] = await shown('canvas');

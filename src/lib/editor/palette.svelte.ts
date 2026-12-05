@@ -13,7 +13,6 @@ import { usesLibrary, vault } from '../vault.svelte';
 import { templateCommand } from '../templates';
 import * as L from '../library';
 import { sources } from '../sources.svelte';
-import { zip } from '../zip';
 import * as C from '../config';
 import * as M from '../math/edit';
 import { MATH_PALETTE, MATH_WORDS, sizedMatrix } from '../math/defs';
@@ -644,6 +643,7 @@ export class Palette {
         : [
             { name: 'notes', desc: 'your notes  ctrl+o', run: () => this.ed.files.openNote() },
             { name: 'importnotes', desc: 'import notes from a zip, .ntx or .md files', run: () => void this.ed.files.importNotes() },
+            { name: 'exportnotes', desc: 'export every note to one zip file, in their folders', run: () => void this.ed.files.exportNotes(), tags: 'backup zip download save all' },
             { name: 'move', desc: 'move this note to another folder', run: () => this.ed.files.moveThis(), tags: 'folder file organize' },
             { name: 'explorer', desc: `${this.ed.ws.showExplorer ? 'hide' : 'show'} the notes explorer, a tree of your folders and notes  ctrl+shift+e`, run: () => this.ed.ws.toggleExplorer(), tags: 'folder tree sidebar files notes panel' },
           ]),

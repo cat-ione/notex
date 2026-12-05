@@ -107,7 +107,8 @@ the folder afterwards. (Brave turns folder access off unless you enable it in `b
 **Firefox and Safari.** These browsers can't give a website a folder, so notes are only kept in
 the browser's storage. Ctrl+S downloads a copy of the current note as a `.ntx` file, and later
 edits don't change that copy. Clearing the site's data, or browsing in a private window, loses
-the notes kept there, so download the ones you care about now and then. If the browser asks
+the notes kept there, so now and then run `\exportnotes` (also in the file menu), which saves
+every note to one zip file, in their folders. If the browser asks
 whether notex may keep its data on your device, allow it, so it isn't cleared when space runs
 low.
 
@@ -116,7 +117,7 @@ there from then on, as in Chrome. A note you open from a file is saved back to t
 you choose a folder, a new note isn't saved to disk, and closing it asks first.
 
 `.ntx` files are compact JSON. Markdown (`.md`) and LaTeX (`.tex`) files open as notes too, and
-`\importnotes` imports a batch of notes from files or a zip.
+`\importnotes` imports a batch of notes from files or a zip, such as one `\exportnotes` made.
 
 ## Configuration
 
