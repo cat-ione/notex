@@ -81,7 +81,20 @@
       window.addEventListener(type, f, { passive: false });
       return () => window.removeEventListener(type, f);
     };
+    // ctrl+s saves the note wherever the keys are (a text field, the explorer, a dialog), before
+    // anything else hears it; the browser's own save, print and open never come up (the page as
+    // HTML is no use), while ctrl+p and ctrl+o still go on to whatever has the keys
+    const first = (e: KeyboardEvent) => {
+      const k = keyName(e);
+      if (k === 'C-s' || k === 'C-S-s') {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!e.repeat) void (k === 'C-s' ? ws.ed.files.saveNote() : ws.ed.files.saveNoteAs());
+      } else if (k === 'C-p' || k === 'C-o') e.preventDefault();
+    };
+    window.addEventListener('keydown', first, { capture: true });
     const offs = [
+      () => window.removeEventListener('keydown', first, { capture: true }),
       // keys or the mouse, whichever was used last (bare modifiers, as for alt+drag, aren't typing)
       on('keydown', (e) => {
         if (!['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) ws.input = 'keys';

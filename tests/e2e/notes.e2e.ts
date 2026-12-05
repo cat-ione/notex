@@ -256,6 +256,25 @@ test('ctrl+s downloads the note, which is kept in the browser all the same; the 
   await expect(page.locator('.dmenu .opt', { hasText: 'get the desktop app' })).toHaveCount(1);
 });
 
+test('ctrl+s downloads the note even with the keys in the explorer or a text field, never the page itself', async ({ page }) => {
+  await open(page);
+  await fresh(page);
+  await type(page, 'focus elsewhere');
+  // (in the explorer)
+  await page.keyboard.press('Control+Shift+E');
+  await expect(page.locator('.explorer')).toBeVisible();
+  let download = page.waitForEvent('download');
+  await page.keyboard.press('Control+s');
+  expect((await download).suggestedFilename()).toBe('focus elsewhere.ntx');
+  // (in the filter of the notes list)
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Control+o');
+  await page.locator('.panel input').first().focus();
+  download = page.waitForEvent('download');
+  await page.keyboard.press('Control+s');
+  expect((await download).suggestedFilename()).toBe('focus elsewhere.ntx');
+});
+
 test('in the filter, del deletes text first, and only then the note', async ({ page }) => {
   await open(page);
   await fresh(page);
