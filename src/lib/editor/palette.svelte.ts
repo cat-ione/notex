@@ -17,7 +17,7 @@ import * as C from '../config';
 import * as M from '../math/edit';
 import { MATH_PALETTE, MATH_WORDS, sizedMatrix } from '../math/defs';
 import { parseLatex } from '../math/parse';
-import { block, BOX_KINDS, ch, chars, cmd, isFigure, math, sym, type BlockKind, type Doc, type MRow } from '../model';
+import { block, BOX_KINDS, ch, chars, cmd, isFigure, math, sym, TEXT_COLOURS, type BlockKind, type Doc, type MRow } from '../model';
 import type { Editor, PaletteEntry, PaletteCtx, PaletteItem } from '../editor.svelte';
 import { MATH_COMMON, MATH_WRAP, TABLE_ACTIONS, gridActions, SIZED, plainText, keyLabel, describeInserter, inserterTex, TAGS, BOX_DESC, BOX_SHORT, MARK_DESC } from '../editor.svelte';
 
@@ -117,7 +117,7 @@ export class Palette {
    */
   nearCommands(): { names: string[] } | null {
     if (this.ed.tables.tableRow()) return { names: TABLE_ACTIONS.map((a) => a[1]) };
-    if (this.ed.cmdSel ?? this.ed.selection) return { names: ['bold', 'italic', 'inlinecode', 'strikethrough', 'texthighlight', ...(this.ed.config.allow.annotations ? ['arrow', 'box', 'circle', 'highlight'] : [])] };
+    if (this.ed.cmdSel ?? this.ed.selection) return { names: ['bold', 'italic', 'inlinecode', 'textunderline', 'strikethrough', 'texthighlight', 'clearformatting', ...(this.ed.config.allow.annotations ? ['arrow', 'box', 'circle', 'highlight'] : [])] };
     const kind = this.ed.blk.kind;
     if (kind === 'li' || kind === 'ol') return { names: kind === 'li' ? ['ol', 'p'] : ['li', 'p'] };
     if (kind === 'h1' || kind === 'h2' || kind === 'h3') return { names: ['h1', 'h2', 'h3', 'p'].filter((k) => k !== kind) };
@@ -589,6 +589,12 @@ export class Palette {
       { name: 'spaceafter', desc: `room below the paragraph: ${this.ed.formatting.spaceWords('after')} (again for more)`, run: () => this.ed.formatting.space('after'), keep: true, tags: 'spacing space format paragraph' },
       { name: 'inlinecode', desc: 'inline code  ctrl+e', run: () => this.ed.toggleStyle('c'), keep: true },
       { name: 'strikethrough', desc: 'strike text out ~~…~~  ctrl+shift+x', run: () => this.ed.toggleStyle('s'), keep: true },
+      { name: 'textunderline', desc: 'underline text ++…++  ctrl+u', run: () => this.ed.toggleStyle('u'), keep: true },
+      { name: 'superscript', desc: 'raise text ^…^ (2^nd^)', run: () => this.ed.toggleStyle('sup'), keep: true, tags: 'style format text raised' },
+      { name: 'subscript', desc: 'lower text ~…~ (H~2~O)', run: () => this.ed.toggleStyle('sub'), keep: true, tags: 'style format text lowered' },
+      ...TEXT_COLOURS.map((k): PaletteEntry => ({ name: `${k}text`, desc: `colour the selected text ${k}`, run: () => this.ed.formatting.colour(k), keep: true, tags: 'colour color style format text' })),
+      { name: 'nocolour', desc: 'the selected text back in the usual colour', run: () => this.ed.formatting.colour(null), keep: true, tags: 'colour color style format text' },
+      { name: 'clearformatting', desc: 'take every style off the selected text (bold, italic, colour…)', run: () => this.ed.formatting.clear(), keep: true, tags: 'style format text plain remove' },
       { name: 'texthighlight', desc: 'highlight text ==…==  ctrl+shift+h', run: () => this.ed.toggleStyle('h'), keep: true },
       { name: 'todo', desc: 'checkbox (ctrl+enter ticks it)', run: () => this.ed.toggleTasks(), keep: true, needs: 'checklists' },
       ...BOX_KINDS.map((k): PaletteEntry => ({ name: k, desc: BOX_DESC[k], run: () => this.ed.setBox(k), keep: true, tags: 'box environment structure', short: BOX_SHORT[k] })),

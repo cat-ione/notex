@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BOLD, CITE, CODE, FOOT, HIGHLIGHT, ITALIC, LINK, MARK, STRIKE, citationNumbers, closesFence, refDefOf, fenceOf, headingOf, parseInline, isPageBreak } from './markdown';
+import { BOLD, CITE, CODE, FOOT, HIGHLIGHT, ITALIC, LINK, MARK, STRIKE, SUB, SUP, UNDER, citationNumbers, closesFence, refDefOf, fenceOf, headingOf, parseInline, isPageBreak } from './markdown';
 
 /** Each character as: m marker, B bold, I italic, # both, C code, . plain. */
 const show = (text: string) =>
@@ -30,7 +30,7 @@ describe('inline markdown', () => {
     ['~~**both**~~', 'mmmm####mmmm'],
     ['a ~~ b ~~', '.........'],
     ['x == y', '......'],
-    ['~one~', '.....'],
+    ['~one~', 'm...m'],
   ])('strike and highlight: %s', (text, want) => {
     const f = parseInline(text).flags;
     const out = [...f].map((x) => (x & MARK ? 'm' : x & STRIKE && x & BOLD ? '#' : x & STRIKE ? 'S' : x & HIGHLIGHT ? 'H' : '.')).join('');
@@ -54,8 +54,8 @@ describe('inline markdown', () => {
   });
   it('gives the spans', () => {
     expect(parseInline('x **b** `c`').spans).toEqual([
-      { start: 8, end: 11, open: 1, close: 1 },
-      { start: 2, end: 7, open: 2, close: 2 },
+      { start: 8, end: 11, open: 1, close: 1, style: true },
+      { start: 2, end: 7, open: 2, close: 2, style: true },
     ]);
   });
 });
@@ -122,5 +122,18 @@ describe('footnotes and citations', () => {
   it('citations are numbered in the order they’re first cited; where sources are written out doesn’t count', () => {
     const n = citationNumbers(['[@b]: Book B', 'first [@a], then [@b] and [@a] again', '[@c]: never cited']);
     expect([...n]).toEqual([['a', 1], ['b', 2]]);
+  });
+});
+
+describe('underline, superscript and subscript', () => {
+  it('++underlined++, ^raised^ and ~lowered~ text, a strike’s ~~ not a subscript, C++ not underlined', () => {
+    const f = (s: string) => [...parseInline(s).flags].map((x) => (x & MARK ? 'm' : x & UNDER ? 'U' : x & SUP ? 'P' : x & SUB ? 'D' : x & STRIKE ? 'S' : '.')).join('');
+    expect(f('a ++b++ c')).toBe('..mmUmm..');
+    expect(f('2^nd^ H~2~O')).toBe('.mPPm..mDm.');
+    expect(f('~~x~~')).toBe('mmSmm');
+    expect(f('C++ and C++')).toBe('...........');
+    expect(f('about ~5 to ~10')).toBe('...............');
+    expect(parseInline('a ++b++ `c`').spans.map((s) => !!s.style)).toEqual([true, true]);
+    expect(parseInline('[[note]]').spans.map((s) => !!s.style)).toEqual([false]);
   });
 });

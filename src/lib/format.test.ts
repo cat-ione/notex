@@ -118,6 +118,16 @@ describe('boxes, numbered formulas and references', () => {
     // (a value it doesn't know: none)
     expect(decode({ format: 'notex', version: 3, blocks: [{ kind: 'p', content: ['x'], align: 'sideways' as any }], arrows: [] }).blocks[0].align).toBeUndefined();
   });
+  it('keep coloured text, its colour by run', () => {
+    const items = chars('red and plain');
+    for (const it of items.slice(0, 3)) it.k = 'red';
+    const file = encode({ blocks: [block(items)], arrows: [], marks: [] });
+    expect(file.blocks[0].content).toEqual([{ s: 'red', k: 'red' }, ' and plain']);
+    const back = decode(file).blocks[0].items;
+    expect(back.map((i) => (i.t === 'c' ? (i.k ?? '-') : '?')).join(',')).toBe('red,red,red' + ',-'.repeat(10));
+    // (a colour it doesn't know: none)
+    expect((decode({ format: 'notex', version: 3, blocks: [{ kind: 'p', content: [{ s: 'x', k: 'chartreuse' }] }], arrows: [] }).blocks[0].items[0] as any).k).toBeUndefined();
+  });
   it('keep their indent and the room above and below them', () => {
     const a = Object.assign(block(chars('in')), { indent: 2, before: 1, after: 0.5 });
     const back = deserialize(serialize({ blocks: [a, block(chars('plain'))], arrows: [], marks: [] }));

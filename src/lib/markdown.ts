@@ -7,10 +7,10 @@
  * of the markers; a footnote's label ([^1]); a citation's first bracket, which shows its
  * number ([@rudin] as [1]).
  */
-export const BOLD = 1, ITALIC = 2, CODE = 4, MARK = 8, STRIKE = 16, HIGHLIGHT = 32, LINK = 64, FOOT = 256, CITE = 512;
+export const BOLD = 1, ITALIC = 2, CODE = 4, MARK = 8, STRIKE = 16, HIGHLIGHT = 32, LINK = 64, FOOT = 256, CITE = 512, UNDER = 1024, SUP = 2048, SUB = 4096;
 
-/** One styled span: items start..end (exclusive), the first `open` and last `close` of them markers. */
-export type Span = { start: number; end: number; open: number; close: number };
+/** One styled span: items start..end (exclusive), the first `open` and last `close` of them markers; `style`: a text style's (bold… code), not a link's or a reference's. */
+export type Span = { start: number; end: number; open: number; close: number; style?: true };
 /**
  * A link: items start..end (its markers included: the first `open` and last `close`), to a
  * note by name (`note`) or a web address.
@@ -40,8 +40,9 @@ const wordChar = (c: string | undefined) => c !== undefined && /[\p{L}\p{N}]/u.t
 
 /**
  * Inline markdown of a paragraph's text: `code` (a run of backticks to the next run as
- * long), then ***both***, **bold**, *italic*, __bold__, _italic_, ~~struck~~, ==highlighted==
- * (exact runs, no space just inside; underscores not inside words). Code holds no markers or
+ * long), then ***both***, **bold**, *italic*, __bold__, _italic_, ~~struck~~, ==highlighted==,
+ * ++underlined++, ^superscript^ and ~subscript~ (pandoc's) (exact runs, no space just inside;
+ * underscores not inside words). Code holds no markers or
  * formulas; emphasis may hold code, formulas and emphasis of the other kind. Links:
  * [[a note]], [[a note|what shows]], [text](address) and bare https:// addresses (not in
  * code). Flags per character, the spans and the links.
@@ -84,7 +85,7 @@ export function parseInline(text: string): { flags: Uint16Array; spans: Span[]; 
     }
     for (let k = i; k < close + L; k++) (flags[k] |= CODE), (used[k] = 1);
     for (let k = 0; k < L; k++) (flags[i + k] |= MARK), (flags[close + k] |= MARK);
-    spans.push({ start: i, end: close + L, open: L, close: L });
+    spans.push({ start: i, end: close + L, open: L, close: L, style: true });
     i = close + L;
   }
 
@@ -149,6 +150,9 @@ export function parseInline(text: string): { flags: Uint16Array; spans: Span[]; 
     ['_', 1, ITALIC],
     ['~', 2, STRIKE],
     ['=', 2, HIGHLIGHT],
+    ['+', 2, UNDER],
+    ['^', 1, SUP],
+    ['~', 1, SUB],
   ];
   for (const [c, L, style] of kinds)
     for (let i = 0; i < n; i++) {
@@ -176,7 +180,7 @@ export function parseInline(text: string): { flags: Uint16Array; spans: Span[]; 
         flags[close + k] |= MARK;
         used[i + k] = used[close + k] = 1;
       }
-      spans.push({ start: i, end: close + L, open: L, close: L });
+      spans.push({ start: i, end: close + L, open: L, close: L, style: true });
       i = close + L - 1;
     }
   return { flags, spans, links, refs };

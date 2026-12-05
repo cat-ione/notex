@@ -14,13 +14,14 @@
 // Anchor forms: `c<block>.<offset>` a character, `b<block>` a whole block,
 // anything else a math item / math node id.
 
-import { ALIGNS, block, ch, chars, type Align, type Arrow, type Box, type Mark, type Block, type BlockKind, type Doc, type Id, type Item, type ListMarker, type MRow, type NoteSettings } from './model';
+import { ALIGNS, TEXT_COLOURS, block, ch, chars, type Align, type Arrow, type Box, type Mark, type Block, type BlockKind, type Doc, type Id, type Item, type ListMarker, type MRow, type NoteSettings } from './model';
 import { moved, type Placed, type Shape } from './sketch/shapes';
 import { headingOf } from './markdown';
 import { structureTables } from './tables';
 
 /** Plain text, styled text (bold / italic / inline code), or a formula. */
-type Content = string | { s: string; b?: 1; i?: 1; c?: 1 } | { m: MRow; id: Id; d?: 1; n?: 1 };
+/** (`k`: coloured text, its colour) */
+type Content = string | { s: string; b?: 1; i?: 1; c?: 1; k?: string } | { m: MRow; id: Id; d?: 1; n?: 1 };
 /**
  * A table row (`tr`) is its text with | for each cell wall; `lit` lists the | that are typed
  * text, not walls. Its table's header has `head` and the columns' alignment.
@@ -83,14 +84,16 @@ export function encode(doc: Doc, parts?: FileParts): NoteFile {
 /** A block as it's written in the file (where it is in the note doesn't come into it). */
 function encodeBlock(b: Block): FileBlock {
   const content: Content[] = [];
-  let run = '';
+  let run = '', colour: string | undefined;
   const flush = () => {
-    if (run) content.push(run);
+    if (run) content.push(colour ? { s: run, k: colour } : run);
     run = '';
   };
   for (const it of b.items) {
-    if (it.t === 'c') run += it.ch;
-    else {
+    if (it.t === 'c') {
+      if (it.k !== colour) flush(), (colour = it.k);
+      run += it.ch;
+    } else {
       flush();
       content.push({ m: it.root, id: it.id, ...(it.display ? { d: 1 as const } : {}), ...(it.num ? { n: 1 as const } : {}) });
     }
@@ -129,6 +132,7 @@ export function decode(file: NoteFile): Doc {
           if (c.b) x.b = true;
           if (c.i) x.i = true;
           if (c.c) x.c = true;
+          if (typeof c.k === 'string' && (TEXT_COLOURS as readonly string[]).includes(c.k)) x.k = c.k;
           items.push(x);
         }
       else items.push({ t: 'm', id: c.id, root: c.m, display: !!c.d, ...(c.n ? { num: true as const } : {}) });

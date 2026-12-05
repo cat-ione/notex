@@ -2,9 +2,10 @@
 // place across the page), and the format menu (the toolbar's, and the right-click menu's)
 // that lists it with the text's styles. Part of the Editor (see editor.svelte.ts).
 
-import { MAX_INDENT, SPACINGS, isFigure, isListKind, type Align, type Block, type Id } from '../model';
+import { MAX_INDENT, SPACINGS, TEXT_COLOURS, isFigure, isListKind, type Align, type Block, type Id } from '../model';
 import { findTables } from '../tables';
-import type { Editor, DrawingAction } from '../editor.svelte';
+import { parseInline } from '../markdown';
+import { plainText, type Editor, type DrawingAction } from '../editor.svelte';
 
 /** Kinds of block that line up their text: paragraphs and headings. */
 const TEXTUAL = new Set(['p', 'h1', 'h2', 'h3']);
@@ -106,6 +107,62 @@ export class Formatting {
     return n === undefined ? 'usual' : n === 0.5 ? '½ line' : `${n} line${n === 1 ? '' : 's'}`;
   }
 
+  // ── the text's colour, and clearing its styles ──
+
+  /** The selected text, each block's part of it: [block, from, to). */
+  private selectedRuns(): [number, number, number][] {
+    const s = this.ed.selection;
+    if (!s) return [];
+    const out: [number, number, number][] = [];
+    for (let b = s.s.b; b <= s.e.b; b++) out.push([b, b === s.s.b ? s.s.o : 0, b === s.e.b ? s.e.o : this.ed.doc.blocks[b].items.length]);
+    return out;
+  }
+
+  /** The selected text in a colour (null: in the text's own again). */
+  colour(k: (typeof TEXT_COLOURS)[number] | null) {
+    const runs = this.selectedRuns();
+    if (!runs.length) return this.ed.flash('select the text to colour first');
+    this.ed.checkpoint();
+    for (const [b, from, to] of runs) {
+      const blk = this.ed.doc.blocks[b];
+      for (const it of blk.items.slice(from, to)) {
+        if (it.t !== 'c') continue;
+        if (k) it.k = k;
+        else delete it.k;
+      }
+      this.ed.forgetBlock(blk);
+    }
+  }
+
+  /**
+   * The selected text's styles taken off: the markers of every style the selection reaches
+   * into (bold… code), and its colour. A style that goes on past the selection goes all of it.
+   */
+  clear() {
+    const runs = this.selectedRuns();
+    if (!runs.length) return this.ed.flash('select the text to clear first');
+    this.ed.checkpoint();
+    const removed = new Map<number, number[]>();
+    for (const [b, from, to] of runs) {
+      const blk = this.ed.doc.blocks[b];
+      const gone: number[] = [];
+      for (const sp of parseInline(plainText(blk.items)).spans) {
+        if (!sp.style || sp.end <= from || sp.start >= to) continue;
+        for (let k = 0; k < sp.open; k++) gone.push(sp.start + k);
+        for (let k = 1; k <= sp.close; k++) gone.push(sp.end - k);
+      }
+      for (const it of blk.items.slice(from, to)) if (it.t === 'c') delete it.k;
+      const drop = new Set(gone);
+      blk.items = blk.items.filter((_, o) => !drop.has(o));
+      removed.set(b, [...drop]);
+      this.ed.forgetBlock(blk);
+    }
+    // (the same text selected, without its markers)
+    const at = (p: { b: number; o: number }) => ({ b: p.b, o: p.o - (removed.get(p.b) ?? []).filter((o) => o < p.o).length });
+    if (this.ed.anchor) this.ed.anchor = at(this.ed.anchor);
+    this.ed.o = at({ b: this.ed.b, o: this.ed.o }).o;
+  }
+
   /** How the caret's block (or table) is aligned now, for the menus. */
   get current(): Align {
     const row = this.ed.tables.tableRow();
@@ -150,10 +207,12 @@ export class Formatting {
     const styles: [string, string, string][] = [
       ['bold', 'bold', 'C-b'],
       ['italic', 'italic', 'C-i'],
+      ['textunderline', 'underline', 'C-u'],
       ['strikethrough', 'strike out', 'C-S-x'],
       ['texthighlight', 'highlight', 'C-S-h'],
       ['inlinecode', 'code', 'C-e'],
     ];
+    const sel = !!ed.selection;
     const blk = ed.blk, inTable = !!ed.tables.tableRow(), figure = isFigure(blk.kind), cur = this.current;
     const aligns: [Align, string, string, string][] = inTable
       ? [['left', 'tableleft', 'table at the left', ''], ['center', 'tablecenter', 'table in the middle', ''], ['right', 'tableright', 'table at the right', '']]
@@ -164,6 +223,11 @@ export class Formatting {
     const indentable = blk.kind === 'p' || isListKind(blk.kind);
     return [
       ...styles.map(([name, desc, key]): DrawingAction => ({ name, desc, keys: [key], run: run(key), off: !text })),
+      { name: 'superscript', desc: 'superscript', keys: ['\\superscript'], run: () => ed.toggleStyle('sup'), off: !text },
+      { name: 'subscript', desc: 'subscript', keys: ['\\subscript'], run: () => ed.toggleStyle('sub'), off: !text },
+      ...TEXT_COLOURS.map((k, i): DrawingAction => ({ name: `${k}text`, desc: `${k} text`, keys: [`\\${k}text`], run: () => this.colour(k), off: !sel, ...(i === 0 ? { sep: true as const } : {}) })),
+      { name: 'nocolour', desc: 'no colour', keys: ['\\nocolour'], run: () => this.colour(null), off: !sel },
+      { name: 'clearformatting', desc: 'clear formatting', keys: ['\\clearformatting'], run: () => this.clear(), off: !sel },
       ...aligns.map(([a, name, desc], i): DrawingAction => ({ name, desc, keys: [`\\${name}`], run: () => this.align(a), off: !alignable, on: alignable && cur === a, ...(i === 0 ? { sep: true as const } : {}) })),
       { name: 'indentmore', desc: 'indent', keys: ['Tab'], run: () => this.indent(1), off: !indentable, sep: true },
       { name: 'indentless', desc: 'indent less', keys: ['S-Tab'], run: () => this.indent(-1), off: !indentable || !blk.indent },

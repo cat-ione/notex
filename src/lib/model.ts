@@ -22,7 +22,13 @@ export type MRow = MNode[];
  * `b` / `i` / `c` bold, italic, inline code; `s` / `h` struck, highlighted; `l` a link's
  * text; `m` one of the markers (** ` # ~~ == [[ …).
  */
-export type Char = { t: 'c'; id: Id; ch: string; b?: true; i?: true; c?: true; m?: true; s?: true; h?: true; l?: true; fn?: true; cn?: true; cell?: true };
+/**
+ * A character: its flags read from the text's markdown (bold… a marker, a link's), and `k`,
+ * its colour, which markdown can't say (one of the inks: red, green, blue, purple).
+ */
+export type Char = { t: 'c'; id: Id; ch: string; b?: true; i?: true; c?: true; m?: true; s?: true; h?: true; l?: true; fn?: true; cn?: true; cell?: true; u?: true; sup?: true; sub?: true; k?: string };
+/** The colours text can be: the inks drawings have, so a theme colours them alike. */
+export const TEXT_COLOURS = ['red', 'green', 'blue', 'purple'] as const;
 /** A formula; `num`: a display formula with a number, (1), (2)… */
 export type MathItem = { t: 'm'; id: Id; root: MRow; display: boolean; num?: true };
 export type Item = Char | MathItem;

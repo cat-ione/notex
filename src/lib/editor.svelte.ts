@@ -19,7 +19,7 @@ import { tick, untrack } from 'svelte';
 import { type ArrowGeo } from './arrows';
 import { INKS, type MarkGeo } from './marks';
 import { inlineItems } from './paste';
-import { BOLD, CITE, CODE, FOOT, HIGHLIGHT, ITALIC, LINK, MARK, OBJ, STRIKE, citationNumbers, closesFence, contentsBlock, fenceOf, headingOf, pageBreakBlock, parseInline, ruleBlock, unnumberedOf } from './markdown';
+import { BOLD, CITE, CODE, FOOT, HIGHLIGHT, ITALIC, LINK, MARK, OBJ, STRIKE, SUB, SUP, UNDER, citationNumbers, closesFence, contentsBlock, fenceOf, headingOf, pageBreakBlock, parseInline, ruleBlock, unnumberedOf } from './markdown';
 import { rawInk, settingsOf, withMarkdown, type FileParts } from './format';
 import { welcomeDoc } from './welcome';
 import * as F from './files';
@@ -80,7 +80,7 @@ const CLOSERS = ')]}"';
 /** Typed around a selection (config typing.pairMarkdown). */
 const MD_PAIRS = '*_`~';
 /** Each style's markdown marker. */
-const MARKER = { b: '**', i: '*', c: '`', s: '~~', h: '==' } as const;
+const MARKER = { b: '**', i: '*', c: '`', s: '~~', h: '==', u: '++', sup: '^', sub: '~' } as const;
 
 export type Loc =
   | { k: 'word'; b: number; s: number; e: number }
@@ -1744,6 +1744,7 @@ export class Editor {
       case 'C-i': this.toggleStyle('i'); return true;
       case 'C-e': if (!this.noteEd.note) this.toggleStyle('c'); return true;
       case 'C-S-x': this.toggleStyle('s'); return true;
+      case 'C-u': this.toggleStyle('u'); return true;
       case 'C-Enter': this.tickLines(); return true;
       case 'C-.': this.sections.toggleFold(); return true;
       case 'C-S-h': this.toggleStyle('h'); return true;
@@ -1913,7 +1914,10 @@ export class Editor {
       const literal = this.literal;
       this.checkpoint('type');
       this.deleteSelection();
-      this.blk.items.splice(this.o, 0, ch(k));
+      // (typed on from coloured text: in its colour, as a word processor does)
+      const c = ch(k), prev = this.blk.items[this.o - 1];
+      if (prev?.t === 'c' && prev.k && !literal) c.k = prev.k;
+      this.blk.items.splice(this.o, 0, c);
       this.o++;
       if (this.b !== NOTE_B) this.growAnchors(this.blk.items, this.o - 1);
       // a word typed is an undo step (not the whole run of typing since the last pause)
@@ -2129,8 +2133,8 @@ export class Editor {
       const it = items[o];
       if (it.t !== 'c') continue;
       const f = !flags ? 0 : o < prefix || o >= suffix ? MARK : flags[o];
-      const want = [!!(f & BOLD), !!(f & ITALIC), !!(f & CODE), !!(f & MARK), !!(f & STRIKE), !!(f & HIGHLIGHT), !!(f & LINK), !!(f & FOOT), !!(f & CITE)];
-      const keys = ['b', 'i', 'c', 'm', 's', 'h', 'l', 'fn', 'cn'] as const;
+      const want = [!!(f & BOLD), !!(f & ITALIC), !!(f & CODE), !!(f & MARK), !!(f & STRIKE), !!(f & HIGHLIGHT), !!(f & LINK), !!(f & FOOT), !!(f & CITE), !!(f & UNDER), !!(f & SUP), !!(f & SUB)];
+      const keys = ['b', 'i', 'c', 'm', 's', 'h', 'l', 'fn', 'cn', 'u', 'sup', 'sub'] as const;
       for (let k = 0; k < keys.length; k++)
         if (!!it[keys[k]] !== want[k]) {
           changed = true;
@@ -3040,7 +3044,7 @@ export function hintLabels(n: number): string[] {
 
 /** The groups commands are found by, besides their names and descriptions (style finds bold…). */
 export const TAGS: Record<string, string> = Object.fromEntries([
-  ...['bold', 'italic', 'inlinecode', 'strikethrough', 'texthighlight'].map((n) => [n, 'style format text']),
+  ...['bold', 'italic', 'textunderline', 'superscript', 'subscript', 'inlinecode', 'strikethrough', 'texthighlight'].map((n) => [n, 'style format text']),
   ...['h1', 'h2', 'h3', 'p', 'li', 'ol', 'code', 'todo'].map((n) => [n, 'kind block line format']),
   ...['fold', 'foldall', 'unfoldall', 'outline'].map((n) => [n, 'fold section outline']),
   ...['save', 'saveas', 'open', 'new', 'notes', 'markdown', 'copymarkdown', 'export', 'pdf', 'json', 'import'].map((n) => [n, 'file export']),

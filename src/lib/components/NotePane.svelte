@@ -324,7 +324,11 @@
       if (it.h) c += ' hl';
       if (it.l) c += ' ln';
       if (it.fn) c += ' fn';
+      if (it.u) c += ' u';
+      if (it.sup) c += ' sup';
+      else if (it.sub) c += ' sub';
     }
+    if (it.k) c += ` k-${it.k}`;
     if (it.cn) c += ' cn';
     if (it.c) c += ' c';
     if (codeText(it)) {
@@ -1320,6 +1324,31 @@
     text-decoration: line-through;
     text-decoration-color: color-mix(in srgb, var(--fg) 70%, transparent);
   }
+  /* ++underlined++ (with a strike or a link's line, both) */
+  .ch.u {
+    text-decoration-line: underline;
+    text-underline-offset: 0.15em;
+  }
+  .ch.u.s {
+    text-decoration-line: underline line-through;
+  }
+  /* ^superscript^ and ~subscript~: smaller, raised or lowered */
+  .ch.sup,
+  .ch.sub {
+    font-size: 0.75em;
+    line-height: 0;
+  }
+  .ch.sup {
+    vertical-align: super;
+  }
+  .ch.sub {
+    vertical-align: sub;
+  }
+  /* coloured text: the theme's inks, as drawings have */
+  .ch.k-red { color: var(--ink-red); }
+  .ch.k-green { color: var(--ink-green); }
+  .ch.k-blue { color: var(--ink-blue); }
+  .ch.k-purple { color: var(--ink-purple); }
   /* ==highlighted==: a marker pen's colour behind the text (see-through, so a selection shows) */
   .ch.hl {
     background: color-mix(in srgb, var(--arrow) 30%, transparent);

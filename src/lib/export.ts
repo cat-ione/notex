@@ -294,8 +294,15 @@ export function docToLatex(doc: Doc, num: Numbering = numberingOf(doc.settings),
   let refs = false;
   // highlighted / struck / bold / italic runs as \hl / \sout / \textbf / \emph, code as
   // \texttt (closed around a drawing's wrapper, so they nest)
-  const OPENS: Record<string, string> = { h: '\\hl{', s: '\\sout{', b: '\\textbf{', i: '\\emph{', c: '\\texttt{' };
-  const styleOf = (it: Item) => (it.t !== 'c' ? '' : it.c ? 'c' : (it.h ? 'h' : '') + (it.s ? 's' : '') + (it.b ? 'b' : '') + (it.i ? 'i' : ''));
+  // (underlined as \uline, raised and lowered as \textsuperscript and \textsubscript; coloured
+  // text, its colour outermost, R G B P, as \textcolor in the inks drawings have)
+  const OPENS: Record<string, string> = {
+    h: '\\hl{', s: '\\sout{', u: '\\uline{', b: '\\textbf{', i: '\\emph{', c: '\\texttt{', p: '\\textsuperscript{', d: '\\textsubscript{',
+    R: `\\textcolor{${INK_TEX.red}}{`, G: `\\textcolor{${INK_TEX.green}}{`, B: `\\textcolor{${INK_TEX.blue}}{`, P: `\\textcolor{${INK_TEX.purple}}{`,
+  };
+  const COLOUR: Record<string, string> = { red: 'R', green: 'G', blue: 'B', purple: 'P' };
+  const styleOf = (it: Item) =>
+    it.t !== 'c' ? '' : (it.k ? (COLOUR[it.k] ?? '') : '') + (it.c ? 'c' : (it.h ? 'h' : '') + (it.s ? 's' : '') + (it.u ? 'u' : '') + (it.b ? 'b' : '') + (it.i ? 'i' : '') + (it.sup ? 'p' : it.sub ? 'd' : ''));
   const OPEN = (st: string) => [...st].map((c) => OPENS[c]).join('');
   const CLOSE = (st: string) => '}'.repeat(st.length);
   // (`base`: where `items` start in their block, for a cell of a table row)
@@ -327,7 +334,8 @@ export function docToLatex(doc: Doc, num: Numbering = numberingOf(doc.settings),
         return;
       }
       const st = styleOf(it);
-      if (st.includes('s')) need.add('ulem');
+      if (st.includes('s') || st.includes('u')) need.add('ulem');
+      if (/[RGBP]/.test(st)) need.add('xcolor');
       if (st.includes('h')) need.add('soul'), need.add('xcolor');
       if (st !== cur || pre) (out += CLOSE(cur)), (cur = '');
       out += pre;

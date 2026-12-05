@@ -4,6 +4,7 @@ import { structureTables } from './tables';
 import { block, chars, cmd, math, sym, type Doc, type Mark } from './model';
 import { boxShape, inkShape, lineShape } from './sketch/shapes';
 import { markdownToDoc } from './mdfile';
+import { MARK, SUB, SUP, UNDER, parseInline } from './markdown';
 
 const mark = (kind: Mark['kind'], at: string[], extra: Partial<Mark> = {}): Mark => ({ id: 'k' + kind, kind, at, dash: false, label: '', ...extra });
 
@@ -401,5 +402,25 @@ describe('alignment', () => {
     const tex = docToLatex({ blocks: [p], arrows: [], marks: [] });
     expect(tex).toContain(String.raw`\vspace{1\baselineskip}` + '\n' + String.raw`{\setlength{\leftskip}{2em}aside\par}`);
     expect(tex).toContain(String.raw`\vspace{0.5\baselineskip}`);
+  });
+
+  it('underlined, raised, lowered and coloured text as LaTeX writes them', () => {
+    const items = chars('a ++u++ x^2^ H~2~O red');
+    for (const it of items.slice(-3)) it.k = 'red';
+    const doc = markdownToDoc('');
+    doc.blocks = [block(items)];
+    // (derived as the editor would: the flags from the markers)
+    const { flags } = parseInline(items.map((i) => (i.t === 'c' ? i.ch : '')).join(''));
+    items.forEach((it, o) => {
+      if (it.t !== 'c') return;
+      if (flags[o] & MARK) it.m = true;
+      if (flags[o] & UNDER) it.u = true;
+      if (flags[o] & SUP) it.sup = true;
+      if (flags[o] & SUB) it.sub = true;
+    });
+    const tex = docToLatex(doc);
+    expect(tex).toContain(String.raw`a \uline{u} x\textsuperscript{2} H\textsubscript{2}O \textcolor{red!80!black}{red}`);
+    expect(tex).toContain(String.raw`\usepackage[normalem]{ulem}`);
+    expect(tex).toContain('xcolor');
   });
 });

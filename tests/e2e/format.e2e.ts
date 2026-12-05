@@ -144,3 +144,64 @@ test('space before steps through half a line, one and two, then back to the usua
   expect(await ed(page, (e) => e.blk.before)).toBeUndefined();
   expect(await pad()).toBe(0);
 });
+
+/** The note's first line as text. */
+const line = (page: Page) => ed(page, (e) => e.doc.blocks[0].items.map((i: any) => i.ch).join(''));
+/** Select the last `n` characters typed. */
+const selectBack = async (page: Page, n: number) => {
+  for (let i = 0; i < n; i++) await page.keyboard.press('Shift+ArrowLeft');
+};
+
+test('ctrl+u underlines the selection between ++ markers, and again takes them off', async ({ page }) => {
+  await type(page, 'mind this');
+  await selectBack(page, 4);
+  await page.keyboard.press('Control+u');
+  expect(await line(page)).toBe('mind ++this++');
+  await expect(page.locator('.ch.u')).toHaveCount(4);
+  await page.keyboard.press('Control+u');
+  expect(await line(page)).toBe('mind this');
+});
+
+test('the format menu raises and lowers text: 2^nd^ and H~2~O', async ({ page }) => {
+  await type(page, '2nd');
+  await selectBack(page, 2);
+  await page.locator('.toolbar .b-format').click();
+  await choose(page, 'superscript');
+  expect(await line(page)).toBe('2^nd^');
+  await expect(page.locator('.ch.sup')).toHaveCount(2);
+  const [big, small] = await Promise.all([page.locator('.ch').first().evaluate((el) => parseFloat(getComputedStyle(el).fontSize)), page.locator('.ch.sup').first().evaluate((el) => parseFloat(getComputedStyle(el).fontSize))]);
+  expect(small).toBeLessThan(big);
+});
+
+test('selected text coloured red stays red as you type on from it, and clear formatting takes it all off', async ({ page }) => {
+  await type(page, 'a **warning** here');
+  await selectBack(page, 13);
+  await page.keyboard.press('Shift+ArrowRight');
+  await page.keyboard.press('Shift+ArrowRight');
+  await page.locator('.toolbar .b-format').click();
+  await choose(page, 'red text');
+  const red = await page.evaluate(() => getComputedStyle(document.querySelector('.page')!).getPropertyValue('--ink-red').trim());
+  const colour = await page.locator('.ch.k-red').first().evaluate((el) => getComputedStyle(el).color);
+  expect(colour).toBe(await page.evaluate((c) => {
+    const d = document.createElement('span');
+    d.style.color = c;
+    document.body.append(d);
+    const out = getComputedStyle(d).color;
+    d.remove();
+    return out;
+  }, red));
+  // (the caret at the end of the red text: typing goes on in red)
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('End');
+  await selectBack(page, 5);
+  await page.keyboard.press('ArrowLeft');
+  await type(page, '!');
+  expect(await ed(page, (e) => e.doc.blocks[0].items.filter((i: any) => i.k === 'red').length)).toBe(12);
+  // clear formatting: the bold's markers and the colour go
+  await page.keyboard.press('Home');
+  await page.keyboard.press('Shift+End');
+  await type(page, B + 'clearformatting');
+  await page.keyboard.press('Enter');
+  expect(await line(page)).toBe('a warning! here');
+  expect(await ed(page, (e) => e.doc.blocks[0].items.some((i: any) => i.k))).toBe(false);
+});

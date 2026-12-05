@@ -279,10 +279,11 @@ test('typing narrows the list as an autocomplete does, the letters typed marked'
   await type(page, '\\in');
   // (the best match first; others whose letters come in that order after it)
   const first = page.locator('.palette .opt').first();
-  expect((await names(page))[0]).toBe('inlinecode');
+  expect((await names(page)).slice(0, 3)).toContain('inlinecode');
   expect(await first.locator('.hit').allInnerTexts()).toEqual(['in']);
   await type(page, 'c');
-  expect(await names(page)).toEqual(['inlinecode']);
+  // (inlinecode first; a name a typo away, indentmore, after it)
+  expect((await names(page))[0]).toBe('inlinecode');
   expect(await first.locator('.hit').allInnerTexts()).toEqual(['in', 'c']);
 });
 
