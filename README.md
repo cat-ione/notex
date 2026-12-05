@@ -29,9 +29,9 @@ arrows, boxes and annotations directly on the parts of an equation you want to p
   MLA essay, an APA paper, a two-column article, a report, a cheat sheet, index cards, a
   whiteboard) or your own, and any part can be changed: the page fits the screen, is paper
   (A4, Letter and more, shown as sheets with margins, a header and footer, page numbers and
-  columns) or an endless canvas. Typing, drawing, annotations, links, checklists and PDF pages can each be
-  turned off, and essays, papers and reports start with the notebook tools off, so only what
-  writing needs is offered.
+  columns) or an endless canvas. Typing, drawing, annotations, links, checklists and PDF
+  pages can each be turned off, and essays, papers and reports start with the notebook tools
+  off, so only what writing needs is offered.
 - **Import and export.** Export to PDF, LaTeX (drawings included) or Markdown. Open Markdown
   and LaTeX files as notes.
 - **Customizable.** Themes, fonts, text size, snippets, custom CSS, and settings for almost
