@@ -125,8 +125,6 @@ test('pdf, in the browser, saves a PDF file (no print dialog: there is no printi
   await page.evaluate(() => {
     (window as any).__prints = 0;
     window.print = () => void (window as any).__prints++;
-    delete (Window.prototype as any).showSaveFilePicker;
-    delete (window as any).showSaveFilePicker;
     // (what's downloaded, kept to look at)
     const make = URL.createObjectURL;
     URL.createObjectURL = (b: Blob | MediaSource) => (((window as any).__blob = b), make(b));
@@ -147,11 +145,10 @@ test('pdf, in the browser, saves a PDF file (no print dialog: there is no printi
   await expect.poll(() => page.evaluate(() => document.documentElement.classList.contains('nx-print'))).toBe(false);
 });
 
-test('save downloads the note where the browser has no file pickers', async ({ page }) => {
-  await page.evaluate(() => (delete (window as any).showSaveFilePicker, delete (window as any).showDirectoryPicker));
+test('save from the file menu downloads the note in the browser', async ({ page }) => {
   await type(page, 'keep');
   const download = page.waitForEvent('download');
-  await fromFiles(page, 'save to a file');
+  await fromFiles(page, 'download');
   expect((await download).suggestedFilename()).toBe('keep.ntx');
 });
 

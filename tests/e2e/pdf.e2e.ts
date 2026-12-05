@@ -153,8 +153,6 @@ test('ctrl+p saves the PDF (there is no printing), and puts the screen back afte
   await page.evaluate(() => {
     (window as any).__prints = 0;
     window.print = () => void (window as any).__prints++;
-    delete (Window.prototype as any).showSaveFilePicker;
-    delete (window as any).showSaveFilePicker;
   });
   const download = page.waitForEvent('download', { timeout: 60_000 });
   await page.keyboard.press('Control+p');
@@ -171,10 +169,6 @@ test('saving a PDF asks its theme, paper and margins, as they were the last time
   await open(page);
   await fresh(page);
   await type(page, 'a short note');
-  await page.evaluate(() => {
-    delete (Window.prototype as any).showSaveFilePicker;
-    delete (window as any).showSaveFilePicker;
-  });
   const dialog = page.locator('[role=dialog][aria-label="save as PDF"]');
   const values = () => dialog.locator('.row .value').allInnerTexts();
   await page.keyboard.press('Control+p');
@@ -213,10 +207,6 @@ test('esc while a PDF is made stops it at once, even while the page is being cop
   test.setTimeout(120_000);
   await open(page, '', { welcome: true });
   await longNote(page);
-  await page.evaluate(() => {
-    delete (Window.prototype as any).showSaveFilePicker;
-    delete (window as any).showSaveFilePicker;
-  });
   let saved = 0;
   page.on('download', () => saved++);
   await page.keyboard.press('Control+p');
@@ -261,8 +251,6 @@ test('\\savepdf in the browser saves a PDF file (not the print dialog): every sh
   await page.evaluate(() => {
     (window as any).__prints = 0;
     window.print = () => void (window as any).__prints++;
-    delete (Window.prototype as any).showSaveFilePicker;
-    delete (window as any).showSaveFilePicker;
     const make = URL.createObjectURL;
     URL.createObjectURL = (b: Blob | MediaSource) => (((window as any).__blob = b), make(b));
   });
@@ -309,10 +297,6 @@ async function plainNote(page: Page, lines = 80) {
 
 /** Make the PDF the browser's way (a download), not waiting for it; the download, if any comes. */
 async function startPdf(page: Page) {
-  await page.evaluate(() => {
-    delete (Window.prototype as any).showSaveFilePicker;
-    delete (window as any).showSaveFilePicker;
-  });
   const download = page.waitForEvent('download', { timeout: 200_000 }).catch(() => null);
   const made = page.evaluate(() => (window as any).__nx.ed.paper.exportPdf());
   return { download, made };

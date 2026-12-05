@@ -11,8 +11,6 @@ test.use({ deviceScaleFactor: 2.5 });
 /** Make the PDF (the browser's way: a download) and read it back. */
 async function makePdf(page: Page): Promise<PdfPage[]> {
   await page.evaluate(() => {
-    delete (Window.prototype as any).showSaveFilePicker;
-    delete (window as any).showSaveFilePicker;
     const make = URL.createObjectURL;
     URL.createObjectURL = (b: Blob | MediaSource) => (((window as any).__blob = b), make(b));
   });

@@ -11,6 +11,9 @@ import { usesLibrary, vault } from '../vault.svelte';
 import type { Editor, DrawingAction } from '../editor.svelte';
 import { TABLE_ACTIONS, gridActions, cmpPos, round, MARK_VERB } from '../editor.svelte';
 
+/** Where the desktop app is downloaded (the web version is a preview of it). */
+export const DESKTOP_URL = 'https://github.com/cat-ione/notex#desktop';
+
 export class Menus {
   constructor(private ed: Editor) {}
 
@@ -92,15 +95,15 @@ export class Menus {
 
   /** What the files menu offers: new, open, save, and the rest a note's file can do (no notes: they're in ctrl+o and the explorer). */
   fileActions(): DrawingAction[] {
-    const desk = !usesLibrary(), f = this.ed.files, ws = this.ed.ws;
+    const desk = !usesLibrary(), web = !F.isDesktop(), f = this.ed.files, ws = this.ed.ws;
     const browser = (...as: DrawingAction[]) => (desk ? [] : as);
     return [
       { name: 'new', desc: 'new note…', keys: F.newNoteKeys(), run: () => void f.newNote() },
       ...browser({ name: 'newfolder', desc: 'new folder', keys: [''], run: () => ws.newFolder() }),
       { name: 'open', desc: desk ? 'open…' : 'recent notes…', keys: ['C-o'], run: () => void f.openNote() },
       ...browser({ name: 'openfile', desc: 'open a file…', keys: [''], run: () => void f.openFromDisk() }),
-      { name: 'save', desc: desk ? 'save' : 'save to a file', keys: ['C-s'], run: () => void f.saveNote(), sep: true },
-      { name: 'saveas', desc: 'save as…', keys: ['C-S-s'], run: () => void f.saveNoteAs() },
+      { name: 'save', desc: web ? 'download' : desk ? 'save' : 'save to a file', keys: ['C-s'], run: () => void f.saveNote(), sep: true },
+      ...(web ? [] : [{ name: 'saveas', desc: 'save as…', keys: ['C-S-s'], run: () => void f.saveNoteAs() }]),
       { name: 'copyas', desc: 'copy as…', keys: ['\\copyas'], run: () => (this.ed.setup = { mode: 'copy' }) },
       { name: 'markdown', desc: 'save as markdown…', keys: ['\\markdown'], run: () => void f.saveMarkdownCopy() },
       { name: 'latex', desc: 'save as LaTeX…', keys: ['\\latex'], run: () => void f.saveLatexCopy() },
@@ -112,6 +115,7 @@ export class Menus {
       { name: 'history', desc: 'note history…', keys: ['\\history'], run: () => void this.ed.history.show(), ...(desk ? { sep: true as const } : {}) },
       ...browser({ name: 'deleted', desc: 'recently deleted…', keys: [''], run: () => ws.showDeleted() }),
       { name: 'welcome', desc: 'the welcome note', keys: [''], run: () => void this.ed.openWelcome() },
+      ...(web ? [{ name: 'desktop', desc: 'get the desktop app…', keys: [''], run: () => void F.openUrl(DESKTOP_URL), more: 'the web version is a preview: notes are kept in this browser', sep: true as const }] : []),
     ];
   }
 

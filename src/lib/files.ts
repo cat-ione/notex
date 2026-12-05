@@ -76,19 +76,6 @@ export async function saveTextFile(name: string, text: string, kind: { ext: stri
     await invoke('write_note', { path, contents: text });
     return path;
   }
-  if (canUseFiles()) {
-    let h: FileSystemFileHandle;
-    try {
-      h = await pickers().showSaveFilePicker({ types: [{ description: label, accept: { [mime]: [`.${ext}`] } }], suggestedName: `${name}.${ext}` });
-    } catch (e) {
-      if ((e as DOMException)?.name === 'AbortError') return null;
-      throw e;
-    }
-    const w = await h.createWritable();
-    await w.write(text);
-    await w.close();
-    return h.name;
-  }
   const url = URL.createObjectURL(new Blob([text], { type: mime }));
   const a = Object.assign(document.createElement('a'), { href: url, download: `${name}.${ext}` });
   a.click();
@@ -138,86 +125,8 @@ export async function savePdf(path: string, paper: { w: number; h: number }, mar
   await invoke('save_pdf', { path, width: paper.w, height: paper.h, margin, scale });
 }
 
-// ── files in the browser (Chrome, Edge): picked once, then saved to as you type ──
-
-type Picker = { types: { description: string; accept: Record<string, string[]> }[]; suggestedName?: string };
-type FilePickers = {
-  showSaveFilePicker(o: Picker): Promise<FileSystemFileHandle>;
-  showOpenFilePicker(o: Picker): Promise<FileSystemFileHandle[]>;
-};
-type Permissions = {
-  queryPermission(o: { mode: 'readwrite' }): Promise<PermissionState>;
-  requestPermission(o: { mode: 'readwrite' }): Promise<PermissionState>;
-};
-const pickers = () => window as unknown as FilePickers;
-const PICK: Picker = { types: [{ description: 'notex note', accept: { 'application/json': [`.${EXT}`] } }] };
-/** Opening: notes and markdown files. */
-const PICK_OPEN: Picker = { types: [{ description: 'notex note, markdown, LaTeX or slides (PDF)', accept: { 'application/json': [`.${EXT}`], 'text/markdown': ['.md', '.markdown'], 'application/x-tex': ['.tex'], 'application/pdf': ['.pdf'] } }] };
-
-/** Whether this browser can save to files on disk (else notes download). */
-export const canUseFiles = () => !isDesktop() && typeof window !== 'undefined' && 'showSaveFilePicker' in window;
-
-/** A file chosen to save to, or null if cancelled. */
-export async function pickSaveFile(name: string): Promise<FileSystemFileHandle | null> {
-  try {
-    return await pickers().showSaveFilePicker({ ...PICK, suggestedName: `${name}.${EXT}` });
-  } catch (e) {
-    if ((e as DOMException)?.name === 'AbortError') return null;
-    throw e;
-  }
-}
-
-/** A note file chosen to open, or null if cancelled. */
-export async function pickOpenFile(): Promise<FileSystemFileHandle | null> {
-  try {
-    return (await pickers().showOpenFilePicker(PICK_OPEN))[0] ?? null;
-  } catch (e) {
-    if ((e as DOMException)?.name === 'AbortError') return null;
-    throw e;
-  }
-}
-
-export async function writeFile(h: FileSystemFileHandle, doc: Doc, parts?: FileParts) {
-  const w = await h.createWritable();
-  await w.write(serialize(doc, parts));
-  await w.close();
-}
-
-export async function readFile(h: FileSystemFileHandle): Promise<Doc> {
-  return readDoc(h.name, await (await h.getFile()).text());
-}
-
-/**
- * Whether we may write to the file. After a reload the browser asks again; `ask` asks the
- * user then (only from a key press or click), otherwise it's just a question.
- */
-export async function mayWrite(h: FileSystemFileHandle, ask: boolean): Promise<boolean> {
-  const p = h as unknown as Permissions;
-  if ((await p.queryPermission({ mode: 'readwrite' })) === 'granted') return true;
-  return ask && (await p.requestPermission({ mode: 'readwrite' })) === 'granted';
-}
-
-/** Browser fallback (no file pickers): download the note. */
-/**
- * Where a file made in the browser goes: a file picked now (before it's made, as picking
- * needs the click that asked for it), or else a download. Null if the picking was cancelled.
- */
-export async function browserSaveTarget(name: string, ext: string, description: string, mime: string): Promise<((b: Blob) => Promise<string>) | null> {
-  if (canUseFiles()) {
-    let h: FileSystemFileHandle;
-    try {
-      h = await pickers().showSaveFilePicker({ types: [{ description, accept: { [mime]: [`.${ext}`] } }], suggestedName: `${name}.${ext}` });
-    } catch (e) {
-      if ((e as DOMException)?.name === 'AbortError') return null;
-      throw e;
-    }
-    return async (b) => {
-      const w = await h.createWritable();
-      await w.write(b);
-      await w.close();
-      return h.name;
-    };
-  }
+/** Where a file made in the browser goes: a download, named `name.ext`. */
+export async function browserSaveTarget(name: string, ext: string): Promise<((b: Blob) => Promise<string>) | null> {
   return async (b) => {
     const url = URL.createObjectURL(b);
     Object.assign(document.createElement('a'), { href: url, download: `${name}.${ext}` }).click();
@@ -226,8 +135,9 @@ export async function browserSaveTarget(name: string, ext: string, description: 
   };
 }
 
-export function downloadNote(name: string, doc: Doc) {
-  const url = URL.createObjectURL(new Blob([serialize(doc)], { type: 'application/json' }));
+/** Browser: the note downloaded as a .ntx file. */
+export function downloadNote(name: string, doc: Doc, parts?: FileParts) {
+  const url = URL.createObjectURL(new Blob([serialize(doc, parts)], { type: 'application/json' }));
   const a = Object.assign(document.createElement('a'), { href: url, download: `${name}.${EXT}` });
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
@@ -245,7 +155,7 @@ export function pickBrowserFiles(accept: string): Promise<File[]> {
 
 function pickBrowserFile(): Promise<File | null> {
   return new Promise((resolve) => {
-    const input = Object.assign(document.createElement('input'), { type: 'file', accept: `.${EXT},application/json,.md,.markdown,text/markdown,.tex` });
+    const input = Object.assign(document.createElement('input'), { type: 'file', accept: `.${EXT},application/json,.md,.markdown,text/markdown,.tex,.pdf,application/pdf` });
     input.onchange = () => resolve(input.files?.[0] ?? null);
     input.oncancel = () => resolve(null);
     input.click();

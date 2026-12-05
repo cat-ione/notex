@@ -39,11 +39,10 @@ export class NoteFiles {
     const edits = this.ed.edits;
     const doc = this.ed.snapshot();
     const id = (this.ed.file.id ??= uid());
-    const handle = this.ed.handle, parts = this.ed.fileParts;
+    const parts = this.ed.fileParts;
     try {
-      await L.saveNote({ id, name: this.ed.file.name, doc, handle, folder: this.ed.file.folder }, parts);
+      await L.saveNote({ id, name: this.ed.file.name, doc, folder: this.ed.file.folder }, parts);
       if (vault.on) void vault.place(id);
-      if (handle && (await F.mayWrite(handle, false))) await F.writeFile(handle, doc, parts);
       if (edits === this.ed.edits) this.ed.dirty = false;
       if (this.unkept === id) this.unkept = undefined;
       this.ed.writeBackup(true);
@@ -117,7 +116,7 @@ export class NoteFiles {
     try {
       const files = await L.exportFiles();
       if (!files.length) return this.ed.flash('no notes to export yet');
-      const save = await F.browserSaveTarget(`notex notes ${new Date().toISOString().slice(0, 10)}`, 'zip', 'notes', 'application/zip');
+      const save = await F.browserSaveTarget(`notex notes ${new Date().toISOString().slice(0, 10)}`, 'zip');
       if (!save) return;
       const enc = new TextEncoder();
       const name = await save(new Blob([zip(files.map((f) => ({ name: f.name, data: enc.encode(f.text) }))) as BlobPart], { type: 'application/zip' }));
@@ -130,15 +129,12 @@ export class NoteFiles {
   /** Bumped when notes are added to those kept here by other means than typing (the list shows them). */
   notesChanged = $state(0);
 
-  /**
-   * Browser: pick up where the last visit left off (the open note's file, to go on saving
-   * to it) and keep a note from before notes were kept here.
-   */
+  /** Browser: pick up where the last visit left off (the open note's folder), and keep a note from before notes were kept here. */
   async initLibrary() {
     if (!usesLibrary()) return;
     try {
       const row = this.ed.file.id ? await L.loadNote(this.ed.file.id) : null;
-      if (row) (this.ed.handle = row.handle), (this.ed.file.folder = row.folder);
+      if (row) this.ed.file.folder = row.folder;
       // (not the welcome note, or an empty one, till they're edited: nothing of the user's yet)
       else if (this.ed.dirty || (this.ed.file.name !== 'welcome' && !this.empty())) await this.keepInBrowser();
     } catch {}
@@ -156,34 +152,21 @@ export class NoteFiles {
     await this.persist();
     const row = await L.loadNote(id);
     if (!row) return this.ed.flash('that note is gone');
-    this.ed.load(row.doc, { path: null, name: row.name, id, folder: row.folder }, row.handle);
+    this.ed.load(row.doc, { path: null, name: row.name, id, folder: row.folder });
     this.ed.showNotes = false;
   }
 
-  /** Browser: open a note file from disk (kept here from then on, in `folder`, and saved back to it). */
+  /** Browser: a note, markdown or LaTeX file from disk read in as a note kept here, in `folder` (a PDF: a note of its slides). */
   async openFromDisk(folder = this.ed.file.folder ?? '') {
     await this.persist();
     try {
-      if (F.canUseFiles()) {
-        const h = await F.pickOpenFile();
-        if (!h) return;
-        // (a PDF: a new note of its slides, to write on)
-        if (/\.pdf$/i.test(h.name)) {
-          const pages = await this.readSlides(await h.getFile());
-          if (!pages) return;
-          this.ed.load(slidesDoc(pages), { path: null, name: F.baseName(h.name), id: uid(), folder });
-          this.ed.showNotes = false;
-          return void (await this.keepInBrowser());
-        }
-        const known = await L.noteForFile(h);
-        if (known) return this.openKept(known);
-        // (a markdown or LaTeX file is read in, not saved back to: a note isn't written over it)
-        this.ed.load(await F.readFile(h), { path: null, name: F.baseName(h.name), id: uid(), folder }, F.isForeign(h.name) ? null : h);
-      } else {
-        const r = await F.openNote();
-        if (!r) return;
-        this.ed.load(r.doc, { path: null, name: r.name, id: uid(), folder });
-      }
+      const [file] = await F.pickBrowserFiles(`.${F.EXT},application/json,.md,.markdown,text/markdown,.tex,.pdf,application/pdf`);
+      if (!file) return;
+      if (/\.pdf$/i.test(file.name)) {
+        const pages = await this.readSlides(file);
+        if (!pages) return;
+        this.ed.load(slidesDoc(pages), { path: null, name: F.baseName(file.name), id: uid(), folder });
+      } else this.ed.load(await F.readDoc(file.name, await file.text()), { path: null, name: F.baseName(file.name), id: uid(), folder });
       this.ed.showNotes = false;
       await this.keepInBrowser();
     } catch (e) {
@@ -222,7 +205,7 @@ export class NoteFiles {
     // (the next note not open in a pane already)
     const next = (await L.listNotes()).find((n) => !this.ed.ws.paneWithNote({ id: n.id, path: null }, this.ed));
     const row = next ? await L.loadNote(next.id) : null;
-    if (row) this.ed.load(row.doc, { path: null, name: row.name, id: row.id, folder: row.folder }, row.handle);
+    if (row) this.ed.load(row.doc, { path: null, name: row.name, id: row.id, folder: row.folder });
     else this.ed.load({ blocks: [block()], arrows: [], marks: [] }, { path: null, name: 'untitled', id: uid(), folder });
     this.ed.writeBackup();
   }
@@ -287,7 +270,7 @@ export class NoteFiles {
     if (this.ed.file.path) return this.ed.file.path;
     if (vault.on && this.ed.file.id) return vault.needsAllow ? `in this browser (allow “${vault.name}” to save there too)` : `in “${vault.name}”${F.isDesktop() ? '' : ' and in this browser'}`;
     if (F.isDesktop()) return 'not saved';
-    return this.ed.handle ? `in this browser and in ${this.ed.handle.name}` : 'in this browser';
+    return 'in this browser';
   }
 
   private async writeTo(path: string, quiet = false) {
@@ -305,13 +288,12 @@ export class NoteFiles {
 
   /**
    * Ctrl+S: to the note's file, if it has one; else to the notes folder, which the first time
-   * is asked for (where this note and every other one are saved from then on). A browser that
-   * can't pick a folder saves the note to a file of its own.
+   * is asked for (where this note and every other one are saved from then on). In the browser
+   * (kept here already as it's typed), the note is downloaded as a file.
    */
   async saveNote() {
     if (this.ed.file.path) return this.writeTo(this.ed.file.path);
     if (vault.on) return this.saveToFolder();
-    if (!F.isDesktop() && this.ed.handle && (await F.mayWrite(this.ed.handle, true))) return this.saveToDisk(this.ed.handle);
     if (vault.canPick()) return this.chooseFolder();
     return this.saveNoteAs();
   }
@@ -359,29 +341,11 @@ export class NoteFiles {
     return confirm(msg);
   }
 
-  /** Browser: write the note to its file (and keep it here too). */
-  private async saveToDisk(h: FileSystemFileHandle) {
-    try {
-      await F.writeFile(h, this.ed.snapshot());
-      this.ed.handle = h;
-      await this.keepInBrowser();
-      this.ed.flash(`saved ${h.name}`);
-      return true;
-    } catch (e) {
-      this.ed.flash(`couldn't save: ${e}`);
-      return false;
-    }
-  }
-
   async saveNoteAs() {
     if (!F.isDesktop()) {
-      if (F.canUseFiles()) {
-        const h = await F.pickSaveFile(this.ed.fileName);
-        if (!h) return false;
-        this.ed.file.name = F.baseName(h.name);
-        return this.saveToDisk(h);
-      }
-      F.downloadNote(this.ed.fileName, this.ed.snapshot());
+      await this.persist();
+      F.downloadNote(this.ed.fileName, this.ed.snapshot(), this.ed.fileParts);
+      this.ed.flash(`downloaded ${this.ed.fileName}.${F.EXT}`);
       return true;
     }
     const path = await F.chooseSavePath(this.ed.fileName);

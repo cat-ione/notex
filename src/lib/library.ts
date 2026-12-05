@@ -1,7 +1,6 @@
 // Notes kept in the browser: every note, saved as you type, in IndexedDB, in folders of their
 // own. With a notes folder picked (see vault.svelte.ts), each is also a file in it, which this
-// keeps track of (`disk`). A note can also be tied to a file of its own on disk (see files.ts),
-// whose handle is kept with it so it goes on saving there.
+// keeps track of (`disk`).
 
 import type { Doc } from './model';
 import { plainMath } from './math/plain';
@@ -15,8 +14,6 @@ export type NoteMeta = {
   title: string;
   /** Last saved (ms since 1970). */
   updated: number;
-  /** The name of the file it's tied to, if any. */
-  file?: string;
   /** The folder it's in: a path of folder names ("math/analysis"), '' for none. */
   folder: string;
   /** Its file in the notes folder, from there ("math/limits.ntx"), once it's written there. */
@@ -27,7 +24,7 @@ export type NoteMeta = {
  * later time: changed outside notex); `diskDirty`: not written to its file yet (the folder
  * couldn't be reached).
  */
-export type NoteRow = NoteMeta & { doc: string; handle?: FileSystemFileHandle; deleted?: number; diskTime?: number; diskDirty?: true };
+export type NoteRow = NoteMeta & { doc: string; deleted?: number; diskTime?: number; diskDirty?: true };
 type Row = NoteRow;
 /** How long a deleted note is kept, to be restored (ms): 30 days. */
 export const KEEP_DELETED = 30 * 24 * 3600 * 1000;
@@ -121,7 +118,8 @@ const allRows = async () => (await done((await store('readonly')).getAll())) as 
 /** The notes kept that aren't deleted. */
 const liveRows = async () => (await allRows()).filter((r) => !r.deleted);
 function metaOf(r: Row): NoteMeta {
-  const { doc: _, handle: __, deleted: ___, tags: ____, ...meta } = r as Row & { tags?: unknown };
+  // (a file of its own on disk, `handle` and `file`, kept by older versions in the browser: not used now)
+  const { doc: _, handle: __, file: ___, deleted: ____, tags: _____, ...meta } = r as Row & { tags?: unknown; handle?: unknown; file?: unknown };
   return { ...meta, folder: meta.folder ?? '' };
 }
 
@@ -131,22 +129,21 @@ export async function listNotes(): Promise<NoteMeta[]> {
   return rows.map(metaOf).sort((a, b) => b.updated - a.updated);
 }
 
-export async function loadNote(id: string): Promise<(NoteMeta & { doc: Doc; handle: FileSystemFileHandle | null }) | null> {
+export async function loadNote(id: string): Promise<(NoteMeta & { doc: Doc }) | null> {
   const r = (await done((await store('readonly')).get(id))) as Row | undefined;
   if (!r) return null;
-  const { doc, handle, ...meta } = r;
-  return { ...meta, folder: meta.folder ?? '', doc: deserialize(doc), handle: handle ?? null };
+  const { doc, handle: _, file: __, ...meta } = r as Row & { handle?: unknown; file?: unknown };
+  return { ...meta, folder: meta.folder ?? '', doc: deserialize(doc) };
 }
 
 /**
- * Save a note (all of it: its file's handle too, or none). It stays in its folder; `folder` is
+ * Save a note. It stays in its folder; `folder` is
  * where a new one goes. (`parts`: see FileParts; for a snapshot of the editor's)
  */
-export async function saveNote(n: { id: string; name: string; doc: Doc; handle: FileSystemFileHandle | null; folder?: string }, parts?: FileParts) {
+export async function saveNote(n: { id: string; name: string; doc: Doc; folder?: string }, parts?: FileParts) {
   const s = await store('readwrite');
   const was = (await done(s.get(n.id))) as Row | undefined;
   const row: Row = { id: n.id, name: n.name, title: titleOf(n.doc), updated: Date.now(), doc: serialize(n.doc, parts), folder: was ? (was.folder ?? '') : (n.folder ?? '') };
-  if (n.handle) (row.handle = n.handle), (row.file = n.handle.name);
   // (its file in the notes folder kept track of, to be written next)
   if (was?.disk) (row.disk = was.disk), (row.diskTime = was.diskTime);
   await done(s.put(row));
@@ -235,13 +232,6 @@ export async function restoreNote(id: string) {
 /** A note gone for good. */
 export async function forgetNote(id: string) {
   await done((await store('readwrite')).delete(id));
-}
-
-/** The note already tied to this file, if one is. */
-export async function noteForFile(h: FileSystemFileHandle): Promise<string | null> {
-  const rows = await liveRows();
-  for (const r of rows) if (r.handle && (await r.handle.isSameEntry(h))) return r.id;
-  return null;
 }
 
 /**

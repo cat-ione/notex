@@ -44,9 +44,10 @@ arrows, boxes and annotations directly on the parts of an equation you want to p
 
 ### Browser
 
-Open **[cat-ione.github.io/notex](https://cat-ione.github.io/notex/)**. Notes are saved in
-your browser automatically. After the first visit notex works offline, and you can install it
-as an app from your browser's menu.
+Open **[cat-ione.github.io/notex](https://cat-ione.github.io/notex/)** to try notex. The web
+version is a preview: notes are saved in your browser automatically, and you can import and
+export them, but to save notes as files on disk you need the desktop app. After the first visit
+notex works offline, and you can install it as an app from your browser's menu.
 
 ### Desktop
 
@@ -86,7 +87,7 @@ bring it back at any time with `\welcome`.
 | Ctrl+N | New note (Alt+N in a browser tab) |
 | Ctrl+O | Open a note |
 | Ctrl+Shift+E | Show the notes explorer |
-| Ctrl+S | Save to a folder on disk (a download in Firefox and Safari) |
+| Ctrl+S | Save to a folder on disk (in the browser, download the note) |
 | Ctrl+P | Export as PDF |
 | Ctrl+, | Settings |
 | F1 | Help and every shortcut |
@@ -97,26 +98,17 @@ Notes are saved automatically as you type, and the explorer (**Ctrl+Shift+E**) s
 folders. Deleted notes stay in **Recently deleted** in the file menu for 30 days. `\history`
 shows past versions of the current note and lets you restore one.
 
-Where the notes end up depends on where you run notex.
-
-**Chrome, Edge and other Chromium browsers.** Notes are kept in the browser's storage until you
-press **Ctrl+S** and choose a folder. From then on every note is also saved in that folder as a
-`.ntx` file, so you can back them up or sync them with any tool you like, and changes made to
-the folder by other programs show up in notex. After a reload the browser asks once more before
-notex may write to the folder; till you allow it, notes are saved in the browser and written to
-the folder afterwards. (Brave turns folder access off unless you enable it in `brave://flags`.)
-
-**Firefox and Safari.** These browsers can't give a website a folder, so notes are only kept in
-the browser's storage. Ctrl+S downloads a copy of the current note as a `.ntx` file, and later
-edits don't change that copy. Clearing the site's data, or browsing in a private window, loses
-the notes kept there, so now and then run `\exportnotes` (also in the file menu), which saves
-every note to one zip file, in their folders. If the browser asks
-whether notex may keep its data on your device, allow it, so it isn't cleared when space runs
-low.
-
 **Desktop app.** Press **Ctrl+S** on your first note to choose a notes folder; every note is saved
-there from then on, as in Chrome. A note you open from a file is saved back to that file. Until
-you choose a folder, a new note isn't saved to disk, and closing it asks first.
+there from then on as a `.ntx` file, in the same folders as in the explorer, so you can back them
+up or sync them with any tool you like, and changes made to the folder by other programs show up
+in notex. A note you open from a file is saved back to that file. Until you choose a folder, a
+new note isn't saved to disk, and closing it asks first.
+
+**Browser.** Notes are kept in the browser's storage. **Ctrl+S** downloads a copy of the current
+note as a `.ntx` file, and `\exportnotes` (also in the file menu) saves every note to one zip
+file, in their folders. Clearing the site's data, or browsing in a private window, loses the
+notes kept there, so export them now and then. If the browser asks whether notex may keep its
+data on your device, allow it, so it isn't cleared when space runs low.
 
 `.ntx` files are compact JSON. Markdown (`.md`) and LaTeX (`.tex`) files open as notes too, and
 `\importnotes` imports a batch of notes from files or a zip, such as one `\exportnotes` made.

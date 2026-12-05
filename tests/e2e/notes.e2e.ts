@@ -1,6 +1,5 @@
-// Notes kept in the browser: saved as you type, listed with ctrl+o, renamed, deleted, and
-// tied to files on disk where the browser can (the file pickers are stood in for by the
-// browser's private file storage, which hands out real file handles).
+// Notes kept in the browser: saved as you type, listed with ctrl+o, renamed, deleted, imported
+// and exported (the web version keeps no files of its own on disk: ctrl+s downloads the note).
 import { test, expect, open, fresh, type, text, ed, saved } from './helpers';
 import { unzip, zip } from '../../src/lib/zip';
 import type { Page } from '@playwright/test';
@@ -24,23 +23,6 @@ function kept(page: Page): Promise<Kept[]> {
         };
       }),
   );
-}
-
-/** File pickers that hand out files in the browser's private storage. */
-async function fakePickers(page: Page) {
-  await page.addInitScript(() => {
-    const dir = () => navigator.storage.getDirectory();
-    (window as any).showSaveFilePicker = async (o: { suggestedName: string }) => (await dir()).getFileHandle((window as any).__saveAs ?? o.suggestedName, { create: true });
-    (window as any).showOpenFilePicker = async () => [await (await dir()).getFileHandle((window as any).__openName)];
-  });
-}
-
-/** A file's text in the browser's private storage. */
-function fileText(page: Page, name: string) {
-  return page.evaluate(async (name) => {
-    const h = await (await navigator.storage.getDirectory()).getFileHandle(name);
-    return (await h.getFile()).text();
-  }, name);
 }
 
 const panelRows = (page: Page) => page.locator('.panel .row .name');
@@ -246,54 +228,18 @@ test('a note from before notes were kept in the browser is kept', async ({ page 
   await expect.poll(async () => (await kept(page)).map((n) => n.title)).toEqual(['an old note']);
 });
 
-test('save as (ctrl+shift+s) saves a note to a file of its own, then every edit saves there too', async ({ page }) => {
-  await fakePickers(page);
+test('opening a file from the file menu reads it in as a note kept in the browser', async ({ page }) => {
   await open(page);
-  await fresh(page);
-  await type(page, 'to disk');
-  await page.evaluate(() => ((window as any).__saveAs = 'lecture.ntx'));
-  await page.keyboard.press('Control+Shift+s');
-  await expect.poll(() => fileText(page, 'lecture.ntx').catch(() => '')).toContain('to disk');
-  expect(await ed(page, (e) => e.file.name)).toBe('lecture');
-  await type(page, ' and back');
-  await saved(page);
-  await expect.poll(() => fileText(page, 'lecture.ntx')).toContain('to disk and back');
-  expect((await kept(page))[0].file).toBe('lecture.ntx');
-  // after a reload it still saves to the file
-  await page.reload();
-  await page.waitForFunction(() => (window as any).__nx);
-  await page.keyboard.press('Control+End');
-  await type(page, '!');
-  await saved(page);
-  await expect.poll(() => fileText(page, 'lecture.ntx')).toContain('to disk and back!');
-});
-
-test('opening a file from the list keeps it, and opening it again finds the same note', async ({ page }) => {
-  await fakePickers(page);
-  await open(page);
-  // a file on disk, written by an earlier save
-  await fresh(page);
-  await type(page, 'from a file');
-  await page.evaluate(() => ((window as any).__saveAs = 'old.ntx'));
-  await page.keyboard.press('Control+Shift+s');
-  await expect.poll(() => fileText(page, 'old.ntx').catch(() => '')).toContain('from a file');
   await fresh(page);
   await type(page, 'something else');
   await saved(page);
-  await page.evaluate(() => ((window as any).__openName = 'old.ntx'));
-  await page.keyboard.press('Control+o');
-  await fromFile(page, 'open a file…');
-  await expect.poll(() => text(page)).toBe('from a file');
-  expect(await kept(page)).toHaveLength(2);
-  await expect(page.locator('.panel')).toHaveCount(0);
+  await pickFor(page, 'open a file…', [{ name: 'old.md', bytes: bytesOf('# Old\n\nfrom a file\n') }]);
+  await expect.poll(() => text(page)).toBe('# Old\nfrom a file');
+  await saved(page);
+  expect((await kept(page)).map((n) => n.name).sort()).toEqual(['old', 'untitled']);
 });
 
-test('without file or folder pickers (as in Firefox), ctrl+s downloads the note', async ({ page }) => {
-  await page.addInitScript(() => {
-    delete (window as any).showSaveFilePicker;
-    delete (window as any).showOpenFilePicker;
-    delete (window as any).showDirectoryPicker;
-  });
+test('ctrl+s downloads the note, which is kept in the browser all the same; the file menu has no save as', async ({ page }) => {
   await open(page);
   await fresh(page);
   await type(page, 'download me');
@@ -301,9 +247,13 @@ test('without file or folder pickers (as in Firefox), ctrl+s downloads the note'
   await page.keyboard.press('Control+s');
   const d = await download;
   expect(d.suggestedFilename()).toBe('download me.ntx');
-  // and it's kept in the browser all the same
   await saved(page);
   expect((await kept(page))[0].title).toBe('download me');
+  await page.locator('.toolbar .b-files').click();
+  await expect(page.locator('.dmenu .opt', { hasText: 'download' })).toHaveCount(1);
+  await expect(page.locator('.dmenu .opt', { hasText: 'save as…' })).toHaveCount(0);
+  await expect(page.locator('.dmenu .opt', { hasText: 'notes folder' })).toHaveCount(0);
+  await expect(page.locator('.dmenu .opt', { hasText: 'get the desktop app' })).toHaveCount(1);
 });
 
 test('in the filter, del deletes text first, and only then the note', async ({ page }) => {
@@ -389,7 +339,6 @@ async function pickFor(page: Page, row: string, files: { name: string; bytes: nu
 const bytesOf = (s: string) => Array.from(new TextEncoder().encode(s));
 
 test('importing a zip of notes (as older versions’ backups are) brings them in, in its folders, and again adds nothing', async ({ page }) => {
-  await fakePickers(page);
   await open(page);
   // (a backup as older versions made: a zip of note files, named as the list named them)
   const note = (t: string) => JSON.stringify({ format: 'notex', version: 2, blocks: [{ kind: 'p', content: [t] }], arrows: [] });
@@ -409,16 +358,22 @@ test('importing a zip of notes (as older versions’ backups are) brings them in
 });
 
 test('export all notes saves every note to one zip, in their folders, and importing it back finds them all there', async ({ page }) => {
-  await fakePickers(page);
   await open(page);
   await page.keyboard.press('Control+o');
   await pickFor(page, 'import notes…', [{ name: 'a.md', bytes: bytesOf('first note') }, { name: 'week 2/b.md', bytes: bytesOf('second note') }]);
   await expect.poll(() => ed(page, (e) => e.message)).toBe('2 notes imported');
-  await page.evaluate(() => ((window as any).__saveAs = 'out.zip'));
+  // (what's downloaded, kept to look at)
+  await page.evaluate(() => {
+    const make = URL.createObjectURL;
+    URL.createObjectURL = (b: Blob | MediaSource) => (((window as any).__blob = b), make(b));
+  });
+  const download = page.waitForEvent('download');
   await page.keyboard.press('Control+o');
   await fromFile(page, 'export all notes…');
-  await expect.poll(() => ed(page, (e) => e.message)).toMatch(/^exported 2 notes to out\.zip$/);
-  const bytes = await page.evaluate(async () => Array.from(new Uint8Array(await (await (await (await navigator.storage.getDirectory()).getFileHandle('out.zip')).getFile()).arrayBuffer())));
+  const d = await download;
+  expect(d.suggestedFilename()).toMatch(/^notex notes \d{4}-\d\d-\d\d\.zip$/);
+  await expect.poll(() => ed(page, (e) => e.message)).toMatch(/^exported 2 notes to notex notes .*\.zip$/);
+  const bytes = await page.evaluate(async () => Array.from(new Uint8Array(await ((window as any).__blob as Blob).arrayBuffer())));
   expect((await unzip(new Uint8Array(bytes))).map((e) => e.name).sort()).toEqual(['a.ntx', 'week 2/b.ntx']);
   await pickFor(page, 'import notes…', [{ name: 'out.zip', bytes }]);
   await expect.poll(() => ed(page, (e) => e.message)).toBe('0 notes imported, 2 already here');
@@ -448,15 +403,12 @@ test('once a note is kept, the browser is asked to keep the notes for good', asy
   // (when the browser said no, the list says so)
   await page.keyboard.press('Control+o');
   const title = page.locator('.panel .title');
-  await expect(title).toHaveText('recent notes · this browser may clear them, so keep them in a folder');
-  // (that's a button: it asks for the folder, as the file menu's "notes folder" does)
-  await page.evaluate(() => {
-    (window as any).__picked = 0;
-    (window as any).showDirectoryPicker = async () => ((window as any).__picked++, Promise.reject(new DOMException('', 'AbortError')));
-  });
-  await title.getByRole('button', { name: 'keep them in a folder' }).click();
+  await expect(title).toHaveText('recent notes · this browser may clear them, so export them now and then');
+  // (that's a button: it exports every note, as the file menu's "export all notes" does)
+  const download = page.waitForEvent('download');
+  await title.getByRole('button', { name: 'export them' }).click();
   await expect(page.locator('.panel')).toHaveCount(0);
-  await expect.poll(() => page.evaluate(() => (window as any).__picked)).toBe(1);
+  expect((await download).suggestedFilename()).toMatch(/\.zip$/);
 });
 
 /** A note made and kept, with this text. */

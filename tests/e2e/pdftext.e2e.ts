@@ -8,8 +8,6 @@ import type { Page } from '@playwright/test';
 /** Make the PDF (the browser's way: a download) and read its text and links back. */
 async function pdfText(page: Page) {
   await page.evaluate(() => {
-    delete (Window.prototype as any).showSaveFilePicker;
-    delete (window as any).showSaveFilePicker;
     const make = URL.createObjectURL;
     URL.createObjectURL = (b: Blob | MediaSource) => (((window as any).__blob = b), make(b));
   });

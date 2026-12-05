@@ -1,6 +1,7 @@
 // The notes folder: the first ctrl+s asks for a folder on disk, which then holds every note as a
 // file, in folders as in notex; what another program does there shows up in notex. (The folder
-// picker is stood in for by the browser's private file storage, which hands out real folders.)
+// picker is stood in for by the browser's private file storage, which hands out real folders;
+// the notes folder is the desktop app's, and `?notesfolder` lets the browser stand in for it.)
 import { test, expect, open, fresh, type, text, ed, saved } from './helpers';
 import type { Page } from '@playwright/test';
 
@@ -84,7 +85,7 @@ async function pickFolder(page: Page) {
 
 test('the first ctrl+s asks for a notes folder: every note kept so far goes there, in its folders, and is saved there as it’s edited, after a reload too', async ({ page }) => {
   await fakeFolderPicker(page);
-  await open(page);
+  await open(page, '&notesfolder');
   await note(page, 'Groups');
   await note(page, 'Limits');
   await ed(page, (e) => e.files.moveKept(e.file.id, 'calculus'));
@@ -113,7 +114,7 @@ test('the first ctrl+s asks for a notes folder: every note kept so far goes ther
 
 test('renaming, moving and deleting a note, and making, renaming and deleting a folder, do the same in the notes folder', async ({ page }) => {
   await fakeFolderPicker(page);
-  await open(page);
+  await open(page, '&notesfolder');
   await note(page, 'Rings');
   const id = await ed(page, (e) => e.file.id as string);
   await pickFolder(page);
@@ -138,7 +139,7 @@ test('renaming, moving and deleting a note, and making, renaming and deleting a 
 
 test('a note file added, changed or deleted in the folder by another program shows up when notex looks again', async ({ page }) => {
   await fakeFolderPicker(page);
-  await open(page);
+  await open(page, '&notesfolder');
   await note(page, 'Groups');
   await note(page, 'Limits');
   await pickFolder(page);
@@ -166,7 +167,7 @@ test('a note file added, changed or deleted in the folder by another program sho
 
 test('picking another notes folder (the files menu) moves the notes over, out of the old one', async ({ page }) => {
   await fakeFolderPicker(page);
-  await open(page);
+  await open(page, '&notesfolder');
   await note(page, 'Groups');
   await ed(page, (e) => e.files.moveKept(e.file.id, 'algebra'));
   await pickFolder(page);

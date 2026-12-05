@@ -189,8 +189,6 @@ export class NoteDoc {
   get fileName(): string {
     return this.shownName.replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim() || 'untitled';
   }
-  /** Browser: the file on disk the note also saves to (picked with ctrl+s or opened). */
-  handle = $state.raw<FileSystemFileHandle | null>(null);
   dirty = $state(false);
   edits = 0;
   undoStack: Snap[] = [];
@@ -225,8 +223,6 @@ export class Editor {
   set file(v: NoteFile) { this.note.file = v; }
   get shownName(): string { return this.note.shownName; }
   get fileName(): string { return this.note.fileName; }
-  get handle(): FileSystemFileHandle | null { return this.note.handle; }
-  set handle(v: FileSystemFileHandle | null) { this.note.handle = v; }
   get dirty(): boolean { return this.note.dirty; }
   set dirty(v: boolean) { this.note.dirty = v; }
   get edits(): number { return this.note.edits; }
@@ -914,7 +910,7 @@ export class Editor {
   }
 
   /** A note put in this editor, in place of the one it had. False: it's open in another pane, which is made active instead. */
-  load(doc: Doc, file: NoteFile, handle: FileSystemFileHandle | null = null): boolean {
+  load(doc: Doc, file: NoteFile): boolean {
     const there = this.ws.paneWithNote(file, this);
     if (there) {
       this.ws.activate(there.id);
@@ -932,7 +928,6 @@ export class Editor {
     this.file = file;
     // (for the files menu's recent notes)
     rememberRecent({ ...(file.id ? { id: file.id } : file.path ? { path: file.path } : {}), name: file.name }, this.config.files.recent);
-    this.handle = handle;
     this.dirty = false;
     // nothing to autosave until it's edited; the session backup is written when idle
     this.persistedEdits = this.edits;

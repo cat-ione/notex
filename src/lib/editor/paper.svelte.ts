@@ -352,7 +352,7 @@ export class Paper {
     if (F.isDesktop()) {
       const path = await F.choosePdfPath(this.ed.file.path ?? this.ed.fileName);
       save = path ? async (b) => (await F.writeBytes(path, b), path.split(/[\\/]/).pop()!) : null;
-    } else save = await F.browserSaveTarget(name, 'pdf', 'PDF', 'application/pdf');
+    } else save = await F.browserSaveTarget(name, 'pdf');
     if (!save || !this.ed.page) return;
     // (the screen's colours, for showing it being made: the page takes the PDF's theme)
     const cs = getComputedStyle(document.documentElement);

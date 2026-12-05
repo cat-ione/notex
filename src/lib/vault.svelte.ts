@@ -5,10 +5,11 @@
 // again (on coming back to the window, and every little while). The notes are kept in the
 // browser's storage too (library.ts), for their history and to work offline.
 //
-// In the browser the folder is a directory handle, kept in IndexedDB; after a reload the
-// browser asks again before notex may write there (`needsAllow`), and till then what's saved
-// waits (`diskDirty`). On the desktop it's a path, kept in localStorage, written through the
-// app's own commands (src-tauri).
+// It's the desktop app's: there the folder is a path, kept in localStorage, written through the
+// app's own commands (src-tauri). The web version (a preview) keeps notes in the browser only.
+// The browser tests stand in for the desktop with a directory handle (`BrowserDir`, on with
+// `?notesfolder`): after a reload the browser asks again before notex may write there
+// (`needsAllow`), and till then what's saved waits (`diskDirty`).
 
 import * as L from './library';
 import * as F from './files';
@@ -42,7 +43,10 @@ type DirHandle = FileSystemDirectoryHandle & {
   requestPermission(o: { mode: 'readwrite' }): Promise<PermissionState>;
 };
 
-/** The notes folder in the browser: a directory handle the user picked. */
+/** Whether the browser stands in for the desktop's notes folder (the browser tests, with `?notesfolder`). */
+const browserFolder = () => typeof location !== 'undefined' && new URLSearchParams(location.search).has('notesfolder') && 'showDirectoryPicker' in window;
+
+/** The notes folder in the browser (only for the tests, see above): a directory handle picked. */
 export class BrowserDir implements Dir {
   constructor(readonly handle: FileSystemDirectoryHandle) {}
   get name() {
@@ -199,9 +203,9 @@ export class Vault {
   private get ready() {
     return !!this.dir && !this.needsAllow;
   }
-  /** Whether a folder can be picked here (a browser without folder pickers keeps saving notes one file at a time). */
+  /** Whether a notes folder can be picked here (the desktop app; the web version keeps notes in the browser). */
   canPick() {
-    return F.isDesktop() || (typeof window !== 'undefined' && 'showDirectoryPicker' in window);
+    return F.isDesktop() || browserFolder();
   }
 
   /** `f` told the notes changed in the folder by another program (by id): open ones are shown again. */
@@ -219,6 +223,7 @@ export class Vault {
   /** Browser: the folder picked before, read back (and looked at, if the browser still allows it). */
   async load() {
     if (F.isDesktop()) return void (this.dir && (await this.scan()));
+    if (!browserFolder()) return;
     try {
       const h = await L.getMeta<FileSystemDirectoryHandle>('root');
       if (!h) return;

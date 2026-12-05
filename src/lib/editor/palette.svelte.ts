@@ -666,8 +666,12 @@ export class Palette {
             { name: 'move', desc: 'move this note to another folder', run: () => this.ed.files.moveThis(), tags: 'folder file organize' },
             { name: 'explorer', desc: `${this.ed.ws.showExplorer ? 'hide' : 'show'} the notes explorer, a tree of your folders and notes  ctrl+shift+e`, run: () => this.ed.ws.toggleExplorer(), tags: 'folder tree sidebar files notes panel' },
           ]),
-      { name: 'save', desc: 'save  ctrl+s', run: () => this.ed.files.saveNote() },
-      { name: 'saveas', desc: 'save as…  ctrl+shift+s', run: () => this.ed.files.saveNoteAs() },
+      ...(F.isDesktop()
+        ? [
+            { name: 'save', desc: 'save  ctrl+s', run: () => this.ed.files.saveNote() },
+            { name: 'saveas', desc: 'save as…  ctrl+shift+s', run: () => this.ed.files.saveNoteAs() },
+          ]
+        : [{ name: 'save', desc: 'download the note as a .ntx file  ctrl+s', run: () => this.ed.files.saveNote(), tags: 'download export file' }]),
       { name: 'welcome', desc: 'open the welcome note', run: () => this.ed.openWelcome() },
       { name: 'loadpdf', desc: 'insert PDF pages to write on, like lecture slides', run: () => void this.ed.files.insertSlides(), tags: 'open import pages slides lecture', needs: 'pdfpages' },
       { name: 'history', desc: 'note history: past versions of this note', run: () => void this.ed.history.show() },

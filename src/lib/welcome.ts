@@ -276,8 +276,8 @@ export function welcomeDoc(): Doc {
         ? [P('The first time you press Ctrl+S, notex asks for a folder for your notes. From then on every note is saved there as a .ntx file as you type, and Ctrl+Shift+E shows them in folders.', 'li')]
         : [
             P('Notes are saved in this browser as you type. Ctrl+Shift+E, or ☰ at the left of the toolbar, shows your notes and folders. Use “+ folder” to make a folder, and drag a note onto it or type \\move to move it. Deleted notes stay in “recently deleted” in the file menu for 30 days.', 'li'),
-            P('To keep your notes as files on disk, press Ctrl+S and choose a folder. Every note is then saved there as a .ntx file, in the same folders as in the explorer, and changes made there by other programs show up here. “Notes folder” in the file menu moves them to another folder.', 'li'),
-            P('\\importnotes imports notes from a zip file, .ntx files or .md files, and \\exportnotes saves every note to one zip file, in their folders, which \\importnotes reads back in.', 'li'),
+            P('Ctrl+S downloads the note as a .ntx file. \\exportnotes saves every note to one zip file, in their folders, and \\importnotes reads notes back in from a zip file, .ntx files or .md files. Clearing the browser’s data loses the notes kept here, so export them now and then.', 'li'),
+            P('The web version is a preview. To save your notes as files on disk, get the desktop app (“get the desktop app” in the file menu).', 'li'),
             P('After your first visit, notex works offline, and you can install it as an app from your browser.', 'li'),
           ]),
       P('\\loadpdf inserts the pages of a PDF, such as lecture slides, so you can draw and highlight on each page and type notes below it.', 'li'),

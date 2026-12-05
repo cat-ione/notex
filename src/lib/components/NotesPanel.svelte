@@ -39,7 +39,7 @@
   let hits = $state(new Map<string, string>());
   // what's typed: words, found in a note's name, its folder, or what it says
   const text = $derived(query.trim().toLowerCase().split(/\s+/).filter(Boolean).join(' '));
-  const byName = (n: NoteMeta) => `${shownName(n)} ${n.title} ${n.file ?? ''} ${n.folder}`.toLowerCase().includes(text);
+  const byName = (n: NoteMeta) => `${shownName(n)} ${n.title} ${n.folder}`.toLowerCase().includes(text);
   // (found by name first, then by what they say)
   const shown = $derived(!text ? notes : [...notes.filter(byName), ...notes.filter((n) => !byName(n) && hits.has(n.id))]);
   let searching = 0;
@@ -192,7 +192,7 @@
       <div class="title">recently deleted <span>· deleted for good after {ed.config.files.keepDeletedDays} days</span></div>
     {:else}
       <!-- (kept in the browser only: how to keep them for good, a folder on disk where the browser can pick one) -->
-      <div class="title">recent notes{#if safe === false && !vault.on}{' '}<span>· this browser may clear them{#if vault.canPick()}, so <button class="keep" onclick={() => { close(); void ed.files.chooseFolder(); }}>keep them in a folder</button>{:else}; ctrl+s saves a note to a file{/if}</span>{/if}</div>
+      <div class="title">recent notes{#if safe === false && !vault.on}{' '}<span>· this browser may clear them{#if vault.canPick()}, so <button class="keep" onclick={() => { close(); void ed.files.chooseFolder(); }}>keep them in a folder</button>{:else}, so <button class="keep" onclick={() => { close(); void ed.files.exportNotes(); }}>export them</button> now and then{/if}</span>{/if}</div>
     {/if}
     <div class="search"><span class="sigil">/</span><input bind:this={input} bind:value={query} placeholder="find a note" spellcheck="false" aria-label="find a note" /></div>
     <div class="list" role="listbox" aria-label="notes">
@@ -217,7 +217,6 @@
                 <span class="warn">del again to delete</span>
               {:else}
                 {#if n.folder}<span class="where">{n.folder}</span>{/if}
-                {#if n.file}<span class="file">↔ {n.file}</span>{/if}
                 <span class="when">{n.id === ed.file.id ? 'open' : ago(n.updated)}</span>
               {/if}
               <button class="icon" title="rename" aria-label="rename" onclick={(e) => (e.stopPropagation(), startRename(n))}>✎</button>
@@ -330,8 +329,7 @@
     white-space: nowrap;
   }
   .name.current::after { content: ' ●'; color: var(--accent); font-size: 0.8em; }
-  .file, .when { color: var(--muted); font-size: 11px; white-space: nowrap; font-family: inherit; }
-  .file { max-width: 30%; overflow: hidden; text-overflow: ellipsis; }
+  .when { color: var(--muted); font-size: 11px; white-space: nowrap; font-family: inherit; }
   .warn { color: var(--danger); font-size: 11px; }
   .empty { padding: 6px 18px; color: var(--muted); }
   /* the folder a note is in */
