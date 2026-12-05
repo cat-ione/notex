@@ -556,7 +556,7 @@
     if (ed.sheets.canvas) {
       // an endless canvas: room round the text to draw in (see Sheets.reach)
       const r = ed.sheets.reachNow, print = ed.paper.printing;
-      const pad = print ? `${r.top}px ${r.right}px 0 ${r.left}px` : `${48 + r.top}px ${32 + r.right}px 40vh ${32 + r.left}px`;
+      const pad = print ? `${r.top}px ${r.right}px 0 ${r.left}px` : `${48 + r.top}px ${32 + r.right}px ${r.bottom}px ${32 + r.left}px`;
       return { style: `max-width: none; width: calc(var(--page-width, 820px) * var(--zoom, 1) + ${r.left + r.right}px); padding: ${pad}; margin: 0;`, minHeight: undefined };
     }
     if (!g) return undefined;
