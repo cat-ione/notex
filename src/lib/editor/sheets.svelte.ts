@@ -1,0 +1,229 @@
+// A note on paper, on screen: its sheets, each block pushed down so none straddles a page
+// break (as it will print), the columns, the title's details, and each sheet's header and
+// footer. The positions are worked out by page.ts; this measures the page and keeps the
+// result for NotePane to draw. Part of the Editor (see editor.svelte.ts).
+
+import { tick } from 'svelte';
+import * as P from '../page';
+import { titleOf } from '../library';
+import type { Editor } from '../editor.svelte';
+import { plainText } from '../editor.svelte';
+import { pageBreakBlock } from '../markdown';
+
+/** What each sheet shows above and below its text, its three parts each. */
+export type Heads = { header: string[]; footer: string[] }[];
+
+export class Sheets {
+  constructor(private ed: Editor) {}
+
+  get setup() {
+    return this.ed.config.page;
+  }
+  /** On paper (a paper size, not fitting the screen nor an endless canvas). */
+  get paged() {
+    return P.isPaged(this.setup);
+  }
+  /** An endless canvas. */
+  get canvas() {
+    return this.setup.size === 'canvas';
+  }
+  /** Shown as sheets, one under another (printing always is; columns need them). */
+  get asSheets() {
+    return this.paged && (this.setup.view === 'pages' || this.ed.paper.printing || this.setup.columns > 1);
+  }
+  /** The sheet's sizes, at the page's zoom (null: not on paper). */
+  get geo(): P.SheetGeo | null {
+    return P.sheetGeo(this.setup, this.ed.zoom);
+  }
+  /** How far apart sheets are down the page: the paper's height, and on screen the room between them. */
+  get pitch(): number {
+    const g = this.geo;
+    if (!g) return 0;
+    if (this.ed.paper.printing) return this.ed.paper.sheetHeight();
+    return g.h + (this.asSheets ? P.SHEET_GAP * this.ed.zoom : 0);
+  }
+
+  /**
+   * The title block shown (its style), and whether the note's first block is its title (a #
+   * heading). With none, only the details show.
+   */
+  get titleStyle() {
+    const t = this.setup.titleBlock;
+    return t === 'page' && !this.paged ? 'center' : t;
+  }
+  get titleIsFirst() {
+    const b = this.ed.doc.blocks[0];
+    return b?.kind === 'h1';
+  }
+  /** The details lines of the title block: author, course, instructor, date (those filled in). */
+  get detailLines(): string[] {
+    const d = this.ed.config.details;
+    return [d.author, d.course, d.instructor, d.date].map((s) => s.trim()).filter(Boolean);
+  }
+
+  /** How far each block (by id) is pushed down, and `details` for the title's details. */
+  push = $state<Record<string, number>>({});
+  /** Where each block in a column is moved (by id), from the one long column it's laid out in. */
+  shift = $state<Record<string, { x: number; y: number }>>({});
+  /** How many sheets there are. */
+  count = $state(1);
+  /** One long page: where each page after the first starts (its top on the page, CSS px). */
+  breaks = $state<number[]>([]);
+  /** The # heading each sheet is in (for {section}). */
+  sections = $state<string[]>([]);
+  /** Passes in a row that moved something (a safety net: see apply). */
+  private passes = 0;
+
+  /** Each sheet's header and footer, filled in. */
+  get heads(): Heads {
+    if (!this.paged) return [];
+    const title = titleOf(this.ed.doc) || this.ed.file.name;
+    return P.headsOf(this.setup, this.count, P.noteFields(this.ed.config, title), (k) => this.sections[k] ?? '');
+  }
+
+  /** The block's move into its column, for its style (none: not in columns). */
+  transformOf(id: string): string | undefined {
+    const s = this.shift[id];
+    return s && (s.x || s.y) ? `translate(${s.x}px, ${s.y}px)` : undefined;
+  }
+  /** Where across the page a block was moved to (its column), for what's drawn on it. */
+  shiftX(id: string | undefined): number {
+    return (id && this.shift[id]?.x) || 0;
+  }
+
+  /**
+   * Work out where everything goes, from the page as laid out now (after each render: see
+   * PageLayout.layout). Returns whether anything moved (the page is drawn again, then laid out).
+   */
+  paginate(): boolean {
+    const page = this.ed.page, g = this.geo;
+    if (!page || !g || !this.paged) return this.clear();
+    const els = [...page.children].filter((e): e is HTMLElement => e instanceof HTMLElement && (e.classList.contains('block') || e.classList.contains('tdetails')));
+    const blocks = this.ed.doc.blocks;
+    const byId = new Map(blocks.map((b, i) => [b.id, i]));
+    // the units laid out down the page: each block (a table's rows together), the details
+    type U = P.Unit & { key: string; last: string; heading?: string };
+    const units: U[] = [];
+    let pushed = 0;
+    let breakNext = false;
+    const headingsBreak = this.setup.breakHeadings;
+    for (const el of els) {
+      const key = el.dataset.bid ?? 'details';
+      const own = this.push[key] ?? 0;
+      // (hidden, a folded line: nothing to place)
+      if (!el.offsetParent) continue;
+      pushed += own;
+      const top = el.offsetTop - pushed, h = el.offsetHeight;
+      const bi = byId.get(key);
+      const blk = bi === undefined ? undefined : blocks[bi];
+      const last = units[units.length - 1];
+      // (a table's rows are one: none of them can be pushed on its own)
+      if (blk?.kind === 'tr' && last && blocks[byId.get(last.last) ?? -1]?.kind === 'tr' && el.previousElementSibling?.classList.contains('tr')) {
+        last.h = top + h - last.top;
+        last.last = key;
+        continue;
+      }
+      const kind = blk?.kind ?? '';
+      const heading = kind === 'h1' || kind === 'h2' || kind === 'h3';
+      units.push({
+        key,
+        last: key,
+        top,
+        h,
+        breakBefore: breakNext || (headingsBreak && kind === 'h1'),
+        keep: heading,
+        ...(kind === 'h1' ? { heading: plainText(blk!.items).replace(/^#+\s*/, '').replace(/\s*\{(?:-|\.unnumbered)\}\s*$/, '') } : {}),
+      });
+      breakNext = !!blk && pageBreakBlock(blk);
+    }
+    // the title: the details and the first heading (when it's the title), at the top
+    const style = this.titleStyle;
+    let tg = 0;
+    if (style !== 'none') {
+      const isTitle = (u: U | undefined) => !!u && (u.key === 'details' || (this.titleIsFirst && u.key === blocks[0]?.id));
+      while (tg < Math.min(2, units.length) && isTitle(units[tg])) tg++;
+      if (tg) units[0].breakBefore = false;
+      for (let i = 0; i < tg; i++) units[i].span = true;
+    }
+    const sheetsView = this.asSheets;
+    const pitch = this.pitch;
+    const geo = { pitch: sheetsView ? pitch : g.h, top: g.top, bottom: g.h - g.bottom, columns: sheetsView ? g.columns : 1 };
+    const r = P.paginate(units, geo, { titleGroup: tg, titlePage: style === 'page' });
+    const cols = geo.columns;
+    // what's drawn on the note counts too: the sheets go down to its lowest point
+    const inkBottom = this.ed.sketch.inkBottom * this.ed.zoom;
+    const sheets = Math.max(r.sheets, inkBottom ? Math.ceil(inkBottom / geo.pitch) : 1);
+    // the # heading each sheet is in
+    const sections: string[] = [];
+    let cur = '';
+    let ui = 0;
+    for (let k = 0; k < sheets; k++) {
+      while (ui < units.length && Math.floor(r.slot[ui] / cols) <= k) cur = units[ui].heading ?? cur, ui++;
+      sections.push(cur);
+    }
+    if (!sheetsView) {
+      // one long page: nothing moved, a line where each page starts
+      const breaks: number[] = [];
+      for (let s = 1; s < sheets; s++) {
+        const u = units.findIndex((_, i) => r.slot[i] >= s);
+        if (u >= 0) breaks.push(Math.max(0, units[u].top - 2));
+      }
+      return this.apply({}, {}, sheets, breaks, sections);
+    }
+    const push: Record<string, number> = {};
+    const shift: Record<string, { x: number; y: number }> = {};
+    const step = g.colW + g.colGap;
+    units.forEach((u, i) => {
+      if (r.push[i] > 0.5) push[u.key] = Math.round(r.push[i]);
+      if (cols > 1 && !u.span) {
+        const s = P.slotShift(r.slot[i], cols, pitch, step);
+        if (s.x || s.y) {
+          // (every row of a table)
+          let at = byId.get(u.key);
+          const end = byId.get(u.last) ?? at;
+          if (at === undefined) shift[u.key] = s;
+          else for (; at <= end!; at++) shift[blocks[at].id] = s;
+        }
+      }
+    });
+    return this.apply(push, shift, sheets, [], sections);
+  }
+
+  /** Keep what was worked out, if it differs (by more than a pixel's rounding) from what's kept. */
+  private apply(push: Record<string, number>, shift: Record<string, { x: number; y: number }>, count: number, breaks: number[], sections: string[]): boolean {
+    const near = (a: Record<string, number>, b: Record<string, number>) => {
+      const ks = new Set([...Object.keys(a), ...Object.keys(b)]);
+      for (const k of ks) if (Math.abs((a[k] ?? 0) - (b[k] ?? 0)) > 1.5) return false;
+      return true;
+    };
+    const sameShift = JSON.stringify(shift) === JSON.stringify(this.shift);
+    const changed = !near(push, this.push) || !sameShift || count !== this.count || JSON.stringify(breaks) !== JSON.stringify(this.breaks);
+    if (JSON.stringify(sections) !== JSON.stringify(this.sections)) this.sections = sections;
+    if (!changed) {
+      this.passes = 0;
+      return false;
+    }
+    if (!near(push, this.push)) this.push = push;
+    if (!sameShift) this.shift = shift;
+    this.count = count;
+    this.breaks = breaks;
+    // (laid out again once drawn: a few times at most, should it not settle)
+    if (++this.passes < 6 && !this.ed.paper.printing) tick().then(() => this.ed.pageLayout.layout());
+    return true;
+  }
+
+  private clear(): boolean {
+    if (!Object.keys(this.push).length && !Object.keys(this.shift).length && this.count === 1 && !this.breaks.length) return false;
+    this.push = {};
+    this.shift = {};
+    this.count = 1;
+    this.breaks = [];
+    this.sections = [];
+    return true;
+  }
+
+  /** A key for what's worked out, to see when it's settled (see Paper.beginPrint). */
+  get key() {
+    return JSON.stringify([this.push, this.shift, this.count]);
+  }
+}

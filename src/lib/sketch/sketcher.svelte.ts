@@ -212,7 +212,8 @@ export class Sketcher {
     const o = page.getBoundingClientRect(), r = el.getBoundingClientRect();
     const blk = (el.closest('[data-bid]') as HTMLElement | null)?.dataset.bid;
     if (blk) this.anchorBlock.set(id, blk);
-    return { x: this.textLeft(), y: Math.round(r.top - o.top) };
+    // (in a column: across with it)
+    return { x: this.textLeft() + this.ed.sheets.shiftX(blk), y: Math.round(r.top - o.top) };
   }
   /** The block each anchor was last seen in (for anchors that have gone since). */
   private anchorBlock = new Map<Id, Id>();
@@ -233,18 +234,33 @@ export class Sketcher {
    * above it (not a table row), the first character of the line there; a block with no
    * text, the block.
    */
-  private anchorAt(y: number): { id: Id; off: Pt } | null {
+  private anchorAt(y: number, across = 0): { id: Id; off: Pt } | null {
     const page = this.page;
     if (!page) return null;
-    const top = page.getBoundingClientRect().top, x = this.textLeft();
+    const top = page.getBoundingClientRect().top;
     let best: HTMLElement | null = null;
-    for (const el of page.querySelectorAll<HTMLElement>('[data-bid]')) {
-      if (el.classList.contains('tr')) continue;
-      if (best && el.getBoundingClientRect().top - top > y) break;
-      best = el;
+    const cols = Object.keys(this.ed.sheets.shift).length > 0;
+    if (cols) {
+      // in columns: the block in the column it's over, starting nearest above it
+      const g = this.ed.sheets.geo!, step = g.colW + g.colGap;
+      const col = Math.max(0, Math.min(g.columns - 1, Math.floor((across - this.textLeft()) / step)));
+      let bestTop = -Infinity;
+      for (const el of page.querySelectorAll<HTMLElement>('[data-bid]')) {
+        if (el.classList.contains('tr') || Math.round(this.ed.sheets.shiftX(el.dataset.bid) / step) !== col) continue;
+        const t = el.getBoundingClientRect().top - top;
+        if (t <= y && t > bestTop) (best = el), (bestTop = t);
+      }
     }
+    // (none there: the last block starting above it, in any column)
+    if (!best)
+      for (const el of page.querySelectorAll<HTMLElement>('[data-bid]')) {
+        if (el.classList.contains('tr')) continue;
+        if (best && el.getBoundingClientRect().top - top > y) break;
+        best = el;
+      }
     if (!best) return null;
     const bid = best.dataset.bid!;
+    const x = this.textLeft() + this.ed.sheets.shiftX(bid);
     const chars = [...best.querySelectorAll<HTMLElement>(':scope > .ch[data-nx]')];
     if (chars.length) {
       // the line at (or after) y, and its first character
@@ -293,7 +309,8 @@ export class Sketcher {
       // (what's drawn on a graph is pinned where the graph is, so the two go together as the text moves)
       const pin = s.on ? placed.get(s.on) : undefined, o = pin && at[pin.at];
       if (pin && o) return { ...(moved(s, -o.x / z, -o.y / z) as Shape), at: pin.at } as Placed;
-      const a = this.anchorAt(bounds(s, find).y * z);
+      const bx = bounds(s, find);
+      const a = this.anchorAt(bx.y * z, bx.x * z);
       if (!a) return null;
       at[a.id] = a.off;
       return { ...(moved(s, -a.off.x / z, -a.off.y / z) as Shape), at: a.id } as Placed;

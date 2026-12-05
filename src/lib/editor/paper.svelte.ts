@@ -8,6 +8,7 @@ import * as F from '../files';
 import { hexColour, pdfOf, type PdfLink, type PdfRun } from '../pdf';
 import { wall } from '../tables';
 import * as C from '../config';
+import * as P from '../page';
 import { toLatex } from '../math/latex';
 import { block, isRefItem } from '../model';
 import type { Editor } from '../editor.svelte';
@@ -16,12 +17,19 @@ import { plainText, round } from '../editor.svelte';
 export class Paper {
   constructor(private ed: Editor) {}
 
-  /** The margin round the text on paper, in inches (the setting "PDF margins"). */
+  /**
+   * The margin round the text on paper, in inches (the setting "PDF margins"). A note on paper
+   * has its margins in its own layout (see Sheets): none round it.
+   */
   private get margin() {
+    if (this.ed.sheets.paged) return 0;
     return Math.min(2, Math.max(0.2, this.ed.config.pdf.margin || C.PAPER_MARGIN));
   }
 
-  private get paper() {
+  /** The paper's size, in inches: a note on paper's own (turned for landscape), else as chosen for the PDF. */
+  get paper(): { w: number; h: number } {
+    const g = P.sheetGeo(this.ed.config.page);
+    if (g) return { w: g.w / P.DPI, h: g.h / P.DPI };
     return C.PAPERS[this.ed.config.pdf.paper] ?? C.PAPERS.A4;
   }
   /** How wide the text is on screen now, in CSS px at the page's zoom (kept by NotePane as the page is resized). */
@@ -40,6 +48,9 @@ export class Paper {
    */
   get width() {
     if (this.printing) return this.printWidth;
+    // (on paper: the sheet, as wide as the paper)
+    const g = P.sheetGeo(this.ed.config.page);
+    if (g) return g.w;
     return Math.floor(this.shownPx / this.ed.zoom) || Math.floor((this.paper.w - 2 * this.margin) * 96);
   }
   /** How much the page is shrunk to fit the paper's text width (never grown: a narrow page stays its size). */
@@ -78,9 +89,10 @@ export class Paper {
     if (!this.printing) this.asking = true;
   }
   /** Save as a PDF as chosen, kept for the next one. */
-  savePdf(choice: { theme: string; paper: C.Paper; margin: number }) {
+  savePdf(choice: { theme: string; paper?: C.Paper; margin?: number }) {
     this.asking = false;
-    this.ed.updateConfig({ pdf: { ...this.ed.globalConfig.pdf, ...choice } });
+    const { theme, paper = this.ed.globalConfig.pdf.paper, margin = this.ed.globalConfig.pdf.margin } = choice;
+    this.ed.updateConfig({ pdf: { ...this.ed.globalConfig.pdf, theme, paper, margin } });
     void this.exportPdf();
   }
 
@@ -139,12 +151,13 @@ export class Paper {
       this.ed.pageLayout.quickLabels = false;
       try {
         for (let i = 0; i < 12; i++) {
-          const room = JSON.stringify(this.ed.room);
+          // (on paper, where each block goes on its sheet too)
+          const room = JSON.stringify(this.ed.room) + this.ed.sheets.key;
           this.ed.spacerPasses = 0;
           flushSync();
           this.ed.pageLayout.relayoutAll();
           flushSync();
-          if (i >= 2 && JSON.stringify(this.ed.room) === room) break;
+          if (i >= 2 && JSON.stringify(this.ed.room) + this.ed.sheets.key === room) break;
         }
       } finally {
         this.ed.pageLayout.quickLabels = true;
@@ -152,11 +165,13 @@ export class Paper {
       }
     };
     settle();
+    // (on paper, every block is on its sheet already: see Sheets)
+    const paged = this.ed.sheets.paged;
     // A block that would straddle a page break gets a spacer before it, up to the break.
     // (Not a margin: margins at a break are dropped in print.)
     const els = [...page.children].filter((e): e is HTMLElement => e.classList.contains('block'));
     let spacers: HTMLElement[] = [];
-    for (let round = 0; round < 2; round++) {
+    for (let round = 0; round < (paged ? 0 : 2); round++) {
       spacers.forEach((x) => x.remove());
       spacers = [];
       const top = page.getBoundingClientRect().top;

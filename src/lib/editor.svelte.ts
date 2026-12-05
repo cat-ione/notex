@@ -53,6 +53,7 @@ import { References } from './editor/refs.svelte';
 import { Tables } from './editor/tables.svelte';
 import { ScreenReader } from './editor/reader.svelte';
 import { Citations } from './editor/cites.svelte';
+import { Sheets } from './editor/sheets.svelte';
 import { isBox, labelled, strokePx, WIDTHS, type Shape } from './sketch/shapes';
 import { ringOf, RING_ITEMS, type RingContext, type RingId } from './sketch/ring';
 import type { IconName } from './icons';
@@ -253,6 +254,7 @@ export class Editor {
   commands = new Palette(this);
   reader = new ScreenReader(this);
   cites = new Citations(this);
+  sheets = new Sheets(this);
   mode = $state<Mode>('text');
   /** Block index and item offset of the text caret (0..items.length). */
   b = $state(0);

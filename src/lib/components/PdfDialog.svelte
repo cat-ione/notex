@@ -5,7 +5,7 @@
   import { cubicOut } from 'svelte/easing';
   import { untrack } from 'svelte';
   import type { Editor } from '$lib/editor.svelte';
-  import { allThemes, PAPERS, showMargin, type Paper } from '$lib/config';
+  import { allThemes, PAPER_NAMES, PAPERS, showMargin, type Paper } from '$lib/config';
 
   let { ed }: { ed: Editor } = $props();
 
@@ -17,16 +17,23 @@
   let row = $state(0);
 
   const cycle = <T,>(list: readonly T[], v: T, d: number) => list[(list.indexOf(v) + d + list.length) % list.length];
+  // (a note on paper has its own paper and margins: only the theme to choose)
+  const paged = untrack(() => ed.sheets.paged);
   const rows = [
     { name: 'theme', value: () => theme, change: (d: number) => (theme = cycle(allThemes(ed.globalConfig), theme, d)) },
-    { name: 'paper', value: () => paper, change: (d: number) => (paper = cycle(['A4', 'Letter'] as const, paper, d)) },
-    { name: 'margins', value: () => showMargin(margin), change: (d: number) => (margin = Math.round(Math.min(1.5, Math.max(0.3, margin + d * 0.1)) * 10) / 10) },
+    ...(paged
+      ? []
+      : [
+          { name: 'paper', value: () => paper, change: (d: number) => (paper = cycle(PAPER_NAMES, paper, d)) },
+          { name: 'margins', value: () => showMargin(margin), change: (d: number) => (margin = Math.round(Math.min(1.5, Math.max(0.3, margin + d * 0.1)) * 10) / 10) },
+        ]),
   ];
+  const sheet = untrack(() => ed.config.page);
   // how big the text comes out: as wide as on screen, shrunk to fit the paper (never grown)
   const size = $derived(Math.round(Math.min(1, ((PAPERS[paper].w - 2 * margin) * 96) / ed.paper.width) * 100));
 
   function save() {
-    ed.paper.savePdf({ theme, paper, margin });
+    ed.paper.savePdf(paged ? { theme } : { theme, paper, margin });
   }
 
   function key(e: KeyboardEvent) {
@@ -59,7 +66,11 @@
         </div>
       {/each}
     </div>
-    <p class="note">Lines break where they do on screen. The text comes out at {size}% of its size on screen.</p>
+    {#if paged}
+      <p class="note">This note is on {sheet.size} paper{sheet.landscape ? ', landscape' : ''}: the PDF has its pages as they show. Change the paper in page setup (\pagesetup).</p>
+    {:else}
+      <p class="note">Lines break where they do on screen. The text comes out at {size}% of its size on screen.</p>
+    {/if}
     <div class="actions">
       {#if ed.input === 'keys'}<span class="keys">↑ ↓ choose · ← → change</span>{/if}
       <button onclick={() => (ed.paper.asking = false)}>cancel{#if ed.input === 'keys'} <kbd>esc</kbd>{/if}</button>

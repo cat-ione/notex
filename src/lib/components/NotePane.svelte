@@ -512,6 +512,29 @@
 
   // numbered list items: 3., b), (ii)… (see listLabels)
   const listNums = $derived(listLabels(ed.doc.blocks));
+
+  // on paper: the sheet's sizes, and the page laid out on it (see Sheets)
+  const geo = $derived(ed.sheets.geo);
+  const sheeted = $derived(!!geo && ed.sheets.asSheets);
+  const pageStyle = $derived.by(() => {
+    const g = geo;
+    if (!g) return undefined;
+    // (in columns: the page's text is one column wide, the others beside it in its right margin)
+    const extra = sheeted && g.columns > 1 ? (g.columns - 1) * (g.colW + g.colGap) : 0;
+    const pitch = ed.sheets.pitch;
+    const h = ed.sheets.count * pitch - (pitch - (ed.paper.printing ? pitch : g.h));
+    const pad = sheeted ? `0 ${g.right + extra}px 0 ${g.left}px` : `${g.top}px ${g.right}px ${g.bottom}px ${g.left}px`;
+    return { style: `width: ${g.w}px; padding: ${pad};${sheeted && g.columns > 1 ? ` height: ${h}px;` : ''}`, minHeight: sheeted ? `${h}px` : undefined };
+  });
+  /** How tall the page is at least: its sheets, or room to scroll on past what's drawn. */
+  const minHeight = $derived(pageStyle ? pageStyle.minHeight : ed.sketch.inkBottom && !ed.paper.printing ? `calc(${Math.ceil(ed.sketch.inkBottom * ed.zoom)}px + 100vh)` : undefined);
+  /** Where the title's details go: before the first block (at the top left, or with no title heading), after it, or nowhere. */
+  const detailsAt = $derived.by(() => {
+    const t = ed.sheets.titleStyle;
+    if (t === 'none' || !ed.sheets.detailLines.length) return null;
+    return t === 'left' || !ed.sheets.titleIsFirst ? 'before' : 'after';
+  });
+  const titled = $derived(ed.sheets.titleStyle !== 'none' && ed.sheets.titleIsFirst);
 </script>
 
 <!-- Invisible line spacers that make room for drawings, and probes marking the
@@ -532,6 +555,9 @@
      (Whether a character has room made after it is part of the one choice each item makes:
      a choice of its own would cost every character of a long note.) -->
 {#snippet item(blk: Block, b: number, it: Item, o: number)}{#if it.t === 'c' && !ed.spacers[it.id]}{@render ch(blk, it, o)}{:else if it.t === 'c'}{@render ch(blk, it, o)}{@render spacer(it.id)}{:else}<MathView item={it} cursor={editingMath(b, o) ? ed.mc : null} sel={editingMath(b, o) ? ed.mathSelRange : null} pad={it.display ? ed.spacers[it.id] : undefined} eqn={it.display && it.num ? ed.labels.get(it.id) : undefined} />{#if !it.display && ed.spacers[it.id]}{@render spacer(it.id)}{/if}{/if}{/snippet}
+
+<!-- The title block's details (author, course, instructor, date), from the note's settings. -->
+{#snippet details()}{#if ed.sheets.push.details}<div class="push" style:height="{ed.sheets.push.details}px"></div>{/if}<div class="tdetails {ed.sheets.titleStyle}" style:transform={ed.sheets.transformOf('details')} aria-label="details">{#each ed.sheets.detailLines as line, i (i)}<div>{line}</div>{/each}</div>{/snippet}
 
 <!-- A cell wall: no width, nothing to see (the cell's border is the wall), but a place for the caret. -->
 {#snippet cellWall(w: Item)}<span class="ch wall" data-nx={w.id}>|</span>{/snippet}
@@ -637,6 +663,8 @@
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div
     class="scroller"
+    class:paged={!!geo}
+    class:sheeted={sheeted && !ed.paper.printing}
     class:outlined={ed.sections.showOutline}
     class:pen-ready={!ed.sketch.active && ed.config.sketch.penDraws && (ed.sketch.penNear || ed.sketch.penSeen)}
     onpointerdowncapture={pointerDown}
@@ -651,9 +679,28 @@
       class="page"
       class:focusing={ed.focus && ed.config.ui.focusFade && !ed.paper.printing}
       class:roomy={ed.sketch.penSeen && !ed.paper.printing}
-      style:min-height={ed.sketch.inkBottom && !ed.paper.printing ? `calc(${Math.ceil(ed.sketch.inkBottom * ed.zoom)}px + 100vh)` : undefined}
+      class:paged={!!geo}
+      class:cols={sheeted && (geo?.columns ?? 1) > 1}
+      class:indent={ed.config.page.indent}
+      style={pageStyle?.style}
+      style:min-height={minHeight}
       bind:this={page}
     >
+      {#if geo && sheeted}
+        <!-- the sheets, and each one's header and footer -->
+        {#each { length: ed.sheets.count } as _, k (k)}
+          <div class="sheet-bg" style="top: {k * ed.sheets.pitch}px; height: {geo.h}px"></div>
+        {/each}
+        {#each ed.sheets.heads as hd, k (k)}
+          {#if hd.header.some(Boolean)}<div class="pagehead" data-head={k} style="top: {k * ed.sheets.pitch + geo.top / 2}px; left: {geo.left}px; width: {geo.textW}px">{#each hd.header as t, i (i)}<span>{t}</span>{/each}</div>{/if}
+          {#if hd.footer.some(Boolean)}<div class="pagehead foot" data-foot={k} style="top: {k * ed.sheets.pitch + geo.h - geo.bottom / 2}px; left: {geo.left}px; width: {geo.textW}px">{#each hd.footer as t, i (i)}<span>{t}</span>{/each}</div>{/if}
+        {/each}
+      {:else if geo}
+        <!-- one long page: where each page starts -->
+        {#each ed.sheets.breaks as y, k (k)}
+          <div class="pageline" style="top: {y}px" data-page={k + 2}></div>
+        {/each}
+      {/if}
       <MarkLayer {ed} under />
       {#if ed.mathFrame}
         {@const r = ed.mathFrame}
@@ -670,6 +717,8 @@
            put in changes every block after it and wakes all that read it) -->
       {#each ed.doc.blocks as blk, b (blk.id)}
         {@const row = blk.kind === 'tr' ? tableRows.get(b) : undefined}
+        {#if b === 0 && detailsAt === 'before'}{@render details()}{/if}
+        {#if ed.sheets.push[blk.id]}<div class="push" style:height="{ed.sheets.push[blk.id]}px"></div>{/if}
         <div
           class="block {blk.kind}"
           class:tr={!!row}
@@ -698,10 +747,13 @@
           data-lang={blk.kind === 'fence' ? blk.lang : undefined}
           style:--indent={blk.indent || undefined}
           style:--hang={reveal?.b === b && reveal.hang ? reveal.hang : undefined}
+          class:title={b === 0 && titled}
+          style:transform={ed.sheets.transformOf(blk.id)}
         >
           <!-- (no whitespace between these: in the pre-wrap text it would show) -->
           {#if row}{@const cells = cellSpans(blk.items)}{#each cells as [s, e], c (c)}<span class="td" class:csel={selectedCell(b, c)} data-c={c} style:text-align={row.aligns[c] ?? undefined}>{@render cellWall(blk.items[s - 1])}{#each blk.items.slice(s, e) as it, k (it.id)}{@render item(blk, b, it, s + k)}{/each}{#if c === cells.length - 1}{@render cellWall(blk.items[e])}<span class="eol" data-eol={blk.id}>&#8203;</span>{/if}</span>{/each}{:else}{@render blockHead(blk, b)}{@const sec = blk.kind === 'h1' || blk.kind === 'h2' || blk.kind === 'h3' ? secnums.get(blk.id) : undefined}{#if sec}{#each blk.items as it, o (it.id)}{@render item(blk, b, it, o)}{#if sec.at === o}<span class="secnum">{sec.n}</span>{/if}{/each}{:else}{#each blk.items as it, o (it.id)}{@render item(blk, b, it, o)}{/each}{/if}<span class="eol" data-eol={blk.id}>&#8203;</span>{#if blk.box?.k === 'proof' && ed.boxEnds(b)}<span class="qed">∎</span>{/if}{#if blk.fold && ed.sections.foldedCount(b)}<span class="foldinfo">⋯ {ed.sections.foldedCount(b)} {ed.sections.foldedCount(b) === 1 ? 'line' : 'lines'}</span>{/if}{/if}
         </div>
+        {#if b === 0 && detailsAt === 'after'}{@render details()}{/if}
       {/each}
 
       <MarkLayer {ed} />
@@ -1690,6 +1742,132 @@
     height: 1px;
     margin: 3px 0;
     background: var(--border);
+  }
+  /* ── a note on paper (see Sheets): the page as wide as the paper, its margins its padding ── */
+  .scroller.paged {
+    overflow-x: auto;
+  }
+  .scroller.sheeted {
+    background: color-mix(in srgb, var(--fg) 7%, var(--bg));
+  }
+  .page.paged {
+    box-sizing: border-box;
+    max-width: none;
+    margin: 24px auto 40vh;
+  }
+  /* (every block drawn: where each goes on its sheet is measured from them all) */
+  .page.paged .block {
+    content-visibility: visible;
+  }
+  /* (in columns: the one long column they're laid out in is moved onto the sheets; what's left
+     of it below them isn't there) */
+  .page.cols {
+    overflow-y: clip;
+    overflow-clip-margin: 400px;
+  }
+  .page.cols > .block:not(.title) {
+    will-change: transform;
+  }
+  .push {
+    pointer-events: none;
+  }
+  /* margins don't add up with a spacer between blocks as they do without: padding instead
+     (as on paper, see below) */
+  .page.paged .block.h1 {
+    margin-top: 0;
+    padding-top: 0.4em;
+  }
+  .page.paged .block.h2 {
+    margin-top: 0;
+    padding-top: 0.6em;
+  }
+  .sheet-bg {
+    position: absolute;
+    left: 0;
+    right: 0;
+    z-index: -2;
+    background: var(--bg);
+    box-shadow: 0 0 0 1px var(--border), 0 2px 10px rgba(0, 0, 0, 0.18);
+    pointer-events: none;
+  }
+  .page.cols .sheet-bg {
+    right: auto;
+    width: 100%;
+  }
+  .pagehead {
+    position: absolute;
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    gap: 1em;
+    transform: translateY(-50%);
+    font-size: 0.8em;
+    line-height: 1.4;
+    color: var(--muted);
+    white-space: nowrap;
+    pointer-events: none;
+  }
+  .pagehead > span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .pagehead > span:nth-child(2) {
+    text-align: center;
+  }
+  .pagehead > span:nth-child(3) {
+    text-align: right;
+  }
+  /* (one long page: its edges, faintly) */
+  .scroller.paged:not(.sheeted) .page.paged {
+    box-shadow: -1px 0 0 var(--border), 1px 0 0 var(--border);
+  }
+  :global(html.nx-print) .page.paged {
+    box-shadow: none;
+  }
+  .pageline {
+    position: absolute;
+    left: 0;
+    right: 0;
+    height: 0;
+    border-top: 1px dashed var(--border);
+    pointer-events: none;
+  }
+  .pageline::after {
+    content: 'page ' attr(data-page);
+    position: absolute;
+    right: 8px;
+    top: 2px;
+    font-family: var(--mono);
+    font-size: 11px;
+    line-height: 1;
+    color: var(--muted);
+  }
+  :global(html.nx-print) .pageline {
+    display: none;
+  }
+  /* the title block: the title centred, the details under it (or at the top left) */
+  .block.h1.title {
+    text-align: center;
+  }
+  .block.h1.title::after {
+    display: none;
+  }
+  .tdetails {
+    font-family: var(--prose);
+    line-height: 1.6;
+    padding-bottom: 1em;
+    pointer-events: none;
+  }
+  .tdetails.center,
+  .tdetails.page {
+    text-align: center;
+  }
+  .tdetails.left {
+    padding-bottom: 0.5em;
+  }
+  /* paragraphs after paragraphs start indented */
+  .page.indent .block.p:not(.empty) + .block.p:not(.empty),
+  .page.indent .block.p:not(.empty) + .push + .block.p:not(.empty) {
+    text-indent: 1.5em;
   }
   /* laid out for paper (Editor.beginPrint): the page alone, nothing of the editing */
   :global(html.nx-print) .page {

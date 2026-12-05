@@ -99,12 +99,88 @@ export type Config = {
    */
   numbering: 'through' | 'heading';
   headings: boolean;
+  /** How a note is laid out: on screen, an endless canvas or sheets of paper (see page.ts). */
+  page: PageSetup;
+  /** The note's details, for its title block and its header and footer (the title is its first # heading). */
+  details: { author: string; course: string; instructor: string; date: string };
+  /** What can be done in a note: type in it, draw on it, annotate its text (arrows, circles, boxes…). */
+  allow: { typing: boolean; drawing: boolean; annotations: boolean };
+  /** Citations shown as numbers, [1], or by author and year, (Rudin 1976). */
+  cites: 'numbers' | 'author-year';
+  /** The LaTeX document class a note is exported with. */
+  latexClass: LatexClass;
+  /** New notes: whether the setup dialog opens (else the preset last used, at once), and that preset. */
+  newNote: { ask: boolean; preset: string };
+  /** Your own presets for new notes, by name (see presets.ts). */
+  presets: Record<string, NotePreset>;
 };
 
-export type Paper = 'A4' | 'Letter';
-/** Paper sizes and the margin around the text, in inches. */
-export const PAPERS: Record<Paper, { w: number; h: number }> = { A4: { w: 8.27, h: 11.69 }, Letter: { w: 8.5, h: 11 } };
+export type Paper = 'A4' | 'Letter' | 'Legal' | 'A5' | 'A3' | 'B5' | 'Tabloid' | 'Index card';
+/** Paper sizes, in inches. */
+export const PAPERS: Record<Paper, { w: number; h: number }> = {
+  A4: { w: 8.27, h: 11.69 },
+  Letter: { w: 8.5, h: 11 },
+  Legal: { w: 8.5, h: 14 },
+  A5: { w: 5.83, h: 8.27 },
+  A3: { w: 11.69, h: 16.54 },
+  B5: { w: 6.93, h: 9.84 },
+  Tabloid: { w: 11, h: 17 },
+  'Index card': { w: 5, h: 3 },
+};
+export const PAPER_NAMES = Object.keys(PAPERS) as Paper[];
+/** The margin round the text of a PDF of a note that isn't on paper, in inches. */
 export const PAPER_MARGIN = 0.7;
+
+/**
+ * A note's page. `size`: `screen`, a column as wide as set that scrolls down (a PDF shrinks it
+ * to fit); `canvas`, endless in every direction; or a paper size, laid out as it prints.
+ * The rest is for paper: `view` shows it as sheets or as one long page; margins in inches;
+ * the header's and footer's three parts, with fields ({page}, {title}…, see page.ts).
+ */
+export type PageSetup = {
+  size: 'screen' | 'canvas' | Paper;
+  landscape: boolean;
+  view: 'pages' | 'continuous';
+  margins: { top: number; right: number; bottom: number; left: number };
+  header: { left: string; center: string; right: string };
+  footer: { left: string; center: string; right: string };
+  /** Header and footer on the first page too (off: a title page, or a first page without them). */
+  firstHeader: boolean;
+  /** Page numbers as 1, 2, 3 or i, ii, iii, counted from `numberFrom` on the first page. */
+  numberStyle: 'arabic' | 'roman';
+  numberFrom: number;
+  columns: number;
+  /** A paragraph after a paragraph starts indented. */
+  indent: boolean;
+  /** How the title and details show: not at all, at the top left (as an essay), centred, or on a page of their own. */
+  titleBlock: 'none' | 'left' | 'center' | 'page';
+  /** Each # heading starts a new page. */
+  breakHeadings: boolean;
+  /** Pictures with a caption numbered: Figure 1. */
+  figureNumbers: boolean;
+};
+export type LatexClass = 'article' | 'report' | 'amsart' | 'IEEEtran' | 'acmart';
+export const LATEX_CLASSES: LatexClass[] = ['article', 'report', 'amsart', 'IEEEtran', 'acmart'];
+
+/** A preset for new notes: its settings (a note's own, as NoteSettings), and text to start with (a template's markdown). */
+export type NotePreset = { desc?: string; settings: Record<string, unknown>; text?: string };
+
+export const DEFAULT_PAGE: PageSetup = {
+  size: 'screen',
+  landscape: false,
+  view: 'pages',
+  margins: { top: 1, right: 1, bottom: 1, left: 1 },
+  header: { left: '', center: '', right: '' },
+  footer: { left: '', center: '{page}', right: '' },
+  firstHeader: true,
+  numberStyle: 'arabic',
+  numberFrom: 1,
+  columns: 1,
+  indent: false,
+  titleBlock: 'none',
+  breakHeadings: false,
+  figureNumbers: false,
+};
 
 export const BUILTIN_THEMES = ['midnight', 'phosphor', 'paper'];
 
@@ -143,6 +219,13 @@ export const DEFAULT_CONFIG: Config = {
   sketch: { penDraws: true, touch: 'auto', scratch: true, straighten: true, pressure: true, fingerTaps: true, eraserTaps: true, snap: false, join: true, guides: true, ring: { tools: [...DEFAULT_RINGS.tools], graph: [...DEFAULT_RINGS.graph], selection: [...DEFAULT_RINGS.selection] } },
   numbering: 'through',
   headings: false,
+  page: DEFAULT_PAGE,
+  details: { author: '', course: '', instructor: '', date: '' },
+  allow: { typing: true, drawing: true, annotations: true },
+  cites: 'numbers',
+  latexClass: 'article',
+  newNote: { ask: true, preset: 'blank' },
+  presets: {},
 };
 
 const LOCAL_KEY = 'notex.config';
@@ -170,6 +253,17 @@ export function withDefaults(user: Partial<Config> | null | undefined): Config {
     pdf: { ...DEFAULT_CONFIG.pdf, ...(u.pdf ?? {}) },
     ui: { ...DEFAULT_CONFIG.ui, ...(u.ui ?? {}) },
     sketch: { ...DEFAULT_CONFIG.sketch, ...(u.sketch ?? {}) },
+    page: {
+      ...DEFAULT_PAGE,
+      ...(u.page ?? {}),
+      margins: { ...DEFAULT_PAGE.margins, ...(u.page?.margins ?? {}) },
+      header: { ...DEFAULT_PAGE.header, ...(u.page?.header ?? {}) },
+      footer: { ...DEFAULT_PAGE.footer, ...(u.page?.footer ?? {}) },
+    },
+    details: { ...DEFAULT_CONFIG.details, ...(u.details ?? {}) },
+    allow: { ...DEFAULT_CONFIG.allow, ...(u.allow ?? {}) },
+    newNote: { ...DEFAULT_CONFIG.newNote, ...(u.newNote ?? {}) },
+    presets: u.presets && typeof u.presets === 'object' && !Array.isArray(u.presets) ? u.presets : {},
   };
 }
 
@@ -288,6 +382,12 @@ export const NOTE_KEYS = [
   'numbering', 'headings', 'theme', 'fontSize', 'pageWidth', 'lineHeight', 'fonts.prose', 'fonts.mono', 'formulas.align', 'formulas.numbers',
   'typing.latexScripts', 'typing.autoMath', 'typing.pairBrackets', 'typing.pairMarkdown', 'typing.listShortcuts', 'highlightCode',
   'sketch.snap', 'sketch.join',
+  'page.size', 'page.landscape', 'page.view', 'page.columns', 'page.indent', 'page.titleBlock', 'page.breakHeadings', 'page.figureNumbers',
+  'page.margins.top', 'page.margins.right', 'page.margins.bottom', 'page.margins.left',
+  'page.header.left', 'page.header.center', 'page.header.right', 'page.footer.left', 'page.footer.center', 'page.footer.right',
+  'page.firstHeader', 'page.numberStyle', 'page.numberFrom',
+  'details.author', 'details.course', 'details.instructor', 'details.date',
+  'allow.typing', 'allow.drawing', 'allow.annotations', 'cites', 'latexClass',
 ] as const;
 export type NoteKey = (typeof NOTE_KEYS)[number];
 
@@ -381,6 +481,14 @@ export const NOTE_LABEL: Record<NoteKey, string> = {
   'typing.pairMarkdown': 'close markdown', highlightCode: 'code colours', 'sketch.snap': 'snap to the grid', 'sketch.join': 'snap to shapes',
   lineHeight: 'line spacing', 'fonts.prose': 'text font', 'fonts.mono': 'code font', 'formulas.align': 'display formulas', 'formulas.numbers': 'formula numbers',
   'typing.listShortcuts': 'start lists as you type',
+  'page.size': 'page', 'page.landscape': 'orientation', 'page.view': 'show pages', 'page.columns': 'columns', 'page.indent': 'indent paragraphs',
+  'page.titleBlock': 'title block', 'page.breakHeadings': 'headings start a page', 'page.figureNumbers': 'number figures',
+  'page.margins.top': 'top margin', 'page.margins.right': 'right margin', 'page.margins.bottom': 'bottom margin', 'page.margins.left': 'left margin',
+  'page.header.left': 'header left', 'page.header.center': 'header middle', 'page.header.right': 'header right',
+  'page.footer.left': 'footer left', 'page.footer.center': 'footer middle', 'page.footer.right': 'footer right',
+  'page.firstHeader': 'header on first page', 'page.numberStyle': 'page numbers', 'page.numberFrom': 'first page number',
+  'details.author': 'author', 'details.course': 'course', 'details.instructor': 'instructor', 'details.date': 'date',
+  'allow.typing': 'typing', 'allow.drawing': 'drawing', 'allow.annotations': 'annotations', cites: 'citations', latexClass: 'LaTeX class',
 };
 
 /** A PDF's margins in words: in inches, and centimetres. */
@@ -395,6 +503,15 @@ export function showSetting(key: NoteKey, v: unknown): string {
   if (key === 'formulas.align') return v === 'left' ? 'at the left' : 'centred';
   if (key === 'formulas.numbers') return v === 'left' ? 'at the left' : 'at the right';
   if (key === 'fonts.prose' || key === 'fonts.mono') return fontName(String(v));
+  if (key === 'page.size') return v === 'screen' ? 'fits the screen' : v === 'canvas' ? 'endless canvas' : String(v);
+  if (key === 'page.landscape') return v ? 'landscape' : 'portrait';
+  if (key === 'page.view') return v === 'continuous' ? 'one long page' : 'as sheets';
+  if (key === 'page.titleBlock') return ({ none: 'none', left: 'top left', center: 'centred', page: 'own page' } as Record<string, string>)[String(v)] ?? String(v);
+  if (key === 'page.numberStyle') return v === 'roman' ? 'i, ii, iii' : '1, 2, 3';
+  if (key === 'page.numberFrom' || key === 'page.columns') return String(v);
+  if (key.startsWith('page.margins.')) return showMargin(Number(v));
+  if (key === 'cites') return v === 'author-year' ? 'author and year' : 'numbers';
+  if (typeof v === 'string' && (key.startsWith('page.') || key.startsWith('details.'))) return v ? `“${v}”` : 'empty';
   if (typeof v === 'boolean') return v ? 'on' : 'off';
   return typeof v === 'number' ? `${v}px` : String(v);
 }
