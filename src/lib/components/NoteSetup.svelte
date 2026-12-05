@@ -151,6 +151,8 @@
 
   // ── keys ──
   function key(e: KeyboardEvent) {
+    // (closed: what's typed straight after goes to the note)
+    if (!ed.setup) return;
     const t = e.target as HTMLElement;
     const field = t instanceof HTMLInputElement || t instanceof HTMLSelectElement || t instanceof HTMLTextAreaElement;
     const inSearch = t === searchEl;
@@ -224,7 +226,7 @@
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 <div class="scrim" onmousedown={(e) => e.target === e.currentTarget && close()}>
-  <div class="panel" role="dialog" aria-modal="true" aria-label={heading} transition:fly={{ y: 8, duration: 180, easing: cubicOut }}>
+  <div class="panel" role="dialog" aria-modal="true" aria-label={heading} in:fly={{ y: 8, duration: 180, easing: cubicOut }}>
     <header>
       <span class="title">{heading}</span>
       {#if mode === 'copy'}<span class="sub">a new note with this one’s text and drawings, set up another way</span>{/if}

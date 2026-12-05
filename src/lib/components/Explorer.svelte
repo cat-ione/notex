@@ -204,8 +204,9 @@
     if (next) sel = keyOf(next);
   }
 
-  async function newNote() {
-    await ed.files.newNote(folderAt(sel));
+  /** A new note in the folder picked (`ask`: what kind asked first, as for ctrl+n). */
+  async function newNote(ask?: boolean) {
+    await ed.files.newNote(folderAt(sel), ask);
     await refresh();
   }
 
@@ -229,7 +230,8 @@
   /** A double click on the explorer's empty space: a new note in the folder picked, named here first. */
   async function newNamedNote() {
     const back = ed.file.id;
-    await newNote();
+    // (a quick note, named here: as the last one was made, not asked)
+    await newNote(false);
     const id = ed.file.id;
     if (!id) return;
     sel = id;

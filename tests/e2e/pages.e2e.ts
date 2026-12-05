@@ -76,6 +76,13 @@ test('ctrl+n asks what kind of note: a problem set on Letter paper with the name
   await expect(page.locator('[role=dialog]')).toHaveCount(0);
 });
 
+test('what’s typed straight after enter goes into the new note, not the setup closing', async ({ page }) => {
+  await page.keyboard.press('Control+n');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('quick words');
+  expect(await text(page)).toBe('quick words');
+});
+
 test('with “ask every time” off, ctrl+n makes a note from the last preset at once', async ({ page }) => {
   await page.keyboard.press('Control+n');
   await page.locator('.preset', { hasText: 'cheat sheet' }).click();

@@ -293,6 +293,8 @@ test('the files button opens and closes its menu; with the notes list open, its 
   await page.keyboard.press('Control+o');
   await expect(page.locator('.panel .list')).toBeVisible();
   await fromFiles(page, 'new note');
+  // (the new note's setup: Enter takes the preset chosen)
+  await page.keyboard.press('Enter');
   await expect(page.locator('.panel .list')).toHaveCount(0);
   await expect.poll(() => text(page)).toBe('');
 });

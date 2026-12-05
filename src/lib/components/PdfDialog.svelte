@@ -37,6 +37,8 @@
   }
 
   function key(e: KeyboardEvent) {
+    // (closed, fading out: the keys are the page's again)
+    if (!ed.paper.asking) return;
     if (e.key === 'Escape') ed.paper.asking = false;
     else if (e.key === 'Enter') save();
     else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') row = (row + (e.key === 'ArrowDown' ? 1 : rows.length - 1)) % rows.length;
