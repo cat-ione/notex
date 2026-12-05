@@ -27,11 +27,11 @@ arrows, boxes and annotations directly on the parts of an equation you want to p
   panes for viewing notes and PDFs side by side.
 - **Notes of every kind.** A new note starts from a preset (lecture notes, a problem set, an
   MLA essay, an APA paper, an IEEE paper, a report, a cheat sheet, index cards, a
-  whiteboard) or your own, and any part can be changed: the page fits the screen, is paper
-  (A4, Letter and more, shown as sheets with margins, a header and footer, page numbers and
-  columns) or an endless canvas. Typing, drawing, annotations, links, checklists and PDF
-  pages can each be turned off, and essays, papers and reports start with the notebook tools
-  off, so only what writing needs is offered.
+  whiteboard) or your own, and any part can be changed. A note can be pageless, laid out on
+  pages (A4, Letter and more, with margins, a header and footer, page numbers and columns),
+  or an infinite canvas. Typing, drawing, annotations, note links, checklists and PDF slides
+  can each be turned off, and essays, papers and reports start with the notebook tools
+  turned off, so only what writing needs is offered.
 - **Import and export.** Export to PDF, LaTeX (drawings included) or Markdown. Open Markdown
   and LaTeX files as notes.
 - **Customizable.** Themes, fonts, text size, snippets, custom CSS, and settings for almost
