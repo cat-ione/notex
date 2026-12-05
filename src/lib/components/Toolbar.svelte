@@ -6,6 +6,7 @@
   import { onMount, tick } from 'svelte';
   import type { Editor } from '$lib/editor.svelte';
   import { usesLibrary } from '$lib/vault.svelte';
+  import type { AllowKey } from '$lib/config';
 
   let { ed }: { ed: Editor } = $props();
 
@@ -32,6 +33,7 @@
     void ed.file.name;
     void ed.menus.inTable;
     void ed.sketch.on;
+    void shown.length;
     tick().then(fit);
   });
 
@@ -46,6 +48,9 @@
     // (on: drawing on the note; a pen draws on it anyway)
     { id: 'pen', glyph: '✐', label: 'pen', tip: 'draw on the note (a pen draws on it anyway)', keys: 'ctrl+shift+d', run: () => ed.sketch.toggleFree() },
   ];
+  // (what the note turns off isn't offered: the pen without drawing on the note, draw without annotations)
+  const NEEDS: Record<string, AllowKey> = { pen: 'drawing', draw: 'annotations' };
+  const shown = $derived(insert.filter((b) => !NEEDS[b.id] || ed.config.allow[NEEDS[b.id]]));
   const right: Button[] = [
     { id: 'find', glyph: '/', label: 'find', tip: 'find', keys: 'ctrl+f', run: () => ed.finder.openFind() },
     { id: 'pdf', glyph: '⎙', label: 'pdf', tip: 'save as a PDF file', keys: 'ctrl+p', run: () => ed.paper.askPdf() },
@@ -109,7 +114,7 @@
     <span class="word">file</span>
   </button>
   <span class="sep"></span>
-  {#each insert as b (b.id)}{@render button(b)}{/each}
+  {#each shown as b (b.id)}{@render button(b)}{/each}
   <span class="spacer"></span>
   {#each right as b (b.id)}{@render button(b)}{/each}
 </header>

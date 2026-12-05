@@ -23,7 +23,8 @@ export class Links {
   openLinkAt(pos: Pos): boolean {
     const l = this.linkAt(pos);
     if (!l) return this.followNoteAt(pos);
-    if (l.note) void this.openNoteNamed(l.to);
+    // (links between notes off in this note: said so; [[#a heading]] stays in it, so still goes)
+    if (l.note) void (this.toNote(l.to) || this.openNoteNamed(l.to));
     else void F.openUrl(l.to);
     return true;
   }
@@ -57,8 +58,13 @@ export class Links {
   openLinkInPane(pos: Pos): boolean {
     const l = this.linkAt(pos);
     if (!l?.note) return false;
-    void this.ed.ws.openNoteInPane(l.to);
+    if (!this.toNote(l.to)) void this.ed.ws.openNoteInPane(l.to);
     return true;
+  }
+
+  /** Whether a [[link]] goes to another note while this note has links between notes off (said so). */
+  private toNote(link: string): boolean {
+    return !link.startsWith('#') && !this.ed.allowed('links');
   }
 
   /**

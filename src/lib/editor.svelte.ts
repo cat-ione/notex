@@ -92,7 +92,8 @@ export type Pos = { b: number; o: number };
 
 /** `tags`: words it's found by too, as a group (draw, table, box…), besides its description's. */
 /** `short`: names it's known by in LaTeX (thm, defn), which find it first when typed whole. */
-export type PaletteEntry = { name: string; desc: string; run: () => void; draw?: boolean; keep?: true; tags?: string; short?: string[] };
+/** A command in the palette; `needs`: what a note must allow for it to be listed (else typing its name says it's off). */
+export type PaletteEntry = { name: string; desc: string; run: () => void; draw?: boolean; keep?: true; tags?: string; short?: string[]; needs?: C.AllowKey };
 /** A choice on the ring menu: does `run`, or opens a ring of its own (`sub`). `color`: shown as a dot of it. */
 /** An item of the ring menu: its icon (see icons.ts), or a colour's dot, or a line `width` wide; `bottom`: the ring turns to put it at the bottom. */
 export type RadialItem = { label: string; icon: IconName | ''; run?: () => void; sub?: () => RadialItem[]; on?: boolean; off?: boolean; color?: string; width?: number; bottom?: boolean };
@@ -351,7 +352,8 @@ export class Editor {
     /** An item as set for the ring (see ring.ts), or null where it can't be used. */
     const make = (id: RingId): RadialItem | null => {
       const r = RING_ITEMS.find((x) => x.id === id)!;
-      if (TOOL_IDS.includes(id)) return tool(id as Tool, r.label, r.icon);
+      // (no tools on the note when it doesn't allow drawing on it; in a diagram they still are)
+      if (TOOL_IDS.includes(id)) return !sk.active && !this.radialCanvas && !this.config.allow.drawing ? null : tool(id as Tool, r.label, r.icon);
       const it = (run: () => void, on?: boolean): RadialItem => ({ label: r.label, icon: r.icon, run, ...(on !== undefined ? { on } : {}) });
       switch (id) {
         case 'label':
@@ -1878,7 +1880,7 @@ export class Editor {
       return true;
     }
     // [[: the notes to link to, listed
-    if (k === '[' && this.charAt(this.o - 1) === '[' && !this.selection && !this.literal && this.config.suggestNotes && this.b !== NOTE_B) {
+    if (k === '[' && this.charAt(this.o - 1) === '[' && !this.selection && !this.literal && this.config.suggestNotes && this.config.allow.links && this.b !== NOTE_B) {
       if (!this.pairKey(k)) {
         this.checkpoint('type');
         this.blk.items.splice(this.o, 0, ch(k));
@@ -2461,8 +2463,9 @@ export class Editor {
       return true;
     }
     // `[ ] ` / `[x] ` (after `- `, or on a line of its own): a box to tick
+    // (not with checklists off in this note: typed as it is)
     const task = /^(?:[-*] )?\[( |x|X)?\] $/.exec(text);
-    if (task && (blk.kind === 'p' || blk.kind === 'li')) {
+    if (task && this.config.allow.checklists && (blk.kind === 'p' || blk.kind === 'li')) {
       blk.items.splice(0, this.o);
       blk.kind = 'li';
       blk.check = !!task[1]?.trim();
@@ -2494,6 +2497,7 @@ export class Editor {
 
   /** Lines `a`..`z` (or the caret's): each a list item with a box to tick, or not any more. */
   toggleTasks() {
+    if (!this.allowed('checklists')) return;
     const sel = this.selection;
     const [a, z] = sel ? [sel.s.b, sel.e.b] : [this.b, this.b];
     const blocks = this.doc.blocks.slice(a, z + 1).filter((x) => x.kind === 'p' || isListKind(x.kind));
@@ -2512,6 +2516,7 @@ export class Editor {
    * a line with no box to tick gets one first.
    */
   private tickLines() {
+    if (!this.allowed('checklists')) return;
     const sel = this.selection;
     const [a, z] = sel ? [sel.s.b, sel.e.b] : [this.b, this.b];
     const blocks = this.doc.blocks.slice(a, z + 1).filter((x) => x.kind === 'p' || isListKind(x.kind));
@@ -2782,6 +2787,8 @@ export class Editor {
   /** The draw menu (ctrl+d), from text or math: at the caret, or under `under` (a button). Whether it opened. */
   openDrawMenu(under?: DOMRect): boolean {
     if ((this.mode !== 'text' && this.mode !== 'math') || this.noteEd.note) return false;
+    // (every drawing in it is an annotation: none to list)
+    if (!this.allowed('annotations')) return true;
     this.commands.openPalette('draw');
     if (under && this.page) {
       const pr = this.page.getBoundingClientRect();

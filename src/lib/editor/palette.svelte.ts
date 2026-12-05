@@ -37,7 +37,8 @@ export class Palette {
     const order = (names: string[]) => (remember ? U.byUse(p.ctx, names) : names);
     // (as typed: by name, forgiving a typo, or by a word of what it does)
     const find = (names: string[], desc?: (n: string) => string) => (q ? rank(names, q, use, desc) : order(names));
-    const draws = this.drawCommands();
+    // (what this note doesn't allow isn't listed: see `needs`)
+    const draws = this.listable(this.drawCommands());
     const rankDraws = () => find(draws.map((c) => c.name), (n) => `${draws.find((c) => c.name === n)!.desc} draw drawing shape`).map((n) => draws.find((c) => c.name === n)!);
     if (p.ctx === 'draw') return rankDraws();
     if (p.ctx === 'note' || p.ctx === 'folder') {
@@ -86,7 +87,7 @@ export class Palette {
       const sized = q && !names.includes(q) && sizedMatrix(q) ? [{ name: q, desc: `\\${q.replace(/\d+x\d+$/, '')}  ${q.replace(/^\D+/, '').replace('x', '×')}` }] : [];
       return [...sized, ...gridItems, ...math.filter((m) => !grid.some(([, n]) => n === m.name)), ...extra];
     }
-    const cmds = this.textCommands();
+    const cmds = this.listable(this.textCommands());
     // what fits where the caret is comes first (as typed, an exact name still wins)
     const near = this.nearCommands();
     // (by its description, and the words of its group: draw finds every drawing command)
@@ -117,11 +118,16 @@ export class Palette {
    */
   nearCommands(): { names: string[] } | null {
     if (this.ed.tables.tableRow()) return { names: TABLE_ACTIONS.map((a) => a[1]) };
-    if (this.ed.cmdSel ?? this.ed.selection) return { names: ['bold', 'italic', 'inlinecode', 'strikethrough', 'texthighlight', 'arrow', 'box', 'circle', 'highlight'] };
+    if (this.ed.cmdSel ?? this.ed.selection) return { names: ['bold', 'italic', 'inlinecode', 'strikethrough', 'texthighlight', ...(this.ed.config.allow.annotations ? ['arrow', 'box', 'circle', 'highlight'] : [])] };
     const kind = this.ed.blk.kind;
     if (kind === 'li' || kind === 'ol') return { names: kind === 'li' ? ['ol', 'p'] : ['li', 'p'] };
     if (kind === 'h1' || kind === 'h2' || kind === 'h3') return { names: ['h1', 'h2', 'h3', 'p'].filter((k) => k !== kind) };
     return null;
+  }
+
+  /** The commands this note allows (the rest are only named, to say they're off). */
+  private listable(cs: PaletteEntry[]): PaletteEntry[] {
+    return cs.filter((c) => !c.needs || this.ed.config.allow[c.needs]);
   }
 
   /** How often each math command is in this note's formulas (worked out when the palette opens). */
@@ -462,6 +468,7 @@ export class Palette {
       const draws = this.drawCommands();
       const c = (p.ctx === 'draw' && draws.find((c) => c.name === q)) || draws.find((c) => c.name === name);
       if (!c) return void (q && this.ed.flash(`unknown drawing “${q}”`));
+      if (c.needs && !this.ed.allowed(c.needs)) return;
       picks(c.name);
       this.ed.cmdSel = this.ed.selection;
       this.ed.anchor = null;
@@ -504,6 +511,8 @@ export class Palette {
     // Drawing commands act on the selection, if any, and styles and kinds on it; everything else drops it.
     this.ed.cmdSel = this.ed.selection;
     if (!c?.keep) this.ed.anchor = null;
+    // (a command this note turns off, typed by its name: said so)
+    if (c?.needs && !this.ed.allowed(c.needs)) return void (this.ed.cmdSel = null);
     if (c) picks(c.name), c.run();
     else if (q) this.ed.flash(`unknown command “${q}”`);
     this.ed.cmdSel = null;
@@ -513,9 +522,9 @@ export class Palette {
   /** Drawing commands: in the text menu, the draw menu (Ctrl+D), and the math menu once you type. */
   drawCommands(): PaletteEntry[] {
     return [
-      { name: 'arrow', desc: 'draw an arrow', run: () => this.ed.drawings.startArrow(), draw: true },
-      ...MARK_KINDS.map((k) => ({ name: k, desc: MARK_DESC[k], run: () => this.ed.drawings.startMark(k), draw: true })),
-      { name: 'drawings', desc: 'select a drawing', run: () => this.ed.selectDrawingByHint(), draw: true },
+      { name: 'arrow', desc: 'draw an arrow', run: () => this.ed.drawings.startArrow(), draw: true, needs: 'annotations' },
+      ...MARK_KINDS.map((k): PaletteEntry => ({ name: k, desc: MARK_DESC[k], run: () => this.ed.drawings.startMark(k), draw: true, needs: 'annotations' })),
+      { name: 'drawings', desc: 'select a drawing', run: () => this.ed.selectDrawingByHint(), draw: true, needs: 'annotations' },
     ];
   }
 
@@ -568,13 +577,13 @@ export class Palette {
       { name: 'backslash', desc: 'type a \\ (not the palette)', run: () => this.ed.typeText('\\') },
       { name: 'diagram', desc: 'insert a diagram for boxes, arrows and the pen (ctrl+shift+d draws in it)', run: () => this.ed.sketch.insertDiagram() },
       { name: 'graph', desc: 'insert a graph of functions or equations, like y = sin x or x^2 + y^2 = 1 (g in a diagram)', run: () => this.ed.sketch.insertGraph() },
-      { name: 'sketch', desc: `${this.ed.sketch.on?.kind === 'free' ? 'stop drawing' : 'draw'} on the note (a pen always can)  ctrl+shift+d`, run: () => this.ed.sketch.toggleFree() },
+      { name: 'sketch', desc: `${this.ed.sketch.on?.kind === 'free' ? 'stop drawing' : 'draw'} on the note (a pen always can)  ctrl+shift+d`, run: () => this.ed.sketch.toggleFree(), needs: 'drawing' },
       ...(this.ed.tables.tableRow() ? TABLE_ACTIONS.map(([what, name, desc]) => ({ name, desc, run: () => this.ed.tables.tableCommand(what), tags: 'table' })) : []),
       { name: 'image', desc: 'insert an image (or paste / drop one)', run: () => void this.ed.clipboard.chooseImages() },
       { name: 'inlinecode', desc: 'inline code  ctrl+e', run: () => this.ed.toggleStyle('c'), keep: true },
       { name: 'strikethrough', desc: 'strike text out ~~…~~  ctrl+shift+x', run: () => this.ed.toggleStyle('s'), keep: true },
       { name: 'texthighlight', desc: 'highlight text ==…==  ctrl+shift+h', run: () => this.ed.toggleStyle('h'), keep: true },
-      { name: 'todo', desc: 'checkbox (ctrl+enter ticks it)', run: () => this.ed.toggleTasks(), keep: true },
+      { name: 'todo', desc: 'checkbox (ctrl+enter ticks it)', run: () => this.ed.toggleTasks(), keep: true, needs: 'checklists' },
       ...BOX_KINDS.map((k): PaletteEntry => ({ name: k, desc: BOX_DESC[k], run: () => this.ed.setBox(k), keep: true, tags: 'box environment structure', short: BOX_SHORT[k] })),
       { name: 'number', desc: 'number this display formula (1), (2)…', run: () => this.ed.refs.toggleEqNumber() },
       { name: 'ref', desc: 'reference a numbered formula or theorem, like (3) or Theorem 2', run: () => this.openPalette('ref') },
@@ -594,8 +603,8 @@ export class Palette {
       { name: 'duplicate', desc: 'open this note in a second pane  ctrl+shift+\\', run: () => this.ed.ws.duplicate(), tags: 'split side beside view twin same note' },
       { name: 'pdfpane', desc: 'open a PDF in a new pane, like a problem set', run: () => void this.ed.ws.pickPdf(), tags: 'split side beside open view pdf problem set' },
       ...(this.ed.ws.panes.length > 1 ? [{ name: 'closepane', desc: 'close this pane', run: () => void this.ed.ws.close(this.ed.ws.activeId), tags: 'split side' }] : []),
-      { name: 'link', desc: 'link to a note with [[note name]] (web addresses become links on their own)', run: () => (this.ed.typeText('[[]]', 2), this.ed.config.suggestNotes && this.openNotes(false)) },
-      ...(!usesLibrary() ? [] : [{ name: 'backlinks', desc: 'notes that link here', run: () => this.openNotes(true, 'backlinks'), tags: 'link' }]),
+      { name: 'link', desc: 'link to a note with [[note name]] (web addresses become links on their own)', run: () => (this.ed.typeText('[[]]', 2), this.ed.config.suggestNotes && this.openNotes(false)), needs: 'links' },
+      ...(!usesLibrary() ? [] : [{ name: 'backlinks', desc: 'notes that link here', run: () => this.openNotes(true, 'backlinks'), tags: 'link', needs: 'links' as const }]),
       { name: 'fold', desc: 'fold or unfold the section under this heading  ctrl+.', run: () => this.ed.sections.toggleFold() },
       { name: 'foldall', desc: 'fold every section', run: () => this.ed.sections.foldAll(true) },
       { name: 'unfoldall', desc: 'unfold every section', run: () => this.ed.sections.foldAll(false) },
@@ -641,7 +650,7 @@ export class Palette {
       { name: 'save', desc: 'save  ctrl+s', run: () => this.ed.files.saveNote() },
       { name: 'saveas', desc: 'save as…  ctrl+shift+s', run: () => this.ed.files.saveNoteAs() },
       { name: 'welcome', desc: 'open the welcome note', run: () => this.ed.openWelcome() },
-      { name: 'loadpdf', desc: 'insert PDF pages to write on, like lecture slides', run: () => void this.ed.files.insertSlides(), tags: 'open import pages slides lecture' },
+      { name: 'loadpdf', desc: 'insert PDF pages to write on, like lecture slides', run: () => void this.ed.files.insertSlides(), tags: 'open import pages slides lecture', needs: 'pdfpages' },
       { name: 'history', desc: 'note history: past versions of this note', run: () => void this.ed.history.show() },
       { name: 'forget', desc: 'forget which commands you use most', run: () => (U.forget(), this.ed.flash('command order reset')) },
       { name: 'help', desc: 'keyboard shortcuts  F1', run: () => (this.ed.showHelp = !this.ed.showHelp) },

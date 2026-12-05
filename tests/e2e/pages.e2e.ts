@@ -213,6 +213,80 @@ test('a note with typing off says so and keeps its text; with drawing off, the p
   expect(await ed(page, (e) => e.mode)).toBe('text');
 });
 
+/** A new note from a preset, found by typing in the setup. */
+async function fromPreset(page: Page, find: string) {
+  await page.keyboard.press('Control+n');
+  await page.keyboard.type(find);
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('[role=dialog]')).toHaveCount(0);
+}
+
+/** The commands the palette lists with nothing typed (closed again). */
+async function listed(page: Page): Promise<string[]> {
+  await type(page, String.fromCharCode(92));
+  const names = await ed(page, (e) => e.commands.paletteItems.map((i: { name: string }) => i.name));
+  await page.keyboard.press('Escape');
+  return names;
+}
+
+const NOTEBOOK = ['sketch', 'arrow', 'circle', 'link', 'todo', 'loadpdf'];
+
+test('an essay leaves out the notebook tools: not in the palette or the toolbar, and named, they say they’re off', async ({ page }) => {
+  await fromPreset(page, 'essay');
+  const names = await listed(page);
+  for (const n of NOTEBOOK) expect(names, n).not.toContain(n);
+  expect(names).toContain('diagram');
+  await expect(page.locator('.toolbar .b-pen')).toHaveCount(0);
+  await expect(page.locator('.toolbar .b-draw')).toHaveCount(0);
+  await expect(page.locator('.toolbar .b-math')).toHaveCount(1);
+  await type(page, String.fromCharCode(92) + 'loadpdf');
+  await page.keyboard.press('Enter');
+  await expect.poll(() => ed(page, (e) => e.message)).toContain('PDF pages are off in this note');
+  await page.keyboard.press('Control+d');
+  expect(await ed(page, (e) => e.mode)).toBe('text');
+  await expect.poll(() => ed(page, (e) => e.message)).toContain('annotations are off in this note');
+});
+
+test('in an essay, [[ lists no notes and [ ] stays as typed', async ({ page }) => {
+  await fromPreset(page, 'essay');
+  await type(page, '[[');
+  expect(await ed(page, (e) => e.palette)).toBeNull();
+  await page.keyboard.press('Control+a');
+  await page.keyboard.press('Backspace');
+  await type(page, '[ ] read the chapter');
+  expect(await text(page)).toBe('[ ] read the chapter');
+  expect(await ed(page, (e) => e.blk.check)).toBeUndefined();
+  await page.keyboard.press('Control+Enter');
+  expect(await ed(page, (e) => e.blk.check)).toBeUndefined();
+});
+
+test('with drawing off, a diagram can still be put in and drawn in', async ({ page }) => {
+  await fromPreset(page, 'essay');
+  await type(page, String.fromCharCode(92) + 'diagram');
+  await page.keyboard.press('Enter');
+  expect(await ed(page, (e) => [e.mode, e.sketch.on?.kind])).toEqual(['sketch', 'block']);
+});
+
+test('page setup turns links back on for an essay, and ctrl+z turns them off again', async ({ page }) => {
+  await fromPreset(page, 'essay');
+  await type(page, String.fromCharCode(92) + 'pagesetup');
+  await page.keyboard.press('Enter');
+  await page.getByRole('checkbox', { name: 'links between notes' }).check();
+  await page.getByRole('button', { name: 'apply' }).click();
+  expect(await listed(page)).toContain('link');
+  await page.keyboard.press('Control+z');
+  expect(await listed(page)).not.toContain('link');
+});
+
+test('a blank note keeps every tool, and a note saved before these settings allows them', async ({ page }) => {
+  const names = await listed(page);
+  for (const n of NOTEBOOK) expect(names, n).toContain(n);
+  await expect(page.locator('.toolbar .b-pen')).toHaveCount(1);
+  await setNote(page, { 'allow.typing': true });
+  expect(await ed(page, (e) => e.config.allow)).toEqual({ typing: true, drawing: true, annotations: true, links: true, checklists: true, pdfpages: true });
+});
+
 test('page setup changes the open note, and ctrl+z undoes it', async ({ page }) => {
   await type(page, 'hello');
   await type(page, String.fromCharCode(92) + 'pagesetup');

@@ -44,8 +44,13 @@ export class Menus {
         ? ([['bold', 'bold', 'C-b'], ['italic', 'italic', 'C-i'], ['inlinecode', 'code', 'C-e'], ['strikethrough', 'strike out', 'C-S-x'], ['texthighlight', 'highlight', 'C-S-h']] as const).map(([name, desc, key], i): DrawingAction => ({ name, desc, keys: [key], run: () => this.runKey(key), ...(i === 0 ? { sep: true as const } : {}) }))
         : []),
       ...(this.ed.mode === 'text' ? [{ name: 'formula', desc: 'insert math', keys: ['$'], run: () => this.runKey('$'), more: '$$ for display math', sep: true } as DrawingAction] : []),
-      { name: 'arrow', desc: sel ? 'arrow from the selection' : 'draw an arrow', keys: ['\\arrow'], run: () => this.ed.drawings.startArrow(), more: 'or alt+drag', sep: true },
-      ...MARK_KINDS.map((k): DrawingAction => ({ name: k, desc: `${MARK_VERB[k]} ${what}`, keys: [`\\${k}`], run: () => this.ed.drawings.startMark(k), more: k === this.ed.lastMarkKind ? 'or alt+shift+drag' : undefined })),
+      // (annotations, unless the note turns them off)
+      ...(!this.ed.config.allow.annotations
+        ? []
+        : [
+            { name: 'arrow', desc: sel ? 'arrow from the selection' : 'draw an arrow', keys: ['\\arrow'], run: () => this.ed.drawings.startArrow(), more: 'or alt+drag', sep: true } as DrawingAction,
+            ...MARK_KINDS.map((k): DrawingAction => ({ name: k, desc: `${MARK_VERB[k]} ${what}`, keys: [`\\${k}`], run: () => this.ed.drawings.startMark(k), more: k === this.ed.lastMarkKind ? 'or alt+shift+drag' : undefined })),
+          ]),
       { name: 'undo', desc: 'undo', keys: ['C-z'], run: () => this.runKey('C-z'), sep: true },
       { name: 'redo', desc: 'redo', keys: ['C-y'], run: () => this.runKey('C-y') },
     ];

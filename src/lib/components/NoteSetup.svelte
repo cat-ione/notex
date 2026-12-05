@@ -294,8 +294,8 @@
             <div class="row">
               <span class="name">allow</span>
               <div class="checks">
-                {#each [['allow.typing', 'typing'], ['allow.drawing', 'drawing'], ['allow.annotations', 'annotations']] as const as [k, l] (k)}
-                  <label class="check"><input type="checkbox" checked={!!get(k)} onchange={(e) => set(k, e.currentTarget.checked)} />{l}</label>
+                {#each C.ALLOW_KEYS as a (a.key)}
+                  <label class="check"><input type="checkbox" checked={!!get(`allow.${a.key}`)} onchange={(e) => set(`allow.${a.key}`, e.currentTarget.checked)} />{a.label}</label>
                 {/each}
               </div>
             </div>
