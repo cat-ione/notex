@@ -1,10 +1,20 @@
-// The nightly site (/notex/nightly/) is on the same origin as the release (/notex/), so the
-// browser would give both the same storage: a nightly with a change to how notes are kept could
-// harm the release's note. The nightly keeps its own: every localStorage key and IndexedDB
-// database under a name of its own. (Run before the app's first module reads anything.)
+// Before the app starts (SvelteKit waits for `init`, and nothing of the app's is loaded yet):
+//
+// - a reset asked for (see reset.ts) clears what notex keeps;
+// - the nightly site (/notex/nightly/) keeps its own storage. It's on the same origin as the
+//   release (/notex/), so the browser would give both the same storage, and a nightly with a
+//   change to how notes are kept could harm the release's note: every localStorage key and
+//   IndexedDB database of the nightly's is under a name of its own.
+import type { ClientInit } from '@sveltejs/kit';
 import { CHANNEL } from '$lib/channel';
+import { resetIfAsked } from '$lib/reset';
 
-if (CHANNEL === 'nightly' && typeof window !== 'undefined') {
+export const init: ClientInit = async () => {
+  await resetIfAsked();
+  if (CHANNEL === 'nightly') ownStorage();
+};
+
+function ownStorage() {
   const own = (k: string) => `nightly:${k}`;
   const S = Storage.prototype;
   const { getItem, setItem, removeItem } = S;

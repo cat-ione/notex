@@ -130,6 +130,16 @@ fn save_config(app: tauri::AppHandle, contents: String) -> Result<(), String> {
     write_note(config_file(&app)?.to_string_lossy().into_owned(), contents)
 }
 
+/// The config file taken away (resetting notex): the next start makes it afresh, with the defaults.
+#[tauri::command]
+fn reset_config(app: tauri::AppHandle) -> Result<(), String> {
+    let path = config_file(&app)?;
+    if path.exists() {
+        fs::remove_file(&path).map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
 /// Open the config file in the user's default editor.
 #[tauri::command]
 fn open_config(app: tauri::AppHandle) -> Result<String, String> {
@@ -236,6 +246,7 @@ pub fn run() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
         .invoke_handler(tauri::generate_handler![
+            reset_config,
             vault_list,
             vault_write,
             vault_remove,
