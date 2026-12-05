@@ -716,6 +716,7 @@ export class Editor {
       marks: plainCopy(this.doc.marks),
       ...(this.doc.ink?.length ? { ink: plainCopy(this.doc.ink) } : {}),
       ...settingsOf(this.doc.settings),
+      ...(this.doc.kind ? { kind: this.doc.kind } : {}),
     };
   }
 

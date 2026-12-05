@@ -260,6 +260,24 @@ test('a new note nothing is typed in yet is listed by its preset, not as untitle
   await expect(page.locator('.explorer .row.current .name')).toHaveText('New Exam');
 });
 
+test('a new note made while another new note is still unedited keeps that note, a blank one too', async ({ page }) => {
+  const newExam = async () => {
+    await page.keyboard.press('Control+n');
+    await page.keyboard.type('exam');
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Enter');
+    await expect(page.locator('[role=dialog]')).toHaveCount(0);
+  };
+  await newExam();
+  await newExam();
+  await page.keyboard.press('Control+Shift+E');
+  await expect(page.locator('.explorer .row .name', { hasText: 'New Exam' })).toHaveCount(2);
+  const blanks = page.locator('.explorer .row .name', { hasText: /^untitled$/ });
+  await ed(page, (e) => e.files.createNote({}));
+  await ed(page, (e) => e.files.createNote({}));
+  await expect(blanks).toHaveCount(2);
+});
+
 test('an IEEE paper sets its headings in Times like its text, and a note can set them back in the code font', async ({ page }) => {
   await fromPreset(page, 'IEEE');
   await type(page, 'Title');

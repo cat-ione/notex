@@ -20,13 +20,15 @@ export class NoteFiles {
 
   /** Session backup (survives reloads/crashes) plus autosave to the note's file if it has one. */
   async persist() {
-    // caret moves bump the version too: only write when something was edited
-    if (this.ed.edits === this.ed.persistedEdits && !(this.ed.file.path && this.ed.dirty)) return;
+    // caret moves bump the version too: only write when something was edited (or the note is
+    // new and not kept yet)
+    const unkept = this.leavingUnkept();
+    if (!unkept && this.ed.edits === this.ed.persistedEdits && !(this.ed.file.path && this.ed.dirty)) return;
     this.ed.persistedEdits = this.ed.edits;
     this.ed.writeBackup();
     if (this.ed.file.path && this.ed.dirty) await this.writeTo(this.ed.file.path, true);
     // (only edits: opening a note doesn't make it the latest)
-    else if (usesLibrary() && this.ed.dirty) await this.keepInBrowser();
+    else if (usesLibrary() && (this.ed.dirty || unkept)) await this.keepInBrowser();
     // a version for its history, every few minutes as it's edited
     await this.ed.history.keep();
   }
@@ -43,6 +45,7 @@ export class NoteFiles {
       if (vault.on) void vault.place(id);
       if (handle && (await F.mayWrite(handle, false))) await F.writeFile(handle, doc, parts);
       if (edits === this.ed.edits) this.ed.dirty = false;
+      if (this.unkept === id) this.unkept = undefined;
       this.ed.writeBackup(true);
       // (once there's a note to lose: asked once a visit, the browser answers by itself)
       if (!this.askedToKeep) (this.askedToKeep = true), void L.keepForGood();
@@ -51,6 +54,13 @@ export class NoteFiles {
     }
   }
   private askedToKeep = false;
+  /**
+   * A new note not kept yet: made on purpose, so kept when it's left even with nothing typed in
+   * it (not as soon as it's made: what's typed straight after ctrl+n could be saved first, and then
+   * written over by the empty note).
+   */
+  private unkept: string | undefined;
+  private leavingUnkept = () => usesLibrary() && !this.ed.file.path && !!this.ed.file.id && this.unkept === this.ed.file.id;
 
   /**
    * Lecture slides to write on, from a PDF (picked now): its pages after the caret, each a
@@ -459,11 +469,10 @@ export class NoteFiles {
     // once, so what's typed straight after ctrl+n goes into it, not into the note being left)
     if (usesLibrary() && !this.ed.file.path) {
       this.ed.writeBackup();
-      const saving = this.ed.dirty ? this.keepInBrowser() : Promise.resolve();
+      const saving = this.ed.dirty || this.leavingUnkept() ? this.keepInBrowser() : Promise.resolve();
       this.ed.load(doc, { path: null, name, id: uid(), folder });
       place();
-      // (a copy: kept at once, as it has something in it)
-      if (o.doc) this.ed.dirty = true;
+      this.unkept = this.ed.file.id;
       return void (await saving);
     }
     if (!(await this.okToReplace())) return;
