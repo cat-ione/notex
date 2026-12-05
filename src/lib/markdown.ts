@@ -16,6 +16,13 @@ export type Span = { start: number; end: number; open: number; close: number };
  * note by name (`note`) or a web address.
  */
 export type Link = { start: number; end: number; open: number; close: number; to: string; note: boolean };
+/** A table of contents: `[toc]` (as many markdown editors write it), `[[toc]]` or `\tableofcontents` alone on a line. */
+export const isContents = (text: string) => /^\s*(?:\[toc\]|\[\[toc\]\]|\\tableofcontents)\s*$/i.test(text);
+
+/** A paragraph that is a table of contents (its text one: see isContents). */
+export const contentsBlock = (blk: { kind: string; items: { t: string; ch?: string }[] }) =>
+  blk.kind === 'p' && blk.items.length >= 5 && blk.items.length < 20 && blk.items.every((i) => i.t === 'c') && isContents(blk.items.map((i) => i.ch).join(''));
+
 /**
  * A footnote ([^1], pandoc's) or a citation ([@rudin]): items start..end, its key, and whether
  * it's where the footnote or the source is written out (a line starting [^1]: or [@rudin]:).

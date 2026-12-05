@@ -614,7 +614,7 @@ export class Palette {
       { name: 'substitutions', desc: 'edit substitutions', run: () => ((this.ed.settingsView = 'subs'), (this.ed.showSettings = true)) },
       { name: 'config', desc: 'edit the config file', run: () => this.ed.editConfig() },
       // (the LaTeX writer, TikZ for drawings and all: loaded when first asked for)
-      { name: 'export', desc: 'copy the note as LaTeX', run: async () => this.ed.copyText((await import('../export')).docToLatex($state.snapshot(this.ed.doc) as Doc, this.ed.numbering), 'LaTeX') },
+      { name: 'export', desc: 'copy the note as LaTeX', run: async () => this.ed.copyText((await import('../export')).docToLatex($state.snapshot(this.ed.doc) as Doc, this.ed.numbering, this.ed.config), 'LaTeX') },
       { name: 'markdown', desc: 'save a copy as markdown (.md), for Obsidian and the like', run: () => void this.ed.files.saveMarkdownCopy() },
       { name: 'copymarkdown', desc: 'copy the note as markdown', run: () => this.ed.copyText(docToMarkdown($state.snapshot(this.ed.doc) as Doc, this.ed.numbering).text, 'markdown') },
       { name: 'savepdf', desc: 'save as a PDF file  ctrl+p', run: () => this.ed.paper.askPdf(), tags: 'export print' },

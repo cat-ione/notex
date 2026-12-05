@@ -6,7 +6,7 @@
 // \tikzmarknode{...}{...} and is drawn in a tikz overlay after the paragraph.
 
 import { BOX_NAME, NUMBERED_BOX, OWN_COUNT, isRefItem, type Arrow, type Block, type Box, type BoxKind, type Doc, type Id, type Item, type ListMarker, type Mark, type MRow, type MSym } from './model';
-import { OBJ, citationNumbers, pageBreakBlock, parseInline, ruleBlock, type Cite, type Link, type Ref } from './markdown';
+import { OBJ, citationNumbers, contentsBlock, pageBreakBlock, parseInline, ruleBlock, type Cite, type Link, type Ref } from './markdown';
 import { cellSpans, findTables } from './tables';
 import { GIVEN, givenNumber, numberingOf, unnumbered, type Numbering } from './numbering';
 import { toLatex, toLatexWrapped, type Wraps } from './math/latex';
@@ -14,6 +14,15 @@ import { CMDS } from './math/defs';
 import { noteRuns, noteTex } from './labels';
 import { diagramTikz } from './sketch/tikz';
 import { definitions } from './math/definitions';
+import { DEFAULT_CONFIG, forNote, type Config, type Paper } from './config';
+import { isPaged } from './page';
+import { authorYear } from './bib';
+
+/** Paper sizes as geometry's options. */
+const GEOMETRY_PAPER: Record<Paper, string> = {
+  A4: 'a4paper', Letter: 'letterpaper', Legal: 'legalpaper', A5: 'a5paper', A3: 'a3paper', B5: 'b5paper',
+  Tabloid: 'paperwidth=11in, paperheight=17in', 'Index card': 'paperwidth=5in, paperheight=3in',
+};
 
 const ESC: Record<string, string> = {
   '\\': '\\textbackslash{}', '{': '\\{', '}': '\\}', '#': '\\#', $: '\\$', '%': '\\%', '&': '\\&',
@@ -136,9 +145,21 @@ const ENUM_LABEL: Record<ListMarker, string> = {
   '1)': '\\arabic*)', 'a.': '\\alph*.', 'a)': '\\alph*)', '(a)': '(\\alph*)', 'i.': '\\roman*.', 'i)': '\\roman*)', '(i)': '(\\roman*)',
 };
 
-/** The note as LaTeX; `num`: how it's numbered (the editor's settings, else its own). */
-export function docToLatex(doc: Doc, num: Numbering = numberingOf(doc.settings)): string {
+/**
+ * The note as LaTeX; `num`: how it's numbered (the editor's settings, else its own); `setup`:
+ * the note's settings in full (the editor's, else its own over the defaults), for its document
+ * class, paper, header and footer, title, columns, spacing, figure numbers and citations.
+ */
+export function docToLatex(doc: Doc, num: Numbering = numberingOf(doc.settings), setup?: Config): string {
   const ix = indexDoc(doc);
+  const c = setup ?? forNote(DEFAULT_CONFIG, doc.settings);
+  const pg = c.page, paged = isPaged(pg);
+  const figures = pg.figureNumbers;
+  const byAuthor = c.cites === 'author-year';
+  // the first block is the title (a # heading, with a title block shown): \maketitle
+  const titled = pg.titleBlock !== 'none' && doc.blocks[0]?.kind === 'h1';
+  const chapters = c.latexClass === 'report';
+  let titleTex = '';
   // (what the note defines, for its graphs: only worked out if it has one)
   let defs: ReturnType<typeof definitions> | undefined;
   const defsOf = () => (defs ??= definitions(doc.blocks.flatMap((b) => b.items.flatMap((it) => (it.t === 'm' && it.root.some((n) => n.k === 'sym' && n.v === '=') ? [toLatex(it.root)] : [])))));
@@ -243,9 +264,11 @@ export function docToLatex(doc: Doc, num: Numbering = numberingOf(doc.settings))
   const urlChar = (c: string) => (c === '%' || c === '#' ? '\\' + c : c);
   // a citation: \cite{a,b}, with a page as \cite[p.~12]{a} (LaTeX takes one page for a \cite,
   // so sources with pages of their own are cited one by one)
+  // (by author and year: natbib's \citep, (Rudin 1976))
+  const cite = byAuthor ? '\\citep' : '\\cite';
   const citeTex = (cs: Cite[]) => {
-    const one = (c: Cite) => `\\cite${c.loc ? `[${escText(c.loc).replace(/\b(p|pp|ch|sec|thm|eq)\. /g, '$1.~')}]` : ''}{${c.key}}`;
-    return cs.length === 1 || cs.some((c) => c.loc) ? cs.map(one).join(', ') : `\\cite{${cs.map((c) => c.key).join(',')}}`;
+    const one = (c: Cite) => `${cite}${c.loc ? `[${escText(c.loc).replace(/\b(p|pp|ch|sec|thm|eq)\. /g, '$1.~')}]` : ''}{${c.key}}`;
+    return cs.length === 1 || cs.some((c) => c.loc) ? cs.map(one).join(', ') : `${cite}{${cs.map((c) => c.key).join(',')}}`;
   };
   // footnotes and citations: [^1] as \footnote{…} with what its line [^1]: says, [@rudin] as
   // \cite{rudin}; the lines writing them out not in the body (sources: a bibliography at the end)
@@ -371,7 +394,7 @@ export function docToLatex(doc: Doc, num: Numbering = numberingOf(doc.settings))
       const caption = inline(blk.items, b);
       const ext = /^data:image\/(\w+)/.exec(blk.src ?? '')?.[1]?.replace('jpeg', 'jpg').replace('svg+xml', 'svg') ?? 'png';
       out.push('\\begin{figure}[h]', '  \\centering', `  \\includegraphics[width=${blk.w ? `${Math.round(blk.w * 0.75)}pt` : '\\linewidth'}]{image${++images}.${ext}}`);
-      if (caption) out.push(`  \\caption*{${caption}}`);
+      if (caption) out.push(`  \\caption${figures ? '' : '*'}{${caption}}`);
       out.push('\\end{figure}\n');
       return;
     }
@@ -381,7 +404,7 @@ export function docToLatex(doc: Doc, num: Numbering = numberingOf(doc.settings))
       if (blk.shapes?.some((x) => x.color)) need.add('xcolor');
       const caption = inline(blk.items, b);
       out.push('\\begin{figure}[h]', '  \\centering', ...diagramTikz(blk.shapes ?? [], blk.w ?? 720, (c) => INK_TEX[c] ?? c, escText, blk.shapes?.some((sh) => sh.k === 'plot') ? defsOf() : undefined).map((l) => '  ' + l));
-      if (caption) out.push(`  \\caption*{${caption}}`);
+      if (caption) out.push(`  \\caption${figures ? '' : '*'}{${caption}}`);
       out.push('\\end{figure}\n');
       return;
     }
@@ -412,18 +435,28 @@ export function docToLatex(doc: Doc, num: Numbering = numberingOf(doc.settings))
       // (a problem's given number first, if it isn't markers already: the box says it)
       const given = givenNumber(blk);
       if (given) body = body.replace(GIVEN, '');
-      const named = box.k !== 'quote' && box.k !== 'proof' ? /^\s*\(([^()]{1,60})\)\s*/.exec(body) : null;
+      const named = box.k !== 'quote' && box.k !== 'proof' && box.k !== 'abstract' ? /^\s*\(([^()]{1,60})\)\s*/.exec(body) : null;
       if (named) body = body.slice(named[0].length);
       out.push(...openBox(box, given, named?.[1]));
     }
     if (ruleBlock(blk)) out.push('\\noindent\\rule{\\linewidth}{0.4pt}\n');
     else if (pageBreakBlock(blk)) out.push('\\newpage\n');
+    else if (contentsBlock(blk)) out.push('\\tableofcontents\n');
+    else if (b === 0 && titled) {
+      // the title: \maketitle, and what starts the text (see below)
+      titleTex = body.trim();
+      out.push('\\maketitle', ...startLines);
+      started = true;
+    }
     else if (blk.kind === 'h1' || blk.kind === 'h2' || blk.kind === 'h3') {
       // numbered headings numbered by LaTeX (but those with {-}, whose {-} are markers: not in
       // the body); unnumbered # headings still count as sections when numbers are within them
       const star = numberedHeadings && !unnumbered(blk) ? '' : '*';
-      const step = star && within && blk.kind === 'h1' && !unnumbered(blk) ? '\\stepcounter{section}' : '';
-      out.push(`\\${{ h1: '', h2: 'sub', h3: 'subsub' }[blk.kind]}section${star}{${body}}${step}`);
+      const step = star && within && blk.kind === 'h1' && !unnumbered(blk) ? `\\stepcounter{${chapters ? 'chapter' : 'section'}}` : '';
+      // (# headings starting pages: chapters do, else a new page before each)
+      if (blk.kind === 'h1' && pg.breakHeadings && paged && !chapters && out.length) out.push('\\clearpage');
+      const level = chapters ? { h1: 'chapter', h2: 'section', h3: 'subsection' }[blk.kind] : `${{ h1: '', h2: 'sub', h3: 'subsub' }[blk.kind]}section`;
+      out.push(`\\${level}${star}{${body}}${step}`);
     }
     else if (list && blk.kind === 'li' && blk.check !== undefined) (need.add('amssymb'), out.push(`${pad(depth)}\\item[$${blk.check ? '\\boxtimes' : '\\square'}$] ${body}`));
     else if (list) out.push(`${pad(depth)}\\item ${body}`);
@@ -431,6 +464,18 @@ export function docToLatex(doc: Doc, num: Numbering = numberingOf(doc.settings))
     const ov = overlays.get(b);
     if (ov) out.push('\\begin{tikzpicture}[remember picture, overlay]', ...ov.map((c) => '  ' + c), '\\end{tikzpicture}' + (blk.kind === 'p' ? '\n' : ''));
   };
+  // what starts the text (after the title, if there's one): the first page's style, page numbers, columns
+  const startLines: string[] = [];
+  const heads = [...Object.values(pg.header), ...Object.values(pg.footer)];
+  const fancy = paged && heads.some(Boolean) && !(heads.join('|') === '||||{page}|');
+  if (paged && !pg.firstHeader) startLines.push('\\thispagestyle{empty}');
+  if (paged && pg.numberStyle === 'roman') startLines.push('\\pagenumbering{roman}');
+  if (paged && pg.numberFrom !== 1) startLines.push(`\\setcounter{page}{${pg.numberFrom}}`);
+  // (two columns are the class's own: twocolumn, or IEEEtran's; more, multicol's)
+  const multi = paged && pg.columns > 2;
+  if (multi) startLines.push(`\\begin{multicols}{${pg.columns}}`);
+  let started = !titled;
+  if (!titled) out.push(...startLines);
   doc.blocks.forEach((blk, b) => {
     if (defBlocks.has(b)) return;
     const box = blk.box;
@@ -447,13 +492,61 @@ export function docToLatex(doc: Doc, num: Numbering = numberingOf(doc.settings))
   if (sources.length) {
     const n = citationNumbers(doc.blocks.map((blk) => (blk.kind === 'code' || blk.kind === 'fence' ? '' : blk.items.map((i) => (i.t === 'c' ? i.ch : OBJ)).join(''))));
     sources.sort((x, y) => (n.get(x.key) ?? 1e9) - (n.get(y.key) ?? 1e9));
-    out.push('\\begin{thebibliography}{99}', ...sources.map((w) => `  \\bibitem{${w.key}} ${inline(doc.blocks[w.b].items.slice(w.from), w.b, w.from).trim()}`), '\\end{thebibliography}\n');
+    // (by author and year: each with its label, as natbib reads it, [Rudin(1976)])
+    const item = (key: string, text: string) => {
+      const ay = byAuthor ? /^(.*) (\d{4})$/.exec(authorYear(text) ?? '') : null;
+      return `  \\bibitem${ay ? `[${escText(ay[1])}(${ay[2]})]` : ''}{${key}} ${text}`;
+    };
+    out.push('\\begin{thebibliography}{99}', ...sources.map((w) => item(w.key, inline(doc.blocks[w.b].items.slice(w.from), w.b, w.from).trim())), '\\end{thebibliography}\n');
   }
+  if (multi) out.push('\\end{multicols}');
+  if (!started) out.push(...startLines);
 
   if (refs) need.add('amsmath');
-  if ([...boxes].some((k) => k !== 'quote')) need.add('amsthm');
+  if ([...boxes].some((k) => k !== 'quote' && k !== 'abstract')) need.add('amsthm');
   const head: string[] = [];
-  if (need.size) head.push('% preamble:', ...[...need].map((p) => `%   ${PKG[p]}`));
+  // the note's setup: its class, paper, title, header and footer, spacing
+  const setupLines: string[] = [];
+  if (paged || c.latexClass !== 'article' || titled) {
+    const opts: string[] = [];
+    if (paged && c.latexClass !== 'IEEEtran') opts.push(`${Math.max(10, Math.min(12, Math.round(c.fontSize * 0.75)))}pt`);
+    if (paged && pg.columns === 2 && c.latexClass !== 'IEEEtran') opts.push('twocolumn');
+    if (paged && pg.columns === 1 && c.latexClass === 'IEEEtran') opts.push('onecolumn');
+    if (pg.titleBlock === 'page' && paged) opts.push('titlepage');
+    setupLines.push(`\\documentclass${opts.length ? `[${opts.join(', ')}]` : ''}{${c.latexClass}}`);
+    if (paged) {
+      const m = pg.margins;
+      setupLines.push(`\\usepackage[${GEOMETRY_PAPER[pg.size as Paper] ?? 'a4paper'}, top=${m.top}in, right=${m.right}in, bottom=${m.bottom}in, left=${m.left}in${pg.landscape ? ', landscape' : ''}]{geometry}`);
+      if (c.lineHeight >= 1.9) setupLines.push('\\usepackage{setspace}', '\\doublespacing');
+      else if (c.lineHeight >= 1.45 && c.lineHeight < 1.7) setupLines.push('\\usepackage{setspace}', '\\onehalfspacing');
+      if (!pg.indent) setupLines.push('\\setlength{\\parindent}{0pt}', '\\setlength{\\parskip}{0.5em}');
+      if (multi) setupLines.push('\\usepackage{multicol}');
+    }
+    if (fancy) {
+      // a header's fields as LaTeX: {page} \thepage, {pages} the last page's, {section} the running heading
+      const d = c.details;
+      const field = (t: string) =>
+        escText(t).replace(/\\\{\s*(\w+)\s*\\\}/g, (all, k: string) =>
+          ({ page: '\\thepage', pages: '\\pageref{LastPage}', title: titleTex || '', author: escText(d.author), course: escText(d.course), instructor: escText(d.instructor), date: escText(d.date) || '\\today', today: '\\today', section: '\\leftmark' })[k.toLowerCase()] ?? all,
+        );
+      setupLines.push('\\usepackage{fancyhdr}', '\\pagestyle{fancy}', '\\fancyhf{}', '\\renewcommand{\\headrulewidth}{0pt}');
+      const sides = { left: 'L', center: 'C', right: 'R' } as const;
+      for (const [k, s] of Object.entries(sides)) {
+        const h = pg.header[k as keyof typeof sides], f = pg.footer[k as keyof typeof sides];
+        if (h) setupLines.push(`\\fancyhead[${s}]{${field(h)}}`);
+        if (f) setupLines.push(`\\fancyfoot[${s}]{${field(f)}}`);
+      }
+      if (heads.some((h) => /\{\s*pages\s*\}/.test(h))) setupLines.push('\\usepackage{lastpage}');
+    } else if (paged && !heads.some(Boolean)) setupLines.push('\\pagestyle{empty}');
+    if (titled) {
+      const d = c.details;
+      const who = [d.author, d.course, d.instructor].map((x) => escText(x.trim())).filter(Boolean).join(' \\\\ ');
+      setupLines.push(`\\title{${titleTex}}`, `\\author{${who}}`, `\\date{${escText(d.date.trim())}}`);
+    }
+  }
+  if (byAuthor && [...written.keys()].some((k) => k.startsWith('cite:'))) setupLines.push('\\usepackage[authoryear]{natbib}');
+  const pre = [...setupLines, ...[...need].map((p) => PKG[p])];
+  if (pre.length) head.push('% preamble:', ...pre.map((l) => `%   ${l}`));
   // the boxes' environments (theorems… examples numbered together, problems and exercises each
   // by themselves)
   const thm = [...boxes].filter((k) => NUMBERED_BOX.has(k) || k === 'remark');

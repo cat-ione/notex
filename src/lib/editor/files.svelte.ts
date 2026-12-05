@@ -475,7 +475,7 @@ export class NoteFiles {
   /** \latex: a copy of the note saved as a LaTeX file (.tex). */
   async saveLatexCopy() {
     const { docToLatex } = await import('../export');
-    const text = docToLatex($state.snapshot(this.ed.doc) as Doc, this.ed.numbering);
+    const text = docToLatex($state.snapshot(this.ed.doc) as Doc, this.ed.numbering, this.ed.config);
     try {
       const where = await F.saveTextFile(this.ed.file.name.replace(/\.\w+$/, '') || 'note', text, { ext: 'tex', label: 'LaTeX', mime: 'application/x-tex' });
       if (where) this.ed.flash(`saved ${F.baseName(where)}`);

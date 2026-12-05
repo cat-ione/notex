@@ -3,6 +3,7 @@ import { docToLatex } from './export';
 import { structureTables } from './tables';
 import { block, chars, cmd, math, sym, type Doc, type Mark } from './model';
 import { boxShape, inkShape, lineShape } from './sketch/shapes';
+import { markdownToDoc } from './mdfile';
 
 const mark = (kind: Mark['kind'], at: string[], extra: Partial<Mark> = {}): Mark => ({ id: 'k' + kind, kind, at, dash: false, label: '', ...extra });
 
@@ -313,5 +314,56 @@ Next.`);
 
   it('a page break is \\newpage', () => {
     expect(docToLatex(doc([block(chars('one')), block(chars('\\newpage')), block(chars('two'))]))).toBe('one\n\n\\newpage\n\ntwo\n');
+  });
+});
+
+describe('LaTeX export of a note’s setup', () => {
+  // (a # heading as the editor reads it: the kind, its text without the #)
+  const note = (md: string, settings: Record<string, unknown>) => {
+    const d = markdownToDoc(md);
+    d.blocks = d.blocks.map((b) => (b.items[0]?.t === 'c' && b.items[0].ch === '#' && b.items[1]?.t === 'c' && b.items[1].ch === ' ' ? block(b.items.slice(2), 'h1') : b));
+    return { ...d, settings };
+  };
+
+  it('writes the class, the paper and margins, and the title from the title block', () => {
+    const tex = docToLatex(note('# Linear maps\n\nSome text.', { page: { size: 'Letter', titleBlock: 'center' }, details: { author: 'Ada Lovelace', date: '1 May 2026' } }));
+    expect(tex).toContain('%   \\documentclass[12pt]{article}');
+    expect(tex).toContain('%   \\usepackage[letterpaper, top=1in, right=1in, bottom=1in, left=1in]{geometry}');
+    expect(tex).toContain('%   \\title{Linear maps}');
+    expect(tex).toContain('%   \\author{Ada Lovelace}');
+    expect(tex).toContain('\\maketitle');
+    expect(tex).not.toContain('section*{Linear maps}');
+  });
+
+  it('turns header and footer fields into fancyhdr’s', () => {
+    const tex = docToLatex(note('Text.', { page: { size: 'A4', header: { right: '{author} {page}' }, footer: { center: 'page {page} of {pages}' } }, details: { author: 'Ada' } }));
+    expect(tex).toContain('%   \\fancyhead[R]{Ada \\thepage}');
+    expect(tex).toContain('%   \\fancyfoot[C]{page \\thepage of \\pageref{LastPage}}');
+    expect(tex).toContain('%   \\usepackage{lastpage}');
+  });
+
+  it('sets two columns as the class does, more with multicol, and chapters for a report', () => {
+    expect(docToLatex(note('Text.', { page: { size: 'Letter', columns: 2 } }))).toContain('\\documentclass[12pt, twocolumn]{article}');
+    const three = docToLatex(note('Text.', { page: { size: 'Letter', columns: 3 } }));
+    expect(three).toContain('\\begin{multicols}{3}');
+    expect(three).toContain('\\end{multicols}');
+    expect(docToLatex(note('# One\n\nText.', { latexClass: 'report' }))).toContain('\\chapter*{One}');
+  });
+
+  it('double spaces a double-spaced paper', () => {
+    expect(docToLatex(note('Text.', { page: { size: 'Letter' }, lineHeight: 2 }))).toContain('\\doublespacing');
+  });
+
+  it('cites by author and year with natbib when the note does', () => {
+    const tex = docToLatex(note('As in [@rudin].\n\n[@rudin]: W. Rudin, Principles of Mathematical Analysis, 1976', { cites: 'author-year' }));
+    expect(tex).toContain('\\citep{rudin}');
+    expect(tex).toContain('\\bibitem[Rudin(1976)]{rudin}');
+    expect(tex).toContain('%   \\usepackage[authoryear]{natbib}');
+  });
+
+  it('writes a table of contents and an abstract', () => {
+    const tex = docToLatex(note('[toc]\n\n> [!abstract]\n> What this is about.', {}));
+    expect(tex).toContain('\\tableofcontents');
+    expect(tex).toContain('\\begin{abstract}');
   });
 });

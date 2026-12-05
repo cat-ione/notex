@@ -193,3 +193,20 @@ export function describeSource(s: Source): string {
   const year = s.fields.year ?? s.fields.date?.slice(0, 4) ?? '';
   return [[who, year].filter(Boolean).join(' '), s.fields.title].filter(Boolean).join(', ');
 }
+
+/**
+ * A source's first author and year, for citing by author and year (Rudin 1976, Erdős et al.
+ * 1960), read from how it's written out: the names come first, up to a comma, the title (in
+ * quotes or italics) or the end of a sentence; the year is the last one in it (null: none).
+ */
+export function authorYear(text: string): string | null {
+  const years = text.replace(/https?:\/\/\S+/g, '').match(/\b(1[5-9]\d\d|20\d\d)\b/g);
+  if (!years) return null;
+  const year = years[years.length - 1];
+  const names = text.split(/,\s|[“"*]|(?<=\p{L}{2})\.\s/u)[0].trim();
+  const more = /\s(and|&)\s|et al/i.test(names);
+  const first = names.split(/\s+(?:and|&)\s+/)[0];
+  // (its surname: the last word that isn't an initial, W. or J.-P.)
+  const surname = first.split(/\s+/).filter((w) => !/^(\p{Lu}\.-?)+$/u.test(w) && !/^et$|^al\.?$/.test(w)).pop();
+  return surname ? `${surname}${more ? ' et al.' : ''} ${year}` : year;
+}

@@ -7,7 +7,7 @@ import type { Editor, PaletteItem } from '../editor.svelte';
 import { plainText } from '../editor.svelte';
 import { block, chars, type Item } from '../model';
 import { citesOf, refDefBlock, refDefOf } from '../markdown';
-import { describeSource, formatSource } from '../bib';
+import { authorYear, describeSource, formatSource, people } from '../bib';
 import { sources } from '../sources.svelte';
 import * as F from '../files';
 
@@ -56,9 +56,22 @@ export class Citations {
   /** A citation's label, drawn by its first bracket: its numbers (a key not yet cited as itself), and pages: 1, 3 or 1, p. 12; 3. */
   label(items: Item[], o: number): string {
     const cs = this.citesAt(items, o);
+    // by author and year (the note's setting): Rudin 1976, p. 12; Erdős et al. 1959
+    if (this.ed.config.cites === 'author-year') return cs.map((c) => `${this.authorYearOf(c.key)}${c.loc ? `, ${c.loc}` : ''}`).join('; ');
     const n = this.ed.citeNumbers;
     const one = (c: { key: string; loc: string }) => `${n.get(c.key) ?? c.key}${c.loc ? `, ${c.loc}` : ''}`;
     return cs.map(one).join(cs.some((c) => c.loc) ? '; ' : ', ');
+  }
+
+  /** A source's first author and year (Rudin 1976): from your sources' fields, else as the note writes it out; its key if neither says. */
+  authorYearOf(key: string): string {
+    const s = this.written().has(key) ? null : sources.find(key);
+    if (s) {
+      const last = people(s.fields.author ?? s.fields.editor).map((p) => p.last);
+      const year = s.fields.year ?? s.fields.date?.slice(0, 4) ?? '';
+      if (last.length) return `${last[0]}${last.length > 1 ? ' et al.' : ''}${year ? ` ${year}` : ''}`;
+    }
+    return authorYear(this.sourceText(key)) ?? key;
   }
 
   /** What a citation's sources are, for its tooltip. */

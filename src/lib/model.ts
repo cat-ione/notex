@@ -65,16 +65,16 @@ export type ListMarker = '1)' | 'a.' | 'a)' | '(a)' | 'i.' | 'i)' | '(i)';
  * The kinds of box: numbered ones (theorem… example) count together, as in many books; a
  * problem and an exercise each count on their own, and can take the number they're given.
  */
-export type BoxKind = 'theorem' | 'lemma' | 'proposition' | 'corollary' | 'definition' | 'example' | 'problem' | 'exercise' | 'remark' | 'proof' | 'quote';
+export type BoxKind = 'theorem' | 'lemma' | 'proposition' | 'corollary' | 'definition' | 'example' | 'problem' | 'exercise' | 'remark' | 'proof' | 'quote' | 'abstract';
 export type Box = { k: BoxKind; id: Id };
-export const BOX_KINDS: BoxKind[] = ['theorem', 'lemma', 'proposition', 'corollary', 'definition', 'example', 'problem', 'exercise', 'remark', 'proof', 'quote'];
+export const BOX_KINDS: BoxKind[] = ['theorem', 'lemma', 'proposition', 'corollary', 'definition', 'example', 'problem', 'exercise', 'remark', 'proof', 'quote', 'abstract'];
 export const NUMBERED_BOX = new Set<BoxKind>(['theorem', 'lemma', 'proposition', 'corollary', 'definition', 'example', 'problem', 'exercise']);
 /** Boxes counted on their own (Problem 1, 2… however many theorems), each kind by itself. */
 export const OWN_COUNT = new Set<BoxKind>(['problem', 'exercise']);
 /** What a box is called, at its start ('' for a quote). */
 export const BOX_NAME: Record<BoxKind, string> = {
   theorem: 'Theorem', lemma: 'Lemma', proposition: 'Proposition', corollary: 'Corollary', definition: 'Definition',
-  example: 'Example', problem: 'Problem', exercise: 'Exercise', remark: 'Remark', proof: 'Proof', quote: '',
+  example: 'Example', problem: 'Problem', exercise: 'Exercise', remark: 'Remark', proof: 'Proof', quote: '', abstract: 'Abstract',
 };
 /** A reference's target is a formula (shown as (3)) or a box (Theorem 2). */
 export const isRefItem = (it: Item | undefined): it is MathItem & { root: [MSym] } => it?.t === 'm' && it.root.length === 1 && it.root[0].k === 'sym' && !!it.root[0].ref;

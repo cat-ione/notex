@@ -19,7 +19,7 @@ import { tick, untrack } from 'svelte';
 import { type ArrowGeo } from './arrows';
 import { INKS, type MarkGeo } from './marks';
 import { inlineItems } from './paste';
-import { BOLD, CITE, CODE, FOOT, HIGHLIGHT, ITALIC, LINK, MARK, OBJ, STRIKE, citationNumbers, closesFence, fenceOf, headingOf, pageBreakBlock, parseInline, ruleBlock, unnumberedOf } from './markdown';
+import { BOLD, CITE, CODE, FOOT, HIGHLIGHT, ITALIC, LINK, MARK, OBJ, STRIKE, citationNumbers, closesFence, contentsBlock, fenceOf, headingOf, pageBreakBlock, parseInline, ruleBlock, unnumberedOf } from './markdown';
 import { rawInk, settingsOf, withMarkdown, type FileParts } from './format';
 import { welcomeDoc } from './welcome';
 import * as F from './files';
@@ -2101,7 +2101,7 @@ export class Editor {
       // (a heading's {-}, leaving it unnumbered: a marker too)
       if (h) suffix = Math.max(prefix, items.length - unnumberedOf(text));
       // (a horizontal line: all of it markers, a line drawn in their place)
-      if (ruleBlock(blk) || pageBreakBlock(blk)) prefix = items.length;
+      if (ruleBlock(blk) || pageBreakBlock(blk) || contentsBlock(blk)) prefix = items.length;
     }
     const code = blk.kind === 'code' || blk.kind === 'fence';
     const flags = code ? null : parseInline(text).flags;
@@ -2212,7 +2212,7 @@ export class Editor {
       // a problem's given number, (4.12)
       const given = this.givenAt(this.b);
       for (let k = 0; k < given; k++) shown.add(k);
-      if (ruleBlock(blk) || pageBreakBlock(blk)) for (let k = 0; k < blk.items.length; k++) shown.add(k);
+      if (ruleBlock(blk) || pageBreakBlock(blk) || contentsBlock(blk)) for (let k = 0; k < blk.items.length; k++) shown.add(k);
     }
     if (!shown.size && !code) return null;
     return { b: this.b, shown, hang, code };
@@ -2581,7 +2581,12 @@ export class Editor {
   }
 
   /** Each numbered heading's number, 2.1, when the note numbers its headings (none with {-}). */
-  headingNums = $derived(this.config.headings ? headingNumbers(this.doc.blocks) : new Map<Id, string>());
+  headingNums = $derived(this.config.headings ? headingNumbers(this.titled ? this.doc.blocks.slice(1) : this.doc.blocks) : new Map<Id, string>());
+
+  /** The note's first block is its title (a # heading, with a title block shown): not a section, nor numbered as one. */
+  get titled(): boolean {
+    return this.config.page.titleBlock !== 'none' && this.doc.blocks[0]?.kind === 'h1';
+  }
 
   /**
    * Whether this note allows typing in it, drawing on it or annotating it (page setup can turn
@@ -3028,12 +3033,13 @@ export const BOX_DESC: Record<BoxKind, string> = {
   remark: 'remark box',
   proof: 'proof box, ending with ∎',
   quote: 'quote (or > at the start of a line)',
+  abstract: 'abstract: a paper’s summary, at its top',
 };
 
 /** The boxes' short names, as amsthm environments are often called (\thm finds theorem, not theme). */
 export const BOX_SHORT: Partial<Record<BoxKind, string[]>> = {
   theorem: ['thm'], lemma: ['lem'], proposition: ['prop'], corollary: ['cor'], definition: ['defn', 'def', 'dfn'],
-  example: ['ex', 'eg'], exercise: ['exer'], remark: ['rem', 'rmk'], proof: ['pf'],
+  example: ['ex', 'eg'], exercise: ['exer'], remark: ['rem', 'rmk'], proof: ['pf'], abstract: ['summary'],
 };
 
 export const MARK_DESC: Record<MarkKind, string> = {

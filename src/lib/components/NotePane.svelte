@@ -8,7 +8,8 @@
   import { marked } from '$lib/match';
   import { previewHtml } from '$lib/math/preview';
   import { mouseMoved } from '$lib/geom';
-  import { headingOf, pageBreakBlock, refDefBlock, ruleBlock } from '$lib/markdown';
+  import { contentsBlock, headingOf, pageBreakBlock, refDefBlock, ruleBlock } from '$lib/markdown';
+  import { pageNumber } from '$lib/page';
   import MathView from './MathView.svelte';
   import ArrowLayer from './ArrowLayer.svelte';
   import MarkLayer from './MarkLayer.svelte';
@@ -575,6 +576,29 @@
     return t === 'left' || !ed.sheets.titleIsFirst ? 'before' : 'after';
   });
   const titled = $derived(ed.sheets.titleStyle !== 'none' && ed.sheets.titleIsFirst);
+
+  /** Pictures and diagrams with a caption, numbered (when the note numbers figures): Figure 1. */
+  const figNums = $derived.by(() => {
+    const out = new Map<string, number>();
+    if (!ed.config.page.figureNumbers) return out;
+    for (const blk of ed.doc.blocks) if ((blk.kind === 'img' || blk.kind === 'diagram') && blk.items.length) out.set(blk.id, out.size + 1);
+    return out;
+  });
+
+  /** A table of contents at block `b`: the headings after it (all of them, with none after), each with its page on paper. */
+  function contentsAt(b: number) {
+    const hs = ed.sections.outline.filter((it) => !it.box);
+    const after = hs.filter((it) => it.b > b);
+    return (after.length ? after : hs).map((it) => {
+      const k = ed.sheets.paged ? ed.sheets.pageOf[ed.doc.blocks[it.b]?.id] : undefined;
+      return { ...it, page: k === undefined ? '' : pageNumber(k, ed.config.page) };
+    });
+  }
+  function goToHeading(e: MouseEvent, b: number) {
+    e.preventDefault();
+    e.stopPropagation();
+    ed.sections.goToBlock(b);
+  }
 </script>
 
 <!-- Invisible line spacers that make room for drawings, and probes marking the
@@ -599,6 +623,9 @@
 <!-- The title block's details (author, course, instructor, date), from the note's settings. -->
 {#snippet details()}{#if ed.sheets.push.details}<div class="push" style:height="{ed.sheets.push.details}px"></div>{/if}<div class="tdetails {ed.sheets.titleStyle}" style:transform={ed.sheets.transformOf('details')} aria-label="details">{#each ed.sheets.detailLines as line, i (i)}<div>{line}</div>{/each}</div>{/snippet}
 
+<!-- A table of contents ([toc] on a line of its own): the headings, each with its page on paper; a click goes there. -->
+{#snippet contents(b: number)}<span class="tocbody" aria-label="contents"><span class="tochead">Contents</span>{#each contentsAt(b) as it (it.b)}<!-- svelte-ignore a11y_no_static_element_interactions --><span class="tocrow" style:--lv={it.level} onmousedown={(e) => goToHeading(e, it.b)}><span class="tt">{it.text}</span>{#if it.page}<span class="pg">{it.page}</span>{/if}</span>{/each}</span>{/snippet}
+
 <!-- A cell wall: no width, nothing to see (the cell's border is the wall), but a place for the caret. -->
 {#snippet cellWall(w: Item)}<span class="ch wall" data-nx={w.id}>|</span>{/snippet}
 
@@ -622,7 +649,7 @@
       {#if !blk.shapes?.length && !on && !blk.src}<span class="dhint">{ed.input === 'mouse' ? 'an empty diagram: click it to draw' : 'an empty diagram: ctrl+shift+d to draw'}</span>{/if}
       <!-- svelte-ignore a11y_no_static_element_interactions -->
       <span class="dgrip" data-dgrip={blk.id} data-tip="drag to make it taller or shorter"></span>
-    </div>{/if}{/snippet}
+    </div>{/if}{#if figNums.has(blk.id)}<span class="fignum">Figure {figNums.get(blk.id)}.</span>{/if}{/snippet}
 
 {#snippet paletteBox_()}
       {#if ed.palette && ed.drawings.paletteAnchor}
@@ -723,6 +750,7 @@
       class:paged={!!geo}
       class:cols={sheeted && (geo?.columns ?? 1) > 1}
       class:indent={ed.config.page.indent}
+      class:ay={ed.config.cites === 'author-year'}
       style={pageStyle?.style}
       style:min-height={minHeight}
       bind:this={page}
@@ -792,7 +820,7 @@
           style:transform={ed.sheets.transformOf(blk.id)}
         >
           <!-- (no whitespace between these: in the pre-wrap text it would show) -->
-          {#if row}{@const cells = cellSpans(blk.items)}{#each cells as [s, e], c (c)}<span class="td" class:csel={selectedCell(b, c)} data-c={c} style:text-align={row.aligns[c] ?? undefined}>{@render cellWall(blk.items[s - 1])}{#each blk.items.slice(s, e) as it, k (it.id)}{@render item(blk, b, it, s + k)}{/each}{#if c === cells.length - 1}{@render cellWall(blk.items[e])}<span class="eol" data-eol={blk.id}>&#8203;</span>{/if}</span>{/each}{:else}{@render blockHead(blk, b)}{@const sec = blk.kind === 'h1' || blk.kind === 'h2' || blk.kind === 'h3' ? secnums.get(blk.id) : undefined}{#if sec}{#each blk.items as it, o (it.id)}{@render item(blk, b, it, o)}{#if sec.at === o}<span class="secnum">{sec.n}</span>{/if}{/each}{:else}{#each blk.items as it, o (it.id)}{@render item(blk, b, it, o)}{/each}{/if}<span class="eol" data-eol={blk.id}>&#8203;</span>{#if blk.box?.k === 'proof' && ed.boxEnds(b)}<span class="qed">∎</span>{/if}{#if blk.fold && ed.sections.foldedCount(b)}<span class="foldinfo">⋯ {ed.sections.foldedCount(b)} {ed.sections.foldedCount(b) === 1 ? 'line' : 'lines'}</span>{/if}{/if}
+          {#if row}{@const cells = cellSpans(blk.items)}{#each cells as [s, e], c (c)}<span class="td" class:csel={selectedCell(b, c)} data-c={c} style:text-align={row.aligns[c] ?? undefined}>{@render cellWall(blk.items[s - 1])}{#each blk.items.slice(s, e) as it, k (it.id)}{@render item(blk, b, it, s + k)}{/each}{#if c === cells.length - 1}{@render cellWall(blk.items[e])}<span class="eol" data-eol={blk.id}>&#8203;</span>{/if}</span>{/each}{:else}{@render blockHead(blk, b)}{@const sec = blk.kind === 'h1' || blk.kind === 'h2' || blk.kind === 'h3' ? secnums.get(blk.id) : undefined}{#if sec}{#each blk.items as it, o (it.id)}{@render item(blk, b, it, o)}{#if sec.at === o}<span class="secnum">{sec.n}</span>{/if}{/each}{:else}{#each blk.items as it, o (it.id)}{@render item(blk, b, it, o)}{/each}{/if}<span class="eol" data-eol={blk.id}>&#8203;</span>{#if contentsBlock(blk)}{@render contents(b)}{/if}{#if blk.box?.k === 'proof' && ed.boxEnds(b)}<span class="qed">∎</span>{/if}{#if blk.fold && ed.sections.foldedCount(b)}<span class="foldinfo">⋯ {ed.sections.foldedCount(b)} {ed.sections.foldedCount(b) === 1 ? 'line' : 'lines'}</span>{/if}{/if}
         </div>
         {#if b === 0 && detailsAt === 'after'}{@render details()}{/if}
       {/each}
@@ -1104,6 +1132,18 @@
     color: var(--box-c);
     user-select: none;
   }
+  /* an abstract: set in from both sides, a little smaller, no band */
+  .block.boxed[data-box='abstract'] {
+    --box-c: var(--muted);
+    background: none;
+    box-shadow: none;
+    padding-left: 2em;
+    padding-right: 2em;
+    font-size: 0.94em;
+  }
+  :global(html.nx-print) .block.boxed[data-box='abstract'] {
+    background: none;
+  }
   .block.boxed[data-box='proof'] .boxhead,
   .block.boxed[data-box='remark'] .boxhead {
     font-weight: 600;
@@ -1303,6 +1343,9 @@
     display: inline;
     font-size: 0;
   }
+  .page.ay .ch.mk.cn:not(:global(.show))::after {
+    content: '(' attr(data-n) ')';
+  }
   .ch.mk.cn:not(:global(.show))::after {
     content: '[' attr(data-n) ']';
     font-size: calc(var(--font-size, 16px) * var(--zoom, 1));
@@ -1500,6 +1543,54 @@
   .block.pagebreak.current::after {
     left: 9em;
     opacity: 0.6;
+  }
+  /* a figure's number, before its caption */
+  .fignum {
+    margin-right: 0.5em;
+    font-weight: 600;
+    user-select: none;
+  }
+  /* a table of contents: its headings indented by level, a dotted line to each page number */
+  .tocbody {
+    display: block;
+    white-space: normal;
+    padding: 0.2em 0 0.6em;
+  }
+  .tochead {
+    display: block;
+    font-family: var(--mono);
+    font-weight: 700;
+    color: var(--heading);
+  }
+  .tocrow {
+    display: flex;
+    align-items: baseline;
+    gap: 0.4em;
+    padding-left: calc((var(--lv, 1) - 1) * 1.4em);
+    cursor: pointer;
+    user-select: none;
+  }
+  .tocrow:hover .tt {
+    color: var(--accent);
+  }
+  .tocrow .tt {
+    flex: none;
+    max-width: 85%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .tocrow::after {
+    content: '';
+    order: 1;
+    flex: 1;
+    border-bottom: 1px dotted var(--border);
+    transform: translateY(-0.3em);
+  }
+  .tocrow .pg {
+    order: 2;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
   }
   /* (on paper the next page is the break: nothing of it drawn) */
   :global(html.nx-print) .block.pagebreak {

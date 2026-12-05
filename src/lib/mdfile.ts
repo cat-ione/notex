@@ -74,6 +74,7 @@ const CALLOUT: Record<string, BoxKind> = {
   corollary: 'corollary', cor: 'corollary', definition: 'definition', def: 'definition', example: 'example', proof: 'proof',
   problem: 'problem', exercise: 'exercise', question: 'problem',
   remark: 'remark', note: 'remark', info: 'remark', tip: 'example', quote: 'quote', cite: 'quote',
+  abstract: 'abstract', summary: 'abstract', tldr: 'abstract',
 };
 
 /** A markdown file as a note. */

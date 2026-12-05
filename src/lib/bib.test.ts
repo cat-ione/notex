@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { describeSource, formatSource, parseBib, people, plain } from './bib';
+import { authorYear, describeSource, formatSource, parseBib, people, plain } from './bib';
 
 const R = String.raw;
 const BIB = R`
@@ -70,5 +70,17 @@ describe('a source written out', () => {
     expect(formatSource(knuth)).toBe('D. E. Knuth, L. Lamport and E. W. Dijkstra. “A TeX paper”. In *Proc. of Things*, 1990.');
     expect(describeSource(knuth)).toBe('Knuth et al. 1990, A TeX paper');
     expect(describeSource(rudin)).toBe('Rudin 1976, Principles of Mathematical Analysis');
+  });
+});
+
+describe('authorYear', () => {
+  it('reads the first author’s surname and the year from a source as written out', () => {
+    expect(authorYear('W. Rudin, Principles of Mathematical Analysis, McGraw-Hill, 1976')).toBe('Rudin 1976');
+    expect(authorYear('Rudin, W. Principles of Mathematical Analysis. 1976.')).toBe('Rudin 1976');
+    expect(authorYear('P. Erdős and A. Rényi. “On random graphs I.” Publ. Math. Debrecen 6, 1959')).toBe('Erdős et al. 1959');
+    expect(authorYear('J.-P. Serre, *A Course in Arithmetic*, Springer, 1973')).toBe('Serre 1973');
+  });
+  it('has nothing to go by without a year', () => {
+    expect(authorYear('Lecture handout, week 3')).toBe(null);
   });
 });

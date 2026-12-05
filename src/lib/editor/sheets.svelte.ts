@@ -72,6 +72,8 @@ export class Sheets {
   breaks = $state<number[]>([]);
   /** The # heading each sheet is in (for {section}). */
   sections = $state<string[]>([]);
+  /** The sheet each heading is on (by id, from 0), for the contents. */
+  pageOf = $state<Record<string, number>>({});
   /** Passes in a row that moved something (a safety net: see apply). */
   private passes = 0;
 
@@ -154,12 +156,17 @@ export class Sheets {
     // what's drawn on the note counts too: the sheets go down to its lowest point
     const inkBottom = this.ed.sketch.inkBottom * this.ed.zoom;
     const sheets = Math.max(r.sheets, inkBottom ? Math.ceil(inkBottom / geo.pitch) : 1);
+    // the sheet each heading is on, for the contents
+    const pageOf: Record<string, number> = {};
+    units.forEach((u, i) => u.keep && (pageOf[u.key] = Math.floor(r.slot[i] / cols)));
+    if (JSON.stringify(pageOf) !== JSON.stringify(this.pageOf)) this.pageOf = pageOf;
     // the # heading each sheet is in
     const sections: string[] = [];
     let cur = '';
     let ui = 0;
     for (let k = 0; k < sheets; k++) {
-      while (ui < units.length && Math.floor(r.slot[ui] / cols) <= k) cur = units[ui].heading ?? cur, ui++;
+      // (the title is no section)
+      while (ui < units.length && Math.floor(r.slot[ui] / cols) <= k) cur = (ui >= tg && units[ui].heading) || cur, ui++;
       sections.push(cur);
     }
     if (!sheetsView) {
@@ -220,6 +227,7 @@ export class Sheets {
     this.count = 1;
     this.breaks = [];
     this.sections = [];
+    this.pageOf = {};
     return true;
   }
 
