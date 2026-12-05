@@ -80,6 +80,7 @@ test('the file menu: recent notes lists the notes; new note starts one', async (
   await expect(page.locator('.panel .row .name').first()).toBeVisible();
   await page.keyboard.press('Escape');
   await fromFiles(page, 'new note');
+  await page.keyboard.press('Enter');
   await expect.poll(() => text(page)).toBe('');
 });
 
@@ -87,6 +88,8 @@ test('the file menu keeps its width as the mouse goes over its entries, the wide
   await type(page, 'a note with a name long enough to be the widest entry in the menu');
   await expect.poll(() => ed(page, (e) => e.dirty)).toBe(false);
   await page.keyboard.press('Control+n');
+  // (the new note's setup: Enter takes the preset chosen)
+  await page.keyboard.press('Enter');
   await button(page, 'files').click();
   const menu = page.locator('.dmenu');
   await expect(menu).toBeVisible();
@@ -101,6 +104,8 @@ test('the file menu keeps its width as the mouse goes over its entries, the wide
 test('in a browser tab, which keeps ctrl+n for a new window, alt+n starts a new note and the menus say so', async ({ page }) => {
   await type(page, 'first');
   await page.keyboard.press('Alt+n');
+  // (the new note's setup: Enter takes the preset chosen)
+  await page.keyboard.press('Enter');
   await expect.poll(() => text(page)).toBe('');
   await type(page, 'second');
   expect(await text(page)).toBe('second');

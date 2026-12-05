@@ -32,6 +32,8 @@ test("the editor's own commands still work: ids on nodes and its classes", async
   // the welcome note's formulas map glyphs back to nodes, and the caret shows while editing
   expect(await page.locator('.math [data-nx]').count()).toBeGreaterThan(10);
   await page.keyboard.press('Control+n');
+  // (the new note's setup: Enter takes the preset chosen)
+  await page.keyboard.press('Enter');
   await page.keyboard.type('$x');
   await expect(page.locator('.math .nx-caret')).toHaveCount(1);
 });

@@ -19,6 +19,7 @@
   import Toolbar from './Toolbar.svelte';
   import PdfProgress from './PdfProgress.svelte';
   import PdfDialog from './PdfDialog.svelte';
+  import NoteSetup from './NoteSetup.svelte';
   import Help from './Help.svelte';
   import Settings from './Settings.svelte';
   import NotesPanel from './NotesPanel.svelte';
@@ -246,6 +247,9 @@
 
   {#if ed.paper.asking}
     <PdfDialog {ed} />
+  {/if}
+  {#if ed.setup}
+    <NoteSetup {ed} />
   {/if}
   {#if ed.paper.pdfMaking}
     <PdfProgress {ed} />

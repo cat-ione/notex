@@ -97,7 +97,7 @@ test('the toolbar’s ☰ shows and hides the explorer, and its files menu lists
   await expect(rows(page)).toHaveText(['Fields', 'Rings']);
   await page.locator('.toolbar .b-files').click();
   const menu = page.locator('.dmenu .opt .name');
-  await expect(menu.first()).toHaveText('new note');
+  await expect(menu.first()).toHaveText('new note…');
   await expect(menu).toContainText(['recent notes…', 'save to a file']);
   await expect(menu.filter({ hasText: /^(Rings|Fields)$/ })).toHaveCount(0);
   await page.keyboard.press('Escape');

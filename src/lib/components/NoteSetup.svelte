@@ -1,0 +1,933 @@
+<script lang="ts">
+  // Setting up a note: a new one (what kind, from a preset, each part changeable), this note's
+  // page setup (\pagesetup), or a copy of it set up another way (\copyas). The presets on the
+  // left; what they set on the right, the common things first and the rest behind "more".
+  // ↑ ↓ choose a preset, typing finds one, Enter makes the note, Esc cancels.
+  import { fly } from 'svelte/transition';
+  import { cubicOut } from 'svelte/easing';
+  import { onMount, tick, untrack } from 'svelte';
+  import type { Editor } from '$lib/editor.svelte';
+  import * as C from '$lib/config';
+  import { allPresets, copySettings, describeSetup, GROUP_NAMES, presetOf } from '$lib/presets';
+  import { FIELD_NAMES, isPaged, sheetGeo } from '$lib/page';
+  import { longDate } from '$lib/templates';
+
+  let { ed }: { ed: Editor } = $props();
+
+  const mode = untrack(() => ed.setup?.mode ?? 'new');
+  const folder = untrack(() => ed.setup?.folder);
+  const G = $derived(ed.globalConfig);
+
+  // ── the presets ──
+  let query = $state('');
+  const all = $derived(allPresets(G));
+  const shown = $derived.by(() => {
+    const ws = query.toLowerCase().split(/\s+/).filter(Boolean);
+    return all.filter((p) => ws.every((w) => `${p.label} ${p.desc} ${GROUP_NAMES[p.group]}`.toLowerCase().includes(w)));
+  });
+  /** The preset chosen (null: none, the note's own setup as it was). */
+  let chosen = $state<string | null>(untrack(() => (mode === 'new' ? (presetOf(ed.globalConfig, ed.globalConfig.newNote.preset) ? ed.globalConfig.newNote.preset : 'blank') : null)));
+
+  // ── what's being set up: the note's own settings, over those for all notes ──
+  let draft = $state<Record<string, unknown>>(untrack(() => (mode === 'new' ? {} : copySettings(ed.doc.settings ?? {}))));
+  /** The preset's text to start with (a new note only). */
+  let text = $state<string | undefined>(undefined);
+  let title = $state('');
+  const eff = $derived(C.forNote(G, draft));
+  const get = (k: C.NoteKey) => C.getPath(eff, k);
+  /** Set one (as all notes have it: not the note's own). */
+  function set(k: C.NoteKey, v: unknown) {
+    draft = C.setPath(draft, k, v === C.getPath(G, k) ? undefined : v);
+    chosenChanged = true;
+  }
+  /** Whether what the preset set has been changed since (it's then "preset, changed"). */
+  let chosenChanged = $state(false);
+
+  /** Details are asked for up front when the title block or a header or footer shows them. */
+  const usesDetails = $derived.by(() => {
+    const p = eff.page;
+    const heads = [...Object.values(p.header), ...Object.values(p.footer)].join(' ');
+    return p.titleBlock !== 'none' || /\{\s*(author|course|instructor|date)\s*\}/.test(heads);
+  });
+
+  function choose(name: string | null) {
+    chosen = name;
+    chosenChanged = false;
+    const p = name ? presetOf(G, name) : null;
+    if (!p) return;
+    // (the details kept: the note's, or those last filled in for a new note, and today's date)
+    const kept = mode === 'new' ? { ...(G.newNote.details ?? {}), date: longDate(new Date()) } : ((draft.details as object) ?? {});
+    const s = copySettings(p.settings) as Record<string, unknown>;
+    draft = s;
+    text = p.text;
+    if (mode !== 'new' && Object.keys(kept).length) draft = { ...draft, details: { ...kept } };
+    if (mode === 'new') {
+      for (const [k, v] of Object.entries(kept)) if (v && C.getPath(draft, `details.${k}`) === undefined) draft = C.setPath(draft, `details.${k}`, v);
+    }
+  }
+  onMount(() => {
+    if (mode === 'new' && chosen) choose(chosen);
+    searchEl?.focus();
+  });
+
+  // ── the page: what it's on ──
+  const kind = $derived(eff.page.size === 'screen' ? 'screen' : eff.page.size === 'canvas' ? 'canvas' : 'paper');
+  function setKind(k: 'screen' | 'canvas' | 'paper') {
+    if (k === 'paper') set('page.size', isPaged(eff.page) ? eff.page.size : lastPaper);
+    else {
+      if (isPaged(eff.page)) lastPaper = eff.page.size as C.Paper;
+      set('page.size', k);
+    }
+  }
+  let lastPaper = $state<C.Paper>(untrack(() => (ed.globalConfig.pdf.paper as C.Paper) ?? 'A4'));
+  const paged = $derived(kind === 'paper');
+
+  let more = $state(false);
+  let noteOpts = $state(false);
+  let ask = $state(untrack(() => ed.globalConfig.newNote.ask));
+
+  // ── a preset of your own ──
+  let naming = $state(false);
+  let presetName = $state('');
+  let nameEl: HTMLInputElement | undefined = $state();
+  let searchEl: HTMLInputElement | undefined = $state();
+  let listEl: HTMLDivElement | undefined = $state();
+  let deleting = $state<string | null>(null);
+
+  async function startNaming() {
+    naming = true;
+    presetName = chosen && !presetOf(G, chosen)?.builtin ? chosen : '';
+    await tick();
+    nameEl?.focus();
+    nameEl?.select();
+  }
+  function savePreset() {
+    const name = presetName.trim();
+    if (!name) return nameEl?.focus();
+    const had = name in G.presets;
+    const p: C.NotePreset = { desc: describeSetup(eff), settings: copySettings(draft), ...(text ? { text } : {}) };
+    // (details are each note's own: not kept in a preset, but the title block that shows them is)
+    delete (p.settings as Record<string, unknown>).details;
+    ed.updateConfig({ presets: { ...G.presets, [name]: p } });
+    naming = false;
+    chosen = name;
+    chosenChanged = false;
+    ed.flash(`${had ? 'updated' : 'saved'} the preset “${name}”`);
+  }
+  function deletePreset(name: string) {
+    if (deleting !== name) return void (deleting = name);
+    const rest = { ...G.presets };
+    delete rest[name];
+    ed.updateConfig({ presets: rest, ...(G.newNote.preset === name ? { newNote: { ...G.newNote, preset: 'blank' } } : {}) });
+    deleting = null;
+    if (chosen === name) chosen = null;
+    ed.flash(`deleted the preset “${name}”`);
+  }
+
+  // ── done ──
+  function close() {
+    ed.setup = null;
+  }
+  async function done() {
+    const settings = Object.keys(draft).length ? copySettings(draft) : undefined;
+    close();
+    if (mode === 'edit') {
+      if (JSON.stringify(settings ?? {}) !== JSON.stringify(ed.doc.settings ?? {})) {
+        ed.setNoteSettings(settings);
+        ed.flash('page setup changed (ctrl+z undoes it)');
+      }
+      return;
+    }
+    if (mode === 'copy') return void (await ed.files.copyAs(settings));
+    // a new note: what was chosen remembered for the next one
+    const d = draft.details as Record<string, string> | undefined;
+    const details = { author: d?.author ?? G.newNote.details?.author ?? '', course: d?.course ?? G.newNote.details?.course ?? '', instructor: d?.instructor ?? G.newNote.details?.instructor ?? '' };
+    ed.updateConfig({ newNote: { ask, preset: chosen ?? G.newNote.preset, details } });
+    // (a date only where something shows it)
+    let s = settings;
+    if (s && !usesDetails && (s.details as Record<string, unknown> | undefined)?.date) s = C.setPath(s, 'details.date', undefined);
+    await ed.files.createNote({ settings: s && Object.keys(s).length ? s : undefined, text, title, folder });
+  }
+
+  // ── keys ──
+  function key(e: KeyboardEvent) {
+    const t = e.target as HTMLElement;
+    const field = t instanceof HTMLInputElement || t instanceof HTMLSelectElement || t instanceof HTMLTextAreaElement;
+    const inSearch = t === searchEl;
+    if (e.key === 'Escape') {
+      if (naming) naming = false;
+      else if (field && !inSearch) t.blur();
+      else if (query) query = '';
+      else close();
+    } else if (e.key === 'Enter' && !e.shiftKey && !(t instanceof HTMLButtonElement)) {
+      if (t === nameEl) savePreset();
+      else if (inSearch && shown.length && !shown.some((p) => p.name === chosen)) choose(shown[0].name);
+      else if (!(t instanceof HTMLSelectElement)) void done();
+      else return;
+    } else if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && (!field || inSearch)) {
+      if (!shown.length) return;
+      const i = shown.findIndex((p) => p.name === chosen);
+      const j = i < 0 ? (e.key === 'ArrowDown' ? 0 : shown.length - 1) : (i + (e.key === 'ArrowDown' ? 1 : shown.length - 1)) % shown.length;
+      choose(shown[j].name);
+      tick().then(() => listEl?.querySelector('.preset.on')?.scrollIntoView({ block: 'nearest' }));
+    } else if (!field && e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      // (a letter finds a preset)
+      searchEl?.focus();
+      return;
+    } else return;
+    e.preventDefault();
+    e.stopPropagation();
+  }
+
+  // ── the preview: the page in small ──
+  const preview = $derived.by(() => {
+    const p = eff.page;
+    const g = sheetGeo(p, 1);
+    if (!g) return null;
+    const k = 120 / Math.max(g.w, g.h);
+    // (how much room the title block takes at the top: a whole page of its own, or a line or two)
+    const th = p.titleBlock === 'none' ? 0 : p.titleBlock === 'page' ? g.h * k : 12;
+    return { th, w: g.w * k, h: g.h * k, top: g.top * k, left: g.left * k, right: g.right * k, bottom: g.bottom * k, cols: g.columns, colW: g.colW * k, gap: g.colGap * k };
+  });
+  const lines = (n: number) => Array.from({ length: n }, (_, i) => i);
+
+  const verb = mode === 'new' ? 'create' : mode === 'edit' ? 'apply' : 'make the copy';
+  const heading = mode === 'new' ? 'new note' : mode === 'edit' ? 'page setup' : 'copy as…';
+  const presetsShownOnce = $derived(
+    shown.reduce<{ group: string; items: typeof shown }[]>((out, p) => {
+      const g = GROUP_NAMES[p.group];
+      if (out.at(-1)?.group === g) out.at(-1)!.items.push(p);
+      else out.push({ group: g, items: [p] });
+      return out;
+    }, []),
+  );
+  const parts = ['left', 'center', 'right'] as const;
+  const PART_NAME = { left: 'left', center: 'middle', right: 'right' };
+  /** The header or footer field last typed in, for a field's chip to go into. */
+  let lastHead: { key: C.NoteKey; el: HTMLInputElement } | null = null;
+  function addField(f: string) {
+    if (!lastHead) return;
+    const { key, el } = lastHead;
+    const v = String(get(key) ?? '');
+    const at = el.selectionStart ?? v.length;
+    set(key, v.slice(0, at) + `{${f}}` + v.slice(el.selectionEnd ?? at));
+    tick().then(() => (el.focus(), el.setSelectionRange(at + f.length + 2, at + f.length + 2)));
+  }
+  const num = (v: string, lo: number, hi: number, fb: number) => {
+    const n = parseFloat(v);
+    return Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : fb;
+  };
+  const fontsWith = (list: string[], v: string) => (list.includes(v) ? list : [...list, v]);
+</script>
+
+<svelte:window onkeydown={key} />
+
+<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+<div class="scrim" onmousedown={(e) => e.target === e.currentTarget && close()}>
+  <div class="panel" role="dialog" aria-modal="true" aria-label={heading} transition:fly={{ y: 8, duration: 180, easing: cubicOut }}>
+    <header>
+      <span class="title">{heading}</span>
+      {#if mode === 'copy'}<span class="sub">a new note with this one’s text and drawings, set up another way</span>{/if}
+    </header>
+    <div class="body">
+      <!-- the presets -->
+      <div class="presets">
+        <input class="search" bind:this={searchEl} bind:value={query} placeholder="find a preset" aria-label="find a preset" spellcheck="false" />
+        <div class="list" bind:this={listEl} role="listbox" aria-label="presets">
+          {#if mode !== 'new'}
+            <button class="preset" class:on={chosen === null} role="option" aria-selected={chosen === null} onclick={() => ((chosen = null), (draft = copySettings(ed.doc.settings ?? {})))}>
+              <span class="label">as it is now</span>
+            </button>
+          {/if}
+          {#each presetsShownOnce as grp (grp.group)}
+            <div class="group">{grp.group}</div>
+            {#each grp.items as p (p.name)}
+              <div class="preset" class:on={chosen === p.name} role="option" tabindex="-1" aria-selected={chosen === p.name} data-preset={p.name} title={p.desc} onclick={() => choose(p.name)}>
+                <span class="label">{p.label}{#if chosen === p.name && chosenChanged}<span class="changed"> · changed</span>{/if}</span>
+                {#if !p.builtin}
+                  <button class="del" class:sure={deleting === p.name} aria-label="delete the preset {p.label}" onclick={(e) => (e.stopPropagation(), deletePreset(p.name))}>{deleting === p.name ? 'delete?' : '×'}</button>
+                {/if}
+              </div>
+            {/each}
+          {/each}
+          {#if !shown.length}<div class="none">no preset has “{query}”</div>{/if}
+        </div>
+      </div>
+
+      <!-- what's set up -->
+      <div class="setup">
+        {#if chosen}<p class="desc">{presetOf(G, chosen)?.desc ?? ''}</p>{/if}
+        <div class="top">
+          <div class="fields">
+            {#if mode === 'new'}
+              <label class="row"><span class="name">title</span><input bind:value={title} placeholder="optional: the note’s first heading" spellcheck="false" /></label>
+            {/if}
+            <div class="row">
+              <span class="name">page</span>
+              <div class="seg" role="radiogroup" aria-label="page">
+                <button role="radio" aria-checked={kind === 'screen'} class:on={kind === 'screen'} onclick={() => setKind('screen')} title="As wide as set, scrolls down. A PDF shrinks it to fit the paper.">fits the screen</button>
+                <button role="radio" aria-checked={kind === 'paper'} class:on={kind === 'paper'} onclick={() => setKind('paper')} title="Laid out on paper as it will print, with margins, headers and page numbers.">paper</button>
+                <button role="radio" aria-checked={kind === 'canvas'} class:on={kind === 'canvas'} onclick={() => setKind('canvas')} title="Endless in every direction: draw anywhere round the text.">endless canvas</button>
+              </div>
+            </div>
+            {#if paged}
+              <div class="row">
+                <span class="name">paper</span>
+                <select aria-label="paper size" value={eff.page.size} onchange={(e) => set('page.size', e.currentTarget.value)}>
+                  {#each C.PAPER_NAMES as s (s)}<option value={s}>{s} ({C.PAPERS[s].w} × {C.PAPERS[s].h} in)</option>{/each}
+                </select>
+                <div class="seg small" role="radiogroup" aria-label="orientation">
+                  <button role="radio" aria-checked={!eff.page.landscape} class:on={!eff.page.landscape} onclick={() => set('page.landscape', false)}>portrait</button>
+                  <button role="radio" aria-checked={eff.page.landscape} class:on={eff.page.landscape} onclick={() => set('page.landscape', true)}>landscape</button>
+                </div>
+              </div>
+              <div class="row">
+                <span class="name">show</span>
+                <div class="seg" role="radiogroup" aria-label="show pages">
+                  <button role="radio" aria-checked={eff.page.view === 'pages'} class:on={eff.page.view === 'pages'} onclick={() => set('page.view', 'pages')} title="Each sheet on its own, with its header and footer.">as sheets</button>
+                  <button role="radio" aria-checked={eff.page.view === 'continuous'} class:on={eff.page.view === 'continuous'} onclick={() => set('page.view', 'continuous')} title="One long page with a line where each sheet starts. (Columns always show as sheets.)">one long page</button>
+                </div>
+              </div>
+            {/if}
+            <div class="row">
+              <span class="name">allow</span>
+              <div class="checks">
+                {#each [['allow.typing', 'typing'], ['allow.drawing', 'drawing'], ['allow.annotations', 'annotations']] as const as [k, l] (k)}
+                  <label class="check"><input type="checkbox" checked={!!get(k)} onchange={(e) => set(k, e.currentTarget.checked)} />{l}</label>
+                {/each}
+              </div>
+            </div>
+            {#if usesDetails}
+              {@render details()}
+            {/if}
+          </div>
+
+          <!-- the page in small -->
+          <div class="preview" aria-hidden="true">
+            {#if kind === 'canvas'}
+              <svg viewBox="0 0 120 120" width="120" height="120">
+                <defs><pattern id="nx-dots" width="10" height="10" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r="0.7" class="dot" /></pattern></defs>
+                <rect width="120" height="120" fill="url(#nx-dots)" />
+                {#each lines(4) as i (i)}<rect x="40" y={46 + i * 7} width={i === 3 ? 22 : 40} height="2.2" class="txt" />{/each}
+                <path d="M12 30 q 10 -14 22 0 t 20 4" class="ink" /><path d="M86 84 l 18 -10 m -18 10 l 6 -12" class="ink" />
+              </svg>
+            {:else if preview}
+              {@const pv = preview}
+              <svg viewBox="-4 -4 {pv.w + 12} {pv.h + 12}" width={pv.w + 12} height={pv.h + 12}>
+                {#if eff.page.view === 'pages' || eff.page.columns > 1}<rect x="5" y="5" width={pv.w} height={pv.h} class="sheet back" />{/if}
+                <rect width={pv.w} height={pv.h} class="sheet" />
+                <rect x={pv.left} y={pv.top} width={pv.w - pv.left - pv.right} height={pv.h - pv.top - pv.bottom} class="margin" />
+                {#if Object.values(eff.page.header).some(Boolean)}<rect x={pv.left} y={pv.top / 2 - 0.8} width={pv.w - pv.left - pv.right} height="1.6" class="head" />{/if}
+                {#if Object.values(eff.page.footer).some(Boolean)}<rect x={pv.w / 2 - 4} y={pv.h - pv.bottom / 2 - 0.8} width="8" height="1.6" class="head" />{/if}
+                {#if eff.page.titleBlock === 'page'}
+                  <rect x={pv.w * 0.3} y={pv.h * 0.32} width={pv.w * 0.4} height="3" class="txt strong" />
+                  <rect x={pv.w * 0.38} y={pv.h * 0.32 + 6} width={pv.w * 0.24} height="1.8" class="txt" />
+                {:else}
+                  {#if pv.th}
+                    {@const cx = eff.page.titleBlock === 'left' ? pv.left : pv.w / 2 - pv.w * 0.18}
+                    <rect x={cx} y={pv.top + 1} width={pv.w * 0.36} height="3" class="txt strong" />
+                    <rect x={eff.page.titleBlock === 'left' ? pv.left : pv.w / 2 - pv.w * 0.12} y={pv.top + 6} width={pv.w * 0.24} height="1.8" class="txt" />
+                  {/if}
+                  {#each lines(pv.cols) as c (c)}
+                    {@const x = pv.left + c * (pv.colW + pv.gap)}
+                    {#each lines(Math.max(0, Math.floor((pv.h - pv.top - pv.bottom - pv.th - 2) / 4.2))) as i (i)}
+                      <rect x={x + (eff.page.indent && i % 5 === 0 ? 2 : 0)} y={pv.top + pv.th + 2 + i * 4.2} width={Math.max(2, (i % 5 === 4 ? 0.6 : 1) * pv.colW - (eff.page.indent && i % 5 === 0 ? 2 : 0))} height="1.4" class="txt" />
+                    {/each}
+                  {/each}
+                {/if}
+              </svg>
+            {:else}
+              <svg viewBox="0 0 120 120" width="120" height="120">
+                <rect x="22" y="4" width="76" height="116" class="sheet open" />
+                {#each lines(12) as i (i)}<rect x="30" y={14 + i * 8} width={i % 4 === 3 ? 34 : 60} height="2" class="txt" />{/each}
+              </svg>
+            {/if}
+            <span class="sum">{describeSetup(eff)}</span>
+          </div>
+        </div>
+
+        <!-- more: the rest of the page's options -->
+        <button class="more" aria-expanded={more} onclick={() => (more = !more)}><span class="chev" class:open={more}>▸</span> more page options <span class="hint">title block, margins, header & footer, columns, numbering</span></button>
+        {#if more}
+          <div class="fields sub">
+            <div class="row">
+              <span class="name">title block</span>
+              <div class="seg" role="radiogroup" aria-label="title block">
+                {#each [['none', 'none'], ['left', 'top left'], ['center', 'centred'], ['page', 'own page']] as const as [v, l] (v)}
+                  <button role="radio" aria-checked={eff.page.titleBlock === v} class:on={eff.page.titleBlock === v} disabled={v === 'page' && !paged} onclick={() => set('page.titleBlock', v)}>{l}</button>
+                {/each}
+              </div>
+            </div>
+            {#if !usesDetails}{@render details()}{/if}
+            {#if paged}
+              <div class="row">
+                <span class="name">margins</span>
+                <div class="margins">
+                  {#each ['top', 'right', 'bottom', 'left'] as const as m (m)}
+                    <label class="mini">{m}<input type="number" step="0.1" min="0" max="3" value={eff.page.margins[m]} onchange={(e) => set(`page.margins.${m}`, num(e.currentTarget.value, 0, 3, eff.page.margins[m]))} /></label>
+                  {/each}
+                  <span class="unit">inches</span>
+                </div>
+              </div>
+              {#each ['header', 'footer'] as const as hf (hf)}
+                <div class="row">
+                  <span class="name">{hf}</span>
+                  <div class="heads">
+                    {#each parts as part (part)}
+                      {@const k = `page.${hf}.${part}` as C.NoteKey}
+                      <input aria-label="{hf} {PART_NAME[part]}" placeholder={PART_NAME[part]} value={String(get(k) ?? '')} spellcheck="false" oninput={(e) => set(k, e.currentTarget.value)} onfocus={(e) => (lastHead = { key: k, el: e.currentTarget })} />
+                    {/each}
+                  </div>
+                </div>
+              {/each}
+              <div class="row">
+                <span class="name"></span>
+                <div class="chips" aria-label="fields">
+                  {#each FIELD_NAMES as f (f)}<button class="chip" onmousedown={(e) => e.preventDefault()} onclick={() => addField(f)} title="put {'{'}{f}{'}'} in the header or footer you were typing in">{'{'}{f}{'}'}</button>{/each}
+                </div>
+              </div>
+              <div class="row">
+                <span class="name">page numbers</span>
+                <div class="seg small" role="radiogroup" aria-label="page numbers">
+                  <button role="radio" aria-checked={eff.page.numberStyle === 'arabic'} class:on={eff.page.numberStyle === 'arabic'} onclick={() => set('page.numberStyle', 'arabic')}>1, 2, 3</button>
+                  <button role="radio" aria-checked={eff.page.numberStyle === 'roman'} class:on={eff.page.numberStyle === 'roman'} onclick={() => set('page.numberStyle', 'roman')}>i, ii, iii</button>
+                </div>
+                <label class="mini">from<input type="number" step="1" min="0" max="999" value={eff.page.numberFrom} onchange={(e) => set('page.numberFrom', Math.round(num(e.currentTarget.value, 0, 999, 1)))} /></label>
+                <label class="check"><input type="checkbox" checked={eff.page.firstHeader} onchange={(e) => set('page.firstHeader', e.currentTarget.checked)} />header and footer on the first page</label>
+              </div>
+              <div class="row">
+                <span class="name">columns</span>
+                <div class="seg small" role="radiogroup" aria-label="columns">
+                  {#each [1, 2, 3, 4] as n (n)}<button role="radio" aria-checked={eff.page.columns === n} class:on={eff.page.columns === n} onclick={() => set('page.columns', n)}>{n}</button>{/each}
+                </div>
+              </div>
+            {/if}
+            <div class="row">
+              <span class="name">text</span>
+              <div class="checks">
+                <label class="check"><input type="checkbox" checked={eff.page.indent} onchange={(e) => set('page.indent', e.currentTarget.checked)} />indent paragraphs</label>
+                {#if paged}<label class="check"><input type="checkbox" checked={eff.page.breakHeadings} onchange={(e) => set('page.breakHeadings', e.currentTarget.checked)} /># headings start a new page</label>{/if}
+                <label class="check"><input type="checkbox" checked={eff.page.figureNumbers} onchange={(e) => set('page.figureNumbers', e.currentTarget.checked)} />number figures</label>
+                <label class="check"><input type="checkbox" checked={eff.headings} onchange={(e) => set('headings', e.currentTarget.checked)} />number headings</label>
+              </div>
+            </div>
+            <div class="row">
+              <span class="name">citations</span>
+              <div class="seg small" role="radiogroup" aria-label="citations">
+                <button role="radio" aria-checked={eff.cites === 'numbers'} class:on={eff.cites === 'numbers'} onclick={() => set('cites', 'numbers')}>[1]</button>
+                <button role="radio" aria-checked={eff.cites === 'author-year'} class:on={eff.cites === 'author-year'} onclick={() => set('cites', 'author-year')}>(Rudin 1976)</button>
+              </div>
+              <span class="name inline">LaTeX class</span>
+              <select aria-label="LaTeX class" value={eff.latexClass} onchange={(e) => set('latexClass', e.currentTarget.value)}>
+                {#each C.LATEX_CLASSES as l (l)}<option value={l}>{l}</option>{/each}
+              </select>
+            </div>
+          </div>
+        {/if}
+
+        <!-- the note's other settings, just for it -->
+        <button class="more" aria-expanded={noteOpts} onclick={() => (noteOpts = !noteOpts)}><span class="chev" class:open={noteOpts}>▸</span> note settings <span class="hint">theme, text size, fonts, typing, numbering, just for this note</span></button>
+        {#if noteOpts}
+          <div class="fields sub">
+            <div class="row">
+              <span class="name">theme</span>
+              <select aria-label="theme" value={eff.theme} onchange={(e) => set('theme', e.currentTarget.value)}>{#each C.allThemes(G) as t (t)}<option value={t}>{t}</option>{/each}</select>
+              <label class="mini">text size<input type="number" min="9" max="32" value={eff.fontSize} onchange={(e) => set('fontSize', Math.round(num(e.currentTarget.value, 9, 32, eff.fontSize)))} /></label>
+              <label class="mini">line spacing<input type="number" step="0.1" min="1" max="3" value={eff.lineHeight} onchange={(e) => set('lineHeight', num(e.currentTarget.value, 1, 3, eff.lineHeight))} /></label>
+              {#if kind !== 'paper'}<label class="mini">page width<input type="number" step="20" min="400" max="2000" value={eff.pageWidth} onchange={(e) => set('pageWidth', Math.round(num(e.currentTarget.value, 400, 2000, eff.pageWidth)))} /></label>{/if}
+            </div>
+            <div class="row">
+              <span class="name">fonts</span>
+              <select aria-label="text font" value={eff.fonts.prose} onchange={(e) => set('fonts.prose', e.currentTarget.value)}>{#each fontsWith(C.FONTS.prose, eff.fonts.prose) as f (f)}<option value={f}>{C.fontName(f)}</option>{/each}</select>
+              <select aria-label="code font" value={eff.fonts.mono} onchange={(e) => set('fonts.mono', e.currentTarget.value)}>{#each fontsWith(C.FONTS.mono, eff.fonts.mono) as f (f)}<option value={f}>{C.fontName(f)}</option>{/each}</select>
+            </div>
+            <div class="row">
+              <span class="name">formulas</span>
+              <div class="seg small" role="radiogroup" aria-label="display formulas">
+                <button role="radio" aria-checked={eff.formulas.align === 'center'} class:on={eff.formulas.align === 'center'} onclick={() => set('formulas.align', 'center')}>centred</button>
+                <button role="radio" aria-checked={eff.formulas.align === 'left'} class:on={eff.formulas.align === 'left'} onclick={() => set('formulas.align', 'left')}>at the left</button>
+              </div>
+              <div class="seg small" role="radiogroup" aria-label="formula numbers">
+                <button role="radio" aria-checked={eff.formulas.numbers === 'right'} class:on={eff.formulas.numbers === 'right'} onclick={() => set('formulas.numbers', 'right')}>numbers right</button>
+                <button role="radio" aria-checked={eff.formulas.numbers === 'left'} class:on={eff.formulas.numbers === 'left'} onclick={() => set('formulas.numbers', 'left')}>numbers left</button>
+              </div>
+            </div>
+            <div class="row">
+              <span class="name">numbering</span>
+              <div class="seg small" role="radiogroup" aria-label="numbering">
+                <button role="radio" aria-checked={eff.numbering === 'through'} class:on={eff.numbering === 'through'} onclick={() => set('numbering', 'through')}>through the note</button>
+                <button role="radio" aria-checked={eff.numbering === 'heading'} class:on={eff.numbering === 'heading'} onclick={() => set('numbering', 'heading')}>within headings</button>
+              </div>
+            </div>
+            <div class="row">
+              <span class="name">typing</span>
+              <div class="checks">
+                {#each [['typing.autoMath', 'detect math in text'], ['typing.pairBrackets', 'close brackets'], ['typing.pairMarkdown', 'close markdown'], ['typing.listShortcuts', 'start lists as you type'], ['typing.latexScripts', 'LaTeX-style ^ and _'], ['highlightCode', 'code colours'], ['sketch.snap', 'snap to the grid'], ['sketch.join', 'snap to shapes']] as const as [k, l] (k)}
+                  <label class="check"><input type="checkbox" checked={!!get(k)} onchange={(e) => set(k, e.currentTarget.checked)} />{l}</label>
+                {/each}
+              </div>
+            </div>
+          </div>
+        {/if}
+
+        {#if mode === 'copy'}
+          <div class="files">
+            <span class="name">or save a copy as a file</span>
+            <button onclick={() => (close(), void ed.files.saveMarkdownCopy())}>markdown</button>
+            <button onclick={() => (close(), void ed.files.saveLatexCopy())}>LaTeX</button>
+            <button onclick={() => (close(), ed.paper.askPdf())}>PDF</button>
+          </div>
+        {/if}
+      </div>
+    </div>
+
+    <div class="actions">
+      {#if naming}
+        <input class="pname" bind:this={nameEl} bind:value={presetName} placeholder="preset name" aria-label="preset name" spellcheck="false" />
+        <button onclick={savePreset}>save preset</button>
+        <button onclick={() => (naming = false)}>cancel</button>
+      {:else}
+        <button onclick={startNaming} title="Keep these choices as a preset of your own, to start notes from">save as preset…</button>
+      {/if}
+      <span class="spacer"></span>
+      {#if mode === 'new'}
+        <label class="check ask" title="Off: ctrl+n makes a note from the preset you used last, without asking (\newfrom still asks)"><input type="checkbox" bind:checked={ask} />ask every time</label>
+      {/if}
+      {#if ed.input === 'keys'}<span class="keys">↑ ↓ preset</span>{/if}
+      <button onclick={close}>cancel{#if ed.input === 'keys'} <kbd>esc</kbd>{/if}</button>
+      <button class="primary" onclick={() => void done()}>{verb}{#if ed.input === 'keys'} <kbd>⏎</kbd>{/if}</button>
+    </div>
+  </div>
+</div>
+
+{#snippet details()}
+  <div class="row">
+    <span class="name">details</span>
+    <div class="details">
+      {#each [['details.author', 'your name'], ['details.course', 'course'], ['details.instructor', 'instructor'], ['details.date', 'date']] as const as [k, l] (k)}
+        <input aria-label={l} placeholder={l} value={String(get(k) ?? '')} spellcheck="false" oninput={(e) => set(k, e.currentTarget.value)} />
+      {/each}
+    </div>
+  </div>
+{/snippet}
+
+<style>
+  .scrim {
+    position: fixed;
+    inset: 0;
+    z-index: 30;
+    display: grid;
+    place-items: center;
+    padding: 16px;
+    background: var(--scrim);
+    font-family: var(--mono);
+    font-size: 12.5px;
+  }
+  .panel {
+    width: min(920px, 100%);
+    max-height: calc(100vh - 32px);
+    display: flex;
+    flex-direction: column;
+    background: var(--panel);
+    color: var(--fg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5);
+    overflow: hidden;
+  }
+  header {
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+    padding: 10px 16px;
+    border-bottom: 1px solid var(--border);
+  }
+  .title {
+    color: var(--accent);
+    font-weight: 700;
+    font-size: 14px;
+  }
+  .sub {
+    color: var(--muted);
+    font-size: 11.5px;
+  }
+  .body {
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: 230px 1fr;
+  }
+  .presets {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    border-right: 1px solid var(--border);
+  }
+  .search {
+    margin: 10px 10px 6px;
+  }
+  .list {
+    flex: 1;
+    overflow-y: auto;
+    padding-bottom: 8px;
+    max-height: min(560px, calc(100vh - 200px));
+  }
+  .group {
+    padding: 8px 14px 3px;
+    color: var(--muted);
+    font-size: 10.5px;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+  }
+  .preset {
+    display: flex;
+    align-items: center;
+    width: 100%;
+    gap: 6px;
+    padding: 5px 14px;
+    border: 0;
+    border-left: 2px solid transparent;
+    border-radius: 0;
+    text-align: left;
+    cursor: pointer;
+    background: none;
+    color: var(--fg);
+    font: inherit;
+  }
+  .preset:hover {
+    background: color-mix(in srgb, var(--sel-bg) 50%, transparent);
+  }
+  .preset.on {
+    background: var(--sel-bg);
+    border-left-color: var(--accent);
+  }
+  .preset .label {
+    flex: 1;
+  }
+  .changed {
+    color: var(--muted);
+  }
+  .del {
+    border: 0;
+    padding: 0 4px;
+    color: var(--muted);
+  }
+  .del.sure {
+    color: var(--accent);
+  }
+  .none {
+    padding: 10px 14px;
+    color: var(--muted);
+  }
+  .setup {
+    min-width: 0;
+    overflow-y: auto;
+    max-height: min(620px, calc(100vh - 140px));
+    padding: 10px 16px 14px;
+  }
+  .desc {
+    margin: 0 0 10px;
+    color: var(--muted);
+    font-size: 11.5px;
+    line-height: 1.5;
+  }
+  .top {
+    display: flex;
+    gap: 16px;
+    align-items: flex-start;
+  }
+  .fields {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .fields.sub {
+    padding: 6px 0 4px 14px;
+  }
+  .row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 8px;
+  }
+  .name {
+    width: 96px;
+    flex: none;
+    color: var(--muted);
+  }
+  .name.inline {
+    width: auto;
+    margin-left: 10px;
+  }
+  .row > input:not([type]) {
+    flex: 1;
+    min-width: 160px;
+  }
+  input:not([type='checkbox']),
+  select {
+    font: inherit;
+    color: var(--fg);
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    padding: 4px 7px;
+    min-height: 28px;
+  }
+  input:focus,
+  select:focus {
+    outline: none;
+    border-color: var(--accent);
+  }
+  input[type='number'] {
+    width: 64px;
+  }
+  .seg {
+    display: inline-flex;
+    flex-wrap: wrap;
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    overflow: hidden;
+  }
+  .seg button {
+    border: 0;
+    border-radius: 0;
+    border-right: 1px solid var(--border);
+    padding: 4px 10px;
+    min-height: 28px;
+    color: var(--muted);
+  }
+  .seg button:last-child {
+    border-right: 0;
+  }
+  .seg button.on {
+    background: var(--sel-bg);
+    color: var(--accent);
+  }
+  .seg button:disabled {
+    opacity: 0.4;
+    cursor: default;
+  }
+  .checks {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 14px;
+  }
+  .check {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    cursor: pointer;
+    min-height: 28px;
+  }
+  .check input {
+    accent-color: var(--accent);
+    width: 15px;
+    height: 15px;
+  }
+  .mini {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    color: var(--muted);
+  }
+  .margins,
+  .heads,
+  .details {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+  }
+  .heads input {
+    flex: 1;
+    min-width: 110px;
+  }
+  .details input {
+    flex: 1 1 140px;
+    min-width: 0;
+  }
+  .unit {
+    color: var(--muted);
+  }
+  .chips {
+    flex: 1;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  .chip {
+    padding: 1px 6px;
+    font-size: 11px;
+    color: var(--muted);
+  }
+  .preview {
+    flex: none;
+    width: 150px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    padding-top: 2px;
+  }
+  .preview svg {
+    max-width: 150px;
+    max-height: 170px;
+    overflow: visible;
+  }
+  .preview .sheet {
+    fill: var(--bg);
+    stroke: var(--border);
+    stroke-width: 0.8;
+  }
+  .preview .sheet.back {
+    opacity: 0.6;
+  }
+  .preview .sheet.open {
+    stroke-dasharray: 2 2;
+  }
+  .preview .margin {
+    fill: none;
+    stroke: color-mix(in srgb, var(--accent) 35%, transparent);
+    stroke-width: 0.5;
+    stroke-dasharray: 1.5 1.5;
+  }
+  .preview .txt {
+    fill: color-mix(in srgb, var(--fg) 30%, transparent);
+  }
+  .preview .txt.strong {
+    fill: color-mix(in srgb, var(--fg) 65%, transparent);
+  }
+  .preview .head {
+    fill: color-mix(in srgb, var(--accent) 55%, transparent);
+  }
+  .preview .dot {
+    fill: color-mix(in srgb, var(--fg) 25%, transparent);
+  }
+  .preview .ink {
+    fill: none;
+    stroke: var(--accent);
+    stroke-width: 1.6;
+    stroke-linecap: round;
+  }
+  .sum {
+    color: var(--muted);
+    font-size: 11px;
+    line-height: 1.4;
+    text-align: center;
+  }
+  .more {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    width: 100%;
+    margin-top: 12px;
+    padding: 6px 0;
+    border: 0;
+    border-top: 1px solid var(--border);
+    border-radius: 0;
+    text-align: left;
+    color: var(--fg);
+  }
+  .more .hint {
+    color: var(--muted);
+    font-size: 11px;
+  }
+  .chev {
+    display: inline-block;
+    color: var(--accent);
+    transition: transform 140ms ease;
+  }
+  .chev.open {
+    transform: rotate(90deg);
+  }
+  .files {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-top: 12px;
+    padding-top: 10px;
+    border-top: 1px solid var(--border);
+  }
+  .files .name {
+    width: auto;
+  }
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 16px;
+    border-top: 1px solid var(--border);
+  }
+  .spacer {
+    flex: 1;
+  }
+  .pname {
+    width: 200px;
+  }
+  .keys {
+    color: var(--muted);
+    font-size: 11px;
+  }
+  .ask {
+    color: var(--muted);
+  }
+  button {
+    font: inherit;
+    color: var(--fg);
+    background: none;
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    padding: 4px 10px;
+    min-height: 28px;
+    cursor: pointer;
+  }
+  button:hover:not(:disabled) {
+    border-color: var(--accent);
+  }
+  .seg button:hover:not(:disabled) {
+    color: var(--fg);
+  }
+  .primary {
+    color: var(--accent);
+    border-color: var(--accent);
+  }
+  kbd {
+    margin-left: 6px;
+    font: inherit;
+    color: var(--muted);
+    font-size: 11px;
+  }
+  /* a narrow window: the presets above what they set */
+  @media (max-width: 680px) {
+    .body {
+      grid-template-columns: 1fr;
+      overflow-y: auto;
+    }
+    .presets {
+      border-right: 0;
+      border-bottom: 1px solid var(--border);
+    }
+    .list {
+      max-height: 180px;
+    }
+    .setup {
+      max-height: none;
+    }
+    .top {
+      flex-direction: column-reverse;
+      align-items: stretch;
+    }
+    .preview {
+      width: auto;
+    }
+    .name {
+      width: 100%;
+    }
+  }
+</style>

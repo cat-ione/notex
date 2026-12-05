@@ -109,8 +109,11 @@ export type Config = {
   cites: 'numbers' | 'author-year';
   /** The LaTeX document class a note is exported with. */
   latexClass: LatexClass;
-  /** New notes: whether the setup dialog opens (else the preset last used, at once), and that preset. */
-  newNote: { ask: boolean; preset: string };
+  /**
+   * New notes: whether the setup dialog opens (else the preset last used, at once), that
+   * preset, and the details last filled in there (your name, course, instructor).
+   */
+  newNote: { ask: boolean; preset: string; details?: { author: string; course: string; instructor: string } };
   /** Your own presets for new notes, by name (see presets.ts). */
   presets: Record<string, NotePreset>;
 };

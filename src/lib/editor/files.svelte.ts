@@ -6,7 +6,9 @@ import * as F from '../files';
 import * as L from '../library';
 import { unzip } from '../zip';
 import { pdfPages, slideBlocks, slidesDoc, type Page } from '../slides';
-import { block, uid, type Doc } from '../model';
+import { block, uid, type Doc, type NoteSettings } from '../model';
+import { settingsOf } from '../format';
+import { copySettings, describeSetup, presetOf } from '../presets';
 import { docToMarkdown } from '../mdfile';
 import { fromTemplate, templateCommand } from '../templates';
 import { titleOf } from '../library';
@@ -401,18 +403,85 @@ export class NoteFiles {
     }
   }
 
-  /** A new note (in the browser, in `folder`: the open note's, unless said). */
-  async newNote(folder = this.ed.file.folder) {
+  /**
+   * A new note (in the browser, in `folder`: the open note's, unless said): what kind of note
+   * asked first (see NoteSetup.svelte), unless the settings say to make one as the last was.
+   */
+  async newNote(folder = this.ed.file.folder, ask = this.ed.globalConfig.newNote.ask) {
+    if (ask) return void (this.ed.setup = { mode: 'new', folder });
+    const c = this.ed.globalConfig;
+    const p = presetOf(c, c.newNote.preset) ?? presetOf(c, 'blank')!;
+    await this.createNote({ settings: copySettings(p.settings), text: p.text, folder });
+  }
+
+  /**
+   * Make a new note: with these settings of its own, and a template's text (its date filled in,
+   * the caret where it says), a title (its first heading), or a whole note to copy.
+   */
+  async createNote(o: { settings?: NoteSettings; text?: string; title?: string; doc?: Doc; name?: string; folder?: string }) {
+    const folder = o.folder ?? this.ed.file.folder;
+    let text = o.text;
+    const title = o.title?.trim();
+    if (title) {
+      // (the title in the template's first heading, where the caret would start; else a heading of its own)
+      if (text && /^#\s+\{\{\s*cursor\s*\}\}/.test(text)) text = text.replace(/\{\{\s*cursor\s*\}\}/, title.replace(/\$/g, '$$$$'));
+      else text = `# ${title}\n\n${text ?? ''}`;
+    }
+    const t = o.doc ? { doc: o.doc, b: 0, o: 0 } : text ? fromTemplate(text) : { doc: { blocks: [block()], arrows: [], marks: [] } as Doc, b: 0, o: 0 };
+    const doc: Doc = { ...t.doc, ...settingsOf(o.settings as NoteSettings | undefined) };
+    if (!doc.settings) delete doc.settings;
+    const name = o.name ?? 'untitled';
+    const place = () => {
+      if (t.b || t.o) this.ed.placeCaret(t.b, t.o);
+      this.ed.touch();
+    };
     // (notes kept by notex: the one being left saved as it is now, and the new one there at
     // once, so what's typed straight after ctrl+n goes into it, not into the note being left)
     if (usesLibrary() && !this.ed.file.path) {
       this.ed.writeBackup();
       const saving = this.ed.dirty ? this.keepInBrowser() : Promise.resolve();
-      this.ed.load({ blocks: [block()], arrows: [], marks: [] }, { path: null, name: 'untitled', id: uid(), folder });
+      this.ed.load(doc, { path: null, name, id: uid(), folder });
+      place();
+      // (a copy: kept at once, as it has something in it)
+      if (o.doc) this.ed.dirty = true;
       return void (await saving);
     }
     if (!(await this.okToReplace())) return;
-    this.ed.load({ blocks: [block()], arrows: [], marks: [] }, { path: null, name: 'untitled', ...(usesLibrary() ? { id: uid(), folder } : {}) });
+    this.ed.load(doc, { path: null, name, ...(usesLibrary() ? { id: uid(), folder } : {}) });
+    if (o.doc) this.ed.dirty = true;
+    place();
+  }
+
+  /** A copy of this note as a new note, with other settings (\copyas: another page, another kind of note). */
+  async copyAs(settings: NoteSettings | undefined) {
+    const snap = structuredClone($state.snapshot(this.ed.doc)) as Doc;
+    delete snap.settings;
+    const base = (this.ed.file.name === 'untitled' ? titleOf(this.ed.doc) || 'note' : this.ed.file.name).replace(/\.\w+$/, '');
+    await this.createNote({ doc: snap, settings, name: `${base} (copy)` });
+    this.ed.flash('a copy of the note, with its new setup');
+  }
+
+  /** \savepreset: this note's setup kept as a preset for new notes, named as the note is (not its text, nor its details). */
+  saveAsPreset() {
+    const name = (this.ed.file.name === 'untitled' ? titleOf(this.ed.doc) : this.ed.file.name).replace(/\.\w+$/, '').trim() || 'mine';
+    const settings = copySettings(this.ed.doc.settings ?? {}) as Record<string, unknown>;
+    delete settings.details;
+    const presets = this.ed.globalConfig.presets;
+    const had = name in presets;
+    this.ed.updateConfig({ presets: { ...presets, [name]: { desc: describeSetup(this.ed.config), settings } } });
+    this.ed.flash(`${had ? 'updated' : 'saved'} the preset “${name}”: new notes can start from it`);
+  }
+
+  /** \latex: a copy of the note saved as a LaTeX file (.tex). */
+  async saveLatexCopy() {
+    const { docToLatex } = await import('../export');
+    const text = docToLatex($state.snapshot(this.ed.doc) as Doc, this.ed.numbering);
+    try {
+      const where = await F.saveTextFile(this.ed.file.name.replace(/\.\w+$/, '') || 'note', text, { ext: 'tex', label: 'LaTeX', mime: 'application/x-tex' });
+      if (where) this.ed.flash(`saved ${F.baseName(where)}`);
+    } catch (e) {
+      this.ed.flash(`couldn't save: ${e}`);
+    }
   }
 
   /** A new note from a template (\newlecture): today's date in it, the caret where the template says. */

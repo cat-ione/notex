@@ -461,6 +461,8 @@ export class Editor {
   drawReturn: { b: number; o: number; mc: MCursor } | null = null;
 
   page: HTMLElement | null = null;
+  /** Setting up a note (NoteSetup.svelte): a new one (in `folder`), this one's setup, or a copy of it with another. */
+  setup = $state<{ mode: 'new' | 'edit' | 'copy'; folder?: string } | null>(null);
 
   prevMode: Mode = 'text';
   pending = '';
@@ -1416,6 +1418,7 @@ export class Editor {
     if (this.ws.explorerFocused) return; // and the notes explorer, when the keys are in it
     if (this.history.open) return; // and the note's history its own
     if (this.paper.asking) return; // and the PDF's choices
+    if (this.setup) return; // and setting up a note
     if (fileKeys[k] && !this.noteEd.note) {
       e.preventDefault();
       fileKeys[k]();
@@ -2598,6 +2601,13 @@ export class Editor {
     this.checkpoint();
     const s = C.setPath(this.doc.settings ?? {}, key, value);
     this.doc.settings = Object.keys(s).length ? s : undefined;
+    this.touch();
+  }
+
+  /** Replace all the note's own settings at once (page setup), one undo step. */
+  setNoteSettings(s: Record<string, unknown> | undefined) {
+    this.checkpoint();
+    this.doc.settings = s && Object.keys(s).length ? s : undefined;
     this.touch();
   }
 

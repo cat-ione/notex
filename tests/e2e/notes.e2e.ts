@@ -123,6 +123,8 @@ test('typing straight after ctrl+n goes into the new note, and the note left is 
   await type(page, 'first draft');
   // (no waiting for the save, or for the new note)
   await page.keyboard.press('Control+n');
+  // (the new note's setup: Enter takes the preset chosen)
+  await page.keyboard.press('Enter');
   await type(page, 'second');
   await expect.poll(() => text(page)).toBe('second');
   await saved(page);
@@ -222,6 +224,7 @@ test('the file menu’s new note starts an empty note', async ({ page }) => {
   await type(page, 'old');
   await saved(page);
   await fromFile(page, 'new note');
+  await page.keyboard.press('Enter');
   await expect.poll(() => text(page)).toBe('');
   await type(page, 'new');
   await saved(page);

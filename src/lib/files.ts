@@ -62,12 +62,16 @@ export async function openNote(): Promise<{ path: string | null; name: string; d
 }
 
 /** Save `text` as a markdown file named after the note (where the user says; the browser downloads it). */
-export async function saveMarkdown(name: string, text: string): Promise<string | null> {
-  const MD = [{ name: 'markdown', extensions: ['md'] }];
+export const saveMarkdown = (name: string, text: string) => saveTextFile(name, text, { ext: 'md', label: 'markdown', mime: 'text/markdown' });
+
+/** A text file of another kind (markdown, LaTeX), saved where asked. Returns where (null: cancelled). */
+export async function saveTextFile(name: string, text: string, kind: { ext: string; label: string; mime: string }): Promise<string | null> {
+  const { ext, label, mime } = kind;
+  const has = (p: string) => p.toLowerCase().endsWith(`.${ext}`) || (ext === 'md' && isMarkdown(p));
   if (isDesktop()) {
-    let path = await (await dialog()).save({ defaultPath: `${name}.md`, filters: MD });
+    let path = await (await dialog()).save({ defaultPath: `${name}.${ext}`, filters: [{ name: label, extensions: [ext] }] });
     if (!path) return null;
-    if (!isMarkdown(path)) path += '.md';
+    if (!has(path)) path += `.${ext}`;
     const { invoke } = await core();
     await invoke('write_note', { path, contents: text });
     return path;
@@ -75,7 +79,7 @@ export async function saveMarkdown(name: string, text: string): Promise<string |
   if (canUseFiles()) {
     let h: FileSystemFileHandle;
     try {
-      h = await pickers().showSaveFilePicker({ types: [{ description: 'markdown', accept: { 'text/markdown': ['.md'] } }], suggestedName: `${name}.md` });
+      h = await pickers().showSaveFilePicker({ types: [{ description: label, accept: { [mime]: [`.${ext}`] } }], suggestedName: `${name}.${ext}` });
     } catch (e) {
       if ((e as DOMException)?.name === 'AbortError') return null;
       throw e;
@@ -85,11 +89,11 @@ export async function saveMarkdown(name: string, text: string): Promise<string |
     await w.close();
     return h.name;
   }
-  const url = URL.createObjectURL(new Blob([text], { type: 'text/markdown' }));
-  const a = Object.assign(document.createElement('a'), { href: url, download: `${name}.md` });
+  const url = URL.createObjectURL(new Blob([text], { type: mime }));
+  const a = Object.assign(document.createElement('a'), { href: url, download: `${name}.${ext}` });
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
-  return `${name}.md`;
+  return `${name}.${ext}`;
 }
 
 export async function readNote(path: string): Promise<Doc> {

@@ -40,6 +40,8 @@ export async function open(page: Page, query = '', { welcome = false } = {}) {
 /** A new empty note, caret in it. */
 export async function fresh(page: Page) {
   await page.keyboard.press('Control+n');
+  // (the new note's setup: Enter takes the preset chosen)
+  await page.keyboard.press('Enter');
   await expect.poll(() => text(page)).toBe('');
 }
 

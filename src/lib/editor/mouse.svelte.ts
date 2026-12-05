@@ -87,7 +87,8 @@ export class PointerInput {
     let bi = 0, bd = Infinity;
     blocks.forEach((el, i) => {
       const r = el.getBoundingClientRect();
-      const d = y < r.top ? r.top - y : y > r.bottom ? y - r.bottom : 0;
+      // (how far across too: in columns, blocks side by side are at the same height)
+      const d = (y < r.top ? r.top - y : y > r.bottom ? y - r.bottom : 0) + (x < r.left ? r.left - x : x > r.right ? x - r.right : 0);
       if (d < bd) (bd = d), (bi = i);
     });
     const items = this.ed.doc.blocks[bi]?.items;

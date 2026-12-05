@@ -452,6 +452,8 @@ test('the notes list finds notes by what they say, shows the line, and opening o
   await type(page, 'first note\nthe Parseval identity holds');
   await saved(page);
   await page.keyboard.press('Control+n');
+  // (the new note's setup: Enter takes the preset chosen)
+  await page.keyboard.press('Enter');
   await type(page, 'second note');
   await saved(page);
   await page.keyboard.press('Control+o');

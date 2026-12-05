@@ -4,7 +4,8 @@
   import { cubicOut } from 'svelte/easing';
   import { mouseMoved } from '$lib/geom';
   import type { Editor } from '$lib/editor.svelte';
-  import { allThemes, configToText, DEFAULT_CONFIG, FONTS, getPath, NOTE_LABEL, noteSubs, openConfigExternally, setPath, showSetting, type NoteKey, type NoteSubs, type SnippetKind } from '$lib/config';
+  import { allThemes, configToText, DEFAULT_CONFIG, FONTS, getPath, LATEX_CLASSES, NOTE_LABEL, noteSubs, openConfigExternally, PAPER_NAMES, setPath, showSetting, type NoteKey, type NoteSubs, type SnippetKind } from '$lib/config';
+  import { describeSetup } from '$lib/presets';
   import { SUB_GROUPS } from '$lib/math/defs';
   import { isDesktop } from '$lib/files';
   import { ringOf, ringOptions, DEFAULT_RINGS, RING_CONTEXTS, RING_ITEMS, type RingContext, type RingId } from '$lib/sketch/ring';
@@ -13,11 +14,12 @@
   let { ed }: { ed: Editor } = $props();
 
   /** A row: a setting to change (←→), or something to open (⏎); `own`: the note sets it itself (`reset`: then follows all notes). */
-  type Row = { label: string; tip: string; cat: Cat; value?: () => string; change?: (dir: 1 | -1) => void; act?: () => void; hint?: string | (() => string); own?: () => boolean; reset?: () => void };
+  type Row = { label: string; tip: string; cat: Cat; value?: () => string; change?: (dir: 1 | -1) => void; act?: () => void; hint?: string | (() => string); own?: () => boolean; reset?: () => void; noteOnly?: boolean };
 
   /** The categories in the sidebar, in order. */
   const CATS = [
     { id: 'look', name: 'appearance' },
+    { id: 'page', name: 'page & layout' },
     { id: 'typing', name: 'typing' },
     { id: 'math', name: 'math' },
     { id: 'numbers', name: 'numbering' },
@@ -93,6 +95,29 @@
     { note: toggle('highlightCode', 'look', 'Colour code blocks by their language: ```py, ```js, ```cpp, ```julia, ```r, ```matlab and more. A theme sets the colours (--code-kw, --code-str, …).') },
     flag('caret blinks', 'look', 'On: the caret blinks while it rests. Off: it stays solid.', 'ui.caretBlink'),
     flag('animations', 'look', 'On: menus, panels and drawings slide and fade in. Off: everything appears at once (the system’s "reduce motion" does this too).', 'ui.motion'),
+    // page & layout
+    {
+      label: 'page setup…',
+      cat: 'page',
+      tip: 'Paper size, margins, header and footer, columns, the title block, and whether this note allows typing, drawing and annotations, all in one place, with a preview. Also \\pagesetup.',
+      act: () => ((ed.showSettings = false), (ed.setup = { mode: 'edit' })),
+      hint: () => describeSetup(ed.config),
+      noteOnly: true,
+    },
+    { note: { key: 'page.size', cat: 'page', tip: 'Fits the screen: as wide as set, scrolling down (a PDF shrinks it to fit). Paper: laid out on that paper as it will print. Endless canvas: draw anywhere round the text.', step: (v, d) => cycle(['screen', 'canvas', ...PAPER_NAMES], v, d) } },
+    { note: { key: 'page.landscape', cat: 'page', tip: 'On paper: the sheet upright, or on its side.', step: (v) => !v } },
+    { note: { key: 'page.view', cat: 'page', tip: 'On paper: each sheet on its own with its header and footer, or one long page with a line where each sheet starts.', step: (v) => (v === 'pages' ? 'continuous' : 'pages') } },
+    { note: { key: 'page.columns', cat: 'page', tip: 'On paper: the text in up to four columns, filling each before the next (the title goes across them).', step: (v, d) => clamp(v + d, 1, 4) } },
+    { note: { key: 'page.titleBlock', cat: 'page', tip: 'The first # heading as the title, with the details (author, course, instructor, date) at the top left as in an essay, centred under it, or on a page of its own. Set the details in page setup.', step: (v, d) => cycle(['none', 'left', 'center', 'page'], v, d) } },
+    { note: toggle('page.indent', 'page', 'A paragraph after a paragraph starts indented, as in books and many papers.') },
+    { note: toggle('page.breakHeadings', 'page', 'On paper: each # heading starts a new page, for chapters (and index cards).') },
+    { note: toggle('page.figureNumbers', 'page', 'Pictures with a caption are numbered: Figure 1, Figure 2.') },
+    { note: toggle('allow.typing', 'page', 'Off: keys that would change the text do nothing, for a note just to draw on.') },
+    { note: toggle('allow.drawing', 'page', 'Off: the pen and fingers don’t draw on this note, and the drawing tools stay closed.') },
+    { note: toggle('allow.annotations', 'page', 'Off: no arrows, circles, boxes or other shapes on the text.') },
+    { note: { key: 'cites', cat: 'page', tip: 'Citations shown as numbers, [1], or by author and year, (Rudin 1976).', step: (v) => (v === 'numbers' ? 'author-year' : 'numbers') } },
+    { note: { key: 'latexClass', cat: 'page', tip: 'The LaTeX document class the note is exported with: article, report (chapters), amsart, IEEEtran (two columns) or acmart.', step: (v, d) => cycle(LATEX_CLASSES, v, d) } },
+    flag('ask when making a note', 'page', 'On: a new note (ctrl+n) first asks what kind of note it is, with presets to start from. Off: it starts at once as the last one did (\\newfrom still asks).', 'newNote.ask'),
     // typing
     { note: toggle('typing.autoMath', 'typing', 'Typing ^ or _ right after a word in text, like x^2 or a_n, turns it into math without typing $ first.') },
     { note: toggle('typing.pairBrackets', 'typing', 'Typing ( [ { or " adds the closing one after the caret. Typing the closing one steps over it, and Backspace between an empty pair removes both. With text selected, the brackets go around it.') },
@@ -166,7 +191,7 @@
   ];
 
   // the app: every setting; a note's as set for all notes (a note may set its own)
-  const appRows: Row[] = ENTRIES.map((e): Row =>
+  const appRows: Row[] = ENTRIES.filter((e) => !('noteOnly' in e && e.noteOnly)).map((e): Row =>
     'note' in e
       ? {
           label: NOTE_LABEL[e.note.key],
@@ -197,7 +222,9 @@
         ]
       : 'subs' in e
         ? [subsRow(true)]
-        : [],
+        : e.noteOnly
+          ? [e]
+          : [],
   );
   const TABS = [
     { id: 'app', name: 'app', rows: appRows },

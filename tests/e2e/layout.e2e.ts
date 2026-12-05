@@ -210,6 +210,8 @@ test('enter in a line with notes under it makes room for them at once, not some 
 test('a heading’s #s and its fold mark never overlap, the window wide or narrow; with room, the #s hang in the margin', async ({ page }) => {
   await open(page, '', { welcome: true });
   await page.keyboard.press('Control+n');
+  // (the new note's setup: Enter takes the preset chosen)
+  await page.keyboard.press('Enter');
   await page.keyboard.type('# Compactness');
   await page.keyboard.press('Enter');
   await page.keyboard.type('A set is compact when every open cover has a finite subcover.');

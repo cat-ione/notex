@@ -63,14 +63,17 @@ export class Menus {
     const desk = !usesLibrary(), f = this.ed.files, ws = this.ed.ws;
     const browser = (...as: DrawingAction[]) => (desk ? [] : as);
     return [
-      { name: 'new', desc: 'new note', keys: F.newNoteKeys(), run: () => void f.newNote() },
+      { name: 'new', desc: 'new note…', keys: F.newNoteKeys(), run: () => void f.newNote() },
       ...browser({ name: 'newfolder', desc: 'new folder', keys: [''], run: () => ws.newFolder() }),
       { name: 'open', desc: desk ? 'open…' : 'recent notes…', keys: ['C-o'], run: () => void f.openNote() },
       ...browser({ name: 'openfile', desc: 'open a file…', keys: [''], run: () => void f.openFromDisk() }),
       { name: 'save', desc: desk ? 'save' : 'save to a file', keys: ['C-s'], run: () => void f.saveNote(), sep: true },
       { name: 'saveas', desc: 'save as…', keys: ['C-S-s'], run: () => void f.saveNoteAs() },
+      { name: 'copyas', desc: 'copy as…', keys: ['\\copyas'], run: () => (this.ed.setup = { mode: 'copy' }) },
       { name: 'markdown', desc: 'save as markdown…', keys: ['\\markdown'], run: () => void f.saveMarkdownCopy() },
+      { name: 'latex', desc: 'save as LaTeX…', keys: ['\\latex'], run: () => void f.saveLatexCopy() },
       { name: 'pdf', desc: 'save as a PDF…', keys: ['C-p'], run: () => this.ed.paper.askPdf() },
+      { name: 'pagesetup', desc: 'page setup…', keys: ['\\pagesetup'], run: () => (this.ed.setup = { mode: 'edit' }) },
       ...(vault.canPick() ? [{ name: 'notesfolder', desc: vault.on ? `notes folder: ${vault.name}…` : 'notes folder…', keys: ['\\notesfolder'], run: () => void f.chooseFolder(), sep: true as const }] : []),
       ...browser({ name: 'import', desc: 'import notes…', keys: ['\\importnotes'], run: () => void f.importNotes(), ...(vault.canPick() ? {} : { sep: true as const }) }),
       { name: 'history', desc: 'note history…', keys: ['\\history'], run: () => void this.ed.history.show(), ...(desk ? { sep: true as const } : {}) },

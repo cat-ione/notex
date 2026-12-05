@@ -327,6 +327,14 @@ export class Paper {
           if (target) links.push({ ...rel(boxes[i]!.r), to: rel(target.getBoundingClientRect()).y });
         });
       });
+      // each sheet's header and footer, and the title's details
+      for (const el of page.querySelectorAll<HTMLElement>('.pagehead > span, .tdetails > div')) {
+        // (where its words are: a part of the header is as wide as its third of it)
+        const rg = document.createRange();
+        rg.selectNodeContents(el);
+        const r = rg.getBoundingClientRect();
+        if (el.textContent?.trim() && r.width) runs.push({ ...rel(r), size: size(el), text: el.textContent.trim() });
+      }
       // the notes on drawings, as they're written
       for (const el of page.querySelectorAll<HTMLElement>('.dlabel[data-id]')) {
         const d = this.ed.mouse.drawing(el.dataset.id!);
