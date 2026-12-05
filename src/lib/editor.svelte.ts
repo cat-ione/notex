@@ -1508,6 +1508,12 @@ export class Editor {
       this.setZoom(k === 'C-0' ? 1 : this.zoom * (k === 'C--' ? 1 / 1.1 : 1.1));
       return;
     }
+    // typing off in this note (page setup): keys that would change the text don't
+    if ((this.mode === 'text' || this.mode === 'math') && !this.noteEd.note && !this.menus.menu && !this.config.allow.typing && k !== '\\' &&/^(.|(C-|S-|A-|C-S-)?(Backspace|Delete|Enter|Tab)|A-(S-)?(Up|Down))$/.test(k)) {
+      e.preventDefault();
+      this.allowed('typing');
+      return;
+    }
     const was = this.b;
     const inText = () => !this.menus.menu && this.mode === 'text' && !this.noteEd.note;
     // an edit over a selection touching a table: the selection goes first (see clearCells), then
@@ -2573,6 +2579,16 @@ export class Editor {
 
   /** Each numbered heading's number, 2.1, when the note numbers its headings (none with {-}). */
   headingNums = $derived(this.config.headings ? headingNumbers(this.doc.blocks) : new Map<Id, string>());
+
+  /**
+   * Whether this note allows typing in it, drawing on it or annotating it (page setup can turn
+   * each off); when it doesn't, said so (unless `quiet`).
+   */
+  allowed(what: 'typing' | 'drawing' | 'annotations', quiet = false): boolean {
+    if (this.config.allow[what]) return true;
+    if (!quiet) this.flash(`${what} is off in this note: turn it on in page setup (\\pagesetup)`);
+    return false;
+  }
 
   /**
    * Set one of the note's own settings (a dotted path, one of C.NOTE_KEYS), undone as an edit;

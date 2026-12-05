@@ -458,6 +458,7 @@ export class Sketcher {
 
   /** Start drawing on a target (the note, or a diagram block). */
   enter(t: Target, o: { auto?: boolean; tool?: Tool } = {}) {
+    if (!this.ed.allowed('drawing')) return;
     const same = this.on && JSON.stringify(this.on) === JSON.stringify(t);
     if (!same) this.sel = [];
     this.on = t;
@@ -542,6 +543,8 @@ export class Sketcher {
     const type = e.pointerType;
     this.eraserButton(e);
     if (type === 'pen') this.sawPen();
+    // (drawing off in this note: a pen or finger works as a mouse)
+    if (!this.on && !ed.config.allow.drawing) return false;
     // a palm while the pen is near or drawing
     if (type === 'touch' && (this.penNear || performance.now() - this.lastPen < 600 || this.g?.k === 'draw' && this.g.pen)) return !!this.on || this.penSeen;
     if (this.g && e.pointerId !== this.g.id) {

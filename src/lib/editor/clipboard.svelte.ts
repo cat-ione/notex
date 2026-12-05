@@ -80,7 +80,7 @@ export class Clipboard {
     // (tables paste back from their markdown)
     const rows = cs || blocks.some((_, i) => this.ed.doc.blocks[r.s.b + i]?.kind === 'tr');
     this.clip = rows ? null : { text, blocks: $state.snapshot(blocks) as Item[][] };
-    if (cut) {
+    if (cut && this.ed.allowed('typing')) {
       this.ed.checkpoint();
       this.ed.deleteSelection();
     }
@@ -95,6 +95,7 @@ export class Clipboard {
     if (this.ed.mode === 'sketch') return void (this.ed.sketch.paste(text), this.ed.touch());
     // (into the palette's query, on one line)
     if (this.ed.mode === 'palette') return void this.ed.commands.queryType(text.replace(/\s*\r?\n\s*/g, ' ').trim());
+    if (!this.ed.noteEd.note && !this.ed.allowed('typing')) return;
     // an image (a screenshot, one copied from a page): as an image
     const files = [...(e.clipboardData?.files ?? [])].filter((f) => f.type.startsWith('image/'));
     if (files.length && !this.ed.noteEd.note && this.ed.mode !== 'math') return void this.insertImages(files);
@@ -171,7 +172,7 @@ export class Clipboard {
         this.ed.flash("couldn't read that image");
       }
     }
-    if (!got.length || this.ed.noteEd.note) return;
+    if (!got.length || this.ed.noteEd.note || !this.ed.allowed('typing')) return;
     this.ed.withFrame(() => {
       if (this.ed.mode === 'math') this.ed.exitMath(true);
       if (this.ed.mode !== 'text') this.ed.setMode('text');

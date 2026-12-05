@@ -144,6 +144,7 @@ export class Drawings {
   }
 
   startArrow() {
+    if (!this.ed.allowed('annotations')) return;
     this.noteDrawReturn();
     const sel = this.drawTarget();
     this.ed.anchor = null;
@@ -164,6 +165,7 @@ export class Drawings {
 
   /** Draw a shape around the selection, or choose what to draw it around. */
   startMark(kind: MarkKind) {
+    if (!this.ed.allowed('annotations')) return;
     this.noteDrawReturn();
     const sel = this.drawTarget();
     this.ed.anchor = null;
@@ -174,7 +176,7 @@ export class Drawings {
   }
 
   private addMark(kind: MarkKind, at: Id[]) {
-    if (!at.length) return;
+    if (!at.length || !this.ed.allowed('annotations')) return;
     this.ed.checkpoint();
     const m: Mark = { id: uid(), kind, at, dash: false, label: '' };
     this.ed.lastMarkKind = kind;
@@ -480,6 +482,7 @@ export class Drawings {
       this.ed.flash("an arrow can't start and end on the same thing");
       return;
     }
+    if (!this.ed.allowed('annotations')) return void ((this.ed.pick = null), this.ed.setMode('text'));
     this.ed.checkpoint();
     const a: Arrow = { id: uid(), from, to, bend: defaultBend(fr, tr), head: 'end', dash: false, boxed: false, label: '' };
     this.ed.doc.arrows.push(a);
