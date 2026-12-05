@@ -54,8 +54,8 @@
     : ed.noteEd.note?.plot ? HINTS.plot
     : ed.noteEd.note && ed.mode === 'text' ? HINTS[ed.noteEd.note.shape ? 'shape' : 'label']
     : ed.mode === 'sketch' && ed.sketch.sel.length === 1 && ed.sketch.selected[0]?.k === 'plot' && ed.sketch.selected[0].label?.trim() ? (isPlot3d(ed.sketch.selected[0].label) ? TURN : PAN)
-    : ed.mode === 'text' && !ed.config.allow.typing ? `typing is off in this note${ed.config.allow.drawing ? ' · draw with the pen or ctrl+shift+d' : ''} · \\pagesetup changes it`
-    : ed.mode === 'text' && ed.sheets.canvas && ed.input === 'mouse' ? 'an endless canvas: draw anywhere · middle-drag or shift+wheel to move about · right-click for more'
+    : ed.mode === 'text' && !ed.config.allow.typing ? `typing is turned off for this note${ed.config.allow.drawing ? ' · draw with the pen or ctrl+shift+d' : ''} · \\pagesetup changes it`
+    : ed.mode === 'text' && ed.sheets.canvas && ed.input === 'mouse' ? 'infinite canvas · draw anywhere · middle-drag or shift+wheel to move about · right-click for more'
     // (no alt+drag to tell of in a note without annotations)
     : ed.input === 'mouse' && ed.mode === 'text' && !ed.config.allow.annotations ? 'right-click for more'
     : ed.input === 'mouse' && MOUSE[ed.mode] ? MOUSE[ed.mode]

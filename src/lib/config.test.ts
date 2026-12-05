@@ -92,7 +92,7 @@ describe('the newer settings', () => {
   it('in words', () => {
     expect(showSetting('lineHeight', 2.2)).toBe('2.2×');
     expect(showMargin(1)).toBe('1 in (2.5 cm)');
-    expect(showSetting('formulas.align', 'left')).toBe('at the left');
+    expect(showSetting('formulas.align', 'left')).toBe('left-aligned');
     expect(showSetting('fonts.prose', '"Iowan Old Style", serif')).toBe('Iowan Old Style');
     expect(fontName('')).toBe('theme default');
   });

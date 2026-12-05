@@ -134,7 +134,7 @@
     if (mode === 'edit') {
       if (JSON.stringify(settings ?? {}) !== JSON.stringify(ed.doc.settings ?? {})) {
         ed.setNoteSettings(settings);
-        ed.flash('page setup changed (ctrl+z undoes it)');
+        ed.flash('page setup updated (ctrl+z to undo)');
       }
       return;
     }
@@ -193,7 +193,7 @@
   });
   const lines = (n: number) => Array.from({ length: n }, (_, i) => i);
 
-  const verb = mode === 'new' ? 'create' : mode === 'edit' ? 'apply' : 'make the copy';
+  const verb = mode === 'new' ? 'create' : mode === 'edit' ? 'apply' : 'create copy';
   const heading = mode === 'new' ? 'new note' : mode === 'edit' ? 'page setup' : 'copy as…';
   const presetsShownOnce = $derived(
     shown.reduce<{ group: string; items: typeof shown }[]>((out, p) => {
@@ -203,8 +203,17 @@
       return out;
     }, []),
   );
+  /** What turning each tool off does, shown when hovered. */
+  const ALLOW_TIPS: Record<C.AllowKey, string> = {
+    typing: 'When this is off, the text can’t be changed. For a note that’s only for drawing.',
+    drawing: 'When this is off, the pen and touch don’t draw on the note. Diagrams and graphs can still be drawn in.',
+    annotations: 'Arrows, circles, boxes and labels on the text.',
+    links: 'Links to other notes with [[ ]], and the list of notes that link here.',
+    checklists: 'Checkboxes that you can tick, made by typing [ ].',
+    pdfpages: 'PDF pages, such as lecture slides, put into the note to write on.',
+  };
   const parts = ['left', 'center', 'right'] as const;
-  const PART_NAME = { left: 'left', center: 'middle', right: 'right' };
+  const PART_NAME = { left: 'left', center: 'centre', right: 'right' };
   /** The header or footer field last typed in, for a field's chip to go into. */
   let lastHead: { key: C.NoteKey; el: HTMLInputElement } | null = null;
   function addField(f: string) {
@@ -229,30 +238,30 @@
   <div class="panel" role="dialog" aria-modal="true" aria-label={heading} in:fly={{ y: 8, duration: 180, easing: cubicOut }}>
     <header>
       <span class="title">{heading}</span>
-      {#if mode === 'copy'}<span class="sub">a new note with this one’s text and drawings, set up another way</span>{/if}
+      {#if mode === 'copy'}<span class="sub">A new note with the same text and drawings and a different setup.</span>{/if}
     </header>
     <div class="body">
       <!-- the presets -->
       <div class="presets">
-        <input class="search" bind:this={searchEl} bind:value={query} placeholder="find a preset" aria-label="find a preset" spellcheck="false" />
+        <input class="search" bind:this={searchEl} bind:value={query} placeholder="search presets" aria-label="search presets" spellcheck="false" />
         <div class="list" bind:this={listEl} role="listbox" aria-label="presets">
           {#if mode !== 'new'}
             <button class="preset" class:on={chosen === null} role="option" aria-selected={chosen === null} onclick={() => ((chosen = null), (draft = copySettings(ed.doc.settings ?? {})))}>
-              <span class="label">as it is now</span>
+              <span class="label">current setup</span>
             </button>
           {/if}
           {#each presetsShownOnce as grp (grp.group)}
             <div class="group">{grp.group}</div>
             {#each grp.items as p (p.name)}
               <div class="preset" class:on={chosen === p.name} role="option" tabindex="-1" aria-selected={chosen === p.name} data-preset={p.name} title={p.desc} onclick={() => choose(p.name)}>
-                <span class="label">{p.label}{#if chosen === p.name && chosenChanged}<span class="changed"> · changed</span>{/if}</span>
+                <span class="label">{p.label}{#if chosen === p.name && chosenChanged}<span class="changed"> (modified)</span>{/if}</span>
                 {#if !p.builtin}
                   <button class="del" class:sure={deleting === p.name} aria-label="delete the preset {p.label}" onclick={(e) => (e.stopPropagation(), deletePreset(p.name))}>{deleting === p.name ? 'delete?' : '×'}</button>
                 {/if}
               </div>
             {/each}
           {/each}
-          {#if !shown.length}<div class="none">no preset has “{query}”</div>{/if}
+          {#if !shown.length}<div class="none">no presets match “{query}”</div>{/if}
         </div>
       </div>
 
@@ -262,20 +271,20 @@
         <div class="top">
           <div class="fields">
             {#if mode === 'new'}
-              <label class="row"><span class="name">title</span><input bind:value={title} placeholder="optional: the note’s first heading" spellcheck="false" /></label>
+              <label class="row"><span class="name">title</span><input bind:value={title} placeholder="optional" title="Becomes the note’s first heading." spellcheck="false" /></label>
             {/if}
             <div class="row">
-              <span class="name">page</span>
-              <div class="seg" role="radiogroup" aria-label="page">
-                <button role="radio" aria-checked={kind === 'screen'} class:on={kind === 'screen'} onclick={() => setKind('screen')} title="As wide as set, scrolls down. A PDF shrinks it to fit the paper.">fits the screen</button>
-                <button role="radio" aria-checked={kind === 'paper'} class:on={kind === 'paper'} onclick={() => setKind('paper')} title="Laid out on paper as it will print, with margins, headers and page numbers.">paper</button>
-                <button role="radio" aria-checked={kind === 'canvas'} class:on={kind === 'canvas'} onclick={() => setKind('canvas')} title="Endless in every direction: draw anywhere round the text.">endless canvas</button>
+              <span class="name">layout</span>
+              <div class="seg" role="radiogroup" aria-label="layout">
+                <button role="radio" aria-checked={kind === 'screen'} class:on={kind === 'screen'} onclick={() => setKind('screen')} title="No page breaks. The text fills the window and scrolls down, and a PDF scales it to fit the page.">pageless</button>
+                <button role="radio" aria-checked={kind === 'paper'} class:on={kind === 'paper'} onclick={() => setKind('paper')} title="Laid out on pages as it will print, with margins, a header and footer, and page numbers.">pages</button>
+                <button role="radio" aria-checked={kind === 'canvas'} class:on={kind === 'canvas'} onclick={() => setKind('canvas')} title="A canvas with no edges. Draw anywhere around the text.">infinite canvas</button>
               </div>
             </div>
             {#if paged}
               <div class="row">
-                <span class="name">paper</span>
-                <select aria-label="paper size" value={eff.page.size} onchange={(e) => set('page.size', e.currentTarget.value)}>
+                <span class="name">page size</span>
+                <select aria-label="page size" value={eff.page.size} onchange={(e) => set('page.size', e.currentTarget.value)}>
                   {#each C.PAPER_NAMES as s (s)}<option value={s}>{s} ({C.PAPERS[s].w} × {C.PAPERS[s].h} in)</option>{/each}
                 </select>
                 <div class="seg small" role="radiogroup" aria-label="orientation">
@@ -284,18 +293,18 @@
                 </div>
               </div>
               <div class="row">
-                <span class="name">show</span>
-                <div class="seg" role="radiogroup" aria-label="show pages">
-                  <button role="radio" aria-checked={eff.page.view === 'pages'} class:on={eff.page.view === 'pages'} onclick={() => set('page.view', 'pages')} title="Each sheet on its own, with its header and footer.">as sheets</button>
-                  <button role="radio" aria-checked={eff.page.view === 'continuous'} class:on={eff.page.view === 'continuous'} onclick={() => set('page.view', 'continuous')} title="One long page with a line where each sheet starts. (Columns always show as sheets.)">one long page</button>
+                <span class="name">view</span>
+                <div class="seg" role="radiogroup" aria-label="view">
+                  <button role="radio" aria-checked={eff.page.view === 'pages'} class:on={eff.page.view === 'pages'} onclick={() => set('page.view', 'pages')} title="Each page shown separately, with its header and footer.">separate pages</button>
+                  <button role="radio" aria-checked={eff.page.view === 'continuous'} class:on={eff.page.view === 'continuous'} onclick={() => set('page.view', 'continuous')} title="One continuous page, with a line at each page break. Columns are always shown as separate pages.">continuous</button>
                 </div>
               </div>
             {/if}
             <div class="row">
-              <span class="name">allow</span>
+              <span class="name">tools</span>
               <div class="checks">
                 {#each C.ALLOW_KEYS as a (a.key)}
-                  <label class="check"><input type="checkbox" checked={!!get(`allow.${a.key}`)} onchange={(e) => set(`allow.${a.key}`, e.currentTarget.checked)} />{a.label}</label>
+                  <label class="check" title={ALLOW_TIPS[a.key]}><input type="checkbox" checked={!!get(`allow.${a.key}`)} onchange={(e) => set(`allow.${a.key}`, e.currentTarget.checked)} />{a.label}</label>
                 {/each}
               </div>
             </div>
@@ -349,13 +358,13 @@
         </div>
 
         <!-- more: the rest of the page's options -->
-        <button class="more" aria-expanded={more} onclick={() => (more = !more)}><span class="chev" class:open={more}>▸</span> more page options <span class="hint">title block, margins, header & footer, columns, numbering</span></button>
+        <button class="more" aria-expanded={more} onclick={() => (more = !more)}><span class="chev" class:open={more}>▸</span> more page settings <span class="hint">title, margins, header and footer, columns, numbering</span></button>
         {#if more}
           <div class="fields sub">
             <div class="row">
-              <span class="name">title block</span>
-              <div class="seg" role="radiogroup" aria-label="title block">
-                {#each [['none', 'none'], ['left', 'top left'], ['center', 'centred'], ['page', 'own page']] as const as [v, l] (v)}
+              <span class="name">title</span>
+              <div class="seg" role="radiogroup" aria-label="title placement">
+                {#each [['none', 'none'], ['left', 'top left'], ['center', 'centred'], ['page', 'title page']] as const as [v, l] (v)}
                   <button role="radio" aria-checked={eff.page.titleBlock === v} class:on={eff.page.titleBlock === v} disabled={v === 'page' && !paged} onclick={() => set('page.titleBlock', v)}>{l}</button>
                 {/each}
               </div>
@@ -368,7 +377,7 @@
                   {#each ['top', 'right', 'bottom', 'left'] as const as m (m)}
                     <label class="mini">{m}<input type="number" step="0.1" min="0" max="3" value={eff.page.margins[m]} onchange={(e) => set(`page.margins.${m}`, num(e.currentTarget.value, 0, 3, eff.page.margins[m]))} /></label>
                   {/each}
-                  <span class="unit">inches</span>
+                  <span class="unit">in</span>
                 </div>
               </div>
               {#each ['header', 'footer'] as const as hf (hf)}
@@ -383,9 +392,9 @@
                 </div>
               {/each}
               <div class="row">
-                <span class="name"></span>
+                <span class="name">insert</span>
                 <div class="chips" aria-label="fields">
-                  {#each FIELD_NAMES as f (f)}<button class="chip" onmousedown={(e) => e.preventDefault()} onclick={() => addField(f)} title="put {'{'}{f}{'}'} in the header or footer you were typing in">{'{'}{f}{'}'}</button>{/each}
+                  {#each FIELD_NAMES as f (f)}<button class="chip" onmousedown={(e) => e.preventDefault()} onclick={() => addField(f)} title="Insert {'{'}{f}{'}'} into the header or footer you last typed in.">{'{'}{f}{'}'}</button>{/each}
                 </div>
               </div>
               <div class="row">
@@ -394,8 +403,8 @@
                   <button role="radio" aria-checked={eff.page.numberStyle === 'arabic'} class:on={eff.page.numberStyle === 'arabic'} onclick={() => set('page.numberStyle', 'arabic')}>1, 2, 3</button>
                   <button role="radio" aria-checked={eff.page.numberStyle === 'roman'} class:on={eff.page.numberStyle === 'roman'} onclick={() => set('page.numberStyle', 'roman')}>i, ii, iii</button>
                 </div>
-                <label class="mini">from<input type="number" step="1" min="0" max="999" value={eff.page.numberFrom} onchange={(e) => set('page.numberFrom', Math.round(num(e.currentTarget.value, 0, 999, 1)))} /></label>
-                <label class="check"><input type="checkbox" checked={eff.page.firstHeader} onchange={(e) => set('page.firstHeader', e.currentTarget.checked)} />header and footer on the first page</label>
+                <label class="mini">start at<input type="number" step="1" min="0" max="999" value={eff.page.numberFrom} onchange={(e) => set('page.numberFrom', Math.round(num(e.currentTarget.value, 0, 999, 1)))} /></label>
+                <label class="check"><input type="checkbox" checked={eff.page.firstHeader} onchange={(e) => set('page.firstHeader', e.currentTarget.checked)} />header and footer on first page</label>
               </div>
               <div class="row">
                 <span class="name">columns</span>
@@ -405,10 +414,10 @@
               </div>
             {/if}
             <div class="row">
-              <span class="name">text</span>
+              <span class="name">formatting</span>
               <div class="checks">
-                <label class="check"><input type="checkbox" checked={eff.page.indent} onchange={(e) => set('page.indent', e.currentTarget.checked)} />indent paragraphs</label>
-                {#if paged}<label class="check"><input type="checkbox" checked={eff.page.breakHeadings} onchange={(e) => set('page.breakHeadings', e.currentTarget.checked)} /># headings start a new page</label>{/if}
+                <label class="check"><input type="checkbox" checked={eff.page.indent} onchange={(e) => set('page.indent', e.currentTarget.checked)} />first-line indent</label>
+                {#if paged}<label class="check" title="Each top-level (#) heading starts on a new page, like a chapter."><input type="checkbox" checked={eff.page.breakHeadings} onchange={(e) => set('page.breakHeadings', e.currentTarget.checked)} />chapters start a new page</label>{/if}
                 <label class="check"><input type="checkbox" checked={eff.page.figureNumbers} onchange={(e) => set('page.figureNumbers', e.currentTarget.checked)} />number figures</label>
                 <label class="check"><input type="checkbox" checked={eff.headings} onchange={(e) => set('headings', e.currentTarget.checked)} />number headings</label>
               </div>
@@ -416,8 +425,8 @@
             <div class="row">
               <span class="name">citations</span>
               <div class="seg small" role="radiogroup" aria-label="citations">
-                <button role="radio" aria-checked={eff.cites === 'numbers'} class:on={eff.cites === 'numbers'} onclick={() => set('cites', 'numbers')}>[1]</button>
-                <button role="radio" aria-checked={eff.cites === 'author-year'} class:on={eff.cites === 'author-year'} onclick={() => set('cites', 'author-year')}>(Rudin 1976)</button>
+                <button role="radio" aria-checked={eff.cites === 'numbers'} class:on={eff.cites === 'numbers'} onclick={() => set('cites', 'numbers')}>numbered [1]</button>
+                <button role="radio" aria-checked={eff.cites === 'author-year'} class:on={eff.cites === 'author-year'} onclick={() => set('cites', 'author-year')}>author–year (Rudin 1976)</button>
               </div>
               <span class="name inline">LaTeX class</span>
               <select aria-label="LaTeX class" value={eff.latexClass} onchange={(e) => set('latexClass', e.currentTarget.value)}>
@@ -428,7 +437,7 @@
         {/if}
 
         <!-- the note's other settings, just for it -->
-        <button class="more" aria-expanded={noteOpts} onclick={() => (noteOpts = !noteOpts)}><span class="chev" class:open={noteOpts}>▸</span> note settings <span class="hint">theme, text size, fonts, typing, numbering, just for this note</span></button>
+        <button class="more" aria-expanded={noteOpts} onclick={() => (noteOpts = !noteOpts)}><span class="chev" class:open={noteOpts}>▸</span> note settings <span class="hint">theme, text, equations and typing for this note only</span></button>
         {#if noteOpts}
           <div class="fields sub">
             <div class="row">
@@ -440,31 +449,31 @@
             </div>
             <div class="row">
               <span class="name">fonts</span>
-              <select aria-label="text font" value={eff.fonts.prose} onchange={(e) => set('fonts.prose', e.currentTarget.value)}>{#each fontsWith(C.FONTS.prose, eff.fonts.prose) as f (f)}<option value={f}>{C.fontName(f)}</option>{/each}</select>
-              <select aria-label="code font" value={eff.fonts.mono} onchange={(e) => set('fonts.mono', e.currentTarget.value)}>{#each fontsWith(C.FONTS.mono, eff.fonts.mono) as f (f)}<option value={f}>{C.fontName(f)}</option>{/each}</select>
+              <label class="mini">body<select aria-label="text font" value={eff.fonts.prose} onchange={(e) => set('fonts.prose', e.currentTarget.value)}>{#each fontsWith(C.FONTS.prose, eff.fonts.prose) as f (f)}<option value={f}>{C.fontName(f)}</option>{/each}</select></label>
+              <label class="mini">code<select aria-label="code font" value={eff.fonts.mono} onchange={(e) => set('fonts.mono', e.currentTarget.value)}>{#each fontsWith(C.FONTS.mono, eff.fonts.mono) as f (f)}<option value={f}>{C.fontName(f)}</option>{/each}</select></label>
             </div>
             <div class="row">
-              <span class="name">formulas</span>
-              <div class="seg small" role="radiogroup" aria-label="display formulas">
+              <span class="name">equations</span>
+              <div class="seg small" role="radiogroup" aria-label="display equations">
                 <button role="radio" aria-checked={eff.formulas.align === 'center'} class:on={eff.formulas.align === 'center'} onclick={() => set('formulas.align', 'center')}>centred</button>
-                <button role="radio" aria-checked={eff.formulas.align === 'left'} class:on={eff.formulas.align === 'left'} onclick={() => set('formulas.align', 'left')}>at the left</button>
+                <button role="radio" aria-checked={eff.formulas.align === 'left'} class:on={eff.formulas.align === 'left'} onclick={() => set('formulas.align', 'left')}>left-aligned</button>
               </div>
-              <div class="seg small" role="radiogroup" aria-label="formula numbers">
-                <button role="radio" aria-checked={eff.formulas.numbers === 'right'} class:on={eff.formulas.numbers === 'right'} onclick={() => set('formulas.numbers', 'right')}>numbers right</button>
-                <button role="radio" aria-checked={eff.formulas.numbers === 'left'} class:on={eff.formulas.numbers === 'left'} onclick={() => set('formulas.numbers', 'left')}>numbers left</button>
+              <div class="seg small" role="radiogroup" aria-label="equation numbers">
+                <button role="radio" aria-checked={eff.formulas.numbers === 'right'} class:on={eff.formulas.numbers === 'right'} onclick={() => set('formulas.numbers', 'right')}>numbers on the right</button>
+                <button role="radio" aria-checked={eff.formulas.numbers === 'left'} class:on={eff.formulas.numbers === 'left'} onclick={() => set('formulas.numbers', 'left')}>numbers on the left</button>
               </div>
             </div>
             <div class="row">
               <span class="name">numbering</span>
               <div class="seg small" role="radiogroup" aria-label="numbering">
-                <button role="radio" aria-checked={eff.numbering === 'through'} class:on={eff.numbering === 'through'} onclick={() => set('numbering', 'through')}>through the note</button>
-                <button role="radio" aria-checked={eff.numbering === 'heading'} class:on={eff.numbering === 'heading'} onclick={() => set('numbering', 'heading')}>within headings</button>
+                <button role="radio" aria-checked={eff.numbering === 'through'} class:on={eff.numbering === 'through'} onclick={() => set('numbering', 'through')}>continuous (1, 2, 3)</button>
+                <button role="radio" aria-checked={eff.numbering === 'heading'} class:on={eff.numbering === 'heading'} onclick={() => set('numbering', 'heading')}>by section (1.1, 1.2)</button>
               </div>
             </div>
             <div class="row">
               <span class="name">typing</span>
               <div class="checks">
-                {#each [['typing.autoMath', 'detect math in text'], ['typing.pairBrackets', 'close brackets'], ['typing.pairMarkdown', 'close markdown'], ['typing.listShortcuts', 'start lists as you type'], ['typing.latexScripts', 'LaTeX-style ^ and _'], ['highlightCode', 'code colours'], ['sketch.snap', 'snap to the grid'], ['sketch.join', 'snap to shapes']] as const as [k, l] (k)}
+                {#each [['typing.autoMath', 'detect math automatically'], ['typing.pairBrackets', 'close brackets automatically'], ['typing.pairMarkdown', 'close markdown automatically'], ['typing.listShortcuts', 'automatic lists'], ['typing.latexScripts', 'LaTeX-style ^ and _'], ['highlightCode', 'syntax highlighting'], ['sketch.snap', 'snap to grid'], ['sketch.join', 'snap to shapes']] as const as [k, l] (k)}
                   <label class="check"><input type="checkbox" checked={!!get(k)} onchange={(e) => set(k, e.currentTarget.checked)} />{l}</label>
                 {/each}
               </div>
@@ -474,8 +483,8 @@
 
         {#if mode === 'copy'}
           <div class="files">
-            <span class="name">or save a copy as a file</span>
-            <button onclick={() => (close(), void ed.files.saveMarkdownCopy())}>markdown</button>
+            <span class="name">or export as</span>
+            <button onclick={() => (close(), void ed.files.saveMarkdownCopy())}>Markdown</button>
             <button onclick={() => (close(), void ed.files.saveLatexCopy())}>LaTeX</button>
             <button onclick={() => (close(), ed.paper.askPdf())}>PDF</button>
           </div>
@@ -489,13 +498,13 @@
         <button onclick={savePreset}>save preset</button>
         <button onclick={() => (naming = false)}>cancel</button>
       {:else}
-        <button onclick={startNaming} title="Keep these choices as a preset of your own, to start notes from">save as preset…</button>
+        <button onclick={startNaming} title="Save these settings as your own preset for new notes.">save as preset…</button>
       {/if}
       <span class="spacer"></span>
       {#if mode === 'new'}
-        <label class="check ask" title="Off: ctrl+n makes a note from the preset you used last, without asking (\newfrom still asks)"><input type="checkbox" bind:checked={ask} />ask every time</label>
+        <label class="check ask" title="When this is off, ctrl+n creates a note from the last preset you used without showing this window. \newfrom always shows it."><input type="checkbox" bind:checked={ask} />show when creating a note</label>
       {/if}
-      {#if ed.input === 'keys'}<span class="keys">↑ ↓ preset</span>{/if}
+      {#if ed.input === 'keys'}<span class="keys">↑ ↓ choose preset</span>{/if}
       <button onclick={close}>cancel{#if ed.input === 'keys'} <kbd>esc</kbd>{/if}</button>
       <button class="primary" onclick={() => void done()}>{verb}{#if ed.input === 'keys'} <kbd>⏎</kbd>{/if}</button>
     </div>
@@ -506,7 +515,7 @@
   <div class="row">
     <span class="name">details</span>
     <div class="details">
-      {#each [['details.author', 'your name'], ['details.course', 'course'], ['details.instructor', 'instructor'], ['details.date', 'date']] as const as [k, l] (k)}
+      {#each [['details.author', 'author'], ['details.course', 'course'], ['details.instructor', 'instructor'], ['details.date', 'date']] as const as [k, l] (k)}
         <input aria-label={l} placeholder={l} value={String(get(k) ?? '')} spellcheck="false" oninput={(e) => set(k, e.currentTarget.value)} />
       {/each}
     </div>
@@ -571,6 +580,7 @@
   .list {
     flex: 1;
     overflow-y: auto;
+    scrollbar-gutter: stable;
     padding-bottom: 8px;
     max-height: min(560px, calc(100vh - 200px));
   }
@@ -624,6 +634,7 @@
   .setup {
     min-width: 0;
     overflow-y: auto;
+    scrollbar-gutter: stable;
     max-height: min(620px, calc(100vh - 140px));
     padding: 10px 16px 14px;
   }
@@ -683,7 +694,7 @@
     border-color: var(--accent);
   }
   input[type='number'] {
-    width: 64px;
+    width: 72px;
   }
   .seg {
     display: inline-flex;
@@ -712,6 +723,8 @@
     cursor: default;
   }
   .checks {
+    flex: 1;
+    min-width: 0;
     display: flex;
     flex-wrap: wrap;
     gap: 4px 14px;
@@ -894,6 +907,12 @@
   }
   .seg button:hover:not(:disabled) {
     color: var(--fg);
+    border-color: var(--border);
+    background: color-mix(in srgb, var(--sel-bg) 50%, transparent);
+  }
+  .seg button.on:hover:not(:disabled) {
+    color: var(--accent);
+    background: var(--sel-bg);
   }
   .primary {
     color: var(--accent);

@@ -19,7 +19,7 @@ describe('presets', () => {
   });
 
   it('say what a note has off in a few words, counting past two', () => {
-    expect(describeSetup(preset('whiteboard'))).toBe('endless canvas · no typing or annotations');
-    expect(describeSetup(preset('essay'))).toMatch(/· no drawing on the note or annotations, and 3 more off$/);
+    expect(describeSetup(preset('whiteboard'))).toBe('infinite canvas · typing and annotations turned off');
+    expect(describeSetup(preset('essay'))).toMatch(/· drawing, annotations and 3 more turned off$/);
   });
 });

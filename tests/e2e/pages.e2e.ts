@@ -1,5 +1,5 @@
 // Notes on paper and the new note's setup: sheets with margins, headers and footers, columns,
-// title blocks, an endless canvas, what a note allows, presets, page setup and copy as.
+// title blocks, an infinite canvas, what a note allows, presets, page setup and copy as.
 import { test, expect, open, type, text, ed } from './helpers';
 import { readPdf, readPdfText } from './pdfread';
 import type { Page } from '@playwright/test';
@@ -59,8 +59,8 @@ test('ctrl+n asks what kind of note: a problem set on Letter paper with the name
   await page.keyboard.type('problem');
   await page.keyboard.press('Enter');
   await expect(page.locator('.preset.on')).toHaveText('problem set');
-  await page.getByPlaceholder('your name').fill('Ada Lovelace');
-  await page.getByPlaceholder('optional: the note’s first heading').fill('Homework 3');
+  await page.getByPlaceholder('author').fill('Ada Lovelace');
+  await page.getByPlaceholder('optional').fill('Homework 3');
   await page.keyboard.press('Enter');
   await expect(page.locator('[role=dialog]')).toHaveCount(0);
   await type(page, 'Show the kernel is a subspace.');
@@ -71,7 +71,7 @@ test('ctrl+n asks what kind of note: a problem set on Letter paper with the name
   // remembered for the next note: the preset, and the name
   await page.keyboard.press('Control+n');
   await expect(page.locator('.preset.on')).toHaveText('problem set');
-  await expect(page.getByPlaceholder('your name')).toHaveValue('Ada Lovelace');
+  await expect(page.getByPlaceholder('author')).toHaveValue('Ada Lovelace');
   await page.keyboard.press('Escape');
   await expect(page.locator('[role=dialog]')).toHaveCount(0);
 });
@@ -83,10 +83,10 @@ test('what’s typed straight after enter goes into the new note, not the setup 
   expect(await text(page)).toBe('quick words');
 });
 
-test('with “ask every time” off, ctrl+n makes a note from the last preset at once', async ({ page }) => {
+test('with “show when creating a note” off, ctrl+n makes a note from the last preset at once', async ({ page }) => {
   await page.keyboard.press('Control+n');
   await page.locator('.preset', { hasText: 'cheat sheet' }).click();
-  await page.getByLabel('ask every time').uncheck();
+  await page.getByLabel('show when creating a note').uncheck();
   await page.keyboard.press('Enter');
   await type(page, 'one');
   await page.keyboard.press('Control+n');
@@ -116,7 +116,7 @@ test('the header and footer fill in their fields on each sheet, none on the firs
   await expect(page.locator('.pagehead.foot[data-foot="1"] span').nth(1)).toHaveText(`page 2 of ${n}`);
 });
 
-test('one long page shows a line where each sheet starts, as many as there are sheets after the first', async ({ page }) => {
+test('a continuous page shows a line at each page break, as many as there are sheets after the first', async ({ page }) => {
   await setNote(page, { 'page.size': 'Letter', 'page.view': 'continuous' });
   await fill(page, 24);
   const n = await ed(page, (e) => e.sheets.count);
@@ -174,7 +174,7 @@ test('a PDF of a note on paper has its sheets, at its paper size, with the heade
   for (const t of body) expect(t.y).toBeGreaterThan(72 - 4), expect(t.y).toBeLessThan(792 - 72);
 });
 
-test('on an endless canvas, a stroke drawn left of the text stays, and the canvas grows to hold it', async ({ page }) => {
+test('on an infinite canvas, a stroke drawn left of the text stays, and the canvas grows to hold it', async ({ page }) => {
   await type(page, 'Some text.');
   await setNote(page, { 'page.size': 'canvas' });
   await page.waitForTimeout(300);
@@ -206,7 +206,7 @@ test('a note with typing off says so and keeps its text; with drawing off, the p
   await type(page, 'xyz');
   await page.keyboard.press('Backspace');
   expect(await text(page)).toBe('kept');
-  await expect.poll(() => ed(page, (e) => e.message)).toContain('typing is off');
+  await expect.poll(() => ed(page, (e) => e.message)).toContain('typing is turned off');
   await page.keyboard.press('Control+Shift+d');
   expect(await ed(page, (e) => e.mode)).toBe('text');
   await ed(page, (e) => e.drawings.startArrow());
@@ -242,10 +242,10 @@ test('an essay leaves out the notebook tools: not in the palette or the toolbar,
   await expect(page.locator('.toolbar .b-math')).toHaveCount(1);
   await type(page, String.fromCharCode(92) + 'loadpdf');
   await page.keyboard.press('Enter');
-  await expect.poll(() => ed(page, (e) => e.message)).toContain('PDF pages are off in this note');
+  await expect.poll(() => ed(page, (e) => e.message)).toContain('PDF slides are turned off for this note');
   await page.keyboard.press('Control+d');
   expect(await ed(page, (e) => e.mode)).toBe('text');
-  await expect.poll(() => ed(page, (e) => e.message)).toContain('annotations are off in this note');
+  await expect.poll(() => ed(page, (e) => e.message)).toContain('annotations are turned off for this note');
 });
 
 test('in an essay, [[ lists no notes and [ ] stays as typed', async ({ page }) => {
@@ -272,7 +272,7 @@ test('page setup turns links back on for an essay, and ctrl+z turns them off aga
   await fromPreset(page, 'essay');
   await type(page, String.fromCharCode(92) + 'pagesetup');
   await page.keyboard.press('Enter');
-  await page.getByRole('checkbox', { name: 'links between notes' }).check();
+  await page.getByRole('checkbox', { name: 'note links' }).check();
   await page.getByRole('button', { name: 'apply' }).click();
   expect(await listed(page)).toContain('link');
   await page.keyboard.press('Control+z');
@@ -292,8 +292,8 @@ test('page setup changes the open note, and ctrl+z undoes it', async ({ page }) 
   await type(page, String.fromCharCode(92) + 'pagesetup');
   await page.keyboard.press('Enter');
   await expect(page.locator('[role=dialog][aria-label="page setup"]')).toBeVisible();
-  await page.getByRole('radio', { name: 'paper' }).click();
-  await page.getByLabel('paper size').selectOption('A5');
+  await page.getByRole('radio', { name: 'pages' }).click();
+  await page.getByLabel('page size').selectOption('A5');
   await page.getByRole('button', { name: 'apply' }).click();
   expect(await ed(page, (e) => e.config.page.size)).toBe('A5');
   await page.keyboard.press('Control+z');
@@ -308,7 +308,7 @@ test('copy as makes a new note with the text, set up another way, and leaves the
   await type(page, String.fromCharCode(92) + 'copyas');
   await page.keyboard.press('Enter');
   await page.locator('.preset', { hasText: 'report or thesis' }).click();
-  await page.getByRole('button', { name: 'make the copy' }).click();
+  await page.getByRole('button', { name: 'create copy' }).click();
   await expect.poll(() => ed(page, (e) => e.file.id)).not.toBe(was);
   expect(await text(page)).toBe('lecture text');
   expect(await ed(page, (e) => [e.config.page.size, e.config.page.breakHeadings, e.file.name])).toEqual(['A4', true, 'lecture text (copy)']);
@@ -316,7 +316,7 @@ test('copy as makes a new note with the text, set up another way, and leaves the
 
 test('a preset of your own is saved from the setup, listed under your presets, and can be deleted', async ({ page }) => {
   await page.keyboard.press('Control+n');
-  await page.getByRole('radio', { name: 'endless canvas' }).click();
+  await page.getByRole('radio', { name: 'infinite canvas' }).click();
   await page.getByRole('button', { name: 'save as preset…' }).click();
   await page.getByLabel('preset name').fill('physics board');
   await page.keyboard.press('Enter');

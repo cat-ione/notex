@@ -169,11 +169,11 @@ export type PageSetup = {
 /** The parts of the app a note can turn off (page setup), each with what it's called and whether that takes “is” or “are”. */
 export const ALLOW_KEYS = [
   { key: 'typing', label: 'typing', are: false },
-  { key: 'drawing', label: 'drawing on the note', are: false },
+  { key: 'drawing', label: 'drawing', are: false },
   { key: 'annotations', label: 'annotations', are: true },
-  { key: 'links', label: 'links between notes', are: true },
+  { key: 'links', label: 'note links', are: true },
   { key: 'checklists', label: 'checklists', are: true },
-  { key: 'pdfpages', label: 'PDF pages', are: true },
+  { key: 'pdfpages', label: 'PDF slides', are: true },
 ] as const;
 export type AllowKey = (typeof ALLOW_KEYS)[number]['key'];
 
@@ -499,15 +499,15 @@ export const NOTE_LABEL: Record<NoteKey, string> = {
   'typing.pairMarkdown': 'close markdown', highlightCode: 'code colours', 'sketch.snap': 'snap to the grid', 'sketch.join': 'snap to shapes',
   lineHeight: 'line spacing', 'fonts.prose': 'text font', 'fonts.mono': 'code font', 'formulas.align': 'display formulas', 'formulas.numbers': 'formula numbers',
   'typing.listShortcuts': 'start lists as you type',
-  'page.size': 'page', 'page.landscape': 'orientation', 'page.view': 'show pages', 'page.columns': 'columns', 'page.indent': 'indent paragraphs',
-  'page.titleBlock': 'title block', 'page.breakHeadings': 'headings start a page', 'page.figureNumbers': 'number figures',
+  'page.size': 'layout', 'page.landscape': 'orientation', 'page.view': 'view', 'page.columns': 'columns', 'page.indent': 'first-line indent',
+  'page.titleBlock': 'title placement', 'page.breakHeadings': 'chapters start a new page', 'page.figureNumbers': 'number figures',
   'page.margins.top': 'top margin', 'page.margins.right': 'right margin', 'page.margins.bottom': 'bottom margin', 'page.margins.left': 'left margin',
   'page.header.left': 'header left', 'page.header.center': 'header middle', 'page.header.right': 'header right',
   'page.footer.left': 'footer left', 'page.footer.center': 'footer middle', 'page.footer.right': 'footer right',
   'page.firstHeader': 'header on first page', 'page.numberStyle': 'page numbers', 'page.numberFrom': 'first page number',
   'details.author': 'author', 'details.course': 'course', 'details.instructor': 'instructor', 'details.date': 'date',
-  'allow.typing': 'typing', 'allow.drawing': 'drawing on the note', 'allow.annotations': 'annotations',
-  'allow.links': 'links between notes', 'allow.checklists': 'checklists', 'allow.pdfpages': 'PDF pages', cites: 'citations', latexClass: 'LaTeX class',
+  'allow.typing': 'typing', 'allow.drawing': 'drawing', 'allow.annotations': 'annotations',
+  'allow.links': 'note links', 'allow.checklists': 'checklists', 'allow.pdfpages': 'PDF slides', cites: 'citations', latexClass: 'LaTeX class',
 };
 
 /** A PDF's margins in words: in inches, and centimetres. */
@@ -519,13 +519,13 @@ export function showSetting(key: NoteKey, v: unknown): string {
   if (key === 'numbering') return v === 'heading' ? 'within headings' : 'through the note';
   if (key === 'typing.latexScripts') return v ? 'LaTeX-style' : 'end with space';
   if (key === 'lineHeight') return `${v}×`;
-  if (key === 'formulas.align') return v === 'left' ? 'at the left' : 'centred';
-  if (key === 'formulas.numbers') return v === 'left' ? 'at the left' : 'at the right';
+  if (key === 'formulas.align') return v === 'left' ? 'left-aligned' : 'centred';
+  if (key === 'formulas.numbers') return v === 'left' ? 'on the left' : 'on the right';
   if (key === 'fonts.prose' || key === 'fonts.mono') return fontName(String(v));
-  if (key === 'page.size') return v === 'screen' ? 'fits the screen' : v === 'canvas' ? 'endless canvas' : String(v);
+  if (key === 'page.size') return v === 'screen' ? 'pageless' : v === 'canvas' ? 'infinite canvas' : String(v);
   if (key === 'page.landscape') return v ? 'landscape' : 'portrait';
-  if (key === 'page.view') return v === 'continuous' ? 'one long page' : 'as sheets';
-  if (key === 'page.titleBlock') return ({ none: 'none', left: 'top left', center: 'centred', page: 'own page' } as Record<string, string>)[String(v)] ?? String(v);
+  if (key === 'page.view') return v === 'continuous' ? 'continuous' : 'separate pages';
+  if (key === 'page.titleBlock') return ({ none: 'none', left: 'top left', center: 'centred', page: 'title page' } as Record<string, string>)[String(v)] ?? String(v);
   if (key === 'page.numberStyle') return v === 'roman' ? 'i, ii, iii' : '1, 2, 3';
   if (key === 'page.numberFrom' || key === 'page.columns') return String(v);
   if (key.startsWith('page.margins.')) return showMargin(Number(v));
@@ -537,7 +537,7 @@ export function showSetting(key: NoteKey, v: unknown): string {
 
 /** Fonts to choose from in settings (another one set in the config file is kept among them). */
 export const FONTS = {
-  prose: ['', 'Georgia, serif', '"Iowan Old Style", "Palatino Linotype", Palatino, serif', 'system-ui, sans-serif', '"Segoe UI", Roboto, Helvetica, Arial, sans-serif', 'ui-monospace, Consolas, monospace'],
+  prose: ['', 'Georgia, serif', '"Iowan Old Style", "Palatino Linotype", Palatino, serif', '"Times New Roman", Times, "Nimbus Roman", serif', 'system-ui, sans-serif', '"Segoe UI", Roboto, Helvetica, Arial, sans-serif', 'ui-monospace, Consolas, monospace'],
   mono: ['', 'ui-monospace, Consolas, monospace', '"Cascadia Code", "Cascadia Mono", Consolas, monospace', '"JetBrains Mono", "Fira Code", monospace', '"Courier New", Courier, monospace'],
 };
 /** A font list's first font, without quotes ('': the theme's). */

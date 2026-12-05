@@ -2600,7 +2600,7 @@ export class Editor {
   allowed(what: C.AllowKey, quiet = false): boolean {
     if (this.config.allow[what]) return true;
     const a = C.ALLOW_KEYS.find((a) => a.key === what)!;
-    if (!quiet) this.flash(`${a.label} ${a.are ? 'are' : 'is'} off in this note: turn ${a.are ? 'them' : 'it'} on in page setup (\\pagesetup)`);
+    if (!quiet) this.flash(`${a.label} ${a.are ? 'are' : 'is'} turned off for this note. Turn ${a.are ? 'them' : 'it'} on in page setup (\\pagesetup).`);
     return false;
   }
 

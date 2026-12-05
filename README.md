@@ -26,7 +26,7 @@ arrows, boxes and annotations directly on the parts of an equation you want to p
 - **Organized notes.** Folders, links between notes, full-text search, version history, and
   panes for viewing notes and PDFs side by side.
 - **Notes of every kind.** A new note starts from a preset (lecture notes, a problem set, an
-  MLA essay, an APA paper, a two-column article, a report, a cheat sheet, index cards, a
+  MLA essay, an APA paper, an IEEE paper, a report, a cheat sheet, index cards, a
   whiteboard) or your own, and any part can be changed: the page fits the screen, is paper
   (A4, Letter and more, shown as sheets with margins, a header and footer, page numbers and
   columns) or an endless canvas. Typing, drawing, annotations, links, checklists and PDF
