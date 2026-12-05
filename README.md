@@ -51,10 +51,16 @@ first visit notex works offline, and you can install it as an app from your brow
 
 ### Desktop
 
-Desktop builds for Windows, macOS and Linux haven't been released yet. To try one now, open the
-latest run of the [desktop workflow](https://github.com/cat-ione/notex/actions/workflows/release.yml)
-and download your platform's installer from the **Artifacts** section (you need to be signed in
-to GitHub).
+Download the installer for your system from the
+[latest release build](https://github.com/cat-ione/notex/releases/tag/release). It's rebuilt
+whenever the main branch changes, and the app offers each new build as an update (turn that off
+with **check for updates** in the settings; `\checkupdates` looks when you ask).
+
+The [nightly build](https://github.com/cat-ione/notex/releases/tag/nightly) has the newest
+changes from the dev branch, rebuilt whenever its tests pass. It installs as its own app,
+**notex nightly**, beside notex, with notes and settings of its own, and updates to each new
+nightly. Its browser version is at
+**[cat-ione.github.io/notex/nightly](https://cat-ione.github.io/notex/nightly/)**.
 
 The builds aren't code-signed yet. On Windows, choose **More info** and then **Run anyway** the
 first time. On macOS, right-click the app and choose **Open**.

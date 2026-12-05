@@ -12,7 +12,7 @@ import type { Editor, DrawingAction } from '../editor.svelte';
 import { TABLE_ACTIONS, gridActions, cmpPos, round, MARK_VERB } from '../editor.svelte';
 
 /** Where the desktop app is downloaded (the web version is a preview of it). */
-export const DESKTOP_URL = 'https://github.com/cat-ione/notex#desktop';
+export const DESKTOP_URL = 'https://github.com/cat-ione/notex/releases/tag/release';
 
 export class Menus {
   constructor(private ed: Editor) {}

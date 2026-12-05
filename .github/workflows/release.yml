@@ -1,14 +1,25 @@
-# Desktop installers for Windows, macOS and Linux. Every push to main builds them and keeps
-# them with the run (the run's page in the Actions tab, "Artifacts"), without a release; run
-# by hand from the Actions tab, it builds them for any branch. A pushed tag (`pnpm release
-# 0.2.0` sets the version and tags it) makes a draft release with them attached instead, to
-# publish from the Releases page.
+# Desktop installers for Windows, macOS and Linux, in two rolling releases that are replaced by
+# each new build: "release", built from every push to main, and "nightly" (a pre-release, its
+# own app, "notex nightly", installed beside the other), built from dev once its tests pass
+# (check.yml). Each build is numbered (0.1.0-57: the version and the run), and the release
+# carries latest.json, which the app's updater reads to offer the next build of its channel.
+#
+# A pushed tag (`pnpm release 0.2.0` sets the version and tags it) makes a draft release with the
+# installers instead, to publish from the Releases page. Run by hand from the Actions tab, it
+# builds the installers for any branch, kept with the run ("Artifacts").
+#
+# Updates are signed with the key in the TAURI_SIGNING_PRIVATE_KEY secret (its public half is in
+# src-tauri/tauri.conf.json); without the secret, the builds carry no updates.
 name: desktop
 
 on:
   push:
     branches: [main]
     tags: ['v*']
+  workflow_run:
+    workflows: [check]
+    types: [completed]
+    branches: [dev]
   workflow_dispatch:
     inputs:
       tag:
@@ -18,23 +29,29 @@ on:
 permissions:
   contents: write
 
-# (a newer push to main makes an older build not worth finishing; a release's build always finishes)
-concurrency:
-  group: desktop-${{ github.ref }}
-  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
-
 env:
   # the tag to release, if any: a pushed tag, or one given by hand
   TAG: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || inputs.tag || '' }}
+  # the rolling release this build goes to: nightly (dev's tests passed), release (a push to main), or none
+  CHANNEL: ${{ github.event_name == 'workflow_run' && 'nightly' || (github.event_name == 'push' && github.ref == 'refs/heads/main') && 'release' || '' }}
+  # the commit built
+  SHA: ${{ github.event.workflow_run.head_sha || inputs.tag || github.sha }}
+
+# (a newer build of a channel makes an older one not worth finishing; a tag's build always finishes)
+concurrency:
+  group: desktop-${{ github.event_name == 'workflow_run' && 'nightly' || github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
 
 jobs:
   # the unit tests and the type-check first: three slow builds only for what passes
   check:
+    # (dev's tests failing: no nightly)
+    if: github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.tag || github.ref }}
+          ref: ${{ env.SHA }}
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
@@ -60,10 +77,13 @@ jobs:
             name: linux
             args: ''
     runs-on: ${{ matrix.os }}
+    env:
+      TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ''
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.tag || github.ref }}
+          ref: ${{ env.SHA }}
       - if: matrix.os == 'ubuntu-22.04'
         run: |
           sudo apt-get update
@@ -80,6 +100,15 @@ jobs:
         with:
           workspaces: src-tauri
       - run: pnpm install --frozen-lockfile
+      # the channel's build: numbered, signed for updates (with the key), and the nightly its own
+      # app, which looks for updates in the nightly release
+      - name: the channel's settings
+        shell: bash
+        run: |
+          node tools/channel-config.mjs "$CHANNEL" "${{ github.run_number }}" > src-tauri/tauri.channel.conf.json
+          cat src-tauri/tauri.channel.conf.json
+          # (the app looks for updates in its channel; a tagged release's build in the release's)
+          echo "VITE_CHANNEL=${CHANNEL:-${TAG:+release}}" >> "$GITHUB_ENV"
       # (with no tag it only builds: no release is made)
       - uses: tauri-apps/tauri-action@v0
         env:
@@ -94,19 +123,69 @@ jobs:
             - **macOS**: the `.dmg`, for Apple silicon and Intel Macs. The first time, right-click the app and choose "Open", as it isn't signed.
             - **Linux**: the `.AppImage` (make it executable and run it), or the `.deb`.
 
-            The browser version, always the newest, is at https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/
+            The browser version, a preview, is at https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/
           releaseDraft: true
-          args: ${{ matrix.args }}
-      # the installers, kept with the run to download
+          args: ${{ matrix.args }} --config src-tauri/tauri.channel.conf.json
+      # the installers (and the updates with their signatures), kept with the run to download
       - uses: actions/upload-artifact@v4
         with:
           name: notex-${{ matrix.name }}
           path: |
             src-tauri/target/**/release/bundle/msi/*.msi
+            src-tauri/target/**/release/bundle/msi/*.msi.sig
             src-tauri/target/**/release/bundle/nsis/*-setup.exe
+            src-tauri/target/**/release/bundle/nsis/*-setup.exe.sig
             src-tauri/target/**/release/bundle/dmg/*.dmg
+            src-tauri/target/**/release/bundle/macos/*.app.tar.gz
+            src-tauri/target/**/release/bundle/macos/*.app.tar.gz.sig
             src-tauri/target/**/release/bundle/appimage/*.AppImage
+            src-tauri/target/**/release/bundle/appimage/*.AppImage.sig
             src-tauri/target/**/release/bundle/deb/*.deb
             src-tauri/target/**/release/bundle/rpm/*.rpm
           if-no-files-found: error
           retention-days: 30
+
+  # the channel's rolling release replaced by this build: its installers, and latest.json for updates
+  publish:
+    needs: build
+    if: needs.build.result == 'success' && (github.event_name == 'workflow_run' || (github.event_name == 'push' && github.ref == 'refs/heads/main'))
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.SHA }}
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+      - name: the files to publish
+        run: |
+          mkdir out
+          find artifacts -type f -exec cp {} out/ \;
+          # (no spaces in their names: GitHub would change them, and latest.json's addresses with them)
+          for f in out/*; do n="$(basename "$f")"; [ "$n" = "${n// /-}" ] || mv "$f" "out/${n// /-}"; done
+          node tools/latest-json.mjs out "$CHANNEL" "${{ github.run_number }}" "${{ github.repository }}" > out/latest.json || rm -f out/latest.json
+          ls -la out
+      - name: the rolling release, replaced
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          site="https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/"
+          if [ "$CHANNEL" = nightly ]; then
+            title="notex nightly"; flags="--prerelease --latest=false"; site="${site}nightly/"
+            what="The newest build of notex from the dev branch, rebuilt whenever its tests pass. It installs as its own app, **notex nightly**, beside notex, with notes and settings of its own, and offers each new nightly build as an update."
+          else
+            title="notex release"; flags="--latest"
+            what="The newest build of notex from the main branch, rebuilt whenever it changes. It offers each new release build as an update."
+          fi
+          notes="$what
+
+          - **Windows**: the \`-setup.exe\` (or the \`.msi\`). Windows may say it protected your PC, as the app isn't signed: choose \"More info\", then \"Run anyway\".
+          - **macOS**: the \`.dmg\`, for Apple silicon and Intel Macs. The first time, right-click the app and choose \"Open\", as it isn't signed.
+          - **Linux**: the \`.AppImage\` (make it executable and run it), or the \`.deb\`.
+
+          The browser version, a preview: $site
+
+          Built from ${SHA}."
+          gh release delete "$CHANNEL" -R "${{ github.repository }}" --cleanup-tag --yes || true
+          gh release create "$CHANNEL" -R "${{ github.repository }}" --target "$SHA" --title "$title" --notes "$notes" $flags out/*

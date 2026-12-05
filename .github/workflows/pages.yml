@@ -1,16 +1,22 @@
-# The browser version, on GitHub Pages, rebuilt on every push to main (once the unit tests pass;
-# main only takes commits that passed every test on dev).
+# The browser version, on GitHub Pages: the release (main) at /notex/ and the nightly (dev) at
+# /notex/nightly/, built together into the one site Pages serves. Rebuilt on every push to main,
+# and on dev once its tests pass (check.yml), from the latest dev that passed them.
 name: pages
 
 on:
   push:
     branches: [main]
+  workflow_run:
+    workflows: [check]
+    types: [completed]
+    branches: [dev]
   workflow_dispatch:
 
 permissions:
   contents: read
   pages: write
   id-token: write
+  actions: read
 
 concurrency:
   group: pages
@@ -18,23 +24,52 @@ concurrency:
 
 jobs:
   build:
+    # (dev's tests failing: the nightly stays as it was)
+    if: github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
     runs-on: ubuntu-latest
     steps:
+      # the latest dev that passed its tests (main only takes such commits)
+      - id: dev
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: echo "sha=$(gh run list -R ${{ github.repository }} --workflow check --branch dev --event push --status success --limit 1 --json headSha -q '.[0].headSha')" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
+        with:
+          ref: main
+          path: release
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.dev.outputs.sha || 'dev' }}
+          path: nightly
       - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: release/package.json
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      # (the browser tests ran on dev, for the very commits main is moved on to: see check.yml)
-      - run: pnpm test
-      - run: pnpm build
+          cache-dependency-path: '*/pnpm-lock.yaml'
+      - name: the release
+        working-directory: release
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm test
+          pnpm build
         env:
           BASE_PATH: /${{ github.event.repository.name }}
+          VITE_CHANNEL: release
+      - name: the nightly
+        working-directory: nightly
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm build
+        env:
+          BASE_PATH: /${{ github.event.repository.name }}/nightly
+          VITE_CHANNEL: nightly
+      - run: cp -r nightly/build release/build/nightly
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: build
+          path: release/build
 
   deploy:
     needs: build
