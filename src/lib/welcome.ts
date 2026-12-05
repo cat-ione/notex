@@ -264,6 +264,8 @@ export function welcomeDoc(): Doc {
       P('Alt+↑ and Alt+↓ move a paragraph up or down.', 'li'),
       P('Ctrl+D opens the draw menu. Paste or drop an image to add it to the note.', 'li'),
       P('Ctrl+\\ opens another note in a new pane, and \\pdfpane opens a PDF, such as a problem set, beside your notes. You can also drag a note from the explorer to either side of a pane. Ctrl+Shift+\\ opens the same note in a second pane, and Ctrl+Alt+← and → switch between panes.', 'li'),
+      P('Ctrl+N asks what kind of note to start: lecture notes, a problem set, an essay, a report, a cheat sheet, a whiteboard and more, or a preset of your own. Change anything before you press Enter, such as the paper, the header or whether you can type in it.', 'li'),
+      P('\\pagesetup puts this note on paper (A4, Letter and more), shown as sheets or as one long page, with margins, a header and footer, page numbers and columns, or makes it an endless canvas to draw on in every direction. \\copyas makes a copy set up another way. A line with just [toc] lists the headings after it.', 'li'),
       P('\\newlecture and \\newproblemset start a note from a template with today’s date filled in, and \\savetemplate saves the current note as a template.', 'li'),
       P('\\history shows past versions of this note, saved every few minutes, and lets you restore one.', 'li'),
 
@@ -277,7 +279,7 @@ export function welcomeDoc(): Doc {
             P('After your first visit, notex works offline, and you can install it as an app from your browser.', 'li'),
           ]),
       P('\\loadpdf inserts the pages of a PDF, such as lecture slides, so you can draw and highlight on each page and type notes below it.', 'li'),
-      P('Ctrl+P or \\savepdf exports the note as a PDF, drawings included, laid out as you see it and shrunk to fit the paper. It asks for the theme, paper size and margins first, starting from the ones you used last. \\pagebreak starts a new page.', 'li'),
+      P('Ctrl+P or \\savepdf exports the note as a PDF, drawings included, laid out as you see it and shrunk to fit the paper. It asks for the theme, paper size and margins first, starting from the ones you used last. \\pagebreak starts a new page. A note on paper prints with the same pages you see.', 'li'),
       P('\\export copies the note as LaTeX, drawings included, and \\markdown saves it as Markdown. You can also open .md and .tex files as notes.', 'li'),
 
       P('Make it yours', 'h2'),

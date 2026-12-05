@@ -54,6 +54,8 @@
     : ed.noteEd.note?.plot ? HINTS.plot
     : ed.noteEd.note && ed.mode === 'text' ? HINTS[ed.noteEd.note.shape ? 'shape' : 'label']
     : ed.mode === 'sketch' && ed.sketch.sel.length === 1 && ed.sketch.selected[0]?.k === 'plot' && ed.sketch.selected[0].label?.trim() ? (isPlot3d(ed.sketch.selected[0].label) ? TURN : PAN)
+    : ed.mode === 'text' && !ed.config.allow.typing ? `typing is off in this note${ed.config.allow.drawing ? ' · draw with the pen or ctrl+shift+d' : ''} · \\pagesetup changes it`
+    : ed.mode === 'text' && ed.sheets.canvas && ed.input === 'mouse' ? 'an endless canvas: draw anywhere · middle-drag or shift+wheel to move about · right-click for more'
     : ed.input === 'mouse' && MOUSE[ed.mode] ? MOUSE[ed.mode]
     : ed.mode === 'style' ? styleHint
     : ed.mode === 'sketch' && ed.sketch.sel.length ? SKETCH_SEL
@@ -90,6 +92,10 @@
     </span>
   {/if}
   <span class="stat">{counts.words}w · {counts.maths}∑ · {counts.drawings}↗</span>
+  <!-- (on paper: the page the caret is on) -->
+  {#if ed.sheets.paged && ed.caret && ed.sheets.pitch}
+    <span class="pg" data-tip="the page the caret is on" data-tip-key="\pagesetup">p. {Math.min(ed.sheets.count, Math.floor(ed.caret.r.y / ed.sheets.pitch) + 1)}/{ed.sheets.count}</span>
+  {/if}
   <span class="pos">{ed.b + 1}:{ed.o + 1}</span>
 </footer>
 
