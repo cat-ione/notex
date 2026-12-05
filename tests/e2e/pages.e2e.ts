@@ -101,6 +101,21 @@ test('the setup asks only for the details a preset shows, and remembers them for
   expect(await asked()).toEqual(['author', 'course', 'instructor', 'date']);
 });
 
+test('the preview shows text only where typing is on: a canvas has some, a whiteboard and a sketchbook only strokes', async ({ page }) => {
+  await page.keyboard.press('Control+n');
+  const shown = async (name: string) => {
+    await page.locator(`.preset[data-preset=${name}]`).click();
+    if (process.env.SHOTS) await page.locator('.preview').screenshot({ path: `test-results/preview-${name}.png` });
+    return [await page.locator('.preview .txt').count(), await page.locator('.preview .ink').count()];
+  };
+  const [text] = await shown('canvas');
+  expect(text).toBeGreaterThan(0);
+  for (const name of ['whiteboard', 'sketchbook']) {
+    const [t, ink] = await shown(name);
+    expect([t, ink > 0], name).toEqual([0, true]);
+  }
+});
+
 test('what’s typed straight after enter goes into the new note, not the setup closing', async ({ page }) => {
   await page.keyboard.press('Control+n');
   await page.keyboard.press('Enter');

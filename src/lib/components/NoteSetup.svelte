@@ -325,8 +325,12 @@
               <svg viewBox="0 0 120 120" width="120" height="120">
                 <defs><pattern id="nx-dots" width="10" height="10" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r="0.7" class="dot" /></pattern></defs>
                 <rect width="120" height="120" fill="url(#nx-dots)" />
-                {#each lines(4) as i (i)}<rect x="40" y={46 + i * 7} width={i === 3 ? 22 : 40} height="2.2" class="txt" />{/each}
-                <path d="M12 30 q 10 -14 22 0 t 20 4" class="ink" /><path d="M86 84 l 18 -10 m -18 10 l 6 -12" class="ink" />
+                {#if eff.allow.typing}
+                  {#each lines(4) as i (i)}<rect x="40" y={46 + i * 7} width={i === 3 ? 22 : 40} height="2.2" class="txt" />{/each}
+                  <path d="M12 30 q 10 -14 22 0 t 20 4" class="ink" /><path d="M86 84 l 18 -10 m -18 10 l 6 -12" class="ink" />
+                {:else}
+                  {@render sketch(10, 14, 100, 92)}
+                {/if}
               </svg>
             {:else if preview}
               {@const pv = preview}
@@ -336,7 +340,9 @@
                 <rect x={pv.left} y={pv.top} width={pv.w - pv.left - pv.right} height={pv.h - pv.top - pv.bottom} class="margin" />
                 {#if Object.values(eff.page.header).some(Boolean)}<rect x={pv.left} y={pv.top / 2 - 0.8} width={pv.w - pv.left - pv.right} height="1.6" class="head" />{/if}
                 {#if Object.values(eff.page.footer).some(Boolean)}<rect x={pv.w / 2 - 4} y={pv.h - pv.bottom / 2 - 0.8} width="8" height="1.6" class="head" />{/if}
-                {#if eff.page.titleBlock === 'page'}
+                {#if !eff.allow.typing}
+                  {@render sketch(pv.left, pv.top, pv.w - pv.left - pv.right, pv.h - pv.top - pv.bottom)}
+                {:else if eff.page.titleBlock === 'page'}
                   <rect x={pv.w * 0.3} y={pv.h * 0.32} width={pv.w * 0.4} height="3" class="txt strong" />
                   <rect x={pv.w * 0.38} y={pv.h * 0.32 + 6} width={pv.w * 0.24} height="1.8" class="txt" />
                 {:else}
@@ -356,7 +362,11 @@
             {:else}
               <svg viewBox="0 0 120 120" width="120" height="120">
                 <rect x="22" y="4" width="76" height="116" class="sheet open" />
-                {#each lines(12) as i (i)}<rect x="30" y={14 + i * 8} width={i % 4 === 3 ? 34 : 60} height="2" class="txt" />{/each}
+                {#if eff.allow.typing}
+                  {#each lines(12) as i (i)}<rect x="30" y={14 + i * 8} width={i % 4 === 3 ? 34 : 60} height="2" class="txt" />{/each}
+                {:else}
+                  {@render sketch(30, 14, 60, 96)}
+                {/if}
               </svg>
             {/if}
             <span class="sum">{describeSetup(eff)}</span>
@@ -526,6 +536,16 @@
     </div>
   </div>
 </div>
+
+<!-- (a page to draw on, without text: a few strokes filling the box) -->
+{#snippet sketch(x: number, y: number, w: number, h: number)}
+  <g transform="translate({x} {y}) scale({w / 100} {h / 100})">
+    <path d="M6 22 q 14 -20 28 0 t 28 2" class="ink" vector-effect="non-scaling-stroke" />
+    <ellipse cx="72" cy="56" rx="18" ry="13" class="ink" vector-effect="non-scaling-stroke" />
+    <path d="M10 84 l 34 -26 m -34 26 l 10 -2 m -10 2 l 2 -10" class="ink" vector-effect="non-scaling-stroke" />
+    <path d="M58 90 q 10 -8 18 0 t 18 0" class="ink" vector-effect="non-scaling-stroke" />
+  </g>
+{/snippet}
 
 {#snippet details()}
   <div class="row">
