@@ -41,6 +41,8 @@ export type BlockKind = 'p' | 'h1' | 'h2' | 'h3' | 'li' | 'ol' | 'code' | 'fence
  * `check`: a list item with a box to tick (true: ticked). `box`: the block is in a box — a
  * theorem, a definition, a proof, a quote… — with the blocks next to it that share its `id`.
  * `fold`: a heading whose section is folded away. `marker`: a numbered list item's style, a) or (i).
+ * `align`: a paragraph's text lined up other than at the left, an image or a diagram placed
+ * other than in the middle, or (on a table's header) the table placed other than at the left.
  */
 export type Block = {
   id: Id;
@@ -58,7 +60,10 @@ export type Block = {
   box?: Box;
   fold?: true;
   marker?: ListMarker;
+  align?: Align;
 };
+export type Align = 'left' | 'center' | 'right' | 'justify';
+export const ALIGNS: Align[] = ['left', 'center', 'right', 'justify'];
 /** How a numbered list item (`ol`) is numbered, when not 1. 2. 3.: by letters or Roman numerals. */
 export type ListMarker = '1)' | 'a.' | 'a)' | '(a)' | 'i.' | 'i)' | '(i)';
 /**

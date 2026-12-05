@@ -51,6 +51,7 @@ import { Sections } from './editor/sections.svelte';
 import { Clipboard } from './editor/clipboard.svelte';
 import { References } from './editor/refs.svelte';
 import { Tables } from './editor/tables.svelte';
+import { Formatting } from './editor/formatting.svelte';
 import { ScreenReader } from './editor/reader.svelte';
 import { Citations } from './editor/cites.svelte';
 import { Sheets } from './editor/sheets.svelte';
@@ -111,7 +112,8 @@ export type FindMatch = { b: number; s: number; e: number; math?: true; note?: I
  * Something a menu entry, a key, a toolbar button or the palette can do. `more`: another
  * way to do it (for tooltips); `off`: not possible right now; `sep`: a menu rule before it.
  */
-export type DrawingAction = { name: string; desc: string; keys: string[]; run: (key?: string) => void; menu?: false; keyOnly?: true; more?: string; off?: boolean; sep?: true };
+/** (`on`: a choice that's in effect, ticked in the menu) */
+export type DrawingAction = { name: string; desc: string; keys: string[]; run: (key?: string) => void; menu?: false; keyOnly?: true; more?: string; off?: boolean; on?: boolean; sep?: true };
 /** (`tex`: what a math command makes, typeset beside it) */
 export type PaletteItem = { name: string; desc: string; draw?: boolean; rule?: true; tex?: string };
 export type Spacer = { above?: number; below?: number };
@@ -257,6 +259,7 @@ export class Editor {
   refs = new References(this);
   drawings = new Drawings(this);
   menus = new Menus(this);
+  formatting = new Formatting(this);
   noteEd = new NoteTyping(this);
   graphEd = new GraphEditing(this);
   history = new NoteHistory(this);
@@ -2819,10 +2822,11 @@ export class Editor {
   }
 
   /** What's open over the page, by the toolbar button that opens it (null: nothing, or something else). */
-  get openByToolbar(): 'draw' | 'table' | 'files' | 'settings' | 'help' | 'notes' | null {
+  get openByToolbar(): 'draw' | 'table' | 'files' | 'format' | 'settings' | 'help' | 'notes' | null {
     if (this.palette?.ctx === 'draw' && this.paletteAt) return 'draw';
     if (this.menus.menu?.table) return 'table';
     if (this.menus.menu?.files) return 'files';
+    if (this.menus.menu?.format) return 'format';
     return this.showSettings ? 'settings' : this.showHelp ? 'help' : this.showNotes ? 'notes' : null;
   }
 

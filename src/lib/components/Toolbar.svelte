@@ -113,6 +113,9 @@
   <button class="b b-files" class:here={ed.openByToolbar === 'files'} onmousedown={(e) => press(e, { id: 'files', glyph: '', tip: '', run: (at) => ed.menus.openFilesMenu(at) })} onclick={(e) => e.preventDefault()} aria-label="file" aria-haspopup="menu">
     <span class="word">file</span>
   </button>
+  <button class="b b-format" class:here={ed.openByToolbar === 'format'} onmousedown={(e) => press(e, { id: 'format', glyph: '', tip: '', run: (at) => ed.menus.openFormatMenu(at) })} onclick={(e) => e.preventDefault()} data-tip="bold, italic, alignment…" aria-label="format" aria-haspopup="menu">
+    <span class="word">format</span>
+  </button>
   <span class="sep"></span>
   {#each shown as b (b.id)}{@render button(b)}{/each}
   <span class="spacer"></span>

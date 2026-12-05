@@ -1,0 +1,123 @@
+// Formatting a paragraph as a word processor does: its alignment (an image's or a table's
+// place across the page), and the format menu (the toolbar's, and the right-click menu's)
+// that lists it with the text's styles. Part of the Editor (see editor.svelte.ts).
+
+import { isFigure, type Align, type Block, type Id } from '../model';
+import { findTables } from '../tables';
+import type { Editor, DrawingAction } from '../editor.svelte';
+
+/** Kinds of block that line up their text: paragraphs and headings. */
+const TEXTUAL = new Set(['p', 'h1', 'h2', 'h3']);
+
+export class Formatting {
+  constructor(private ed: Editor) {}
+
+  /** The blocks a paragraph format applies to: each one the selection touches, else the caret's. */
+  private targets(): number[] {
+    const s = this.ed.selection;
+    if (!s) return [this.ed.b];
+    return Array.from({ length: s.e.b - s.s.b + 1 }, (_, k) => s.s.b + k);
+  }
+
+  /** Whether a block can be aligned so (an image or diagram can't be justified). */
+  private alignable(blk: Block, a: Align): boolean {
+    return TEXTUAL.has(blk.kind) || (isFigure(blk.kind) && a !== 'justify');
+  }
+
+  /** How a block is aligned: a paragraph at the left, an image in the middle, unless set. */
+  alignOf(blk: Block): Align {
+    return blk.align ?? (isFigure(blk.kind) ? 'center' : 'left');
+  }
+
+  /**
+   * The paragraphs at the caret (or in the selection) aligned: their text at the left, in the
+   * middle, at the right or justified; an image or a diagram placed so. In a table, the table.
+   */
+  align(a: Align) {
+    if (this.ed.tables.tableRow()) return this.placeTable(a);
+    const bs = this.targets().filter((b) => this.alignable(this.ed.doc.blocks[b], a));
+    if (!bs.length) return this.ed.flash(a === 'justify' ? 'only text can be justified' : 'nothing here to align');
+    this.ed.checkpoint();
+    for (const b of bs) {
+      const blk = this.ed.doc.blocks[b];
+      // (the usual alignment isn't kept: a paragraph's left, an image's middle)
+      const usual = isFigure(blk.kind) ? 'center' : 'left';
+      if (a === usual) delete blk.align;
+      else blk.align = a;
+      this.ed.forgetBlock(blk);
+    }
+  }
+
+  /** The table at the caret placed at the left, in the middle or at the right of the page. */
+  placeTable(a: Align) {
+    const row = this.ed.tables.tableRow();
+    if (!row) return this.ed.flash('not in a table');
+    if (a === 'justify') return this.ed.flash('a table can be placed left, centred or right');
+    this.ed.checkpoint();
+    const head = this.ed.doc.blocks[row.table];
+    if (a === 'left') delete head.align;
+    else head.align = a;
+    this.ed.forgetBlock(head);
+  }
+
+  /** How the caret's block (or table) is aligned now, for the menus. */
+  get current(): Align {
+    const row = this.ed.tables.tableRow();
+    if (row) return this.ed.doc.blocks[row.table].align ?? 'left';
+    return this.alignOf(this.ed.blk);
+  }
+
+  /**
+   * How far each row of a table placed in the middle or at the right is moved across (by id).
+   * A table's rows make a table of their own, which can't be placed as a box is: measured.
+   */
+  shift = $state<Record<Id, number>>({});
+
+  /** Measure where placed tables go (each layout, before the rest: see PageLayout.layout). */
+  placeTables() {
+    const page = this.ed.page, blocks = this.ed.doc.blocks;
+    const next: Record<Id, number> = {};
+    if (page && blocks.some((b) => b.head && b.align)) {
+      const css = getComputedStyle(page);
+      const room = page.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight);
+      for (const [b, row] of findTables(blocks)) {
+        const a = blocks[row.table].align;
+        if (a !== 'center' && a !== 'right') continue;
+        // (before the layout's frame: the header row found by its id)
+        const id = blocks[row.table].id;
+        const head = [...page.children].find((e) => (e as HTMLElement).dataset.bid === id) as HTMLElement | undefined;
+        const w = head?.offsetWidth ?? 0;
+        const x = Math.max(0, Math.round((room - w) * (a === 'center' ? 0.5 : 1)));
+        if (x) next[blocks[b].id] = x;
+      }
+    }
+    const same = Object.keys(next).length === Object.keys(this.shift).length && Object.entries(next).every(([k, v]) => this.shift[k] === v);
+    if (!same) this.shift = next;
+  }
+
+  // ── the format menu ──
+
+  /** What the format menu offers here: the text's styles, then the paragraph's alignment. */
+  actions(): DrawingAction[] {
+    const ed = this.ed, text = ed.mode === 'text';
+    const run = (k: string) => () => ed.menus.runKey(k);
+    const styles: [string, string, string][] = [
+      ['bold', 'bold', 'C-b'],
+      ['italic', 'italic', 'C-i'],
+      ['strikethrough', 'strike out', 'C-S-x'],
+      ['texthighlight', 'highlight', 'C-S-h'],
+      ['inlinecode', 'code', 'C-e'],
+    ];
+    const blk = ed.blk, inTable = !!ed.tables.tableRow(), figure = isFigure(blk.kind), cur = this.current;
+    const aligns: [Align, string, string, string][] = inTable
+      ? [['left', 'tableleft', 'table at the left', ''], ['center', 'tablecenter', 'table in the middle', ''], ['right', 'tableright', 'table at the right', '']]
+      : figure
+        ? [['left', 'flushleft', `${blk.kind === 'img' ? 'image' : 'diagram'} at the left`, ''], ['center', 'center', `${blk.kind === 'img' ? 'image' : 'diagram'} in the middle`, ''], ['right', 'flushright', `${blk.kind === 'img' ? 'image' : 'diagram'} at the right`, '']]
+        : [['left', 'flushleft', 'align left', ''], ['center', 'center', 'centre', ''], ['right', 'flushright', 'align right', ''], ['justify', 'justify', 'justify', '']];
+    const alignable = inTable || figure || TEXTUAL.has(blk.kind) || !!ed.selection;
+    return [
+      ...styles.map(([name, desc, key]): DrawingAction => ({ name, desc, keys: [key], run: run(key), off: !text })),
+      ...aligns.map(([a, name, desc], i): DrawingAction => ({ name, desc, keys: [`\\${name}`], run: () => this.align(a), off: !alignable, on: alignable && cur === a, ...(i === 0 ? { sep: true as const } : {}) })),
+    ];
+  }
+}

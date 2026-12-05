@@ -578,6 +578,10 @@ export class Palette {
       { name: 'graph', desc: 'insert a graph of functions or equations, like y = sin x or x^2 + y^2 = 1 (g in a diagram)', run: () => this.ed.sketch.insertGraph() },
       { name: 'sketch', desc: `${this.ed.sketch.on?.kind === 'free' ? 'stop drawing' : 'draw'} on the note (a pen always can)  ctrl+shift+d`, run: () => this.ed.sketch.toggleFree(), needs: 'drawing' },
       ...(this.ed.tables.tableRow() ? TABLE_ACTIONS.map(([what, name, desc]) => ({ name, desc, run: () => this.ed.tables.tableCommand(what), tags: 'table' })) : []),
+      // (a paragraph's alignment, or an image's or a table's place across the page)
+      ...(this.ed.tables.tableRow()
+        ? ([['left', 'tableleft', 'put this table at the left'], ['center', 'tablecenter', 'put this table in the middle of the page'], ['right', 'tableright', 'put this table at the right']] as const).map(([a, name, desc]): PaletteEntry => ({ name, desc, run: () => this.ed.formatting.placeTable(a), keep: true, tags: 'table align place format' }))
+        : ([['left', 'flushleft', 'align the paragraph left (an image: at the left)'], ['center', 'center', 'centre the paragraph (an image: in the middle)'], ['right', 'flushright', 'align the paragraph right (an image: at the right)'], ['justify', 'justify', 'justify the paragraph, both edges straight']] as const).map(([a, name, desc]): PaletteEntry => ({ name, desc, run: () => this.ed.formatting.align(a), keep: true, tags: 'align alignment paragraph format centre' }))),
       { name: 'image', desc: 'insert an image (or paste / drop one)', run: () => void this.ed.clipboard.chooseImages() },
       { name: 'inlinecode', desc: 'inline code  ctrl+e', run: () => this.ed.toggleStyle('c'), keep: true },
       { name: 'strikethrough', desc: 'strike text out ~~…~~  ctrl+shift+x', run: () => this.ed.toggleStyle('s'), keep: true },

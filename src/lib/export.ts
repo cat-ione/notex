@@ -5,7 +5,7 @@
 // between places (arrows, circles, notes) wraps its targets in
 // \tikzmarknode{...}{...} and is drawn in a tikz overlay after the paragraph.
 
-import { BOX_NAME, NUMBERED_BOX, OWN_COUNT, isRefItem, type Arrow, type Block, type Box, type BoxKind, type Doc, type Id, type Item, type ListMarker, type Mark, type MRow, type MSym } from './model';
+import { BOX_NAME, NUMBERED_BOX, OWN_COUNT, isRefItem, type Arrow, type Block, type Align, type Box, type BoxKind, type Doc, type Id, type Item, type ListMarker, type Mark, type MRow, type MSym } from './model';
 import { OBJ, citationNumbers, contentsBlock, pageBreakBlock, parseInline, ruleBlock, type Cite, type Link, type Ref } from './markdown';
 import { cellSpans, findTables } from './tables';
 import { GIVEN, givenNumber, numberingOf, unnumbered, type Numbering } from './numbering';
@@ -375,6 +375,13 @@ export function docToLatex(doc: Doc, num: Numbering = numberingOf(doc.settings),
     const given = givens.get(box.id), whole = !!given && /^\d+$/.test(given);
     return `\\end{${box.k}}${given && !whole ? `\\addtocounter{${box.k}}{-1}` : ''}${given && (!whole || within) ? '\\endgroup' : ''}\n`;
   };
+  // a paragraph's alignment as LaTeX's environment for it (justified, LaTeX's own, needs none)
+  const ALIGN_ENV: Partial<Record<Align, string>> = { left: 'flushleft', center: 'center', right: 'flushright' };
+  const ALIGN_FIG: Partial<Record<Align, string>> = { left: '\\raggedright', right: '\\raggedleft' };
+  const tablePlace = (t: number) => {
+    const env = ALIGN_ENV[doc.blocks[t].align ?? 'left'];
+    return env === 'flushleft' ? undefined : env;
+  };
   const emit = (blk: Block, b: number) => {
     // a table row: a tabular's row, its cells between the walls
     const row = tables.get(b);
@@ -383,9 +390,13 @@ export function docToLatex(doc: Doc, num: Numbering = numberingOf(doc.settings),
       if (row.role === 'head') {
         const n = Math.max(cells.length, row.aligns.length);
         const cols = Array.from({ length: n }, (_, c) => ({ left: 'l', center: 'c', right: 'r' })[row.aligns[c] ?? 'left'] ?? 'l').join(' ');
-        out.push(`\\begin{tabular}{${cols}}`, `  ${cells.join(' & ')} \\\\ \\hline`);
+        const place = tablePlace(row.table);
+        out.push(...(place ? [`\\begin{${place}}`] : []), `\\begin{tabular}{${cols}}`, `  ${cells.join(' & ')} \\\\ \\hline`);
       } else out.push(`  ${cells.join(' & ')} \\\\`);
-      if (row.last) out.push('\\end{tabular}\n');
+      if (row.last) {
+        const place = tablePlace(row.table);
+        out.push(place ? `\\end{tabular}\n\\end{${place}}\n` : '\\end{tabular}\n');
+      }
       return;
     }
     // an image: a figure for a file of its own (the image itself lives in the note)
@@ -393,7 +404,7 @@ export function docToLatex(doc: Doc, num: Numbering = numberingOf(doc.settings),
       need.add('graphicx');
       const caption = inline(blk.items, b);
       const ext = /^data:image\/(\w+)/.exec(blk.src ?? '')?.[1]?.replace('jpeg', 'jpg').replace('svg+xml', 'svg') ?? 'png';
-      out.push('\\begin{figure}[h]', '  \\centering', `  \\includegraphics[width=${blk.w ? `${Math.round(blk.w * 0.75)}pt` : '\\linewidth'}]{image${++images}.${ext}}`);
+      out.push('\\begin{figure}[h]', `  ${ALIGN_FIG[blk.align ?? 'center'] ?? '\\centering'}`, `  \\includegraphics[width=${blk.w ? `${Math.round(blk.w * 0.75)}pt` : '\\linewidth'}]{image${++images}.${ext}}`);
       if (caption) out.push(`  \\caption${figures ? '' : '*'}{${caption}}`);
       out.push('\\end{figure}\n');
       return;
@@ -403,7 +414,7 @@ export function docToLatex(doc: Doc, num: Numbering = numberingOf(doc.settings),
       need.add('tikz');
       if (blk.shapes?.some((x) => x.color)) need.add('xcolor');
       const caption = inline(blk.items, b);
-      out.push('\\begin{figure}[h]', '  \\centering', ...diagramTikz(blk.shapes ?? [], blk.w ?? 720, (c) => INK_TEX[c] ?? c, escText, blk.shapes?.some((sh) => sh.k === 'plot') ? defsOf() : undefined).map((l) => '  ' + l));
+      out.push('\\begin{figure}[h]', `  ${ALIGN_FIG[blk.align ?? 'center'] ?? '\\centering'}`, ...diagramTikz(blk.shapes ?? [], blk.w ?? 720, (c) => INK_TEX[c] ?? c, escText, blk.shapes?.some((sh) => sh.k === 'plot') ? defsOf() : undefined).map((l) => '  ' + l));
       if (caption) out.push(`  \\caption${figures ? '' : '*'}{${caption}}`);
       out.push('\\end{figure}\n');
       return;
@@ -456,10 +467,12 @@ export function docToLatex(doc: Doc, num: Numbering = numberingOf(doc.settings),
       // (# headings starting pages: chapters do, else a new page before each)
       if (blk.kind === 'h1' && pg.breakHeadings && paged && !chapters && out.length) out.push('\\clearpage');
       const level = chapters ? { h1: 'chapter', h2: 'section', h3: 'subsection' }[blk.kind] : `${{ h1: '', h2: 'sub', h3: 'subsub' }[blk.kind]}section`;
-      out.push(`\\${level}${star}{${body}}${step}`);
+      const env = blk.align && ALIGN_ENV[blk.align];
+      out.push(...(env ? [`\\begin{${env}}`] : []), `\\${level}${star}{${body}}${step}`, ...(env ? [`\\end{${env}}`] : []));
     }
     else if (list && blk.kind === 'li' && blk.check !== undefined) (need.add('amssymb'), out.push(`${pad(depth)}\\item[$${blk.check ? '\\boxtimes' : '\\square'}$] ${body}`));
     else if (list) out.push(`${pad(depth)}\\item ${body}`);
+    else if (blk.align && ALIGN_ENV[blk.align]) out.push(`\\begin{${ALIGN_ENV[blk.align]}}`, body, `\\end{${ALIGN_ENV[blk.align]}}` + (overlays.has(b) ? '' : '\n'));
     else out.push(body + (overlays.has(b) ? '' : '\n'));
     const ov = overlays.get(b);
     if (ov) out.push('\\begin{tikzpicture}[remember picture, overlay]', ...ov.map((c) => '  ' + c), '\\end{tikzpicture}' + (blk.kind === 'p' ? '\n' : ''));

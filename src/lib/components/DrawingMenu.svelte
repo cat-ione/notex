@@ -41,7 +41,7 @@
         onmousemove={(e) => mouseMoved(e) && ed.menus.menu && !a.off && ed.menus.menu.sel !== i && (ed.menus.menu.sel = i)}
         onclick={() => ed.menus.runMenu(i)}
       >
-        <span class="name">{a.desc}</span><kbd>{keyLabel(a.keys[0])}</kbd>
+        <span class="name">{a.desc}</span>{#if a.on}<span class="on" aria-label="chosen">✓</span>{/if}<kbd>{keyLabel(a.keys[0])}</kbd>
       </div>
     {/each}
   </div>
@@ -114,6 +114,12 @@
   .opt:not(.sel) .name::after {
     content: '›\00a0';
     visibility: hidden;
+  }
+  /* (a choice in effect: ticked, beside its key) */
+  .on {
+    margin-left: auto;
+    margin-right: -16px;
+    color: var(--accent);
   }
   .opt.danger.sel .name {
     color: var(--ink-red, var(--accent));

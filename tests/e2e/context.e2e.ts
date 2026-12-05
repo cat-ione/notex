@@ -159,12 +159,13 @@ test('right-click on selected math: wrap it', async ({ page }) => {
   expect((await formulas(page))[0]).toBe('\\frac{x+1}{}');
 });
 
-test('right-click on selected text: bold, italic and code', async ({ page }) => {
+test('right-click on selected text: format, then bold, italic and code', async ({ page }) => {
   await type(page, 'say hello');
   for (let i = 0; i < 5; i++) await page.keyboard.press('Shift+ArrowLeft');
   await rightClick(page, await rectOfText(page, 'hello'));
-  const shown = await menu(page);
-  expect(shown.slice(4, 7)).toEqual(['bold', 'italic', 'code']);
+  expect((await menu(page))[4]).toBe('format');
+  await page.locator('.dmenu .opt', { hasText: /^format/ }).click();
+  expect((await menu(page)).slice(0, 2)).toEqual(['bold', 'italic']);
   await page.locator('.dmenu .opt', { hasText: /^italic/ }).click();
   expect(await text(page)).toBe('say *hello*');
 });
@@ -245,7 +246,7 @@ test('the mouse wheel scrolls the palette (not the page), and a click picks what
   const list = (await page.locator('.palette .opts').boundingBox())!;
   await page.mouse.move(list.x + list.width / 2, list.y + list.height / 2);
   const before = await page.evaluate(() => document.scrollingElement!.scrollTop);
-  await page.mouse.wheel(0, 2000);
+  await page.mouse.wheel(0, 4000);
   await expect.poll(() => listTop(page)).toBeGreaterThan(0);
   expect(await page.evaluate(() => document.scrollingElement!.scrollTop)).toBe(before);
   // the last entry is help (F1)

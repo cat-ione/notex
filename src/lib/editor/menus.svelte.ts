@@ -17,12 +17,13 @@ export class Menus {
   // ── right-click menu ──
 
   /** The open right-click menu, at a window position: a drawing's (`id`), or the page's. */
-  menu = $state<{ id: Id | null; x: number; y: number; sel: number; table?: true; sketch?: true; files?: true } | null>(null);
+  menu = $state<{ id: Id | null; x: number; y: number; sel: number; table?: true; sketch?: true; files?: true; format?: true } | null>(null);
 
   get menuItems(): DrawingAction[] {
     if (!this.menu) return [];
     if (this.menu.table) return this.tableActions();
     if (this.menu.files) return this.fileActions();
+    if (this.menu.format) return this.ed.formatting.actions();
     if (this.menu.sketch) return this.ed.sketch.actions();
     return this.menu.id ? this.ed.drawings.drawingActions(this.menu.id).filter((a) => a.menu !== false && !a.keyOnly) : this.pageActions();
   }
@@ -40,9 +41,8 @@ export class Menus {
       // what fits where the caret is: in math, math; in a table, its rows, columns and alignment; on selected text, styles
       ...(this.ed.mode === 'math' ? this.mathActions() : []),
       ...(this.ed.mode === 'text' && this.ed.tables.tableRow() ? this.tableActions() : []),
-      ...(this.ed.mode === 'text' && !this.ed.tables.tableRow() && this.ed.selection
-        ? ([['bold', 'bold', 'C-b'], ['italic', 'italic', 'C-i'], ['inlinecode', 'code', 'C-e'], ['strikethrough', 'strike out', 'C-S-x'], ['texthighlight', 'highlight', 'C-S-h']] as const).map(([name, desc, key], i): DrawingAction => ({ name, desc, keys: [key], run: () => this.runKey(key), ...(i === 0 ? { sep: true as const } : {}) }))
-        : []),
+      // (the text's styles and the paragraph's alignment: the format menu, opened here)
+      ...(this.ed.mode === 'text' ? [{ name: 'format', desc: 'format', keys: [''], more: 'styles, alignment', run: () => this.openFormatMenu(this.menuAt), sep: true } as DrawingAction] : []),
       ...(this.ed.mode === 'text' ? [{ name: 'formula', desc: 'insert math', keys: ['$'], run: () => this.runKey('$'), more: '$$ for display math', sep: true } as DrawingAction] : []),
       // (annotations, unless the note turns them off)
       ...(!this.ed.config.allow.annotations
@@ -61,6 +61,16 @@ export class Menus {
   /** The files menu, under the toolbar's button. */
   openFilesMenu(under: DOMRect) {
     this.menu = { id: null, x: under.left, y: under.bottom + 2, sel: 0, files: true };
+  }
+
+  /** Where the menu last opened, for one opened from it in its place (the format menu). */
+  private menuAt = { x: 0, y: 0 };
+
+  /** The format menu: under the toolbar's button, or where the right-click menu was. */
+  openFormatMenu(at: { x: number; y: number } | DOMRect) {
+    const x = 'left' in at ? at.left : at.x, y = 'bottom' in at ? at.bottom + 2 : at.y;
+    this.menu = { id: null, x, y, sel: 0, format: true };
+    this.menu.sel = Math.max(0, this.menuItems.findIndex((a) => !a.off));
   }
 
   /** What the files menu offers: new, open, save, and the rest a note's file can do (no notes: they're in ctrl+o and the explorer). */
@@ -182,6 +192,7 @@ export class Menus {
         if (h.math) (this.ed.mc = this.ed.mouse.mathPos(h.math)), this.ed.setMode('math');
         else this.ed.setMode('text');
       }
+      this.menuAt = { x: e.clientX, y: e.clientY };
       this.menu = { id: null, x: e.clientX, y: e.clientY, sel: Math.max(0, this.pageActions().findIndex((a) => !a.off)) };
       this.ed.touch();
     });

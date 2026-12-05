@@ -131,6 +131,14 @@ describe('tables', () => {
     expect(tex).not.toContain('---');
   });
 
+  it('a table placed in the middle is in a center environment', () => {
+    const blocks = structureTables([P('| a | b |'), P('| - | - |'), P('| 1 | 2 |')]);
+    blocks[0].align = 'center';
+    const tex = docToLatex({ blocks, arrows: [], marks: [] });
+    expect(tex).toContain(String.raw`\begin{center}` + '\n' + String.raw`\begin{tabular}{l l}`);
+    expect(tex).toContain(String.raw`\end{tabular}` + '\n' + String.raw`\end{center}`);
+  });
+
   it('formulas in cells stay formulas', () => {
     const doc: Doc = { blocks: structureTables([P('| n | a_n |'), P('| - | - |'), block([...chars('| 1 | '), math([sym('x')]), ...chars(' |')])]), arrows: [], marks: [] };
     expect(docToLatex(doc)).toContain(String.raw`  1 & $x$ \\`);
@@ -371,5 +379,20 @@ describe('LaTeX export of a note’s setup', () => {
     const tex = docToLatex(note('[toc]\n\n> [!abstract]\n> What this is about.', {}));
     expect(tex).toContain('\\tableofcontents');
     expect(tex).toContain('\\begin{abstract}');
+  });
+});
+
+describe('alignment', () => {
+  it('a centred or right-aligned paragraph is in its environment; justified needs none, as LaTeX justifies', () => {
+    const p = (t: string, align?: 'center' | 'right' | 'justify') => Object.assign(block(chars(t)), align ? { align } : {});
+    const tex = docToLatex({ blocks: [p('middle', 'center'), p('edge', 'right'), p('both', 'justify')], arrows: [], marks: [] });
+    expect(tex).toContain(String.raw`\begin{center}` + '\nmiddle\n' + String.raw`\end{center}`);
+    expect(tex).toContain(String.raw`\begin{flushright}` + '\nedge\n' + String.raw`\end{flushright}`);
+    expect(tex).not.toContain('justify');
+  });
+
+  it('an image placed at the left is set ragged right in its figure', () => {
+    const img = Object.assign(block([], 'img'), { src: 'data:image/png;base64,AA', align: 'left' as const });
+    expect(docToLatex({ blocks: [img], arrows: [], marks: [] })).toContain(String.raw`  \raggedright`);
   });
 });

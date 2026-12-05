@@ -16,7 +16,7 @@ arrows, boxes and annotations directly on the parts of an equation you want to p
   and label any part of a formula or sentence. Annotations follow the text as you edit it.
 - **Markdown built in.** Headings, lists, checklists, tables, links, footnotes and code blocks
   with syntax highlighting. Formatting is read from what you type, so there's no separate
-  editing mode.
+  editing mode. The format menu also aligns paragraphs, images and tables.
 - **Structured lecture notes.** Theorem, definition and proof boxes, numbered equations, and
   cross-references that stay up to date. Cite sources from a BibTeX file.
 - **Diagrams and graphs.** Sketch flowcharts and figures whose lines snap together, and plot

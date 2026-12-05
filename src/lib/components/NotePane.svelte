@@ -817,6 +817,9 @@
           style:--indent={blk.indent || undefined}
           style:--hang={reveal?.b === b && reveal.hang ? reveal.hang : undefined}
           class:title={b === 0 && titled}
+          data-align={blk.align && blk.kind !== 'tr' ? blk.align : undefined}
+          style:text-align={blk.align && blk.kind !== 'tr' ? blk.align : undefined}
+          style:translate={ed.formatting.shift[blk.id] ? `${ed.formatting.shift[blk.id]}px 0` : undefined}
           style:transform={ed.sheets.transformOf(blk.id)}
         >
           <!-- (no whitespace between these: in the pre-wrap text it would show) -->
@@ -1403,6 +1406,15 @@
     outline: 2px solid transparent;
     outline-offset: 3px;
     transition: outline-color 120ms ease;
+  }
+  /* an image or a diagram placed at the left or right (its caption with it) */
+  .block[data-align='left'] > .figure {
+    margin-left: 0;
+    margin-right: auto;
+  }
+  .block[data-align='right'] > .figure {
+    margin-left: auto;
+    margin-right: 0;
   }
   .block.img.current .figure img {
     outline-color: color-mix(in srgb, var(--accent) 70%, transparent);

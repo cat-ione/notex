@@ -14,7 +14,7 @@
 // Anchor forms: `c<block>.<offset>` a character, `b<block>` a whole block,
 // anything else a math item / math node id.
 
-import { block, ch, chars, type Arrow, type Box, type Mark, type Block, type BlockKind, type Doc, type Id, type Item, type ListMarker, type MRow, type NoteSettings } from './model';
+import { ALIGNS, block, ch, chars, type Align, type Arrow, type Box, type Mark, type Block, type BlockKind, type Doc, type Id, type Item, type ListMarker, type MRow, type NoteSettings } from './model';
 import { moved, type Placed, type Shape } from './sketch/shapes';
 import { headingOf } from './markdown';
 import { structureTables } from './tables';
@@ -25,7 +25,7 @@ type Content = string | { s: string; b?: 1; i?: 1; c?: 1 } | { m: MRow; id: Id; 
  * A table row (`tr`) is its text with | for each cell wall; `lit` lists the | that are typed
  * text, not walls. Its table's header has `head` and the columns' alignment.
  */
-type FileBlock = { kind: BlockKind; content: Content[]; indent?: number; lang?: string; src?: string; w?: number; h?: number; shapes?: Shape[]; head?: 1; aligns?: Block['aligns']; lit?: number[]; check?: boolean; box?: Box; fold?: 1; marker?: ListMarker };
+type FileBlock = { kind: BlockKind; content: Content[]; indent?: number; lang?: string; src?: string; w?: number; h?: number; shapes?: Shape[]; head?: 1; aligns?: Block['aligns']; lit?: number[]; check?: boolean; box?: Box; fold?: 1; marker?: ListMarker; align?: Align };
 type FileArrow = Omit<Arrow, 'id'>;
 type FileMark = Omit<Mark, 'id'>;
 /** What's drawn on the note: each shape's block (`at`) as `b<index>`. */
@@ -112,6 +112,7 @@ function encodeBlock(b: Block): FileBlock {
     ...(b.box ? { box: { k: b.box.k, id: b.box.id } } : {}),
     ...(b.fold ? { fold: 1 as const } : {}),
     ...(b.kind === 'ol' && b.marker ? { marker: b.marker } : {}),
+    ...(b.align ? { align: b.align } : {}),
   };
 }
 
@@ -146,6 +147,7 @@ export function decode(file: NoteFile): Doc {
     if (fb.box) blk.box = { k: fb.box.k, id: fb.box.id };
     if (fb.fold) blk.fold = true;
     if (fb.kind === 'ol' && fb.marker) blk.marker = fb.marker;
+    if (fb.align && ALIGNS.includes(fb.align)) blk.align = fb.align;
     return blk;
   });
   const resolve = (ref: string): Id => {

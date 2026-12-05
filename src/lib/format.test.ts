@@ -111,6 +111,13 @@ describe('boxes, numbered formulas and references', () => {
     const back = deserialize(serialize({ blocks: [a, b, block(chars('n'), 'ol')], arrows: [], marks: [] }));
     expect(back.blocks.map((x) => x.marker)).toEqual(['(a)', undefined, undefined]);
   });
+  it('keep their alignment, and a note without any reads as before', () => {
+    const a = Object.assign(block(chars('middle')), { align: 'center' as const }), img = Object.assign(block([], 'img'), { src: 'data:,', align: 'right' as const });
+    const back = deserialize(serialize({ blocks: [a, img, block(chars('plain'))], arrows: [], marks: [] }));
+    expect(back.blocks.map((x) => x.align)).toEqual(['center', 'right', undefined]);
+    // (a value it doesn't know: none)
+    expect(decode({ format: 'notex', version: 3, blocks: [{ kind: 'p', content: ['x'], align: 'sideways' as any }], arrows: [] }).blocks[0].align).toBeUndefined();
+  });
   it('keep their kind, their box and its id, a folded heading, a formula number and a reference', () => {
     const eq = Object.assign(math([sym('E')], true), { num: true as const });
     const ref = math([{ k: 'sym', id: 'r1', v: '(1)', ref: eq.id }]);
