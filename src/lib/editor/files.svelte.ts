@@ -8,9 +8,9 @@ import { unzip } from '../zip';
 import { pdfPages, slideBlocks, slidesDoc, type Page } from '../slides';
 import { block, uid, type Doc, type NoteSettings } from '../model';
 import { settingsOf } from '../format';
-import { copySettings, describeSetup, presetOf } from '../presets';
+import { copySettings, describeSetup, presetOf, withDetails } from '../presets';
 import { docToMarkdown } from '../mdfile';
-import { fromTemplate, templateCommand } from '../templates';
+import { fromTemplate, longDate, templateCommand } from '../templates';
 import { titleOf } from '../library';
 import { usesLibrary, vault } from '../vault.svelte';
 import type { Editor } from '../editor.svelte';
@@ -410,8 +410,10 @@ export class NoteFiles {
   async newNote(folder = this.ed.file.folder, ask = this.ed.globalConfig.newNote.ask) {
     if (ask) return void (this.ed.setup = { mode: 'new', folder });
     const c = this.ed.globalConfig;
-    const p = presetOf(c, c.newNote.preset) ?? presetOf(c, 'blank')!;
-    await this.createNote({ settings: copySettings(p.settings), text: p.text, folder, kind: p.label });
+    const name = presetOf(c, c.newNote.preset) ? c.newNote.preset : 'blank';
+    const p = presetOf(c, name)!;
+    const settings = withDetails(c, name, copySettings(p.settings) as Record<string, unknown>, longDate(new Date()));
+    await this.createNote({ settings: Object.keys(settings).length ? settings : undefined, text: p.text, folder, kind: p.label });
   }
 
   /**

@@ -8,7 +8,7 @@
   import { onMount, tick, untrack } from 'svelte';
   import type { Editor } from '$lib/editor.svelte';
   import * as C from '$lib/config';
-  import { allPresets, copySettings, describeSetup, GROUP_NAMES, presetOf } from '$lib/presets';
+  import { allPresets, copySettings, describeSetup, GROUP_NAMES, presetOf, withDetails } from '$lib/presets';
   import { FIELD_NAMES, isPaged, sheetGeo } from '$lib/page';
   import { longDate } from '$lib/templates';
 
@@ -43,27 +43,26 @@
   /** Whether what the preset set has been changed since (it's then "preset, changed"). */
   let chosenChanged = $state(false);
 
-  /** Details are asked for up front when the title block or a header or footer shows them. */
-  const usesDetails = $derived.by(() => {
-    const p = eff.page;
-    const heads = [...Object.values(p.header), ...Object.values(p.footer)].join(' ');
-    return p.titleBlock !== 'none' || /\{\s*(author|course|instructor|date)\s*\}/.test(heads);
-  });
+  /** The details asked for: only those the title block, header or footer shows. */
+  const usedDetails = $derived(C.detailsUsed(eff.page));
+  const underTitle = $derived(C.titleDetailsOf(eff.page));
+  /** A detail shown under the title or not (one turned on goes last). */
+  function toggleUnder(k: C.DetailKey, on: boolean) {
+    const rest = eff.page.titleDetails.split(/[\s,]+/).filter((x) => x && x !== k);
+    set('page.titleDetails', (on ? [...rest, k] : rest).join(' '));
+  }
 
   function choose(name: string | null) {
     chosen = name;
     chosenChanged = false;
     const p = name ? presetOf(G, name) : null;
     if (!p) return;
-    // (the details kept: the note's, or those last filled in for a new note, and today's date)
-    const kept = mode === 'new' ? { ...(G.newNote.details ?? {}), date: longDate(new Date()) } : ((draft.details as object) ?? {});
+    // (the details kept: the note's, or those last filled in for this preset and today's date)
+    const kept = mode === 'new' ? null : ((draft.details as object) ?? {});
     const s = copySettings(p.settings) as Record<string, unknown>;
-    draft = s;
     text = p.text;
-    if (mode !== 'new' && Object.keys(kept).length) draft = { ...draft, details: { ...kept } };
-    if (mode === 'new') {
-      for (const [k, v] of Object.entries(kept)) if (v && C.getPath(draft, `details.${k}`) === undefined) draft = C.setPath(draft, `details.${k}`, v);
-    }
+    if (!kept) draft = withDetails(G, name!, s, longDate(new Date()));
+    else draft = Object.keys(kept).length ? { ...s, details: { ...kept } } : s;
   }
   onMount(() => {
     if (mode === 'new' && chosen) choose(chosen);
@@ -140,12 +139,19 @@
     }
     if (mode === 'copy') return void (await ed.files.copyAs(settings));
     // a new note: what was chosen remembered for the next one
-    const d = draft.details as Record<string, string> | undefined;
-    const details = { author: d?.author ?? G.newNote.details?.author ?? '', course: d?.course ?? G.newNote.details?.course ?? '', instructor: d?.instructor ?? G.newNote.details?.instructor ?? '' };
-    ed.updateConfig({ newNote: { ask, preset: chosen ?? G.newNote.preset, details } });
-    // (a date only where something shows it)
+    // (the details typed kept for this preset's next note, the date aside)
+    const d = (draft.details ?? {}) as Partial<Record<C.DetailKey, string>>;
+    const detailsBy = { ...(G.newNote.detailsBy ?? {}) };
+    if (chosen) {
+      const mine = { ...(detailsBy[chosen] ?? {}) };
+      for (const k of usedDetails) if (k !== 'date' && d[k] !== undefined) mine[k] = d[k];
+      detailsBy[chosen] = mine;
+    }
+    ed.updateConfig({ newNote: { ask, preset: chosen ?? G.newNote.preset, detailsBy } });
+    // (only the details something shows)
     let s = settings;
-    if (s && !usesDetails && (s.details as Record<string, unknown> | undefined)?.date) s = C.setPath(s, 'details.date', undefined);
+    for (const k of C.DETAIL_KEYS) if (s && !usedDetails.includes(k) && C.getPath(s, `details.${k}`) !== undefined) s = C.setPath(s, `details.${k}`, undefined);
+    if (s?.details && !Object.keys(s.details).length) delete s.details;
     await ed.files.createNote({ settings: s && Object.keys(s).length ? s : undefined, text, title, folder, kind: chosen ? presetOf(G, chosen)?.label : undefined });
   }
 
@@ -308,7 +314,7 @@
                 {/each}
               </div>
             </div>
-            {#if usesDetails}
+            {#if usedDetails.length}
               {@render details()}
             {/if}
           </div>
@@ -369,7 +375,16 @@
                 {/each}
               </div>
             </div>
-            {#if !usesDetails}{@render details()}{/if}
+            {#if eff.page.titleBlock !== 'none'}
+              <div class="row">
+                <span class="name">under the title</span>
+                <div class="checks">
+                  {#each C.DETAIL_KEYS as k (k)}
+                    <label class="check"><input type="checkbox" checked={underTitle.includes(k)} onchange={(e) => toggleUnder(k, e.currentTarget.checked)} />{k}</label>
+                  {/each}
+                </div>
+              </div>
+            {/if}
             {#if paged}
               <div class="row">
                 <span class="name">margins</span>
@@ -516,8 +531,8 @@
   <div class="row">
     <span class="name">details</span>
     <div class="details">
-      {#each [['details.author', 'author'], ['details.course', 'course'], ['details.instructor', 'instructor'], ['details.date', 'date']] as const as [k, l] (k)}
-        <input aria-label={l} placeholder={l} value={String(get(k) ?? '')} spellcheck="false" oninput={(e) => set(k, e.currentTarget.value)} />
+      {#each usedDetails as l (l)}
+        <input aria-label={l} placeholder={l} value={String(get(`details.${l}`) ?? '')} spellcheck="false" oninput={(e) => set(`details.${l}`, e.currentTarget.value)} />
       {/each}
     </div>
   </div>

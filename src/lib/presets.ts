@@ -2,7 +2,7 @@
 // NoteSettings), and text to start with (a template's markdown: {{date}}, {{cursor}}, see
 // templates.ts). Built in here; your own are kept in the settings (config.presets).
 
-import { ALLOW_KEYS, type Config, type NotePreset } from './config';
+import { ALLOW_KEYS, detailsUsed, forNote, getPath, setPath, type Config, type DetailKey, type NotePreset } from './config';
 
 /** A built-in preset: its name (the key it's remembered by), what it's called, and its group in the list. */
 export type BuiltinPreset = NotePreset & { name: string; label: string; group: PresetGroup };
@@ -65,7 +65,7 @@ export const BUILTIN_PRESETS: BuiltinPreset[] = [
     desc: 'Letter paper with your name, course and date at the top left, numbered problems, and “page 1 of 3” in the footer.',
     settings: {
       allow: { links: false, checklists: false, pdfpages: false },
-      page: { size: 'Letter', titleBlock: 'left', header: { right: '{author} · {course}' }, footer: { center: 'page {page} of {pages}' }, firstHeader: false },
+      page: { size: 'Letter', titleBlock: 'left', titleDetails: 'author course date', header: { right: '{author} · {course}' }, footer: { center: 'page {page} of {pages}' }, firstHeader: false },
     },
     text: '# {{cursor}}\n\n> [!problem]\n> \n',
   },
@@ -76,7 +76,7 @@ export const BUILTIN_PRESETS: BuiltinPreset[] = [
     desc: 'A4 paper with a title page, numbered sections and figures, and the usual sections to fill in.',
     settings: {
       allow: formal,
-      page: { size: 'A4', titleBlock: 'page', firstHeader: false, figureNumbers: true, header: { left: '{title}', right: '{date}' } },
+      page: { size: 'A4', titleBlock: 'page', titleDetails: 'author course instructor date', firstHeader: false, figureNumbers: true, header: { left: '{title}', right: '{date}' } },
       headings: true,
       fonts: { heading: 'body' },
     },
@@ -89,7 +89,7 @@ export const BUILTIN_PRESETS: BuiltinPreset[] = [
     desc: 'Letter paper with a line for the student’s name, numbered problems and page numbers.',
     settings: {
       allow: formal,
-      page: { size: 'Letter', titleBlock: 'center', header: { left: '{course}', right: 'Name: ____________________' }, footer: { center: 'page {page} of {pages}' } },
+      page: { size: 'Letter', titleBlock: 'center', titleDetails: 'date', header: { left: '{course}', right: 'Name: ____________________' }, footer: { center: 'page {page} of {pages}' } },
       fonts: { heading: 'body' },
     },
     text: '# {{cursor}}\n\n> [!problem]\n> \n\n> [!problem]\n> \n',
@@ -100,7 +100,7 @@ export const BUILTIN_PRESETS: BuiltinPreset[] = [
     group: 'school',
     desc: 'Landscape Letter paper in three columns, with small text and narrow margins to fit as much as possible on one sheet.',
     settings: {
-      page: { size: 'Letter', landscape: true, columns: 3, margins: { top: 0.4, right: 0.4, bottom: 0.4, left: 0.4 }, footer: { center: '' }, titleBlock: 'center' },
+      page: { size: 'Letter', landscape: true, columns: 3, margins: { top: 0.4, right: 0.4, bottom: 0.4, left: 0.4 }, footer: { center: '' }, titleBlock: 'center', titleDetails: '' },
       fontSize: 11,
       lineHeight: 1.4,
     },
@@ -122,7 +122,7 @@ export const BUILTIN_PRESETS: BuiltinPreset[] = [
     desc: 'MLA format: Letter paper, 1 inch margins, double spacing and a serif font. Your name, instructor, course and date at the top left, and your name and the page number at the top right.',
     settings: {
       allow: formal,
-      page: { size: 'Letter', titleBlock: 'left', indent: true, header: { right: '{author} {page}' }, footer: { center: '' } },
+      page: { size: 'Letter', titleBlock: 'left', titleDetails: 'author instructor course date', indent: true, header: { right: '{author} {page}' }, footer: { center: '' } },
       lineHeight: 2,
       fonts: { prose: serif, heading: 'body' },
     },
@@ -135,7 +135,7 @@ export const BUILTIN_PRESETS: BuiltinPreset[] = [
     desc: 'APA format: Letter paper with a title page, double spacing, first-line indents, page numbers at the top right, and citations by author and year.',
     settings: {
       allow: formal,
-      page: { size: 'Letter', titleBlock: 'page', indent: true, header: { right: '{page}' }, footer: { center: '' } },
+      page: { size: 'Letter', titleBlock: 'page', titleDetails: 'author course instructor date', indent: true, header: { right: '{page}' }, footer: { center: '' } },
       lineHeight: 2,
       fonts: { prose: serif, heading: 'body' },
       cites: 'author-year',
@@ -149,7 +149,7 @@ export const BUILTIN_PRESETS: BuiltinPreset[] = [
     desc: 'IEEE conference format: Letter paper in two columns, set in Times, with the title centred across both columns, an abstract and numbered sections. Exports to LaTeX with the IEEEtran class.',
     settings: {
       allow: formal,
-      page: { size: 'Letter', columns: 2, titleBlock: 'center', margins: { top: 0.75, right: 0.625, bottom: 1, left: 0.625 }, footer: { center: '' } },
+      page: { size: 'Letter', columns: 2, titleBlock: 'center', titleDetails: 'author', margins: { top: 0.75, right: 0.625, bottom: 1, left: 0.625 }, footer: { center: '' } },
       headings: true,
       fontSize: 13,
       lineHeight: 1.4,
@@ -165,7 +165,7 @@ export const BUILTIN_PRESETS: BuiltinPreset[] = [
     desc: 'A4 paper with a title page, a table of contents and numbered sections. Each chapter starts on a new page, with its name at the top of each page.',
     settings: {
       allow: formal,
-      page: { size: 'A4', titleBlock: 'page', breakHeadings: true, firstHeader: false, header: { right: '{section}' }, footer: { center: '{page}' } },
+      page: { size: 'A4', titleBlock: 'page', titleDetails: 'author date', breakHeadings: true, firstHeader: false, header: { right: '{section}' }, footer: { center: '{page}' } },
       headings: true,
       numbering: 'heading',
       fonts: { heading: 'body' },
@@ -234,4 +234,15 @@ export function describeSetup(c: Config): string {
   const off = ALLOW_KEYS.filter((a) => !c.allow[a.key]).map((a) => a.label);
   if (off.length) parts.push(`${off.length > 2 ? `${off.slice(0, 2).join(', ')} and ${off.length - 2} more` : off.join(' and ')} turned off`);
   return parts.join(' · ');
+}
+
+/**
+ * A preset's settings for a new note, with the details it shows filled in: those last filled
+ * in for that preset (not another's), and the date as given.
+ */
+export function withDetails(c: Config, name: string, settings: Record<string, unknown>, date: string): Record<string, unknown> {
+  const kept: Partial<Record<DetailKey, string>> = { ...(c.newNote.detailsBy?.[name] ?? {}), date };
+  let s = settings;
+  for (const k of detailsUsed(forNote(c, s).page)) if (kept[k] && getPath(s, `details.${k}`) === undefined) s = setPath(s, `details.${k}`, kept[k]);
+  return s;
 }

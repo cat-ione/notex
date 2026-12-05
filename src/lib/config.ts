@@ -116,9 +116,9 @@ export type Config = {
   latexClass: LatexClass;
   /**
    * New notes: whether the setup dialog opens (else the preset last used, at once), that
-   * preset, and the details last filled in there (your name, course, instructor).
+   * preset, and the details last filled in for each preset (your name, course, instructor).
    */
-  newNote: { ask: boolean; preset: string; details?: { author: string; course: string; instructor: string } };
+  newNote: { ask: boolean; preset: string; detailsBy?: Record<string, Partial<Record<DetailKey, string>>> };
   /** Your own presets for new notes, by name (see presets.ts). */
   presets: Record<string, NotePreset>;
 };
@@ -162,6 +162,8 @@ export type PageSetup = {
   indent: boolean;
   /** How the title and details show: not at all, at the top left (as an essay), centred, or on a page of their own. */
   titleBlock: 'none' | 'left' | 'center' | 'page';
+  /** The details under the title, in order, by name (`author instructor course date`, as MLA has them). */
+  titleDetails: string;
   /** Each # heading starts a new page. */
   breakHeadings: boolean;
   /** Pictures with a caption numbered: Figure 1. */
@@ -177,6 +179,25 @@ export const ALLOW_KEYS = [
   { key: 'pdfpages', label: 'PDF slides', are: true },
 ] as const;
 export type AllowKey = (typeof ALLOW_KEYS)[number]['key'];
+
+/** A note's details, as the title block, header and footer can show them. */
+export const DETAIL_KEYS = ['author', 'course', 'instructor', 'date'] as const;
+export type DetailKey = (typeof DETAIL_KEYS)[number];
+const isDetail = (k: string): k is DetailKey => (DETAIL_KEYS as readonly string[]).includes(k);
+
+/** The details under the title, in their order (none without a title block). */
+export function titleDetailsOf(p: PageSetup): DetailKey[] {
+  if (p.titleBlock === 'none') return [];
+  return [...new Set(p.titleDetails.split(/[\s,]+/).filter(isDetail))];
+}
+
+/** The details a note shows somewhere: under its title, or in its header or footer. */
+export function detailsUsed(p: PageSetup): DetailKey[] {
+  const heads = [...Object.values(p.header), ...Object.values(p.footer)].join(' ');
+  const inHeads = new Set([...heads.matchAll(/\{\s*(\w+)\s*\}/g)].map((m) => m[1].toLowerCase()));
+  const under = titleDetailsOf(p);
+  return DETAIL_KEYS.filter((k) => under.includes(k) || inHeads.has(k));
+}
 
 export type LatexClass = 'article' | 'report' | 'amsart' | 'IEEEtran' | 'acmart';
 export const LATEX_CLASSES: LatexClass[] = ['article', 'report', 'amsart', 'IEEEtran', 'acmart'];
@@ -197,6 +218,7 @@ export const DEFAULT_PAGE: PageSetup = {
   columns: 1,
   indent: false,
   titleBlock: 'none',
+  titleDetails: 'author course instructor date',
   breakHeadings: false,
   figureNumbers: false,
 };
@@ -402,7 +424,7 @@ export const NOTE_KEYS = [
   'numbering', 'headings', 'theme', 'fontSize', 'pageWidth', 'lineHeight', 'fonts.prose', 'fonts.mono', 'fonts.heading', 'formulas.align', 'formulas.numbers',
   'typing.latexScripts', 'typing.autoMath', 'typing.pairBrackets', 'typing.pairMarkdown', 'typing.listShortcuts', 'highlightCode',
   'sketch.snap', 'sketch.join',
-  'page.size', 'page.landscape', 'page.view', 'page.columns', 'page.indent', 'page.titleBlock', 'page.breakHeadings', 'page.figureNumbers',
+  'page.size', 'page.landscape', 'page.view', 'page.columns', 'page.indent', 'page.titleBlock', 'page.titleDetails', 'page.breakHeadings', 'page.figureNumbers',
   'page.margins.top', 'page.margins.right', 'page.margins.bottom', 'page.margins.left',
   'page.header.left', 'page.header.center', 'page.header.right', 'page.footer.left', 'page.footer.center', 'page.footer.right',
   'page.firstHeader', 'page.numberStyle', 'page.numberFrom',
@@ -502,7 +524,7 @@ export const NOTE_LABEL: Record<NoteKey, string> = {
   lineHeight: 'line spacing', 'fonts.prose': 'text font', 'fonts.mono': 'code font', 'fonts.heading': 'heading font', 'formulas.align': 'display formulas', 'formulas.numbers': 'formula numbers',
   'typing.listShortcuts': 'start lists as you type',
   'page.size': 'layout', 'page.landscape': 'orientation', 'page.view': 'view', 'page.columns': 'columns', 'page.indent': 'first-line indent',
-  'page.titleBlock': 'title placement', 'page.breakHeadings': 'chapters start a new page', 'page.figureNumbers': 'number figures',
+  'page.titleBlock': 'title placement', 'page.titleDetails': 'under the title', 'page.breakHeadings': 'chapters start a new page', 'page.figureNumbers': 'number figures',
   'page.margins.top': 'top margin', 'page.margins.right': 'right margin', 'page.margins.bottom': 'bottom margin', 'page.margins.left': 'left margin',
   'page.header.left': 'header left', 'page.header.center': 'header middle', 'page.header.right': 'header right',
   'page.footer.left': 'footer left', 'page.footer.center': 'footer middle', 'page.footer.right': 'footer right',
@@ -529,6 +551,7 @@ export function showSetting(key: NoteKey, v: unknown): string {
   if (key === 'page.landscape') return v ? 'landscape' : 'portrait';
   if (key === 'page.view') return v === 'continuous' ? 'continuous' : 'separate pages';
   if (key === 'page.titleBlock') return ({ none: 'none', left: 'top left', center: 'centred', page: 'title page' } as Record<string, string>)[String(v)] ?? String(v);
+  if (key === 'page.titleDetails') return String(v).split(/[\s,]+/).filter(Boolean).join(', ') || 'none';
   if (key === 'page.numberStyle') return v === 'roman' ? 'i, ii, iii' : '1, 2, 3';
   if (key === 'page.numberFrom' || key === 'page.columns') return String(v);
   if (key.startsWith('page.margins.')) return showMargin(Number(v));

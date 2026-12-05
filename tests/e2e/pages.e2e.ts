@@ -76,6 +76,31 @@ test('ctrl+n asks what kind of note: a problem set on Letter paper with the name
   await expect(page.locator('[role=dialog]')).toHaveCount(0);
 });
 
+test('the setup asks only for the details a preset shows, and remembers them for that preset alone', async ({ page }) => {
+  await page.keyboard.press('Control+n');
+  await page.keyboard.type('problem');
+  await page.keyboard.press('Enter');
+  const asked = () => page.locator('.details input').evaluateAll((els) => els.map((e) => (e as HTMLInputElement).placeholder));
+  expect(await asked()).toEqual(['author', 'course', 'date']);
+  await page.getByPlaceholder('course').fill('Linear algebra');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('[role=dialog]')).toHaveCount(0);
+  // an exam asks for less, and starts without the problem set's course
+  await page.keyboard.press('Control+n');
+  await page.locator('.preset[data-preset=exam]').click();
+  expect(await asked()).toEqual(['course', 'date']);
+  await expect(page.getByPlaceholder('course')).toHaveValue('');
+  // a lecture shows none
+  await page.locator('.preset[data-preset=lecture]').click();
+  await expect(page.locator('.details')).toHaveCount(0);
+  await page.locator('.preset[data-preset=problemset]').click();
+  await expect(page.getByPlaceholder('course')).toHaveValue('Linear algebra');
+  // the title's details can be chosen in more page settings
+  await page.getByRole('button', { name: /more page settings/ }).click();
+  await page.getByRole('checkbox', { name: 'instructor' }).check();
+  expect(await asked()).toEqual(['author', 'course', 'instructor', 'date']);
+});
+
 test('what’s typed straight after enter goes into the new note, not the setup closing', async ({ page }) => {
   await page.keyboard.press('Control+n');
   await page.keyboard.press('Enter');

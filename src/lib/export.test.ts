@@ -335,6 +335,12 @@ describe('LaTeX export of a note’s setup', () => {
     expect(tex).not.toContain('section*{Linear maps}');
   });
 
+  it('puts in the title only the details shown under it', () => {
+    const tex = docToLatex(note('# Linear maps', { page: { size: 'Letter', titleBlock: 'center', titleDetails: 'author' }, details: { author: 'Ada Lovelace', course: 'Math 221', date: '1 May 2026' } }));
+    expect(tex).toContain('%   \\author{Ada Lovelace}');
+    expect(tex).toContain('%   \\date{}');
+  });
+
   it('turns header and footer fields into fancyhdr’s', () => {
     const tex = docToLatex(note('Text.', { page: { size: 'A4', header: { right: '{author} {page}' }, footer: { center: 'page {page} of {pages}' } }, details: { author: 'Ada' } }));
     expect(tex).toContain('%   \\fancyhead[R]{Ada \\thepage}');

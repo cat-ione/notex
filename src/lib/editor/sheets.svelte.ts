@@ -5,6 +5,7 @@
 
 import { tick } from 'svelte';
 import * as P from '../page';
+import * as C from '../config';
 import { titleOf } from '../library';
 import type { Editor } from '../editor.svelte';
 import { plainText } from '../editor.svelte';
@@ -62,7 +63,7 @@ export class Sheets {
   /** The details lines of the title block: author, course, instructor, date (those filled in). */
   get detailLines(): string[] {
     const d = this.ed.config.details;
-    return [d.author, d.course, d.instructor, d.date].map((s) => s.trim()).filter(Boolean);
+    return C.titleDetailsOf(this.ed.config.page).map((k) => d[k].trim()).filter(Boolean);
   }
 
   /** How far each block (by id) is pushed down, and `details` for the title's details. */

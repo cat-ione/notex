@@ -14,7 +14,7 @@ import { CMDS } from './math/defs';
 import { noteRuns, noteTex } from './labels';
 import { diagramTikz } from './sketch/tikz';
 import { definitions } from './math/definitions';
-import { DEFAULT_CONFIG, forNote, type Config, type Paper } from './config';
+import { DEFAULT_CONFIG, forNote, titleDetailsOf, type Config, type Paper } from './config';
 import { isPaged } from './page';
 import { authorYear } from './bib';
 
@@ -539,9 +539,9 @@ export function docToLatex(doc: Doc, num: Numbering = numberingOf(doc.settings),
       if (heads.some((h) => /\{\s*pages\s*\}/.test(h))) setupLines.push('\\usepackage{lastpage}');
     } else if (paged && !heads.some(Boolean)) setupLines.push('\\pagestyle{empty}');
     if (titled) {
-      const d = c.details;
-      const who = [d.author, d.course, d.instructor].map((x) => escText(x.trim())).filter(Boolean).join(' \\\\ ');
-      setupLines.push(`\\title{${titleTex}}`, `\\author{${who}}`, `\\date{${escText(d.date.trim())}}`);
+      const d = c.details, under = titleDetailsOf(pg);
+      const who = under.filter((k) => k !== 'date').map((k) => escText(d[k].trim())).filter(Boolean).join(' \\\\ ');
+      setupLines.push(`\\title{${titleTex}}`, `\\author{${who}}`, `\\date{${under.includes('date') ? escText(d.date.trim()) : ''}}`);
     }
   }
   if (byAuthor && [...written.keys()].some((k) => k.startsWith('cite:'))) setupLines.push('\\usepackage[authoryear]{natbib}');
