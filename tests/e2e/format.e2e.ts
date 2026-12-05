@@ -109,3 +109,38 @@ test('a table can be put in the middle of the page or at its right, its rows tog
   await type(page, 'bc');
   expect(await ed(page, (e) => e.doc.blocks.find((b: any) => b.kind === 'tr').items.filter((i: any) => !i.cell).map((i: any) => i.ch).join(''))).toMatch(/^abc/);
 });
+
+test('tab indents a paragraph a step, shift+tab takes it back, and its text moves with it', async ({ page }) => {
+  await type(page, 'an aside');
+  const x = () => page.locator('.page > .block').first().locator('.ch').first().evaluate((el) => Math.round(el.getBoundingClientRect().x));
+  const at = await x();
+  await page.keyboard.press('Tab');
+  expect(await ed(page, (e) => e.blk.indent)).toBe(1);
+  expect(await x()).toBeGreaterThan(at + 10);
+  await page.keyboard.press('Shift+Tab');
+  expect(await ed(page, (e) => e.blk.indent)).toBeUndefined();
+  expect(await x()).toBe(at);
+});
+
+test('space before steps through half a line, one and two, then back to the usual', async ({ page }) => {
+  await type(page, 'one');
+  await page.keyboard.press('Enter');
+  await type(page, 'two');
+  const pad = () => page.locator('.page > .block').nth(1).evaluate((el) => parseFloat(getComputedStyle(el).paddingTop));
+  const lh = await page.locator('.page > .block').nth(1).evaluate((el) => parseFloat(getComputedStyle(el).lineHeight));
+  const step = async () => {
+    await page.locator('.toolbar .b-format').click();
+    await page.locator('.dmenu .opt', { hasText: /^space before/ }).click();
+  };
+  await step();
+  expect(Math.round(await pad())).toBe(Math.round(lh / 2));
+  await step();
+  expect(Math.round(await pad())).toBe(Math.round(lh));
+  await page.locator('.toolbar .b-format').click();
+  await expect(page.locator('.dmenu .opt', { hasText: /^space before: 1 line/ })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await step();
+  await step();
+  expect(await ed(page, (e) => e.blk.before)).toBeUndefined();
+  expect(await pad()).toBe(0);
+});

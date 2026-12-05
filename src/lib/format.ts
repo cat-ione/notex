@@ -25,7 +25,7 @@ type Content = string | { s: string; b?: 1; i?: 1; c?: 1 } | { m: MRow; id: Id; 
  * A table row (`tr`) is its text with | for each cell wall; `lit` lists the | that are typed
  * text, not walls. Its table's header has `head` and the columns' alignment.
  */
-type FileBlock = { kind: BlockKind; content: Content[]; indent?: number; lang?: string; src?: string; w?: number; h?: number; shapes?: Shape[]; head?: 1; aligns?: Block['aligns']; lit?: number[]; check?: boolean; box?: Box; fold?: 1; marker?: ListMarker; align?: Align };
+type FileBlock = { kind: BlockKind; content: Content[]; indent?: number; lang?: string; src?: string; w?: number; h?: number; shapes?: Shape[]; head?: 1; aligns?: Block['aligns']; lit?: number[]; check?: boolean; box?: Box; fold?: 1; marker?: ListMarker; align?: Align; before?: number; after?: number };
 type FileArrow = Omit<Arrow, 'id'>;
 type FileMark = Omit<Mark, 'id'>;
 /** What's drawn on the note: each shape's block (`at`) as `b<index>`. */
@@ -113,6 +113,8 @@ function encodeBlock(b: Block): FileBlock {
     ...(b.fold ? { fold: 1 as const } : {}),
     ...(b.kind === 'ol' && b.marker ? { marker: b.marker } : {}),
     ...(b.align ? { align: b.align } : {}),
+    ...(b.before !== undefined ? { before: b.before } : {}),
+    ...(b.after !== undefined ? { after: b.after } : {}),
   };
 }
 
@@ -148,6 +150,8 @@ export function decode(file: NoteFile): Doc {
     if (fb.fold) blk.fold = true;
     if (fb.kind === 'ol' && fb.marker) blk.marker = fb.marker;
     if (fb.align && ALIGNS.includes(fb.align)) blk.align = fb.align;
+    if (typeof fb.before === 'number' && fb.before >= 0 && fb.before <= 4) blk.before = fb.before;
+    if (typeof fb.after === 'number' && fb.after >= 0 && fb.after <= 4) blk.after = fb.after;
     return blk;
   });
   const resolve = (ref: string): Id => {

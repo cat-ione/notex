@@ -818,6 +818,10 @@
           style:--hang={reveal?.b === b && reveal.hang ? reveal.hang : undefined}
           class:title={b === 0 && titled}
           data-align={blk.align && blk.kind !== 'tr' ? blk.align : undefined}
+          data-before={blk.before}
+          data-after={blk.after}
+          style:--before={blk.before}
+          style:--after={blk.after}
           style:text-align={blk.align && blk.kind !== 'tr' ? blk.align : undefined}
           style:translate={ed.formatting.shift[blk.id] ? `${ed.formatting.shift[blk.id]}px 0` : undefined}
           style:transform={ed.sheets.transformOf(blk.id)}
@@ -1406,6 +1410,18 @@
     outline: 2px solid transparent;
     outline-offset: 3px;
     transition: outline-color 120ms ease;
+  }
+  /* a paragraph indented (Tab, or the format menu): a step at a time, past a box's line */
+  .block.p[data-depth] {
+    padding-left: calc(var(--bx, 0px) + var(--indent, 0) * 2em);
+  }
+  /* room above and below a paragraph, in its lines, in place of its kind's own (padding, which
+     stays where it is on paper, as margins at a page break don't) */
+  .page .block.block[data-before] {
+    padding-top: calc(var(--before) * 1lh);
+  }
+  .page .block.block[data-after] {
+    padding-bottom: calc(var(--after) * 1lh);
   }
   /* an image or a diagram placed at the left or right (its caption with it) */
   .block[data-align='left'] > .figure {

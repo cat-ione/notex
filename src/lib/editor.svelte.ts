@@ -1862,6 +1862,8 @@ export class Editor {
       case 'Tab': case 'S-Tab':
         if (this.tables.tableTab(k === 'Tab' ? 1 : -1)) return true;
         if (blk.kind === 'code') this.codeIndent(k === 'Tab' ? 1 : -1);
+        // (a paragraph, or the paragraphs selected: indented as a whole)
+        else if (blk.kind === 'p') this.formatting.indent(k === 'Tab' ? 1 : -1);
         else if (isListKind(blk.kind)) {
           const d = Math.max(0, Math.min(MAX_INDENT, (blk.indent ?? 0) + (k === 'Tab' ? 1 : -1)));
           if (d !== (blk.indent ?? 0)) {
@@ -2425,7 +2427,7 @@ export class Editor {
    * A numbered item moved in or out: numbered as the list it's now in (back out of (i) (ii),
    * it's 2. again), found in the item before it at its depth; with none, it stays as it was.
    */
-  private takeListStyle(b: number) {
+  takeListStyle(b: number) {
     const blk = this.doc.blocks[b], d = blk.indent ?? 0;
     if (blk.kind !== 'ol') return;
     for (let k = b - 1; k >= 0; k--) {

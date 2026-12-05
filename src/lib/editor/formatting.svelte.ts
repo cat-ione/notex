@@ -2,7 +2,7 @@
 // place across the page), and the format menu (the toolbar's, and the right-click menu's)
 // that lists it with the text's styles. Part of the Editor (see editor.svelte.ts).
 
-import { isFigure, type Align, type Block, type Id } from '../model';
+import { MAX_INDENT, SPACINGS, isFigure, isListKind, type Align, type Block, type Id } from '../model';
 import { findTables } from '../tables';
 import type { Editor, DrawingAction } from '../editor.svelte';
 
@@ -60,6 +60,52 @@ export class Formatting {
     this.ed.forgetBlock(head);
   }
 
+  /**
+   * The paragraphs at the caret (or in the selection) indented a step more or less; a list
+   * item nested deeper or less deep, as Tab does.
+   */
+  indent(d: 1 | -1) {
+    const bs = this.targets().filter((b) => {
+      const k = this.ed.doc.blocks[b].kind;
+      return k === 'p' || isListKind(k);
+    });
+    const moved = bs.filter((b) => {
+      const n = this.ed.doc.blocks[b].indent ?? 0;
+      return Math.max(0, Math.min(MAX_INDENT, n + d)) !== n;
+    });
+    if (!moved.length) return bs.length ? undefined : this.ed.flash('only paragraphs and lists indent');
+    this.ed.checkpoint();
+    for (const b of moved) {
+      const blk = this.ed.doc.blocks[b];
+      const n = (blk.indent ?? 0) + d;
+      if (n) blk.indent = n;
+      else delete blk.indent;
+      if (isListKind(blk.kind)) this.ed.takeListStyle(b);
+      this.ed.forgetBlock(blk);
+    }
+  }
+
+  /** The room above (or below) the paragraphs at the caret, the next step: ½, 1, 2 lines, then the usual. */
+  space(where: 'before' | 'after') {
+    const bs = this.targets();
+    const now = this.ed.doc.blocks[bs[0]][where];
+    const at = now === undefined ? -1 : SPACINGS.indexOf(now);
+    const next = SPACINGS[at + 1];
+    this.ed.checkpoint();
+    for (const b of bs) {
+      const blk = this.ed.doc.blocks[b];
+      if (next === undefined) delete blk[where];
+      else blk[where] = next;
+      this.ed.forgetBlock(blk);
+    }
+  }
+
+  /** How much room is above (or below) the caret's paragraph, in words. */
+  spaceWords(where: 'before' | 'after'): string {
+    const n = this.ed.blk[where];
+    return n === undefined ? 'usual' : n === 0.5 ? '½ line' : `${n} line${n === 1 ? '' : 's'}`;
+  }
+
   /** How the caret's block (or table) is aligned now, for the menus. */
   get current(): Align {
     const row = this.ed.tables.tableRow();
@@ -115,9 +161,14 @@ export class Formatting {
         ? [['left', 'flushleft', `${blk.kind === 'img' ? 'image' : 'diagram'} at the left`, ''], ['center', 'center', `${blk.kind === 'img' ? 'image' : 'diagram'} in the middle`, ''], ['right', 'flushright', `${blk.kind === 'img' ? 'image' : 'diagram'} at the right`, '']]
         : [['left', 'flushleft', 'align left', ''], ['center', 'center', 'centre', ''], ['right', 'flushright', 'align right', ''], ['justify', 'justify', 'justify', '']];
     const alignable = inTable || figure || TEXTUAL.has(blk.kind) || !!ed.selection;
+    const indentable = blk.kind === 'p' || isListKind(blk.kind);
     return [
       ...styles.map(([name, desc, key]): DrawingAction => ({ name, desc, keys: [key], run: run(key), off: !text })),
       ...aligns.map(([a, name, desc], i): DrawingAction => ({ name, desc, keys: [`\\${name}`], run: () => this.align(a), off: !alignable, on: alignable && cur === a, ...(i === 0 ? { sep: true as const } : {}) })),
+      { name: 'indentmore', desc: 'indent', keys: ['Tab'], run: () => this.indent(1), off: !indentable, sep: true },
+      { name: 'indentless', desc: 'indent less', keys: ['S-Tab'], run: () => this.indent(-1), off: !indentable || !blk.indent },
+      { name: 'spacebefore', desc: `space before: ${this.spaceWords('before')}`, keys: ['\\spacebefore'], run: () => this.space('before') },
+      { name: 'spaceafter', desc: `space after: ${this.spaceWords('after')}`, keys: ['\\spaceafter'], run: () => this.space('after') },
     ];
   }
 }

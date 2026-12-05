@@ -226,7 +226,7 @@ export function welcomeDoc(): Doc {
       T(['| integral | ', M('\\int_1^\\infty f(x)\\,dx < \\infty'), ' |']),
       P('Three dashes on a line of their own make a horizontal line:'),
       P('---'),
-      P('The format menu, in the toolbar or by right-clicking, has the text styles and aligns a paragraph left, centred, right or justified. With the caret on an image it places the image, and in a table it places the table.'),
+      P('The format menu, in the toolbar or by right-clicking, has the text styles, aligns a paragraph left, centred, right or justified, indents it (Tab does too) and sets the space above and below it. With the caret on an image it places the image, and in a table it places the table.'),
       { ...P('This line is centred (\\center).'), align: 'center' as const },
 
       P('Theorems, references and citations', 'h2'),

@@ -118,6 +118,11 @@ describe('boxes, numbered formulas and references', () => {
     // (a value it doesn't know: none)
     expect(decode({ format: 'notex', version: 3, blocks: [{ kind: 'p', content: ['x'], align: 'sideways' as any }], arrows: [] }).blocks[0].align).toBeUndefined();
   });
+  it('keep their indent and the room above and below them', () => {
+    const a = Object.assign(block(chars('in')), { indent: 2, before: 1, after: 0.5 });
+    const back = deserialize(serialize({ blocks: [a, block(chars('plain'))], arrows: [], marks: [] }));
+    expect(back.blocks.map((x) => [x.indent, x.before, x.after])).toEqual([[2, 1, 0.5], [undefined, undefined, undefined]]);
+  });
   it('keep their kind, their box and its id, a folded heading, a formula number and a reference', () => {
     const eq = Object.assign(math([sym('E')], true), { num: true as const });
     const ref = math([{ k: 'sym', id: 'r1', v: '(1)', ref: eq.id }]);

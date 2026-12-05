@@ -395,4 +395,11 @@ describe('alignment', () => {
     const img = Object.assign(block([], 'img'), { src: 'data:image/png;base64,AA', align: 'left' as const });
     expect(docToLatex({ blocks: [img], arrows: [], marks: [] })).toContain(String.raw`  \raggedright`);
   });
+
+  it('an indented paragraph moves its left edge in; room above and below is a vspace in lines', () => {
+    const p = Object.assign(block(chars('aside')), { indent: 1, before: 1, after: 0.5 });
+    const tex = docToLatex({ blocks: [p], arrows: [], marks: [] });
+    expect(tex).toContain(String.raw`\vspace{1\baselineskip}` + '\n' + String.raw`{\setlength{\leftskip}{2em}aside\par}`);
+    expect(tex).toContain(String.raw`\vspace{0.5\baselineskip}`);
+  });
 });

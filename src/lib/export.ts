@@ -450,6 +450,8 @@ export function docToLatex(doc: Doc, num: Numbering = numberingOf(doc.settings),
       if (named) body = body.slice(named[0].length);
       out.push(...openBox(box, given, named?.[1]));
     }
+    // (room above it, in lines, as on the page)
+    if (blk.before) out.push(`\\vspace{${blk.before}\\baselineskip}`);
     if (ruleBlock(blk)) out.push('\\noindent\\rule{\\linewidth}{0.4pt}\n');
     else if (pageBreakBlock(blk)) out.push('\\newpage\n');
     else if (contentsBlock(blk)) out.push('\\tableofcontents\n');
@@ -472,10 +474,13 @@ export function docToLatex(doc: Doc, num: Numbering = numberingOf(doc.settings),
     }
     else if (list && blk.kind === 'li' && blk.check !== undefined) (need.add('amssymb'), out.push(`${pad(depth)}\\item[$${blk.check ? '\\boxtimes' : '\\square'}$] ${body}`));
     else if (list) out.push(`${pad(depth)}\\item ${body}`);
+    // (an indented paragraph: its left edge moved in, a step 2em as on the page)
+    else if (blk.kind === 'p' && blk.indent && !blk.align) out.push(`{\\setlength{\\leftskip}{${blk.indent * 2}em}${body}\\par}` + (overlays.has(b) ? '' : '\n'));
     else if (blk.align && ALIGN_ENV[blk.align]) out.push(`\\begin{${ALIGN_ENV[blk.align]}}`, body, `\\end{${ALIGN_ENV[blk.align]}}` + (overlays.has(b) ? '' : '\n'));
     else out.push(body + (overlays.has(b) ? '' : '\n'));
     const ov = overlays.get(b);
     if (ov) out.push('\\begin{tikzpicture}[remember picture, overlay]', ...ov.map((c) => '  ' + c), '\\end{tikzpicture}' + (blk.kind === 'p' ? '\n' : ''));
+    if (blk.after) out.push(`\\vspace{${blk.after}\\baselineskip}\n`);
   };
   // what starts the text (after the title, if there's one): the first page's style, page numbers, columns
   const startLines: string[] = [];

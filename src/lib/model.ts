@@ -41,6 +41,8 @@ export type BlockKind = 'p' | 'h1' | 'h2' | 'h3' | 'li' | 'ol' | 'code' | 'fence
  * `check`: a list item with a box to tick (true: ticked). `box`: the block is in a box — a
  * theorem, a definition, a proof, a quote… — with the blocks next to it that share its `id`.
  * `fold`: a heading whose section is folded away. `marker`: a numbered list item's style, a) or (i).
+ * `indent` on a paragraph: how far it's indented from the left, a step at a time. `before`
+ * and `after`: room above and below it, in lines (none: the usual room for its kind).
  * `align`: a paragraph's text lined up other than at the left, an image or a diagram placed
  * other than in the middle, or (on a table's header) the table placed other than at the left.
  */
@@ -61,7 +63,11 @@ export type Block = {
   fold?: true;
   marker?: ListMarker;
   align?: Align;
+  before?: number;
+  after?: number;
 };
+/** The room a paragraph can have above or below it, in lines, in the order the menu steps through. */
+export const SPACINGS = [0.5, 1, 2];
 export type Align = 'left' | 'center' | 'right' | 'justify';
 export const ALIGNS: Align[] = ['left', 'center', 'right', 'justify'];
 /** How a numbered list item (`ol`) is numbered, when not 1. 2. 3.: by letters or Roman numerals. */
