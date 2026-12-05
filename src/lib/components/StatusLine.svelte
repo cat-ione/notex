@@ -90,7 +90,7 @@
   <!-- (the toolbar shows the note's name) -->
   {#if !ed.config.ui.toolbar}
     <span class="file" data-tip={ed.files.savedWhere} data-tip-key="ctrl+s">
-      {ed.file.name}{#if ed.dirty}<span class="dot" class:warn={!ed.file.path} in:fly={{ y: -4, duration: 150 }}>●</span>{/if}
+      {ed.shownName}{#if ed.dirty}<span class="dot" class:warn={!ed.file.path} in:fly={{ y: -4, duration: 150 }}>●</span>{/if}
     </span>
   {/if}
   <span class="stat">{counts.words}w · {counts.maths}∑ · {counts.drawings}↗</span>

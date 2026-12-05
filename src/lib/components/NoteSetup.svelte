@@ -146,7 +146,7 @@
     // (a date only where something shows it)
     let s = settings;
     if (s && !usesDetails && (s.details as Record<string, unknown> | undefined)?.date) s = C.setPath(s, 'details.date', undefined);
-    await ed.files.createNote({ settings: s && Object.keys(s).length ? s : undefined, text, title, folder });
+    await ed.files.createNote({ settings: s && Object.keys(s).length ? s : undefined, text, title, folder, kind: chosen ? presetOf(G, chosen)?.label : undefined });
   }
 
   // ── keys ──
@@ -536,7 +536,8 @@
   }
   .panel {
     width: min(920px, 100%);
-    max-height: calc(100vh - 32px);
+    /* (a fixed height: opening a section scrolls inside it rather than growing the window) */
+    height: min(700px, calc(100vh - 32px));
     display: flex;
     flex-direction: column;
     background: var(--panel);
@@ -567,6 +568,7 @@
     min-height: 0;
     display: grid;
     grid-template-columns: 230px 1fr;
+    grid-template-rows: minmax(0, 1fr);
   }
   .presets {
     display: flex;
@@ -579,10 +581,10 @@
   }
   .list {
     flex: 1;
+    min-height: 0;
     overflow-y: auto;
     scrollbar-gutter: stable;
     padding-bottom: 8px;
-    max-height: min(560px, calc(100vh - 200px));
   }
   .group {
     padding: 8px 14px 3px;
@@ -633,9 +635,9 @@
   }
   .setup {
     min-width: 0;
+    min-height: 0;
     overflow-y: auto;
     scrollbar-gutter: stable;
-    max-height: min(620px, calc(100vh - 140px));
     padding: 10px 16px 14px;
   }
   .desc {
@@ -928,6 +930,7 @@
   @media (max-width: 680px) {
     .body {
       grid-template-columns: 1fr;
+      grid-template-rows: auto auto;
       overflow-y: auto;
     }
     .presets {

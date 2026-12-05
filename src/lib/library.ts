@@ -83,20 +83,34 @@ export function onNotesChange(f: () => void): () => void {
 
 const shortMath = (s: string) => ([...s].length > 24 ? [...s].slice(0, 23).join('') + '…' : s || '…');
 
-/** The text of a note's first line with words in it, without its markdown. */
+/** A preset's name as a note's: “lecture notes” → “New Lecture Notes”. */
+export const newName = (kind: string) => `New ${kind.replace(/(^|\s)(\p{Ll})/gu, (_, sp: string, c: string) => sp + c.toUpperCase())}`;
+
+/** A block's text as a name: formulas as they'd be typed, without its markdown (null: no words). */
+function lineName(text: string): string | null {
+  const s = text
+    .replace(/^#{1,3}\s+/, '')
+    .replace(/^```.*/, '')
+    .replace(/[*`]/g, '')
+    .trim();
+  return s.replace(/…/g, '').trim() ? (s.length > 60 ? s.slice(0, 59) + '…' : s) : null;
+}
+
+/**
+ * What a note is called by its text: its first line with words in it. A note made from a preset
+ * is called by its first heading (the preset's own lines, like a date, don't name it), New and
+ * the preset while that's empty (New Lecture Notes); with no heading at all, by its first line.
+ */
 export function titleOf(doc: Doc): string {
-  for (const b of doc.blocks) {
-    const s = b.items
-      // (a formula as plain text, as short as it would be typed: x²+1; a long one cut short)
-      .map((i) => (i.t === 'c' ? i.ch : shortMath(plainMath(i.root))))
-      .join('')
-      .replace(/^#{1,3}\s+/, '')
-      .replace(/^```.*/, '')
-      .replace(/[*`]/g, '')
-      .trim();
-    if (s.replace(/…/g, '').trim()) return s.length > 60 ? s.slice(0, 59) + '…' : s;
+  // (a formula as plain text, as short as it would be typed: x²+1; a long one cut short)
+  const lines = doc.blocks.map((b) => b.items.map((i) => (i.t === 'c' ? i.ch : shortMath(plainMath(i.root)))).join(''));
+  const heading = doc.kind ? lines.find((t) => /^#{1,3}\s/.test(t)) : undefined;
+  if (heading !== undefined) return lineName(heading) ?? newName(doc.kind!);
+  for (const t of lines) {
+    const n = lineName(t);
+    if (n) return n;
   }
-  return '';
+  return doc.kind ? newName(doc.kind) : '';
 }
 
 /** How a note is listed: its name, or for an untitled one its first line. */

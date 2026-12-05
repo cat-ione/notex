@@ -138,7 +138,7 @@ test('pdf, in the browser, saves a PDF file (no print dialog: there is no printi
   await button(page, 'pdf').click();
   await page.locator('[role=dialog] button.primary').click();
   const d = await download;
-  expect(d.suggestedFilename()).toBe('untitled.pdf');
+  expect(d.suggestedFilename()).toBe('a short note with x² in it.pdf');
   expect(await page.evaluate(() => (window as any).__blob.slice(0, 5).text())).toBe('%PDF-');
   // (the paper layout undone, no dialog opened)
   expect(await page.evaluate(() => (window as any).__prints)).toBe(0);
@@ -152,7 +152,7 @@ test('save downloads the note where the browser has no file pickers', async ({ p
   await type(page, 'keep');
   const download = page.waitForEvent('download');
   await fromFiles(page, 'save to a file');
-  expect((await download).suggestedFilename()).toBe('untitled.ntx');
+  expect((await download).suggestedFilename()).toBe('keep.ntx');
 });
 
 test('the toolbar fades while typing and comes back when the mouse moves', async ({ page }) => {
@@ -177,7 +177,7 @@ test('▴ hides the toolbar, \\toolbar brings it back, and it stays as set after
   await button(page, 'hide').click();
   await expect(page.locator('.toolbar')).toHaveCount(0);
   // the note's name moves to the status bar
-  await expect(page.locator('.status .file')).toContainText('untitled');
+  await expect(page.locator('.status .file')).toContainText('New Note');
   await page.reload();
   await page.waitForFunction(() => (window as any).__nx);
   await expect(page.locator('.toolbar')).toHaveCount(0);

@@ -174,6 +174,40 @@ test('a PDF of a note on paper has its sheets, at its paper size, with the heade
   for (const t of body) expect(t.y).toBeGreaterThan(72 - 4), expect(t.y).toBeLessThan(792 - 72);
 });
 
+test('an infinite canvas scrolls a pane’s size past the text every way, till only a strip of the text is left in view', async ({ page }) => {
+  await type(page, 'Some text.');
+  await setNote(page, { 'page.size': 'canvas' });
+  await page.waitForTimeout(300);
+  const edges = (to: 'left' | 'right' | 'top' | 'bottom') =>
+    page.evaluate((to) => {
+      const sc = document.querySelector('.scroller') as HTMLElement;
+      if (to === 'left') sc.scrollLeft = 0;
+      if (to === 'right') sc.scrollLeft = sc.scrollWidth;
+      if (to === 'top') sc.scrollTop = 0;
+      if (to === 'bottom') sc.scrollTop = sc.scrollHeight;
+      const v = sc.getBoundingClientRect(), t = document.querySelector('.block')!.getBoundingClientRect();
+      // (how much of the text is in view, on the side it's left at)
+      return { left: v.right - t.left, right: t.right - v.left, top: v.bottom - t.top, bottom: t.bottom - v.top }[to];
+    }, to);
+  for (const to of ['left', 'right', 'top', 'bottom'] as const) {
+    const shown = await edges(to);
+    expect(shown, to).toBeGreaterThan(20);
+    expect(shown, to).toBeLessThan(90);
+  }
+});
+
+test('a new note is called New and its preset till it has a heading, which names it then', async ({ page }) => {
+  await page.keyboard.press('Control+n');
+  await page.keyboard.type('lecture');
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('[role=dialog]')).toHaveCount(0);
+  expect(await ed(page, (e) => [e.shownName, e.fileName])).toEqual(['New Lecture Notes', 'New Lecture Notes']);
+  await expect.poll(() => page.title()).toContain('New Lecture Notes');
+  await type(page, 'Limits');
+  expect(await ed(page, (e) => e.shownName)).toBe('Limits');
+});
+
 test('on an infinite canvas, a stroke drawn left of the text stays, and the canvas grows to hold it', async ({ page }) => {
   await type(page, 'Some text.');
   await setNote(page, { 'page.size': 'canvas' });
@@ -307,7 +341,7 @@ test('copy as makes a new note with the text, set up another way, and leaves the
   const was = await ed(page, (e) => e.file.id);
   await type(page, String.fromCharCode(92) + 'copyas');
   await page.keyboard.press('Enter');
-  await page.locator('.preset', { hasText: 'report or thesis' }).click();
+  await page.locator('.preset[data-preset=report]').click();
   await page.getByRole('button', { name: 'create copy' }).click();
   await expect.poll(() => ed(page, (e) => e.file.id)).not.toBe(was);
   expect(await text(page)).toBe('lecture text');

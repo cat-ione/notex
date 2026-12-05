@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { cleanPath, folderName, folderPath, parentOf, within } from './library';
+import { cleanPath, folderName, folderPath, newName, parentOf, titleOf, within } from './library';
+import { block, chars } from './model';
 
 describe('folders', () => {
   it('a folder’s parent and its own name come from its path', () => {
@@ -26,5 +27,26 @@ describe('folders', () => {
   it('a path typed or read from a zip is cleaned up', () => {
     expect(cleanPath(' math / analysis/')).toBe('math/analysis');
     expect(cleanPath('')).toBe('');
+  });
+});
+
+describe('a note named by its preset', () => {
+  it('is New and the preset’s name in title case', () => {
+    expect(newName('lecture notes')).toBe('New Lecture Notes');
+    expect(newName('IEEE paper')).toBe('New IEEE Paper');
+    expect(newName('note')).toBe('New Note');
+  });
+
+  it('till it has a first line, which names it instead', () => {
+    const doc = { blocks: [block(chars('# '))], arrows: [], marks: [], kind: 'lecture notes' };
+    expect(titleOf(doc)).toBe('New Lecture Notes');
+    expect(titleOf({ ...doc, blocks: [block(chars('# Limits'))] })).toBe('Limits');
+    expect(titleOf({ ...doc, kind: undefined })).toBe('');
+    // (the preset's own lines, like a date, don't name it; a heading further down does)
+    // (no heading at all: its first line, as an untitled note's)
+    expect(titleOf({ ...doc, blocks: [block(chars('5 December · #lecture'))] })).toBe('5 December · #lecture');
+    expect(titleOf({ ...doc, blocks: [block(chars('# ')), block(chars('5 December'))] })).toBe('New Lecture Notes');
+    expect(titleOf({ ...doc, blocks: [block(chars('5 December')), block(chars('## Limits'))] })).toBe('Limits');
+    expect(titleOf({ ...doc, blocks: [block(chars('# ')), block(chars('## Summary'))] })).toBe('New Lecture Notes');
   });
 });

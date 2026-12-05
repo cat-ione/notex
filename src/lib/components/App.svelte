@@ -13,7 +13,6 @@
   import { base } from '$app/paths';
   import NotePane from './NotePane.svelte';
   import PdfPane from './PdfPane.svelte';
-  import { shownName, titleOf } from '$lib/library';
   import Tooltip from './Tooltip.svelte';
   import StatusLine from './StatusLine.svelte';
   import Toolbar from './Toolbar.svelte';
@@ -158,7 +157,7 @@
   });
 
   $effect(() => {
-    setWindowTitle(`${ed.dirty ? '● ' : ''}${ed.file.name} — notex`);
+    setWindowTitle(`${ed.dirty ? '● ' : ''}${ed.shownName} — notex`);
   });
 </script>
 
@@ -187,7 +186,7 @@
         class:printing={p.kind === 'note' && p.ed.paper.printing}
         data-pane={p.id}
         style:flex-grow={p.width}
-        aria-label={p.kind === 'note' ? p.ed.file.name : p.name}
+        aria-label={p.kind === 'note' ? p.ed.shownName : p.name}
         ondragover={(e) => noteOver(e, p)}
         ondragleave={(e) => dropAt?.pane === p.id && !(e.currentTarget as HTMLElement).contains(e.relatedTarget as Node | null) && (dropAt = null)}
         ondrop={(e) => noteDrop(e, p.id)}
@@ -199,7 +198,7 @@
         {#if ws.panes.length > 1}
           <div class="phead">
             <span class="sigil">{p.kind === 'pdf' ? '▤' : '≡'}</span>
-            <span class="name">{p.kind === 'note' ? shownName({ name: p.ed.file.name, title: p.ed.file.name === 'untitled' ? titleOf(p.ed.doc) : '' }) || 'untitled' : p.name}</span>
+            <span class="name">{p.kind === 'note' ? p.ed.shownName : p.name}</span>
             {#if p.kind === 'note' && p.ed.dirty}<span class="dot">●</span>{/if}
             {#if p.kind === 'note' && ws.panes.findIndex((q) => q.kind === 'note' && q.ed.note === p.ed.note) < k}<span class="twin">· another view</span>{/if}
             <span class="what">{p.kind === 'pdf' ? (p.pages.length ? `· ${p.pages.length} page${p.pages.length === 1 ? '' : 's'}` : '· reading…') : ''}</span>

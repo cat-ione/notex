@@ -350,15 +350,15 @@ export class NoteFiles {
   async saveNoteAs() {
     if (!F.isDesktop()) {
       if (F.canUseFiles()) {
-        const h = await F.pickSaveFile(this.ed.file.name);
+        const h = await F.pickSaveFile(this.ed.fileName);
         if (!h) return false;
         this.ed.file.name = F.baseName(h.name);
         return this.saveToDisk(h);
       }
-      F.downloadNote(this.ed.file.name, this.ed.snapshot());
+      F.downloadNote(this.ed.fileName, this.ed.snapshot());
       return true;
     }
-    const path = await F.chooseSavePath(this.ed.file.name);
+    const path = await F.chooseSavePath(this.ed.fileName);
     if (!path) return false;
     if (!(await this.writeTo(path))) return false;
     const was = this.ed.history.key();
@@ -373,7 +373,7 @@ export class NoteFiles {
     // (every note is kept, in the browser or the notes folder: save this one and go)
     if (usesLibrary() && !this.ed.file.path) return await this.persist(), true;
     if (!this.ed.dirty || this.ed.file.path) return true;
-    const msg = `"${this.ed.file.name}" has unsaved changes. Discard them?`;
+    const msg = `"${this.ed.shownName}" has unsaved changes. Discard them?`;
     if (F.isDesktop()) {
       const { ask } = await import('@tauri-apps/plugin-dialog');
       return ask(msg, { title: 'notex', kind: 'warning', okLabel: 'Discard', cancelLabel: 'Keep' });
@@ -411,14 +411,14 @@ export class NoteFiles {
     if (ask) return void (this.ed.setup = { mode: 'new', folder });
     const c = this.ed.globalConfig;
     const p = presetOf(c, c.newNote.preset) ?? presetOf(c, 'blank')!;
-    await this.createNote({ settings: copySettings(p.settings), text: p.text, folder });
+    await this.createNote({ settings: copySettings(p.settings), text: p.text, folder, kind: p.label });
   }
 
   /**
    * Make a new note: with these settings of its own, and a template's text (its date filled in,
    * the caret where it says), a title (its first heading), or a whole note to copy.
    */
-  async createNote(o: { settings?: NoteSettings; text?: string; title?: string; doc?: Doc; name?: string; folder?: string }) {
+  async createNote(o: { settings?: NoteSettings; text?: string; title?: string; doc?: Doc; name?: string; folder?: string; kind?: string }) {
     const folder = o.folder ?? this.ed.file.folder;
     let text = o.text;
     const title = o.title?.trim();
@@ -430,6 +430,8 @@ export class NoteFiles {
     const t = o.doc ? { doc: o.doc, b: 0, o: 0 } : text ? fromTemplate(text) : { doc: { blocks: [block()], arrows: [], marks: [] } as Doc, b: 0, o: 0 };
     const doc: Doc = { ...t.doc, ...settingsOf(o.settings as NoteSettings | undefined) };
     if (!doc.settings) delete doc.settings;
+    // (the preset it's made from: “New Lecture Notes” till it has a heading)
+    if (o.kind) doc.kind = o.kind;
     const name = o.name ?? 'untitled';
     const place = () => {
       if (t.b || t.o) this.ed.placeCaret(t.b, t.o);
@@ -477,7 +479,7 @@ export class NoteFiles {
     const { docToLatex } = await import('../export');
     const text = docToLatex($state.snapshot(this.ed.doc) as Doc, this.ed.numbering, this.ed.config);
     try {
-      const where = await F.saveTextFile(this.ed.file.name.replace(/\.\w+$/, '') || 'note', text, { ext: 'tex', label: 'LaTeX', mime: 'application/x-tex' });
+      const where = await F.saveTextFile(this.ed.fileName.replace(/\.\w+$/, '') || 'note', text, { ext: 'tex', label: 'LaTeX', mime: 'application/x-tex' });
       if (where) this.ed.flash(`saved ${F.baseName(where)}`);
     } catch (e) {
       this.ed.flash(`couldn't save: ${e}`);
@@ -507,7 +509,7 @@ export class NoteFiles {
   async saveMarkdownCopy() {
     const { text, lost } = docToMarkdown($state.snapshot(this.ed.doc) as Doc, this.ed.numbering);
     try {
-      const where = await F.saveMarkdown(this.ed.file.name, text);
+      const where = await F.saveMarkdown(this.ed.fileName, text);
       if (where) this.ed.flash(`saved ${F.baseName(where)}.md${lost ? ` (without ${lost === 1 ? 'the drawing' : `the ${lost} drawings`}, since markdown can't hold them)` : ''}`);
     } catch (e) {
       this.ed.flash(`couldn't save: ${e}`);

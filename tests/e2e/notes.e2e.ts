@@ -298,7 +298,7 @@ test('without file or folder pickers (as in Firefox), ctrl+s downloads the note'
   const download = page.waitForEvent('download');
   await page.keyboard.press('Control+s');
   const d = await download;
-  expect(d.suggestedFilename()).toBe('untitled.ntx');
+  expect(d.suggestedFilename()).toBe('download me.ntx');
   // and it's kept in the browser all the same
   await saved(page);
   expect((await kept(page))[0].title).toBe('download me');

@@ -270,7 +270,7 @@ test('\\savepdf in the browser saves a PDF file (not the print dialog): every sh
   await type(page, '\\savepdf');
   await page.keyboard.press('Enter');
   await page.keyboard.press('Enter');
-  expect((await download).suggestedFilename()).toBe('untitled.pdf');
+  expect((await download).suggestedFilename()).toBe('Filler paragraph 1 ordinary lecture text, long enough to w….pdf');
   const pdf: string = await page.evaluate(() => (window as any).__blob.text());
   expect(pdf.startsWith('%PDF-')).toBe(true);
   // (the 30 paragraphs: more than one sheet, each its own page)

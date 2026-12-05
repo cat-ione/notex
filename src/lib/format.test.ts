@@ -227,3 +227,15 @@ describe('diagrams and drawing on the note', () => {
     expect(decode(encode(sample())).ink).toBeUndefined();
   });
 });
+
+describe('the preset a note was made from', () => {
+  const doc = (kind?: string): Doc => ({ blocks: [block(chars('x'))], arrows: [], marks: [], ...(kind !== undefined ? { kind } : {}) });
+  it('is kept in the file, and a note without one has none', () => {
+    expect(deserialize(serialize(doc('lecture notes'))).kind).toBe('lecture notes');
+    expect(encode(doc()).kind).toBeUndefined();
+    expect(deserialize(serialize(doc())).kind).toBeUndefined();
+  });
+  it('is left out when it isn’t a name', () => {
+    expect(decode({ ...encode(doc()), kind: 5 as unknown as string }).kind).toBeUndefined();
+  });
+});

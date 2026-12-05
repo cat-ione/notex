@@ -124,8 +124,12 @@ export type NoteAt = { dx: number; dy: number };
  */
 export type NoteSettings = { numbering?: 'through' | 'heading'; headings?: boolean; [key: string]: unknown };
 
-/** `ink`: what's drawn on top of the note, each shape pinned to a block (see sketch/shapes.ts). */
-export type Doc = { blocks: Block[]; arrows: Arrow[]; marks: Mark[]; ink?: Placed[]; settings?: NoteSettings };
+/**
+ * `ink`: what's drawn on top of the note, each shape pinned to a block (see sketch/shapes.ts).
+ * `kind`: the preset it was made from ("lecture notes"), which names it ("New Lecture Notes")
+ * till it has a heading.
+ */
+export type Doc = { blocks: Block[]; arrows: Arrow[]; marks: Mark[]; ink?: Placed[]; settings?: NoteSettings; kind?: string };
 
 const prefix = Math.random().toString(36).slice(2, 6);
 let counter = 0;

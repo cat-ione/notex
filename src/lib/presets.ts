@@ -16,7 +16,7 @@ const times = '"Times New Roman", Times, "Nimbus Roman", serif';
 
 export const BUILTIN_PRESETS: BuiltinPreset[] = [
   // notes
-  { name: 'blank', label: 'blank note', group: 'notes', desc: 'A plain note that fills the window. All tools are available.', settings: {} },
+  { name: 'blank', label: 'note', group: 'notes', desc: 'A plain note that fills the window. All tools are available.', settings: {} },
   {
     name: 'lecture',
     label: 'lecture notes',
@@ -83,7 +83,7 @@ export const BUILTIN_PRESETS: BuiltinPreset[] = [
   },
   {
     name: 'exam',
-    label: 'exam or quiz',
+    label: 'exam',
     group: 'school',
     desc: 'Letter paper with a line for the student’s name, numbered problems and page numbers.',
     settings: { allow: formal, page: { size: 'Letter', titleBlock: 'center', header: { left: '{course}', right: 'Name: ____________________' }, footer: { center: 'page {page} of {pages}' } } },
@@ -112,7 +112,7 @@ export const BUILTIN_PRESETS: BuiltinPreset[] = [
   // papers & reports
   {
     name: 'essay',
-    label: 'essay (MLA)',
+    label: 'MLA essay',
     group: 'writing',
     desc: 'MLA format: Letter paper, 1 inch margins, double spacing and a serif font. Your name, instructor, course and date at the top left, and your name and the page number at the top right.',
     settings: {
@@ -125,7 +125,7 @@ export const BUILTIN_PRESETS: BuiltinPreset[] = [
   },
   {
     name: 'apa',
-    label: 'paper (APA)',
+    label: 'APA paper',
     group: 'writing',
     desc: 'APA format: Letter paper with a title page, double spacing, first-line indents, page numbers at the top right, and citations by author and year.',
     settings: {
@@ -155,7 +155,7 @@ export const BUILTIN_PRESETS: BuiltinPreset[] = [
   },
   {
     name: 'report',
-    label: 'report or thesis',
+    label: 'report',
     group: 'writing',
     desc: 'A4 paper with a title page, a table of contents and numbered sections. Each chapter starts on a new page, with its name at the top of each page.',
     settings: {

@@ -175,6 +175,17 @@ export class NoteDoc {
   doc = $state<Doc>({ blocks: [block()], arrows: [], marks: [] });
   /** The note: its file (desktop), or its place among the notes kept in the browser (`id`). */
   file = $state<NoteFile>({ path: null, name: 'untitled' });
+  /**
+   * What the note is called: its name, or for an untitled one its first line, else New and the
+   * preset it was made from (New Lecture Notes).
+   */
+  get shownName(): string {
+    return this.file.name === 'untitled' ? L.titleOf(this.doc) || 'untitled' : this.file.name;
+  }
+  /** That as a file's name: without the characters a file's name can't have. */
+  get fileName(): string {
+    return this.shownName.replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim() || 'untitled';
+  }
   /** Browser: the file on disk the note also saves to (picked with ctrl+s or opened). */
   handle = $state.raw<FileSystemFileHandle | null>(null);
   dirty = $state(false);
@@ -209,6 +220,8 @@ export class Editor {
   set doc(v: Doc) { this.note.doc = v; }
   get file(): NoteFile { return this.note.file; }
   set file(v: NoteFile) { this.note.file = v; }
+  get shownName(): string { return this.note.shownName; }
+  get fileName(): string { return this.note.fileName; }
   get handle(): FileSystemFileHandle | null { return this.note.handle; }
   set handle(v: FileSystemFileHandle | null) { this.note.handle = v; }
   get dirty(): boolean { return this.note.dirty; }

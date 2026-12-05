@@ -8,7 +8,8 @@
 //     blocks: [{ kind, content: ['plain text', { s: 'bold text', b: 1 }, { m: MRow, id, d?: 1 }, ...] }],
 //     arrows: [{ from: ['c0.4', 'c0.5', '<math node id>'], to: [...], ... }],
 //     marks: [{ kind: 'circle', at: [...], ... }],
-//     settings?: { numbering: 'heading' } }   (the note's own settings, when not the defaults)
+//     settings?: { numbering: 'heading' },   (the note's own settings, when not the defaults)
+//     kind?: 'lecture notes' }   (the preset it was made from: it names the note till it has a heading)
 //
 // Anchor forms: `c<block>.<offset>` a character, `b<block>` a whole block,
 // anything else a math item / math node id.
@@ -34,7 +35,7 @@ type FileInk = Placed;
  * Version 3: what's drawn on the note is placed across the page from the text's left edge;
  * before, from the page's (see OLD_INK_SHIFT).
  */
-export type NoteFile = { format: 'notex'; version: 1 | 2 | 3; blocks: FileBlock[]; arrows: FileArrow[]; marks?: FileMark[]; ink?: FileInk[]; settings?: NoteSettings };
+export type NoteFile = { format: 'notex'; version: 1 | 2 | 3; blocks: FileBlock[]; arrows: FileArrow[]; marks?: FileMark[]; ink?: FileInk[]; settings?: NoteSettings; kind?: string };
 
 /**
  * How far the text started from the page's left edge when what's drawn on the note was placed
@@ -75,6 +76,7 @@ export function encode(doc: Doc, parts?: FileParts): NoteFile {
   const ink = (doc.ink ?? []).filter((s) => where.has(s.at)).map((s) => ({ ...s, at: where.get(s.at)! }) as FileInk);
   if (ink.length) file.ink = ink;
   if (hasSettings(doc.settings)) file.settings = { ...doc.settings };
+  if (doc.kind) file.kind = doc.kind;
   return file;
 }
 
@@ -158,8 +160,11 @@ export function decode(file: NoteFile): Doc {
   const marks: Mark[] = (file.marks ?? []).map((m) => ({ ...m, id: `k${Date.now().toString(36)}${n++}`, at: m.at.map(resolve) }));
   let ink: Placed[] = (file.ink ?? []).map((s) => ({ ...s, at: resolve(s.at) }) as Placed).filter((s) => blocks.some((b) => b.id === s.at));
   if (file.version < 3) ink = fromText(ink);
-  return withMarkdown({ blocks, arrows, marks, ...(ink.length ? { ink } : {}), ...settingsOf(file.settings) });
+  return withMarkdown({ blocks, arrows, marks, ...(ink.length ? { ink } : {}), ...settingsOf(file.settings), ...kindOf(file.kind) });
 }
+
+/** The preset a note was made from, as part of its Doc (nothing when there's none, or it isn't a name). */
+const kindOf = (k: unknown): { kind?: string } => (typeof k === 'string' && k.trim() ? { kind: k.trim() } : {});
 
 /** Whether a note has settings of its own (an empty object is the defaults). */
 export const hasSettings = (s: NoteSettings | undefined): s is NoteSettings => !!s && Object.keys(s).length > 0;
@@ -238,5 +243,5 @@ export function deserialize(text: string): Doc {
   // Raw in-memory documents (older saves, clipboard JSON).
   const doc = data?.doc ?? data;
   if (!doc || !Array.isArray(doc.blocks)) throw new Error('not a notex note');
-  return withMarkdown({ blocks: doc.blocks, arrows: doc.arrows ?? [], marks: doc.marks ?? [], ...(doc.ink ? { ink: rawInk(doc) } : {}), ...settingsOf(doc.settings) });
+  return withMarkdown({ blocks: doc.blocks, arrows: doc.arrows ?? [], marks: doc.marks ?? [], ...(doc.ink ? { ink: rawInk(doc) } : {}), ...settingsOf(doc.settings), ...kindOf(doc.kind) });
 }

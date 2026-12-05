@@ -229,7 +229,7 @@ export class Paper {
    */
   async exportPdf() {
     if (!F.canSavePdf()) return this.pdfInBrowser();
-    const path = await F.choosePdfPath(this.ed.file.path ?? this.ed.file.name);
+    const path = await F.choosePdfPath(this.ed.file.path ?? this.ed.fileName);
     if (!path) return;
     this.beginPrint(true);
     this.pdfCancel = false;
@@ -347,10 +347,10 @@ export class Paper {
 
   /** The PDF made here: laid out for paper, each sheet drawn into a page of it. */
   private async pdfInBrowser() {
-    const name = this.ed.file.name.replace(/\.[^.]+$/, '') || 'note';
+    const name = this.ed.fileName.replace(/\.[^.]+$/, '') || 'note';
     let save: ((b: Blob) => Promise<string>) | null;
     if (F.isDesktop()) {
-      const path = await F.choosePdfPath(this.ed.file.path ?? this.ed.file.name);
+      const path = await F.choosePdfPath(this.ed.file.path ?? this.ed.fileName);
       save = path ? async (b) => (await F.writeBytes(path, b), path.split(/[\\/]/).pop()!) : null;
     } else save = await F.browserSaveTarget(name, 'pdf', 'PDF', 'application/pdf');
     if (!save || !this.ed.page) return;
