@@ -682,7 +682,7 @@ export class Palette {
         : [{ name: 'save', desc: 'download the note as a .ntx file  ctrl+s', run: () => this.ed.files.saveNote(), tags: 'download export file' }]),
       { name: 'welcome', desc: 'open the welcome note', run: () => this.ed.openWelcome() },
       { name: 'tour', desc: 'a tour of the basics, a step at a time, in a note of its own', run: () => void this.ed.ws.startTour(), tags: 'tutorial help learn start basics' },
-      { name: 'resetnotex', desc: 'reset notex to as it was newly installed (asked first; note files on disk stay)', run: () => void askReset(), tags: 'reset clear cache data fresh install start over' },
+      { name: 'resetnotex', desc: 'reset notex to as it was newly installed (asked first; note files on disk stay)', run: () => askReset(this.ed.ws), tags: 'reset clear cache data fresh install start over' },
       ...(canUpdate() ? [{ name: 'checkupdates', desc: `look for a newer ${CHANNEL} build of notex now`, run: () => void checkForUpdate(this.ed.ws, false), tags: 'update upgrade version new' }] : []),
       { name: 'loadpdf', desc: 'insert PDF pages to write on, like lecture slides', run: () => void this.ed.files.insertSlides(), tags: 'open import pages slides lecture', needs: 'pdfpages' },
       { name: 'history', desc: 'note history: past versions of this note', run: () => void this.ed.history.show() },

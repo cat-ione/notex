@@ -113,8 +113,10 @@ test('resetting notex clears the settings and the notes kept, and the first star
   await saved(page);
   await ed(page, (e) => e.updateConfig({ theme: 'paper' }));
   await expect.poll(() => ed(page, (e) => e.globalConfig.theme)).toBe('paper');
-  page.once('dialog', (d) => d.accept());
   await type(page, String.fromCharCode(92) + 'resetnotex');
+  await page.keyboard.press('Enter');
+  await expect(resetDialog(page)).toBeVisible();
+  await page.keyboard.type('reset');
   await page.keyboard.press('Enter');
   await page.waitForFunction(() => (window as any).__nx && document.querySelector('[role=dialog][aria-label="welcome to notex"]'));
   expect(await ed(page, (e) => e.globalConfig.theme)).toBe('midnight');
@@ -134,13 +136,55 @@ test('resetting notex clears the settings and the notes kept, and the first star
   expect(kept).toBe(0);
 });
 
-test('saying no to the reset keeps everything', async ({ page }) => {
+const resetDialog = (page: Page) => page.locator('[role=alertdialog][aria-label="reset notex"]');
+
+test('the reset asks for “reset” typed: enter, or the button, does nothing till then, and esc keeps everything', async ({ page }) => {
   await open(page);
   await type(page, 'keep me');
   await saved(page);
-  page.once('dialog', (d) => d.dismiss());
   await type(page, ' ' + String.fromCharCode(92) + 'resetnotex');
   await page.keyboard.press('Enter');
-  await page.waitForTimeout(500);
+  await expect(resetDialog(page)).toBeVisible();
+  // (a stray enter or two, and a wrong word)
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('rest');
+  await page.keyboard.press('Enter');
+  await expect(resetDialog(page).getByRole('button', { name: 'reset notex' })).toBeDisabled();
+  await page.waitForTimeout(300);
+  await expect(resetDialog(page)).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(resetDialog(page)).toHaveCount(0);
   expect(await text(page)).toBe('keep me ');
+  // (and the keys are the note's again)
+  await type(page, 'still');
+  await expect.poll(() => text(page)).toBe('keep me still');
+});
+
+test('a newer desktop build is offered in a corner, without taking the keys; later puts it away', async ({ page }) => {
+  await open(page);
+  await ed(page, (e) => e.ws.offerUpdate({ version: '0.1.0-99', current: '0.1.0-98', install: async () => {} }));
+  const notice = page.locator('aside.update');
+  await expect(notice).toContainText('0.1.0-99 is available');
+  await expect(notice).toContainText('you have 0.1.0-98');
+  await type(page, 'typing on');
+  await expect.poll(() => text(page)).toBe('typing on');
+  await notice.getByRole('button', { name: 'later' }).click();
+  await expect(notice).toHaveCount(0);
+  await type(page, '!');
+  await expect.poll(() => text(page)).toBe('typing on!');
+});
+
+test('update and restart shows the download as it comes', async ({ page }) => {
+  await open(page);
+  await ed(page, (e) => {
+    e.ws.offerUpdate({
+      version: '0.1.0-99',
+      current: '0.1.0-98',
+      install: (progress: (n: number) => void) => (progress(0.4), new Promise(() => {})),
+    });
+  });
+  const notice = page.locator('aside.update');
+  await notice.getByRole('button', { name: 'update and restart' }).click();
+  await expect(notice).toContainText('downloading… 40%');
 });

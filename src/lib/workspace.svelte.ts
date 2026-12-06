@@ -6,6 +6,7 @@
 import * as C from './config';
 import * as F from './files';
 import { usesLibrary } from './vault.svelte';
+import type { UpdateOffer } from './updates';
 import { forgetPdf, keepPdf, loadPdf } from './pdfstore';
 import { loadNote, titleOf } from './library';
 import { Editor } from './editor.svelte';
@@ -32,6 +33,10 @@ export class Workspace {
   onboarding = $state(false);
   /** The tour's step while it's on (Tour.svelte), else null. */
   tour = $state<number | null>(null);
+  /** A newer build of the desktop app, offered in a corner (UpdateNotice.svelte), see updates.ts. */
+  update = $state<UpdateOffer | null>(null);
+  /** Asking whether to reset notex (ResetDialog.svelte), see reset.ts. */
+  resetting = $state(false);
   showSettings = $state(false);
   settingsEditing = $state(false);
   /** Which page of the settings panel: the main list, or the substitutions. */
@@ -157,6 +162,10 @@ export class Workspace {
   /** Every note pane's editor. */
   get editors(): Editor[] {
     return this.panes.flatMap((p) => (p.kind === 'note' ? [p.ed] : []));
+  }
+
+  offerUpdate(o: UpdateOffer) {
+    this.update = o;
   }
 
   /** Something said in the active note's status bar. */

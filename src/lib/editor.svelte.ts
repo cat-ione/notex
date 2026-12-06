@@ -1448,7 +1448,7 @@ export class Editor {
     if (this.history.open) return; // and the note's history its own
     if (this.paper.asking) return; // and the PDF's choices
     if (this.setup) return; // and setting up a note
-    if (this.ws.onboarding) return; // and the first start's setup
+    if (this.ws.onboarding || this.ws.resetting) return; // and the first start's setup, and resetting notex
     if (fileKeys[k] && !this.noteEd.note) {
       e.preventDefault();
       fileKeys[k]();

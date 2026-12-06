@@ -202,7 +202,7 @@
         ]
       : []),
     // advanced
-    { label: 'reset notex…', cat: 'advanced', tip: 'Back to as it was newly installed: the settings, the notes kept by notex and their history, and the PDFs open in panes are cleared, and notex starts again. Note files on disk stay. Asked first.', act: () => void askReset(), hint: '' },
+    { label: 'reset notex…', cat: 'advanced', tip: 'Back to as it was newly installed: the settings, the notes kept by notex and their history, and the PDFs open in panes are cleared, and notex starts again. Note files on disk stay. Asked first.', act: () => askReset(ed.ws), hint: '' },
     { label: 'edit config file…', cat: 'advanced', tip: 'All settings as JSON, including custom themes, fonts, templates and extra CSS.', act: () => openEditor(), hint: 'themes, css' },
     ...(isDesktop()
       ? [{ label: 'open config in external editor', cat: 'advanced', tip: 'Open the config file in your default editor. Changes apply when you come back to notex.', act: async () => { const p = await openConfigExternally(); if (p) ed.flash(`opened ${p}`); }, hint: '' } as Row]

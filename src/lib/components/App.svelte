@@ -23,6 +23,8 @@
   import NoteSetup from './NoteSetup.svelte';
   import Onboarding from './Onboarding.svelte';
   import Tour from './Tour.svelte';
+  import UpdateNotice from './UpdateNotice.svelte';
+  import ResetDialog from './ResetDialog.svelte';
   import { needsOnboarding } from '$lib/onboarding';
   import Help from './Help.svelte';
   import Settings from './Settings.svelte';
@@ -282,6 +284,12 @@
   {/if}
   {#if ws.onboarding}
     <Onboarding {ws} />
+  {/if}
+  {#if ws.update}
+    {#key ws.update}<UpdateNotice {ws} />{/key}
+  {/if}
+  {#if ws.resetting}
+    <ResetDialog {ws} />
   {/if}
 
   {#if ws.showHelp}

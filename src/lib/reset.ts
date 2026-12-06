@@ -16,16 +16,9 @@ const DATABASES = ['notex', 'notex-history', 'notex-pdfs'];
 /** The nightly's own names for what it keeps (see hooks.client.ts). */
 const NIGHTLY = 'nightly:';
 
-/** Asked first (what goes, and what stays); yes resets on a restart. */
-export async function askReset() {
-  const desktop = '__TAURI_INTERNALS__' in window;
-  const msg = desktop
-    ? 'Reset notex to as it was newly installed? Your settings, the notes folder chosen, the copies of your notes notex keeps (and their history) and the PDFs open in panes are cleared, and notex starts again. The note files in your notes folder stay as they are: choose the folder again to see them.'
-    : 'Reset notex to as it was newly installed? Your settings, the note kept in this browser (and its history) and the PDFs open in panes are cleared, and notex starts again. Download the note first (ctrl+s) to keep it.';
-  const yes = desktop
-    ? await (await import('@tauri-apps/plugin-dialog')).ask(msg, { title: 'reset notex', kind: 'warning', okLabel: 'Reset', cancelLabel: 'Cancel' })
-    : confirm(msg);
-  if (yes) requestReset();
+/** Asked first, in a dialog that wants "reset" typed (ResetDialog.svelte): what goes, and what stays. */
+export function askReset(ws: { resetting: boolean }) {
+  ws.resetting = true;
 }
 
 /** Reset on a restart: the page reloads, and the start clears everything. */
