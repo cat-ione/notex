@@ -399,6 +399,24 @@ test('an arrow can go from one cell to another', async ({ page }) => {
   expect(await ed(page, (e) => e.doc.arrows.length)).toBe(1);
 });
 
+test('an arrow can go between two cells of one row, each cell its own end', async ({ page }) => {
+  await table(page);
+  const a = (await page.locator('.block.tr .ch', { hasText: '1' }).first().boundingBox())!;
+  const b = (await page.locator('.block.tr .ch', { hasText: '2' }).first().boundingBox())!;
+  await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2);
+  await page.keyboard.down('Alt');
+  await page.mouse.down();
+  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 8 });
+  await page.mouse.up();
+  await page.keyboard.up('Alt');
+  const ends = await ed(page, (e) => {
+    const ar = e.doc.arrows[0];
+    const chars = (ids: string[]) => ids.map((id) => e.doc.blocks.flatMap((b: any) => b.items).find((i: any) => i.id === id)?.ch).join('');
+    return ar ? [chars(ar.from), chars(ar.to)] : null;
+  });
+  expect(ends).toEqual(['1', '2']);
+});
+
 test('right-click in a table: its rows, columns and alignment', async ({ page }) => {
   await table(page);
   const cell = (await page.locator('.block.tr').nth(1).locator(':scope > .td').nth(1).boundingBox())!;

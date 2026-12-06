@@ -26,7 +26,7 @@ export function onboarded() {
  * changes; none: a next button). The first is the one thing worth remembering: the palette.
  */
 export type TourStep = { title: string; text: string; keys?: string[]; done?: (s: TourState) => boolean; hint?: string };
-export type TourState = { palette: string | null; paletteWasOpen: boolean; formulas: number; arrows: number };
+export type TourState = { palette: string | null; paletteWasOpen: boolean; formulas: number; inMath: boolean; arrows: number };
 
 /** The tour's steps; `many`: notes kept in folders (the desktop), else the web version's one note. */
 export const tourSteps = (many: boolean): TourStep[] => TOUR.map((t) => (t.title === 'Your notes' && !many ? WEB_NOTES : t));
@@ -40,7 +40,7 @@ const WEB_NOTES: TourStep = {
 const TOUR: TourStep[] = [
   {
     title: 'The one thing to remember',
-    text: 'Whatever you want to do, press \\ or ctrl+k and type what you want. Every command is in there, so you never need to know where anything is. Try it: open it and type “table”.',
+    text: 'Whatever you want to do, press \\ or ctrl+k and type what you want. Every command is in there, so you never need to know where anything is. Try it: open it and type “math”.',
     keys: ['\\', 'ctrl+k'],
     done: (s) => (s.palette ?? '').trim().length >= 2,
     hint: 'press ctrl+k, then type',
@@ -54,10 +54,10 @@ const TOUR: TourStep[] = [
   },
   {
     title: 'Math as you type',
-    text: 'Type $ to start a formula and write it as you would say it: x^2, a/b, sqrt. Esc goes back to text. ($$ puts one on a line of its own.)',
+    text: 'In a formula, write it as you would say it: x^2, a/b, sqrt. Esc goes back to text. Next time skip the palette: $ starts a formula, and $$ starts one on a line of its own.',
     keys: ['$', 'esc'],
-    done: (s) => s.formulas > 0,
-    hint: 'type $ then x^2',
+    done: (s) => s.formulas > 0 && !s.inMath,
+    hint: 'type x^2, then esc',
   },
   {
     title: 'Arrows and marks',

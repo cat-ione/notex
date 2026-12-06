@@ -21,8 +21,8 @@
     const ed = ws.ed;
     void ed.version;
     let formulas = 0;
-    for (const b of ed.doc.blocks) for (const it of b.items) if (it.t === 'm') formulas++;
-    return { palette: ed.palette ? ed.palette.query : null, paletteWasOpen, formulas, arrows: ed.doc.arrows.length };
+    for (const b of ed.doc.blocks) for (const it of b.items) if (it.t === 'm' && it.root.length) formulas++;
+    return { palette: ed.palette ? ed.palette.query : null, paletteWasOpen, formulas, inMath: ed.mode === 'math', arrows: ed.doc.arrows.length };
   });
 
   $effect(() => {

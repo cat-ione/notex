@@ -53,15 +53,17 @@ test('the tour starts with the palette, goes on as each thing is done, and ends'
   await expect.poll(() => text(page)).toBe('# Trying notex\n');
   // 1: the palette, typed into
   await page.keyboard.press('Control+k');
-  await type(page, 'table');
+  await type(page, 'math');
   await expect(card(page)).toContainText('Run it with enter');
-  // 2: run (a table goes in)
+  // 2: run (a formula starts)
   await page.keyboard.press('Enter');
   await expect(card(page)).toContainText('Math as you type');
-  // 3: a formula
-  await page.keyboard.press('Control+End');
-  await page.keyboard.press('Enter');
-  await type(page, '$x^2');
+  // 3: written in, and left (an empty formula, or still in it, isn't done)
+  await page.waitForTimeout(300);
+  await expect(card(page)).toContainText('Math as you type');
+  await type(page, 'x^2');
+  await page.waitForTimeout(300);
+  await expect(card(page)).toContainText('Math as you type');
   await page.keyboard.press('Escape');
   await expect(card(page)).toContainText('Arrows and marks');
   // 4: skipped; 5 and 6 by next

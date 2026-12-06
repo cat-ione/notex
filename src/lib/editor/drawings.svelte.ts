@@ -25,7 +25,8 @@ export class Drawings {
       if (isFigure(blk.kind)) out.push({ k: 'block', b }); // an image, then its caption's words
       let s = -1;
       blk.items.forEach((it, o) => {
-        if (it.t === 'c' && !/\s/.test(it.ch)) {
+        // (a table's walls part words, so each cell's words are their own)
+        if (it.t === 'c' && !/\s/.test(it.ch) && !it.cell) {
           if (s < 0) s = o;
           return;
         }
