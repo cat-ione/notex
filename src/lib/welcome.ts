@@ -275,6 +275,7 @@ export function welcomeDoc(): Doc {
       ...(isDesktop()
         ? [
             P('The first time you press Ctrl+S, notex asks for a folder for your notes. From then on every note is saved there as a .ntx file as you type, and Ctrl+Shift+E shows them in folders.', 'li'),
+            P('\\importobsidian brings in a whole Obsidian vault: every note in it, in a folder named after the vault, with its folders, links, callouts, formulas and pictures.', 'li'),
             P('notex looks for updates now and then and asks before installing one. \\checkupdates looks now, and “check for updates” in the settings turns it off.', 'li'),
           ]
         : [

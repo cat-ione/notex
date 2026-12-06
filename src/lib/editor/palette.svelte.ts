@@ -663,6 +663,7 @@ export class Palette {
       { name: 'savetemplate', desc: 'save this note as a template', run: () => this.ed.files.saveAsTemplate(), tags: 'template' },
       { name: 'open', desc: 'open a note  ctrl+o', run: () => this.ed.files.openNote() },
       ...(vault.canPick() ? [{ name: 'notesfolder', desc: vault.on ? `the notes folder: “${vault.name}” (pick another to move your notes there)` : 'pick a folder on disk to save your notes in', run: () => void this.ed.files.chooseFolder(), tags: 'folder vault disk save root files' }] : []),
+      ...(vault.canPick() ? [{ name: 'importobsidian', desc: 'import an Obsidian vault: every note in it, its folders and pictures', run: () => void this.ed.files.importObsidian(), tags: 'obsidian vault import markdown md folder' }] : []),
       // (the web version's one note: the notes kept by older versions can still be exported)
       ...(oneNote() ? [{ name: 'exportnotes', desc: 'export every note kept in this browser to one zip file', run: () => void this.ed.files.exportNotes(), tags: 'backup zip download save all' }] : []),
       ...(!keepsNotes()

@@ -10,6 +10,8 @@ import { block, uid, type Doc, type NoteSettings } from '../model';
 import { settingsOf } from '../format';
 import { copySettings, describeSetup, presetOf, withDetails } from '../presets';
 import { docToMarkdown } from '../mdfile';
+import { BrowserVault, DesktopVault, noteRow, readVault, type VaultSource } from '../obsidian';
+import { imageSrc } from '../images';
 import { fromTemplate, longDate, templateCommand } from '../templates';
 import { titleOf } from '../library';
 import { oneNote, usesLibrary, vault } from '../vault.svelte';
@@ -160,6 +162,64 @@ export class NoteFiles {
       this.ed.flash(`exported ${files.length} note${files.length === 1 ? '' : 's'} to ${name}`);
     } catch (e) {
       this.ed.flash(`couldn't export: ${e}`);
+    }
+  }
+
+  /**
+   * Desktop: an Obsidian vault (a folder picked now) read in, each of its notes kept as a new
+   * note in a folder named after the vault, its folders inside (see obsidian.ts). With no notes
+   * folder yet, one is picked first, since that's where they go. Importing it again adds only
+   * the notes that aren't here yet.
+   */
+  async importObsidian() {
+    if (!vault.canPick()) return this.ed.flash('importing an Obsidian vault works in the desktop app');
+    if (!vault.on && !(await this.chooseFolder())) return;
+    let src: VaultSource | null;
+    try {
+      src = await this.pickVault();
+    } catch (e) {
+      return this.ed.flash(`couldn't open that folder: ${e}`);
+    }
+    if (!src) return;
+    await this.persist();
+    try {
+      const folder = L.cleanPath(src.name) || 'Obsidian';
+      const have = new Set((await L.listNotes()).map((n) => `${n.folder}\n${n.name}`.toLowerCase()));
+      this.ed.flash(`reading “${src.name}”…`);
+      const r = await readVault(src, {
+        folder,
+        skip: (f, name) => have.has(`${f}\n${name}`.toLowerCase()),
+        picture: async (b) => (await imageSrc(b)).src,
+        said: (k, n) => n > 20 && k % 10 === 0 && this.ed.flash(`reading note ${k + 1} of ${n}`),
+      });
+      if (!r.notes.length && !r.same && !r.bad.length) return this.ed.flash(`no notes in “${src.name}”: an Obsidian vault holds .md files`);
+      for (const n of r.notes) await L.addRow(noteRow(n));
+      const said = [`${r.notes.length} note${r.notes.length === 1 ? '' : 's'} imported into ${folder}`];
+      if (r.pictures) said.push(`${r.pictures} picture${r.pictures === 1 ? '' : 's'}`);
+      if (r.same) said.push(`${r.same} already here`);
+      if (r.missing) said.push(`couldn't read ${r.missing} picture${r.missing === 1 ? '' : 's'}`);
+      if (r.bad.length) said.push(`couldn't read ${r.bad.join(', ')}`);
+      if (r.other) said.push(`${r.other} other file${r.other === 1 ? '' : 's'} left out`);
+      this.ed.flash(said.join(', '));
+      if (vault.on) void vault.placeMissing();
+      this.notesChanged++;
+    } catch (e) {
+      this.ed.flash(`couldn't import: ${e}`);
+    }
+  }
+
+  /** A vault's folder picked by the user, or null. */
+  private async pickVault(): Promise<VaultSource | null> {
+    if (F.isDesktop()) {
+      const path = await (await import('@tauri-apps/plugin-dialog')).open({ directory: true, multiple: false, title: 'an Obsidian vault to import' });
+      return typeof path === 'string' ? new DesktopVault(path) : null;
+    }
+    // (the browser tests, standing in for the desktop: see vault.svelte.ts)
+    try {
+      return new BrowserVault(await (window as unknown as { showDirectoryPicker(o: object): Promise<FileSystemDirectoryHandle> }).showDirectoryPicker({ id: 'notex-obsidian', mode: 'read' }));
+    } catch (e) {
+      if ((e as DOMException)?.name === 'AbortError') return null;
+      throw e;
     }
   }
 

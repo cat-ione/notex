@@ -111,6 +111,7 @@ export class Menus {
       { name: 'pagesetup', desc: 'page setup…', keys: ['\\pagesetup'], run: () => (this.ed.setup = { mode: 'edit' }) },
       ...(vault.canPick() ? [{ name: 'notesfolder', desc: vault.on ? `notes folder: ${vault.name}…` : 'notes folder…', keys: ['\\notesfolder'], run: () => void f.chooseFolder(), sep: true as const }] : []),
       ...browser({ name: 'import', desc: 'import notes…', keys: ['\\importnotes'], run: () => void f.importNotes() }),
+      ...(vault.canPick() ? [{ name: 'obsidian', desc: 'import an Obsidian vault…', keys: ['\\importobsidian'], run: () => void f.importObsidian() }] : []),
       ...browser({ name: 'export', desc: 'export all notes…', keys: ['\\exportnotes'], run: () => void f.exportNotes(), ...(vault.canPick() ? {} : { sep: true as const }) }),
       { name: 'history', desc: 'note history…', keys: ['\\history'], run: () => void this.ed.history.show(), ...(desk ? { sep: true as const } : {}) },
       ...browser({ name: 'deleted', desc: 'recently deleted…', keys: [''], run: () => ws.showDeleted() }),

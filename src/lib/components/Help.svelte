@@ -60,6 +60,7 @@
       ['\\loadpdf  (or open a PDF)', 'insert PDF pages to write on, like lecture slides: draw and highlight on each page, with a line for notes under it'],
       ['\\history', 'note history: past versions of this note, saved every few minutes; restore one (ctrl+z undoes it)'],
       ['\\importnotes', 'in the browser, import notes from a zip, .ntx or .md files (also in the file menu)'],
+      ['\\importobsidian', 'in the desktop app, import a whole Obsidian vault (also in the file menu). Each note goes in a folder named after the vault, in its own folders, with its [[links]], callouts, formulas and pictures. Tags in the front matter become a line of #tags, and comments and block ids are left out. Importing it again adds only notes that aren’t here yet'],
       ['\\exportnotes', 'in the browser, export every note to one zip file, in their folders, to keep as a backup (also in the file menu)'],
       ['\\markdown  \\copymarkdown', 'save / copy as markdown (.md files open too)'],
       ['ctrl+n  \\newfrom', 'a new note: pick a preset (lecture notes, problem set, essay, report, cheat sheet, whiteboard…), change any part, enter makes it; type to find a preset, ↑ ↓ to choose one; “ask every time” off makes ctrl+n use the last one at once (\\newfrom still asks)'],

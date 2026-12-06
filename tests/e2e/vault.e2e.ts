@@ -184,3 +184,50 @@ test('picking another notes folder (the files menu) moves the notes over, out of
   await saved(page);
   await expect.poll(async () => (await filesIn(page, 'elsewhere'))['algebra/Groups.ntx']).toContain('and rings');
 });
+
+test('an Obsidian vault imported: each note in its folders under one named after the vault, links kept, pictures in the notes, and importing it again adds nothing', async ({ page }) => {
+  await fakeFolderPicker(page);
+  await open(page, '&notesfolder');
+  await note(page, 'Mine');
+  await pickFolder(page);
+  // the vault, as Obsidian keeps it (its settings in .obsidian, left out)
+  await page.evaluate(async () => {
+    const png = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='), (c) => c.charCodeAt(0));
+    const files: Record<string, string | Uint8Array> = {
+      'Home.md': '---\ntags: [start]\n---\n# Home\n\nSee [[Limits|limits]] %%a note to self%%\n\n![[dot.png]]',
+      'math/Limits.md': '# Limits\n\n> [!theorem] Squeeze\n> If $a \le b \le c$ then so on.',
+      'attachments/dot.png': png,
+      '.obsidian/app.json': '{}',
+    };
+    const root = await (await navigator.storage.getDirectory()).getDirectoryHandle('My Vault', { create: true });
+    for (const [path, data] of Object.entries(files)) {
+      const parts = path.split('/');
+      let d = root;
+      for (const p of parts.slice(0, -1)) d = await d.getDirectoryHandle(p, { create: true });
+      const w = await (await d.getFileHandle(parts.at(-1)!, { create: true })).createWritable();
+      await w.write(data as BlobPart);
+      await w.close();
+    }
+    (window as any).__pickDir = 'My Vault';
+  });
+  const B = String.fromCharCode(92);
+  await type(page, B + 'importobsidian');
+  await page.keyboard.press('Enter');
+  await expect.poll(() => ed(page, (e) => e.message)).toBe('2 notes imported into My Vault, 1 picture');
+  await expect.poll(async () => Object.keys(await filesIn(page)).sort()).toEqual(['Mine.ntx', 'My Vault/Home.ntx', 'My Vault/math/Limits.ntx']);
+  const files = await filesIn(page);
+  expect(files['My Vault/Home.ntx']).toContain('[[Limits|limits]]');
+  expect(files['My Vault/Home.ntx']).toContain('#start');
+  expect(files['My Vault/Home.ntx']).not.toContain('a note to self');
+  expect(files['My Vault/Home.ntx']).toContain('data:image/png');
+  expect(files['My Vault/math/Limits.ntx']).toContain('theorem');
+  // the link finds the note imported (not a new one of that name)
+  await ed(page, (e) => e.links.openNoteNamed('Home'));
+  await expect.poll(() => text(page)).toContain('See [[Limits|limits]]');
+  await ed(page, (e) => e.links.openNoteNamed('Limits'));
+  await expect.poll(() => text(page)).toContain('Squeeze');
+  // again: nothing new
+  await type(page, B + 'importobsidian');
+  await page.keyboard.press('Enter');
+  await expect.poll(() => ed(page, (e) => e.message)).toBe('0 notes imported into My Vault, 2 already here');
+});

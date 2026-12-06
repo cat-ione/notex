@@ -109,6 +109,41 @@ fn vault_rename(from: String, to: String) -> Result<(), String> {
     fs::rename(&from, &to).map_err(|e| format!("could not move {from}: {e}"))
 }
 
+// ── importing: a folder of someone's notes from another app (an Obsidian vault), read in ──
+
+fn walk_all(dir: &std::path::Path, rel: &str, out: &mut Vec<(String, u64)>) -> Result<(), String> {
+    for entry in fs::read_dir(dir).map_err(|e| format!("could not read {}: {e}", dir.display()))? {
+        let entry = entry.map_err(|e| e.to_string())?;
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if name.starts_with('.') {
+            continue;
+        }
+        let path = if rel.is_empty() { name.clone() } else { format!("{rel}/{name}") };
+        let meta = entry.metadata().map_err(|e| e.to_string())?;
+        if meta.is_dir() {
+            walk_all(&entry.path(), &path, out)?;
+        } else {
+            out.push((path, modified_ms(&meta)));
+        }
+    }
+    Ok(())
+}
+
+/// Every file in a folder, however deep (its path from the folder, with / between, and when it
+/// last changed, in ms). Hidden files and folders (.obsidian, .trash) are left out.
+#[tauri::command]
+fn list_tree(root: String) -> Result<Vec<(String, u64)>, String> {
+    let mut out = vec![];
+    walk_all(std::path::Path::new(&root), "", &mut out)?;
+    Ok(out)
+}
+
+/// A file's bytes (an image a note shows), sent as they are rather than as a list of numbers.
+#[tauri::command]
+fn read_bytes(path: String) -> Result<tauri::ipc::Response, String> {
+    fs::read(&path).map(tauri::ipc::Response::new).map_err(|e| format!("could not read {path}: {e}"))
+}
+
 fn config_file(app: &tauri::AppHandle) -> Result<PathBuf, String> {
     let dir = app.path().app_config_dir().map_err(|e| e.to_string())?;
     fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
@@ -253,6 +288,8 @@ pub fn run() {
             vault_make_dir,
             vault_remove_dir,
             vault_rename,
+            list_tree,
+            read_bytes,
             read_note,
             write_note,
             load_config,

@@ -35,7 +35,7 @@ arrows, boxes and annotations directly on the parts of an equation you want to p
   can each be turned off, and essays, papers and reports start with the notebook tools
   turned off, so only what writing needs is offered.
 - **Import and export.** Export to PDF, LaTeX (drawings included) or Markdown. Open Markdown
-  and LaTeX files as notes.
+  and LaTeX files as notes, or import a whole Obsidian vault in the desktop app.
 - **Customizable.** Themes, fonts, text size, snippets, custom CSS, and settings for almost
   every behavior.
 - **Accessible.** Screen reader support reads formulas aloud in words.
@@ -124,7 +124,8 @@ loses the note kept there.
 
 `.ntx` files are compact JSON. Markdown (`.md`) and LaTeX (`.tex`) files open as notes too. In
 the desktop app, `\importnotes` imports a batch of notes from files or a zip, such as one
-`\exportnotes` made.
+`\exportnotes` made, and `\importobsidian` imports an Obsidian vault: every note in it, in a
+folder named after the vault, with its folders, links and pictures.
 
 ## Configuration
 
