@@ -73,7 +73,29 @@ test('the tour starts with the palette, goes on as each thing is done, and ends'
   await expect(card(page)).toHaveCount(0);
 });
 
-test('\\tour starts the tour any time, and × ends it', async ({ page }) => {
+test('the tour’s card sits just below the caret’s line, and beside the palette while it’s open', async ({ page }) => {
+  await open(page);
+  await type(page, String.fromCharCode(92) + 'tour');
+  await page.keyboard.press('Enter');
+  await expect(card(page)).toContainText('The one thing to remember');
+  const box = async (sel: string) => (await page.locator(sel).first().boundingBox())!;
+  await expect
+    .poll(async () => {
+      const [c, k] = [await box('aside.tour'), await box('.pane-note.active .caret')];
+      return c.y >= k.y + k.height && c.y - (k.y + k.height) < 40 && Math.abs(c.x - k.x) < 60;
+    })
+    .toBe(true);
+  await page.keyboard.press('Control+k');
+  await expect
+    .poll(async () => {
+      const [c, p] = [await box('aside.tour'), await box('.pane-note.active .palette')];
+      const apart = c.x >= p.x + p.width || c.x + c.width <= p.x;
+      return apart && Math.abs(c.y - p.y) < 2;
+    })
+    .toBe(true);
+});
+
+test('\\tour starts the tour any time, and × ends it',async ({ page }) => {
   await open(page);
   await type(page, String.fromCharCode(92) + 'tour');
   await page.keyboard.press('Enter');
