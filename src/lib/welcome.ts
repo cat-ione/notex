@@ -2,6 +2,7 @@
 // then each area in turn, as a note to play with.
 
 import { withMarkdown } from './format';
+import { itemsText } from './markdown';
 import { inBrowserTab, isDesktop } from './files';
 import { parseLatex } from './math/parse';
 import { boxShape, inkShape, lineShape, type Shape } from './sketch/shapes';
@@ -36,7 +37,7 @@ const command = (m: MathItem, name: string, n = 0) => node(m, (x) => x.k === 'cm
 
 /** The ids of the characters of `text` in a block (its `n`th occurrence). */
 function word(b: Block, text: string, n = 0): Id[] {
-  const s = b.items.map((i) => (i.t === 'c' ? i.ch : '￼')).join('');
+  const s = itemsText(b.items);
   let at = -1;
   for (let k = 0; k <= n; k++) at = s.indexOf(text, at + 1);
   if (at < 0) throw new Error(`welcome note: no "${text}"`);
@@ -287,7 +288,7 @@ export function welcomeDoc(): Doc {
           ]),
       P('\\loadpdf inserts the pages of a PDF, such as lecture slides, so you can draw and highlight on each page and type notes below it.', 'li'),
       P('Ctrl+P or \\savepdf exports the note as a PDF, drawings included, laid out as you see it and shrunk to fit the paper. It asks for the theme, paper size and margins first, starting from the ones you used last. \\pagebreak starts a new page. A note on paper prints with the same pages you see.', 'li'),
-      P('\\export copies the note as LaTeX, drawings included, and \\markdown saves it as Markdown. You can also open .md and .tex files as notes.', 'li'),
+      P('\\copylatex copies the note as LaTeX, drawings included, and \\markdown saves it as Markdown. You can also open .md and .tex files as notes.', 'li'),
 
       P('Make it yours', 'h2'),
       P('Ctrl+, opens the settings, sorted into categories in a sidebar: appearance (themes, text size, line spacing, fonts), typing and substitutions, math, numbering, drawing and the pen, the interface, and notes and files. Type to find a setting by name. Tab switches between the app’s settings and this note’s, which are saved with it. Press Delete on a note setting to make it match all notes again.', 'li'),

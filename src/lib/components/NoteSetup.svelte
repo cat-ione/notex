@@ -83,7 +83,6 @@
 
   let more = $state(false);
   let noteOpts = $state(false);
-  let ask = $state(untrack(() => ed.globalConfig.newNote.ask));
 
   // ── a preset of your own ──
   let naming = $state(false);
@@ -147,7 +146,7 @@
       for (const k of usedDetails) if (k !== 'date' && d[k] !== undefined) mine[k] = d[k];
       detailsBy[chosen] = mine;
     }
-    ed.updateConfig({ newNote: { ask, preset: chosen ?? G.newNote.preset, detailsBy } });
+    ed.updateConfig({ newNote: { preset: chosen ?? G.newNote.preset, detailsBy } });
     // (only the details something shows)
     let s = settings;
     for (const k of C.DETAIL_KEYS) if (s && !usedDetails.includes(k) && C.getPath(s, `details.${k}`) !== undefined) s = C.setPath(s, `details.${k}`, undefined);
@@ -506,15 +505,6 @@
             </div>
           </div>
         {/if}
-
-        {#if mode === 'copy'}
-          <div class="files">
-            <span class="name">or export as</span>
-            <button onclick={() => (close(), void ed.files.saveMarkdownCopy())}>Markdown</button>
-            <button onclick={() => (close(), void ed.files.saveLatexCopy())}>LaTeX</button>
-            <button onclick={() => (close(), ed.paper.askPdf())}>PDF</button>
-          </div>
-        {/if}
       </div>
     </div>
 
@@ -527,9 +517,6 @@
         <button onclick={startNaming} title="Save these settings as your own preset for new notes.">save as preset…</button>
       {/if}
       <span class="spacer"></span>
-      {#if mode === 'new'}
-        <label class="check ask" title="When this is off, ctrl+n creates a note from the last preset you used without showing this window. \newfrom always shows it."><input type="checkbox" bind:checked={ask} />show when creating a note</label>
-      {/if}
       {#if ed.input === 'keys'}<span class="keys">↑ ↓ choose preset</span>{/if}
       <button onclick={close}>cancel{#if ed.input === 'keys'} <kbd>esc</kbd>{/if}</button>
       <button class="primary" onclick={() => void done()}>{verb}{#if ed.input === 'keys'} <kbd>⏎</kbd>{/if}</button>
@@ -897,18 +884,6 @@
   .chev.open {
     transform: rotate(90deg);
   }
-  .files {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 8px;
-    margin-top: 12px;
-    padding-top: 10px;
-    border-top: 1px solid var(--border);
-  }
-  .files .name {
-    width: auto;
-  }
   .actions {
     display: flex;
     flex-wrap: wrap;
@@ -926,9 +901,6 @@
   .keys {
     color: var(--muted);
     font-size: 11px;
-  }
-  .ask {
-    color: var(--muted);
   }
   button {
     font: inherit;

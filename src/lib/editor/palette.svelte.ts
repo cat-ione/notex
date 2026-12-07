@@ -128,12 +128,13 @@ export class Palette {
   }
 
   /**
-   * Whether `q` is a command's whole name in text's palette (or a math command's, or a box's short
-   * name), and no other text command's name goes on from it (new may be the start of “new note”).
+   * Whether `q` is the whole name of a command for what's typed next (a style, a kind of line, a
+   * box: bold␣, h1␣) or a math command's (alpha␣), and no other text command's name goes on from
+   * it. The rest (new, open, save…) wait for enter: new may be the start of “new note”.
    */
   private isCommandName(q: string): boolean {
     const cmds = this.textCommands();
-    const whole = cmds.some((c) => c.name === q || c.short?.includes(q)) || this.ed.config.snippets.math[q] !== undefined || !!MATH_PALETTE[q];
+    const whole = cmds.some((c) => c.keep && (c.name === q || c.short?.includes(q))) || (!cmds.some((c) => c.name === q) && (this.ed.config.snippets.math[q] !== undefined || !!MATH_PALETTE[q]));
     return whole && !cmds.some((c) => c.name !== q && c.name.startsWith(q));
   }
 
@@ -637,7 +638,6 @@ export class Palette {
       // (characters that typed would make something else)
       { name: 'pagebreak', desc: 'start a new page here in the PDF', run: () => this.ed.insertPageBreak(), tags: 'newpage page break pdf print' },
       { name: 'dollar', desc: 'type a $ (not a formula)', run: () => this.ed.typeText('$') },
-      { name: 'backslash', desc: 'type a \\ (not the palette)', run: () => this.ed.typeText('\\') },
       { name: 'diagram', desc: 'insert a diagram for boxes, arrows and the pen (ctrl+shift+d draws in it)', run: () => this.ed.sketch.insertDiagram() },
       { name: 'graph', desc: 'insert a graph of functions or equations, like y = sin x or x^2 + y^2 = 1 (g in a diagram)', run: () => this.ed.sketch.insertGraph() },
       { name: 'sketch', desc: `${this.ed.sketch.on?.kind === 'free' ? 'stop drawing' : 'draw'} on the note (a pen always can)  ctrl+shift+d`, run: () => this.ed.sketch.toggleFree(), needs: 'drawing' },
@@ -658,13 +658,13 @@ export class Palette {
       { name: 'spaceafter', desc: `room below the paragraph: ${this.ed.formatting.spaceWords('after')} (again for more)`, run: () => this.ed.formatting.space('after'), keep: true, tags: 'spacing space format paragraph' },
       { name: 'inlinecode', desc: 'inline code  ctrl+e', run: () => this.ed.toggleStyle('c'), keep: true },
       { name: 'strikethrough', desc: 'strike text out ~~…~~  ctrl+shift+x', run: () => this.ed.toggleStyle('s'), keep: true },
-      { name: 'textunderline', desc: 'underline text ++…++  ctrl+u', run: () => this.ed.toggleStyle('u'), keep: true },
+      { name: 'textunderline', desc: 'underline text, a text style ++…++  ctrl+u', run: () => this.ed.toggleStyle('u'), keep: true },
       { name: 'superscript', desc: 'raise text ^…^ (2^nd^)', run: () => this.ed.toggleStyle('sup'), keep: true, tags: 'style format text raised' },
       { name: 'subscript', desc: 'lower text ~…~ (H~2~O)', run: () => this.ed.toggleStyle('sub'), keep: true, tags: 'style format text lowered' },
       ...TEXT_COLOURS.map((k): PaletteEntry => ({ name: `${k}text`, desc: `colour the selected text ${k}`, run: () => this.ed.formatting.colour(k), keep: true, tags: 'colour color style format text' })),
       { name: 'nocolour', desc: 'the selected text back in the usual colour', run: () => this.ed.formatting.colour(null), keep: true, tags: 'colour color style format text' },
       { name: 'clearformatting', desc: 'take every style off the selected text (bold, italic, colour…)', run: () => this.ed.formatting.clear(), keep: true, tags: 'style format text plain remove' },
-      { name: 'texthighlight', desc: 'highlight text ==…==  ctrl+shift+h', run: () => this.ed.toggleStyle('h'), keep: true },
+      { name: 'texthighlight', desc: 'highlight text, a text style ==…==  ctrl+shift+h', run: () => this.ed.toggleStyle('h'), keep: true },
       { name: 'todo', desc: 'checkbox (ctrl+enter ticks it)', run: () => this.ed.toggleTasks(), keep: true, needs: 'checklists' },
       ...BOX_KINDS.map((k): PaletteEntry => ({ name: k, desc: BOX_DESC[k], run: () => this.ed.setBox(k), keep: true, tags: 'box environment structure', short: BOX_SHORT[k] })),
       { name: 'number', desc: 'number this display formula (1), (2)…', run: () => this.ed.refs.toggleEqNumber() },
@@ -709,16 +709,13 @@ export class Palette {
       { name: 'substitutions', desc: 'edit substitutions', run: () => ((this.ed.settingsView = 'subs'), (this.ed.showSettings = true)) },
       { name: 'config', desc: 'edit the config file', run: () => this.ed.editConfig() },
       // (the LaTeX writer, TikZ for drawings and all: loaded when first asked for)
-      { name: 'export', desc: 'copy the note as LaTeX', run: async () => this.ed.copyText((await import('../export')).docToLatex($state.snapshot(this.ed.doc) as Doc, this.ed.numbering, this.ed.config), 'LaTeX') },
+      { name: 'copylatex', desc: 'copy the note as LaTeX', tags: 'export tex', run: async () => this.ed.copyText((await import('../export')).docToLatex($state.snapshot(this.ed.doc) as Doc, this.ed.numbering, this.ed.config), 'LaTeX') },
       { name: 'markdown', desc: 'save a copy as markdown (.md), for Obsidian and the like', run: () => void this.ed.files.saveMarkdownCopy() },
       { name: 'copymarkdown', desc: 'copy the note as markdown', run: () => this.ed.copyText(docToMarkdown($state.snapshot(this.ed.doc) as Doc, this.ed.numbering).text, 'markdown') },
       { name: 'savepdf', desc: 'save as a PDF file  ctrl+p', run: () => this.ed.paper.askPdf(), tags: 'export print' },
-      { name: 'json', desc: 'copy the note as JSON', run: () => this.ed.copyText(JSON.stringify($state.snapshot(this.ed.doc)), 'JSON') },
-      { name: 'import', desc: 'replace the note with JSON from the clipboard', run: () => this.ed.importJSON() },
       { name: 'new', desc: `new note  ${keyLabel(F.newNoteKeys()[0])}`, run: () => this.ed.files.newNote() },
-      { name: 'newfrom', desc: 'new note from a preset (always asks which)', run: () => this.ed.files.newNote(undefined, true), tags: 'preset kind type paper template' },
       { name: 'pagesetup', desc: 'page setup: paper, margins, header and footer, columns, and what this note allows', run: () => (this.ed.setup = { mode: 'edit' }), tags: 'page paper size margins header footer columns a4 letter landscape canvas title layout allow typing drawing' },
-      { name: 'copyas', desc: 'copy as…: a copy of this note set up another way, or a markdown, LaTeX or PDF file', run: () => (this.ed.setup = { mode: 'copy' }), tags: 'duplicate convert format export preset' },
+      { name: 'copyas', desc: 'copy as…: a copy of this note set up another way (other paper, another kind of note)', run: () => (this.ed.setup = { mode: 'copy' }), tags: 'duplicate convert format preset' },
       { name: 'savepreset', desc: 'save this note’s setup and text as a preset for new notes', run: () => this.ed.files.saveAsPreset(), tags: 'preset template' },
       { name: 'latex', desc: 'save a copy as LaTeX (.tex)', run: () => void this.ed.files.saveLatexCopy(), tags: 'export tex' },
       { name: 'open', desc: 'open a note  ctrl+o', run: () => this.ed.files.openNote() },
@@ -729,7 +726,6 @@ export class Palette {
       ...(!keepsNotes()
         ? []
         : [
-            { name: 'notes', desc: 'your notes  ctrl+o', run: () => this.ed.files.openNote() },
             { name: 'importnotes', desc: 'import notes from a zip, .ntx or .md files', run: () => void this.ed.files.importNotes() },
             { name: 'exportnotes', desc: 'export every note to one zip file, in their folders', run: () => void this.ed.files.exportNotes(), tags: 'backup zip download save all' },
             { name: 'move', desc: 'move this note to another folder', run: () => this.ed.files.moveThis(), tags: 'folder file organize' },

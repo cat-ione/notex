@@ -116,7 +116,7 @@ test('backspace after $ or $$ types them, for a price', async ({ page }) => {
   expect((await text(page)).split('\n')[1]).toBe('$$');
 });
 
-test('the palette types them on purpose: \\slash in math, \\dollar and \\backslash in text', async ({ page }) => {
+test('the palette types them on purpose: \\slash in math, \\dollar in text, and \\\\ a backslash', async ({ page }) => {
   await type(page, 'a $x');
   await type(page, B + 'slash');
   await page.keyboard.press('Enter');
@@ -125,7 +125,6 @@ test('the palette types them on purpose: \\slash in math, \\dollar and \\backsla
   await page.keyboard.press('Escape');
   await type(page, ' ' + B + 'dollar');
   await page.keyboard.press('Enter');
-  await type(page, B + 'backslash');
-  await page.keyboard.press('Enter');
+  await type(page, B + B);
   expect(await text(page)).toBe('a $x/y$ $' + B);
 });

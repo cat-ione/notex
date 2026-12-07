@@ -124,7 +124,6 @@
     { note: toggle('allow.pdfpages', 'page', 'Off: \\loadpdf, which puts PDF pages in the note to write on, is gone.') },
     { note: { key: 'cites', cat: 'page', tip: 'Citations shown as numbers, [1], or by author and year, (Rudin 1976).', step: (v) => (v === 'numbers' ? 'author-year' : 'numbers') } },
     { note: { key: 'latexClass', cat: 'page', tip: 'The LaTeX document class the note is exported with: article, report (chapters), amsart, IEEEtran (two columns) or acmart.', step: (v, d) => cycle(LATEX_CLASSES, v, d) } },
-    flag('ask when making a note', 'page', 'On: a new note (ctrl+n) first asks what kind of note it is, with presets to start from. Off: it starts at once as the last one did (\\newfrom still asks).', 'newNote.ask'),
     // typing
     { note: toggle('typing.autoMath', 'typing', 'Typing ^ or _ right after a word in text, like x^2 or a_n, turns it into math without typing $ first.') },
     { note: toggle('typing.pairBrackets', 'typing', 'Typing ( [ { or " adds the closing one after the caret. Typing the closing one steps over it, and Backspace between an empty pair removes both. With text selected, the brackets go around it.') },

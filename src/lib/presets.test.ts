@@ -48,7 +48,7 @@ describe('details', () => {
   });
 
   it('a new note gets the details last filled in for its own preset, not another one', () => {
-    const c = { ...DEFAULT_CONFIG, newNote: { ask: true, preset: 'exam', detailsBy: { problemset: { author: 'Ada', course: 'Linear algebra' }, exam: { course: 'Calculus' } } } };
+    const c = { ...DEFAULT_CONFIG, newNote: { preset: 'exam', detailsBy: { problemset: { author: 'Ada', course: 'Linear algebra' }, exam: { course: 'Calculus' } } } };
     const of = (name: string) => withDetails(c, name, BUILTIN_PRESETS.find((p) => p.name === name)!.settings, '5 December 2026').details;
     expect(of('problemset')).toEqual({ author: 'Ada', course: 'Linear algebra', date: '5 December 2026' });
     expect(of('exam')).toEqual({ course: 'Calculus', date: '5 December 2026' });

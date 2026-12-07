@@ -120,15 +120,17 @@ test('what’s typed straight after enter goes into the new note, not the setup 
   expect(await text(page)).toBe('quick words');
 });
 
-test('with “show when creating a note” off, ctrl+n makes a note from the last preset at once', async ({ page }) => {
+test('ctrl+n always shows the new-note window, even where an older version was set not to ask', async ({ page }) => {
+  await page.evaluate(() => {
+    const c = JSON.parse(localStorage.getItem('notex.config') ?? '{}');
+    localStorage.setItem('notex.config', JSON.stringify({ ...c, newNote: { ask: false, preset: 'cheatsheet' } }));
+  });
+  await page.reload();
+  await page.waitForFunction(() => (window as any).__nx);
   await page.keyboard.press('Control+n');
-  await page.locator('.preset', { hasText: 'cheat sheet' }).click();
-  await page.getByLabel('show when creating a note').uncheck();
-  await page.keyboard.press('Enter');
-  await type(page, 'one');
-  await page.keyboard.press('Control+n');
-  await expect(page.locator('[role=dialog]')).toHaveCount(0);
-  expect(await ed(page, (e) => [e.config.page.columns, e.config.page.landscape])).toEqual([3, true]);
+  await expect(page.locator('[role=dialog][aria-label="new note"]')).toBeVisible();
+  await expect(page.locator('.preset.on')).toHaveText('cheat sheet');
+  expect(await ed(page, (e) => 'ask' in e.globalConfig.newNote)).toBe(false);
 });
 
 test('on paper, no block straddles a page break: each is within a sheet’s margins', async ({ page }) => {

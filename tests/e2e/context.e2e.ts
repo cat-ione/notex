@@ -640,3 +640,10 @@ test('wordcount says how many words, formulas and drawings there are', async ({ 
   await page.keyboard.press('Enter');
   await expect(page.locator('.status .msg')).toHaveText('3 words, 0 formulas, 0 drawings');
 });
+
+test('one command for each thing: copylatex copies LaTeX, and the doubles (notes, newfrom, json, import, backslash) are gone', async ({ page }) => {
+  const all = await ed(page, (e) => e.commands.textCommands().map((c: { name: string }) => c.name));
+  expect(all).toContain('copylatex');
+  for (const n of ['notes', 'newfrom', 'json', 'import', 'backslash', 'export']) expect(all).not.toContain(n);
+  expect(all.filter((n: string) => n === 'open')).toHaveLength(1);
+});

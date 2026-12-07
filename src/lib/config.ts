@@ -116,7 +116,7 @@ export type Config = {
    * New notes: whether the setup dialog opens (else the preset last used, at once), that
    * preset, and the details last filled in for each preset (your name, course, instructor).
    */
-  newNote: { ask: boolean; preset: string; detailsBy?: Record<string, Partial<Record<DetailKey, string>>> };
+  newNote: { preset: string; detailsBy?: Record<string, Partial<Record<DetailKey, string>>> };
   /** Your own presets for new notes, by name (see presets.ts). */
   presets: Record<string, NotePreset>;
 };
@@ -262,7 +262,7 @@ export const DEFAULT_CONFIG: Config = {
   allow: { typing: true, drawing: true, annotations: true, links: true, checklists: true, pdfpages: true },
   cites: 'numbers',
   latexClass: 'article',
-  newNote: { ask: true, preset: 'blank' },
+  newNote: { preset: 'blank' },
   presets: {},
 };
 
@@ -300,7 +300,8 @@ export function withDefaults(user: Partial<Config> | null | undefined): Config {
     },
     details: { ...DEFAULT_CONFIG.details, ...(u.details ?? {}) },
     allow: { ...DEFAULT_CONFIG.allow, ...(u.allow ?? {}) },
-    newNote: { ...DEFAULT_CONFIG.newNote, ...(u.newNote ?? {}) },
+    // (an older version's “ask when making a note”: the new-note window always shows now)
+    newNote: (({ ask: _ask, ...n }: Config['newNote'] & { ask?: boolean }) => ({ ...DEFAULT_CONFIG.newNote, ...n }))(u.newNote ?? DEFAULT_CONFIG.newNote),
     presets: ownPresets(u.presets, templates),
   };
 }

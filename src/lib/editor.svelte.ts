@@ -2810,21 +2810,6 @@ export class Editor {
     }
   }
 
-  async importJSON() {
-    try {
-      const d = JSON.parse(await navigator.clipboard.readText());
-      if (!Array.isArray(d.blocks)) throw 0;
-      this.checkpoint();
-      this.doc = withMarkdown({ blocks: d.blocks, arrows: d.arrows ?? [], marks: d.marks ?? [], ...settingsOf(d.settings) });
-      this.derive(0, Infinity);
-      this.b = 0;
-      this.o = 0;
-      this.touch();
-    } catch {
-      this.flash("the clipboard doesn't contain a notex document");
-    }
-  }
-
   /** The draw menu (ctrl+d), from text or math: at the caret, or under `under` (a button). Whether it opened. */
   openDrawMenu(under?: DOMRect): boolean {
     if ((this.mode !== 'text' && this.mode !== 'math') || this.noteEd.note) return false;
@@ -3079,7 +3064,7 @@ export const TAGS: Record<string, string> = Object.fromEntries([
   ...['bold', 'italic', 'textunderline', 'superscript', 'subscript', 'inlinecode', 'strikethrough', 'texthighlight'].map((n) => [n, 'style format text']),
   ...['h1', 'h2', 'h3', 'p', 'li', 'ol', 'code', 'todo'].map((n) => [n, 'kind block line format']),
   ...['fold', 'foldall', 'unfoldall', 'outline'].map((n) => [n, 'fold section outline']),
-  ...['save', 'saveas', 'open', 'new', 'notes', 'markdown', 'copymarkdown', 'export', 'pdf', 'json', 'import'].map((n) => [n, 'file export']),
+  ...['save', 'saveas', 'open', 'new', 'markdown', 'copymarkdown', 'copylatex', 'latex', 'savepdf'].map((n) => [n, 'file export']),
   ...['number', 'ref', 'math', 'display'].map((n) => [n, 'math equation formula']),
   ...['diagram', 'graph', 'sketch', 'image', 'table'].map((n) => [n, 'insert']),
 ]);
@@ -3108,8 +3093,8 @@ export const BOX_SHORT: Partial<Record<BoxKind, string[]>> = {
 export const MARK_DESC: Record<MarkKind, string> = {
   box: 'draw a box around something',
   circle: 'circle something',
-  underline: 'underline something',
-  highlight: 'highlight something',
+  underline: 'underline something, drawn on top',
+  highlight: 'highlight something, drawn on top',
   brace: 'brace under something',
   strike: 'strike something out',
 };

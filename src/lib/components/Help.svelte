@@ -63,11 +63,11 @@
       ['\\importobsidian', 'in the desktop app, import a whole Obsidian vault (also in the file menu). Each note goes in a folder named after the vault, in its own folders, with its [[links]], callouts, formulas and pictures. Tags in the front matter become a line of #tags, and comments and block ids are left out. Importing it again adds only notes that aren’t here yet'],
       ['\\exportnotes', 'in the browser, export every note to one zip file, in their folders, to keep as a backup (also in the file menu)'],
       ['\\markdown  \\copymarkdown', 'save / copy as markdown (.md files open too)'],
-      ['ctrl+n  \\newfrom', 'a new note: pick a preset (lecture notes, problem set, essay, report, cheat sheet, whiteboard…), change any part, enter makes it; type to find a preset, ↑ ↓ to choose one; “ask every time” off makes ctrl+n use the last one at once (\\newfrom still asks)'],
+      ['ctrl+n', 'a new note: pick a preset (lecture notes, problem set, essay, report, cheat sheet, whiteboard…), change any part, enter makes it; type to find a preset, ↑ ↓ to choose one'],
       ['\\pagesetup', 'page setup for this note: pageless, pages (A4, Letter, A5… portrait or landscape, shown separately or as one continuous page) or an infinite canvas; margins, header and footer with {page} {pages} {title} {author} {section}…, title placement, columns, page numbers; which tools the note uses (typing, drawing, annotations, note links, checklists, PDF slides), where a tool that’s turned off is hidden from the palette, toolbar and menus, and essays, papers, reports and exams start with the notebook tools turned off; ctrl+z undoes it'],
       ['\\copyas', 'a copy of this note set up another way (a preset, or any part changed), or saved as a markdown, LaTeX or PDF file'],
       ['\\savepreset', 'keep this note’s setup as a preset for new notes (or “save as preset…” in the setup); × deletes one of yours there'],
-      ['\\latex  \\export', 'save / copy as LaTeX, with the note’s class, paper, header and footer, title and columns in its preamble'],
+      ['\\latex  \\copylatex', 'save / copy as LaTeX, with the note’s class, paper, header and footer, title and columns in its preamble'],
       ['ctrl+o  or drop a .tex', 'open a LaTeX file as a note: sections, lists, theorems, numbered equations, \\ref'],
     ]],
     ['math', [
@@ -76,7 +76,7 @@
       ['\\name', 'LaTeX command: \\sqrt, \\in, \\sin, \\int_0^1'],
       ['\\int  \\sum  \\lim', 'inserted with empty limits: space moves from the lower limit to the upper, then out (\\intop and \\sumop have no limits)'], ['-> => <= != +-', '→ ⇒ ≤ ≠ ±'],
       ['space / tab', 'leave the slot / next slot'],
-      ['backspace right after', 'undoes an automatic conversion, so a/ stays a slash and xx stays xx (ctrl+z works too, and in text it undoes -> and - as well)'], ['\\slash  \\dollar', 'a literal / or $ (in text: \\dollar, \\backslash)'],
+      ['backspace right after', 'undoes an automatic conversion, so a/ stays a slash and xx stays xx (ctrl+z works too, and in text it undoes -> and - as well)'], ['\\slash  \\dollar', 'a literal / or $ (in text: \\dollar, and \\\\ types a \\)'],
       ['ctrl+← →', 'move by word (with shift, select)'], ['& enter', 'matrix: new column / row'], ['$$\\aligned   & enter', 'equations in columns: each & starts a new column (two & for a third), enter a new line; a column left empty shows nothing'], ['\\array   \\alignleft \\aligncenter \\alignright', 'columns, each aligned left, center or right (left by default)'], ['\\dsum \\dint \\dlim …', 'a full-size operator in a sentence, limits above and below (like \\dfrac)'], ['\\pmatrix2x3', 'a matrix of any size (bmatrix, vmatrix, Bmatrix, Vmatrix, matrix too)'], ['\\transpose  \\brackets  \\parens …', 'in a matrix: transpose it, change the brackets'], ['\\union  \\integral …', 'the palette also finds symbols by meaning: \\union finds ∪'], ['\\addrow \\deleterow \\addcolumn \\deletecolumn', 'in a matrix (or right-click it); backspace in an empty row or column removes it'], ['shift+← → / ctrl+a', 'select'], ['/  (  \\cmd', 'wrap the selection'], ['$  →  esc', 'exit math'],
     ]],
     ['drawing  (\\arrow  \\circle  \\box …)', [

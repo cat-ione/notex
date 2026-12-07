@@ -548,9 +548,10 @@ export class NoteFiles {
 
   /**
    * A new note (in the browser, in `folder`: the open note's, unless said): what kind of note
-   * asked first (see NoteSetup.svelte), unless the settings say to make one as the last was.
+   * asked first (see NoteSetup.svelte); `ask` false makes one as the last was (the explorer's,
+   * named where it's listed).
    */
-  async newNote(folder = this.ed.file.folder, ask = this.ed.globalConfig.newNote.ask) {
+  async newNote(folder = this.ed.file.folder, ask = true) {
     // (the web version: asked whether to replace its note before choosing the next)
     if (oneNote() && !(await this.okToReplace())) return;
     if (ask) return void (this.ed.setup = { mode: 'new', folder });

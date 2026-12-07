@@ -183,7 +183,7 @@ export function install(ws: Workspace) {
     loadBig: (opts?: Parameters<typeof bigDoc>[0]) => ed.load(withMarkdown(bigDoc(opts)), { path: null, name: 'big' }),
     load: (scs: Scenario[]) => ed.load(withMarkdown(buildDoc(scs)), { path: null, name: 'lab' }),
     metrics: () => metrics(ed),
-    /** The note as LaTeX (as \export copies it). */
+    /** The note as LaTeX (as \copylatex copies it). */
     tex: () => docToLatex(ed.snapshot(), ed.numbering, ed.config),
     /** The tables' rows: [block index, role] (see tables.ts). */
     tables: () => [...findTables(ed.doc.blocks)].map(([b, r]) => [b, r.role, r.table]),
