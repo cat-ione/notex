@@ -72,8 +72,21 @@ describe('fuzzy ranking', () => {
     expect(r('heading')).toEqual(['h1', 'h2']);
     expect(r('save')).toEqual(['pdf']);
   });
-  it('real matches come before typos, and typos before descriptions', () => {
+  it('real matches come before descriptions, and typos only when nothing matched by its name', () => {
     expect(r('pri')).toEqual(['print']);
-    expect(rank(['tab', 'tbx', 'other'], 'tab', () => 0, (n) => (n === 'other' ? 'a tab' : ''))).toEqual(['tab', 'tbx', 'other']);
+    expect(rank(['tab', 'tbx', 'other'], 'tab', () => 0, (n) => (n === 'other' ? 'a tab' : ''))).toEqual(['tab', 'other']);
+    expect(rank(['tbx', 'other'], 'tab', () => 0, (n) => (n === 'other' ? 'a tab' : ''))).toEqual(['other', 'tbx']);
+  });
+  it('a word of what it does comes before a near spelling (dark is the theme, not markdown)', () => {
+    expect(rank(['markdown', 'theme'], 'dark', () => 0, (n) => (n === 'theme' ? 'next theme dark light' : 'save as markdown'))).toEqual(['theme', 'markdown']);
+    expect(rank(['underline', 'undo'], 'undo')).toEqual(['undo']);
+  });
+  it('several words each match the name or what it does', () => {
+    const d: Record<string, string> = { new: 'new note', newfrom: 'new note from a preset', notes: 'your notes', theme: 'next theme dark light' };
+    const rw = (q: string) => rank(Object.keys(d), q, () => 0, (n) => d[n]);
+    expect(rw('new note')).toEqual(['new', 'newfrom']);
+    expect(rw('dark mode')).toEqual([]);
+    expect(rw('dark theme')).toEqual(['theme']);
+    expect(rw('  new  ')).toEqual(['new', 'newfrom']);
   });
 });

@@ -57,11 +57,16 @@ const inDesc = (desc: string, q: string) => q.length >= 3 && desc.toLowerCase().
 
 /**
  * The names `q` matches, best first: exactly, as a beginning (its case first), whole inside,
- * in order, with a typo, by a word of its description. Within each, the more `use` says a
- * name is used, the earlier; then the shorter.
+ * in order, by a word of its description, then with a typo (only when nothing matched by its
+ * name: `undo` isn't underline while there's an undo). Within each, the more `use` says a name
+ * is used, the earlier; then the shorter. Words apart (`new note`) each match the name or a word
+ * of the description.
  */
 export function rank(names: string[], q: string, use: (n: string) => number = () => 0, desc: (n: string) => string = () => ''): string[] {
-  if (!q) return names;
+  if (!q.trim()) return names;
+  const words = q.trim().split(/\s+/);
+  if (words.length > 1) return rankWords(names, words, use, desc);
+  q = words[0];
   const scored: { n: string; tier: number; u: number }[] = [];
   for (const n of names) {
     const hit = matchAt(n, q);
@@ -69,13 +74,32 @@ export function rank(names: string[], q: string, use: (n: string) => number = ()
     if (hit) {
       const contiguous = hit.at(-1)! - hit[0] === hit.length - 1;
       tier = n === q ? 0 : n.startsWith(q) ? 1 : hit[0] === 0 && contiguous ? 2 : contiguous ? 3 : 5;
-    } else if (typoAt(n, q)) tier = 6;
-    else if (inDesc(desc(n), q)) tier = 7;
+    } else if (inDesc(desc(n), q)) tier = 6;
+    else if (typoAt(n, q)) tier = 7;
     else continue;
     scored.push({ n, tier, u: use(n) });
   }
+  const byName = scored.some((x) => x.tier <= 5);
+  return scored
+    .filter((x) => x.tier < 7 || !byName)
+    .sort((a, b) => a.tier - b.tier || b.u - a.u || a.n.length - b.n.length)
+    .map((x) => x.n);
+}
+
+/** Several words: the names each of them matches, by the name or a word of its description (the first word the name's beginning: first). */
+function rankWords(names: string[], words: string[], use: (n: string) => number, desc: (n: string) => string): string[] {
+  const scored: { n: string; tier: number; u: number }[] = [];
+  for (const n of names) {
+    const d = desc(n).toLowerCase().split(/[^a-z0-9]+/);
+    const ok = words.every((w) => matchAt(n, w)?.[0] === 0 || d.some((x) => x.startsWith(w.toLowerCase())));
+    if (!ok) continue;
+    scored.push({ n, tier: n.toLowerCase().startsWith(words[0].toLowerCase()) ? 0 : 1, u: use(n) });
+  }
   return scored.sort((a, b) => a.tier - b.tier || b.u - a.u || a.n.length - b.n.length).map((x) => x.n);
 }
+
+/** Whether `q` finds a name by itself or by a word of what it does (not only by a near spelling). */
+export const matchesWell = (n: string, q: string, desc = ''): boolean => !!matchAt(n, q) || inDesc(desc, q);
 
 /** The letters of a name to mark as matching what's typed (none, found by its description). */
 export const marked = (n: string, q: string): number[] => matchAt(n, q) ?? typoAt(n, q) ?? [];
