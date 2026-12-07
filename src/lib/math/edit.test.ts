@@ -347,13 +347,14 @@ describe('typing the way notes are written', () => {
 });
 
 describe('substitutions', () => {
-  it('only symbols made of keys by default: names stay letters', () => {
+  it('by default, symbols made of keys and function names: other names stay letters', () => {
     M.setSubstitutions({});
     try {
       expect(typed('a->b').tex).toBe(String.raw`a\to b`);
       expect(typed('x<=y').tex).toBe(String.raw`x\le y`);
       expect(typed('pi').tex).toBe('pi');
-      expect(typed('sin').tex).toBe('sin');
+      expect(typed('sin').tex).toBe(String.raw`\sin`);
+      expect(typed('sinh').tex).toBe(String.raw`\sinh`);
       expect(typed('x␣in␣A').tex).toBe('xinA');
       expect(typed('x^alpha').tex).toBe('x^{a}lpha');
     } finally {
@@ -361,7 +362,7 @@ describe('substitutions', () => {
     }
   });
   it('each group on its own', () => {
-    M.setSubstitutions({ greek: true });
+    M.setSubstitutions({ greek: true, functions: false });
     try {
       expect(typed('pi').tex).toBe(String.raw`\pi`);
       expect(typed('sin').tex).toBe('sin');

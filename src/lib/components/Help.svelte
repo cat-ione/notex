@@ -72,7 +72,7 @@
     ]],
     ['math', [
       ['/', 'fraction'], ['^  _', 'superscript / subscript: x^2, x^10, e^-x'], ['^(…)  _(…)', 'longer scripts: e^(-x^2/2), \\int_0^(2\\pi)'],
-      ['( [ {', 'brackets (typing ( before an unmatched ) pairs them; backspace or delete removes one bracket at a time)'], ['"', 'text inside math'], ['\\alpha  ;a', 'greek letters'],
+      ['( [ {', 'brackets (typing ( before an unmatched ) pairs them; backspace or delete removes one bracket at a time)'], ['"', 'text inside math'], ['\\alpha  ;a', 'greek letters'], ['sin  log  max', 'function names, set upright as you type them (settings › substitutions has more: greek letters, roots, RR for ℝ…)'],
       ['\\name', 'LaTeX command: \\sqrt, \\in, \\sin, \\int_0^1'],
       ['\\int  \\sum  \\lim', 'inserted with empty limits: space moves from the lower limit to the upper, then out (\\intop and \\sumop have no limits)'], ['-> => <= != +-', '→ ⇒ ≤ ≠ ±'],
       ['space / tab', 'leave the slot / next slot'],

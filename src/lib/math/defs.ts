@@ -344,7 +344,7 @@ export const SUB_GROUPS: SubGroup[] = [
     label: 'functions',
     desc: 'Function names are set upright, as functions: sin, cos, log, exp, max, det, sgn. When off, type \\sin.',
     example: 'sin  log  max  det',
-    on: false,
+    on: true,
     subs: {
       ...names('sin cos tan sec csc cot arcsin arccos arctan sinh cosh tanh log ln exp det dim ker deg arg gcd max min sup inf Pr liminf limsup'),
       ...names('sgn rank span', (n) => `\\operatorname{${n}}`),

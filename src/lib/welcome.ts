@@ -200,7 +200,7 @@ export function welcomeDoc(): Doc {
       P('Formulas are written the way you would say them. Some examples:'),
       T(['`a/b` becomes ', M('\\frac{a}{b}'), ', `x^2` becomes ', M('x^2'), ', `x_1` becomes ', M('x_1'), ' and `e^(-x^2/2)` becomes ', M('e^{-x^2/2}')], 'li'),
       T(['`\\int_0^1 f(x) dx` becomes ', M('\\int_0^1 f(x)\\,dx'), ' and `\\sum_(n=1)^\\infty 1/n^2` becomes ', M('\\sum_{n=1}^{\\infty}\\frac{1}{n^2}=\\frac{\\pi^2}{6}')], 'li'),
-      T(['Any LaTeX command works by name, such as `\\alpha` ', M('\\alpha'), ', `\\sqrt` ', M('\\sqrt{x}'), ' and `\\in` ', M('\\in'), '. Shortcuts like `->` ', M('\\to'), ' and `<=` ', M('\\le'), ' are replaced as you type.'], 'li'),
+      T(['Any LaTeX command works by name, such as `\\alpha` ', M('\\alpha'), ', `\\sqrt` ', M('\\sqrt{x}'), ' and `\\in` ', M('\\in'), '. Shortcuts like `->` ', M('\\to'), ' and `<=` ', M('\\le'), ' are replaced as you type, and function names like sin, log and max are set upright on their own. Settings › substitutions turns on more, such as alpha for ', M('\\alpha'), ' without the backslash.'], 'li'),
       P('If a replacement isn’t what you wanted, press Backspace right after it. For example, a/ stays a slash and $ stays a dollar sign.', 'li'),
       T(['`\\dsum`, `\\dint`, `\\dlim` and similar commands make a large operator inside a sentence, with limits above and below: ', M('\\displaystyle\\sum_{k=0}^{n}\\binom{n}{k}=2^n')], 'li'),
       T(['Type `\\pmatrix` for a matrix, or give a size such as `\\pmatrix2x3`. Press & for a new column and Enter for a new row: ', M('\\begin{pmatrix}a & b\\\\ c & d\\end{pmatrix}')], 'li'),
