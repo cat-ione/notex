@@ -60,6 +60,28 @@ test('a first visit to the site offers a theme and the tour, without the folder;
   await expect(dialog(page)).toHaveCount(0);
 });
 
+/** A browser as a visitor's (not one the tests drive), so the first start shows without ?onboarding. */
+async function asVisitor(page: Page) {
+  await page.addInitScript(() => Object.defineProperty(Navigator.prototype, 'webdriver', { get: () => false }));
+}
+
+test('a visitor’s first visit shows the setup unasked, and resetting notex shows it again', async ({ page }) => {
+  await asVisitor(page);
+  await open(page, '', { oneNote: true });
+  await expect(dialog(page)).toContainText('How should it look?');
+  await page.keyboard.press('Escape');
+  await page.reload();
+  await page.waitForFunction(() => (window as any).__nx);
+  await page.waitForTimeout(500);
+  await expect(dialog(page)).toHaveCount(0);
+  await type(page, String.fromCharCode(92) + 'resetnotex');
+  await page.keyboard.press('Enter');
+  await expect(resetDialog(page)).toBeVisible();
+  await page.keyboard.type('reset');
+  await page.keyboard.press('Enter');
+  await expect(dialog(page)).toContainText('How should it look?');
+});
+
 test('esc skips the setup, and the first save asks for the folder as before', async ({ page }) => {
   await open(page, '&notesfolder&onboarding');
   await expect(dialog(page)).toBeVisible();

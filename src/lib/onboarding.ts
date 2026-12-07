@@ -7,7 +7,8 @@ const DONE = 'notex.onboarded';
 /** Whether to show the first start's setup now. */
 export function needsOnboarding(desktop: boolean): boolean {
   try {
-    const asked = desktop || /[?&]onboarding\b/.test(location.search);
+    // (a browser driven by the tests: only when asked, or every test would start behind it)
+    const asked = desktop || !navigator.webdriver || /[?&]onboarding\b/.test(location.search);
     return asked && !localStorage.getItem(DONE);
   } catch {
     return false;
