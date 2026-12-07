@@ -10,6 +10,7 @@ import { toLatex } from '../math/latex';
 import { parseLatex } from '../math/parse';
 import { block, chars, cloneRow, isFigure, uid, type Doc, type Item } from '../model';
 import { parsePaste, type PastedBlock } from '../paste';
+import { blocksHtml, itemsHtml, mathML } from '../copyhtml';
 import { cellSpans, rowMarkdown, separatorLine } from '../tables';
 import type { Editor } from '../editor.svelte';
 import { NOTE_B } from '../editor.svelte';
@@ -39,6 +40,7 @@ export class Clipboard {
       const root = this.ed.mathItem!.root;
       const nodes = M.rowAt(root, range.path).slice(range.s, range.e);
       e.clipboardData?.setData('text/plain', `$${toLatex(nodes)}$`);
+      if (this.ed.config.copyEquations) e.clipboardData?.setData('text/html', mathML(nodes));
       e.preventDefault();
       if (cut) {
         this.ed.checkpoint();
@@ -76,6 +78,11 @@ export class Clipboard {
         .join('\n');
     }
     e.clipboardData?.setData('text/plain', text);
+    // (for Word, OneNote, an email: formatted, formulas as equations; part of a line, as it is in the line)
+    if (this.ed.config.copyEquations && !cs) {
+      const lines = blocks.map((items, i) => ({ kind: this.ed.doc.blocks[r.s.b + i]?.kind ?? 'p', items }));
+      e.clipboardData?.setData('text/html', lines.length === 1 ? itemsHtml(lines[0].items) : blocksHtml(lines));
+    }
     e.preventDefault();
     // (tables paste back from their markdown)
     const rows = cs || blocks.some((_, i) => this.ed.doc.blocks[r.s.b + i]?.kind === 'tr');

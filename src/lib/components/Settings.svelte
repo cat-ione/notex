@@ -137,6 +137,7 @@
     { note: toggle('typing.latexScripts', 'math', 'LaTeX-style: ^ and _ take the next character or (…) group, so x^2+1 keeps +1 on the line. End with space: everything typed stays in the script until you press space.') },
     { note: { key: 'formulas.align', cat: 'math', tip: 'Display formulas ($$) centred on the page, or at the left with a small indent, as some books and papers set them.', step: (v) => (v === 'left' ? 'center' : 'left') } },
     { note: { key: 'formulas.numbers', cat: 'math', tip: 'Where a numbered formula’s number goes: at the right, as in most books, or at the left.', step: (v) => (v === 'left' ? 'right' : 'left') } },
+    flag('copy as equations', 'math', 'On: text you copy pastes into Word and OneNote with its formulas as real equations, and with bold, headings and lists kept. Apps that take plain text, like Discord or Overleaf, still get the LaTeX. Turn it off if formulas paste badly somewhere.', 'copyEquations'),
     // numbering
     {
       note: {

@@ -188,3 +188,25 @@ test('a click and then backspace takes one character, and leaves nothing selecte
   await page.keyboard.press('Delete');
   expect(await text(page)).toBe('hellworld');
 });
+
+test('copying gives Word and OneNote the formulas as equations (MathML) with the bold kept, and plain-text apps the LaTeX; the setting turns it off', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await type(page, 'so **big** and $x^2');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Control+a');
+  await page.keyboard.press('Control+c');
+  const read = () =>
+    page.evaluate(async () => {
+      const [item] = await navigator.clipboard.read();
+      const get = async (t: string) => (item.types.includes(t) ? (await item.getType(t)).text() : null);
+      return { plain: await get('text/plain'), html: await get('text/html') };
+    });
+  const got = await read();
+  expect(got.plain).toBe('so **big** and $x^{2}$');
+  expect(got.html).toContain('<b>big</b>');
+  expect(got.html).toContain('<msup><mi>x</mi><mn>2</mn></msup>');
+  await ed(page, (e) => e.updateConfig({ copyEquations: false }));
+  await page.keyboard.press('Control+a');
+  await page.keyboard.press('Control+c');
+  expect((await read()).html).toBeNull();
+});

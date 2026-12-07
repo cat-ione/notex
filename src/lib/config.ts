@@ -62,6 +62,8 @@ export type Config = {
   suggestNotes: boolean;
   /** Typing [@ lists the sources to cite (the note's, and those read from .bib files). */
   suggestSources: boolean;
+  /** Copying gives apps that read formatted text (Word, OneNote) the formulas as equations (MathML), as well as the plain text. */
+  copyEquations: boolean;
   /**
    * The bars around the page: the toolbar (and whether it fades while you type) and the status
    * bar; and whether focus mode (ctrl+shift+f) fades the paragraphs but the one being typed in.
@@ -253,6 +255,7 @@ export const DEFAULT_CONFIG: Config = {
   rememberCommands: true,
   suggestNotes: true,
   suggestSources: true,
+  copyEquations: true,
   files: { historyMinutes: 5, keepDeletedDays: 30, recent: 10, updates: true },
   sketch: { penDraws: true, touch: 'auto', scratch: true, straighten: true, pressure: true, fingerTaps: true, eraserTaps: true, snap: false, join: true, guides: true, ring: { tools: [...DEFAULT_RINGS.tools], graph: [...DEFAULT_RINGS.graph], selection: [...DEFAULT_RINGS.selection] } },
   numbering: 'through',
