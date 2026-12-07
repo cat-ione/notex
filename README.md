@@ -115,8 +115,9 @@ and lets you restore one.
 stay in **Recently deleted** in the file menu for 30 days. Press **Ctrl+S** on your first note to
 choose a notes folder; every note is saved there from then on as a `.ntx` file, in the same
 folders as in the explorer, so you can back them up or sync them with any tool you like, and
-changes made to the folder by other programs show up in notex. A note you open from a file is
-saved back to that file. Until you choose a folder, a new note isn't saved to disk, and closing
+changes made to the folder by other programs show up in notex. If a sync tool changes a note
+while you're editing it here, notex keeps both versions: the other one becomes a note of its own,
+named "(changed elsewhere)". A note you open from a file is saved back to that file. Until you choose a folder, a new note isn't saved to disk, and closing
 it asks first.
 
 **Browser.** The web version holds one note, kept in the browser's storage and there again on

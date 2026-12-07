@@ -5,7 +5,7 @@
 
 import * as C from './config';
 import * as F from './files';
-import { usesLibrary } from './vault.svelte';
+import { usesLibrary, vault } from './vault.svelte';
 import type { UpdateOffer } from './updates';
 import { forgetPdf, keepPdf, loadPdf } from './pdfstore';
 import { loadNote, titleOf } from './library';
@@ -255,11 +255,18 @@ export class Workspace {
    * Notes changed in the notes folder by another program: where they're open (and not being
    * edited), shown as they are now, the caret near where it was (one undo step back).
    */
-  async reloadChanged(ids: string[]) {
+  async reloadChanged(ids: string[], texts = new Map<string, string>()) {
     const done = new Set<object>();
     for (const e of this.editors) {
-      if (!e.file.id || !ids.includes(e.file.id) || e.dirty || done.has(e.note)) continue;
+      if (!e.file.id || !ids.includes(e.file.id) || done.has(e.note)) continue;
       done.add(e.note);
+      if (e.dirty) {
+        // (edited here too, and not saved yet: its next save writes over the other version, which
+        // is kept as a note of its own)
+        const t = texts.get(e.file.id);
+        if (t !== undefined) void vault.keepCopy(e.file.id, t);
+        continue;
+      }
       const row = await loadNote(e.file.id);
       if (!row) continue;
       if ((row as { deleted?: number }).deleted) {

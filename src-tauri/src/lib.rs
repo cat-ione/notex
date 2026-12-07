@@ -80,6 +80,13 @@ fn vault_write(path: String, contents: String) -> Result<u64, String> {
     fs::metadata(&path).map(|m| modified_ms(&m)).map_err(|e| e.to_string())
 }
 
+/// When a note's file last changed, in ms (none there: None), to tell whether another program
+/// (a sync tool) wrote it since notex last did.
+#[tauri::command]
+fn vault_time(path: String) -> Option<u64> {
+    fs::metadata(&path).ok().map(|m| modified_ms(&m))
+}
+
 /// A note's file taken away (none there: nothing to do).
 #[tauri::command]
 fn vault_remove(path: String) -> Result<(), String> {
@@ -284,6 +291,7 @@ pub fn run() {
             reset_config,
             vault_list,
             vault_write,
+            vault_time,
             vault_remove,
             vault_make_dir,
             vault_remove_dir,

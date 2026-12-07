@@ -27,6 +27,8 @@ export interface Dir {
   read(path: string): Promise<string>;
   /** A file written (its folders made first); when it changed then. */
   write(path: string, text: string): Promise<number>;
+  /** When a file last changed (null: it isn't there). */
+  time(path: string): Promise<number | null>;
   remove(path: string): Promise<void>;
   makeDir(path: string): Promise<void>;
   /** A folder taken away if nothing's left in it; whether it was. */
@@ -100,6 +102,14 @@ export class BrowserDir implements Dir {
     await w.close();
     return (await f.getFile()).lastModified;
   }
+  async time(path: string) {
+    const { dir, name } = this.split(path);
+    try {
+      return (await (await (await this.dirAt(dir, false)).getFileHandle(name)).getFile()).lastModified;
+    } catch {
+      return null;
+    }
+  }
   async remove(path: string) {
     const { dir, name } = this.split(path);
     try {
@@ -146,6 +156,9 @@ export class DesktopDir implements Dir {
   write(path: string, text: string) {
     return this.invoke<number>('vault_write', { path: this.at(path), contents: text });
   }
+  time(path: string) {
+    return this.invoke<number | null>('vault_time', { path: this.at(path) });
+  }
   remove(path: string) {
     return this.invoke<void>('vault_remove', { path: this.at(path) });
   }
@@ -183,7 +196,8 @@ export class Vault {
   private pendingDirs = new Set<string>();
   /** One thing at a time: a write, a look at what's there… */
   private queue: Promise<unknown> = Promise.resolve();
-  private outside = new Set<(ids: string[]) => void>();
+  private outside = new Set<(ids: string[], texts: Map<string, string>) => void>();
+  private conflicts = new Set<(name: string, copy: string) => void>();
 
   constructor() {
     // (the desktop's folder at once: the first note made goes there)
@@ -208,10 +222,37 @@ export class Vault {
     return F.isDesktop() || browserFolder();
   }
 
-  /** `f` told the notes changed in the folder by another program (by id): open ones are shown again. */
-  onOutside(f: (ids: string[]) => void) {
+  /** `f` told the notes changed in the folder by another program (by id, with the text each has now; none: deleted): open ones are shown again. */
+  onOutside(f: (ids: string[], texts: Map<string, string>) => void) {
     this.outside.add(f);
     return () => this.outside.delete(f);
+  }
+
+  /** `f` told a note was changed by another program while it was edited here: its name, and the note the other version is kept as. */
+  onConflict(f: (name: string, copy: string) => void) {
+    this.conflicts.add(f);
+    return () => this.conflicts.delete(f);
+  }
+
+  /**
+   * Another program's version of a note (a sync tool bringing another computer's edits) that
+   * came while the note was edited here, and would be written over: kept as a note of its own
+   * beside it, so neither version is lost.
+   */
+  keepCopy(id: string, text: string) {
+    return this.run(async () => {
+      const r = await L.getRow(id);
+      if (r) await this.keepOther(r, text, Date.now());
+    });
+  }
+
+  private async keepOther(r: L.NoteRow, text: string, time: number) {
+    // (named after its file, which an untitled note keeps whatever its first line says now)
+    const name = r.disk ? r.disk.replace(/^.*\//, '').replace(/\.ntx$/i, '') : L.shownName(r), copy = `${name} (changed elsewhere)`;
+    const id = uid();
+    await L.addRow({ id, name: copy, title: L.titleOf(deserialize(text)), updated: time, doc: text, folder: r.folder ?? '' });
+    await this.placeNow(id);
+    this.conflicts.forEach((f) => f(name, copy));
   }
 
   private run<T>(f: () => Promise<T>): Promise<T> {
@@ -336,6 +377,15 @@ export class Vault {
       path = r.disk && r.disk.toLowerCase() === path.toLowerCase() ? path : freePath(path, taken);
     }
     try {
+      // (its file written by another program since notex last wrote or read it: that version
+      // kept beside this one rather than written over)
+      if (r.disk && r.diskTime !== undefined) {
+        const now = await d.time(r.disk);
+        if (now !== null && now !== r.diskTime) {
+          const other = await d.read(r.disk);
+          if (other !== r.doc) await this.keepOther(r, other, now);
+        }
+      }
       const time = await d.write(path, r.doc);
       if (r.disk && r.disk !== path) {
         await d.remove(r.disk);
@@ -420,6 +470,7 @@ export class Vault {
       const files = new Map([...seen.files].map(([p, t]) => [p.toLowerCase(), { path: p, time: t }]));
       const known = new Set<string>();
       const changed: string[] = [];
+      const texts = new Map<string, string>();
       for (const r of await L.allNoteRows()) {
         if (r.deleted || !r.disk) continue;
         const f = files.get(r.disk.toLowerCase());
@@ -435,6 +486,7 @@ export class Vault {
               const title = L.titleOf(deserialize(text));
               await L.patchRow(r.id, { doc: text, title, updated: f.time, diskTime: f.time });
               changed.push(r.id);
+              texts.set(r.id, text);
             } else await L.patchRow(r.id, { diskTime: f.time });
           } catch {}
         }
@@ -449,7 +501,7 @@ export class Vault {
       }
       await L.setMadeFolders(seen.dirs);
       this.error = '';
-      if (changed.length) this.outside.forEach((f) => f(changed));
+      if (changed.length) this.outside.forEach((f) => f(changed, texts));
     });
   }
 }

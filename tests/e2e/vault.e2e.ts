@@ -165,6 +165,45 @@ test('a note file added, changed or deleted in the folder by another program sho
   await expect(page.locator('.panel .row .name').first()).toHaveText('Groups');
 });
 
+test('a note file another program changed since notex wrote it is not written over: that version is kept as a note of its own beside it', async ({ page }) => {
+  await fakeFolderPicker(page);
+  await open(page, '&notesfolder');
+  await note(page, 'Limits');
+  await pickFolder(page);
+  await expect.poll(async () => Object.keys(await filesIn(page))).toEqual(['Limits.ntx']);
+  // (a sync tool brings another computer's version, and notex hasn't looked yet)
+  await outside(page, 'Limits.ntx', 'Limits, rewritten elsewhere');
+  await page.keyboard.press('Control+End');
+  await type(page, ' of sequences');
+  await saved(page);
+  await expect.poll(async () => Object.keys(await filesIn(page)).sort()).toEqual(['Limits (changed elsewhere).ntx', 'Limits.ntx']);
+  const files = await filesIn(page);
+  expect(files['Limits.ntx']).toContain('Limits of sequences');
+  expect(files['Limits (changed elsewhere).ntx']).toContain('Limits, rewritten elsewhere');
+  await expect.poll(() => ed(page, (e) => e.message)).toContain('both versions are kept');
+  await page.keyboard.press('Control+Shift+e');
+  // (an untitled note is listed by its first line)
+  await expect(page.locator('.explorer .row .name')).toHaveText(['Limits (changed elsewhere)', 'Limits of sequences']);
+});
+
+test('a note changed by another program while it has edits not saved yet keeps both versions too', async ({ page }) => {
+  await fakeFolderPicker(page);
+  await open(page, '&notesfolder');
+  await note(page, 'Limits');
+  await pickFolder(page);
+  await expect.poll(async () => Object.keys(await filesIn(page))).toEqual(['Limits.ntx']);
+  await page.keyboard.press('Control+End');
+  await type(page, ' of sequences');
+  // (before the edit is saved: notex looks, and finds the file changed)
+  await outside(page, 'Limits.ntx', 'Limits, rewritten elsewhere');
+  await look(page);
+  await saved(page);
+  await expect.poll(async () => Object.keys(await filesIn(page)).sort()).toEqual(['Limits (changed elsewhere).ntx', 'Limits.ntx']);
+  expect(await text(page)).toBe('Limits of sequences');
+  await expect.poll(async () => (await filesIn(page))['Limits.ntx']).toContain('Limits of sequences');
+  expect((await filesIn(page))['Limits (changed elsewhere).ntx']).toContain('Limits, rewritten elsewhere');
+});
+
 test('picking another notes folder (the files menu) moves the notes over, out of the old one', async ({ page }) => {
   await fakeFolderPicker(page);
   await open(page, '&notesfolder');

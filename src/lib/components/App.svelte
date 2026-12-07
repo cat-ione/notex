@@ -149,7 +149,9 @@
     const looking = setInterval(() => document.visibilityState === 'visible' && void vault.scan(), 15_000);
     offs.push(() => clearInterval(looking));
     // (notes changed there: open ones shown as they are now)
-    offs.push(vault.onOutside((ids) => void ws.reloadChanged(ids)));
+    offs.push(vault.onOutside((ids, texts) => void ws.reloadChanged(ids, texts)));
+    // (changed elsewhere while edited here: both versions kept)
+    offs.push(vault.onConflict((name, copy) => ws.ed.flash(`“${name}” was also changed outside notex, so both versions are kept: the other one is “${copy}”`)));
     // offline (see src/service-worker.ts): the built site in a browser, not the desktop app
     if (!import.meta.env.DEV && !isDesktop() && 'serviceWorker' in navigator) navigator.serviceWorker.register(`${base}/service-worker.js`).catch(() => {});
     setTimeout(() => ('requestIdleCallback' in window ? requestIdleCallback(() => void HistoryPanel(), { timeout: 5000 }) : HistoryPanel()), 3000);
