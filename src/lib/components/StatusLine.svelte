@@ -2,37 +2,10 @@
   import { fade, fly } from 'svelte/transition';
   import { keyLabel, type Editor } from '$lib/editor.svelte';
   import { isPlot3d } from '$lib/sketch/plot';
+  import { LABEL, HINTS, SKETCH_SEL, TURN, PAN, MOUSE, pointerHint, forPointer } from '$lib/hints';
 
   let { ed }: { ed: Editor } = $props();
 
-  const LABEL: Record<string, string> = {
-    text: 'TEXT', math: 'MATH', pick: 'DRAW', style: 'DRAW', hint: 'JUMP', palette: 'CMD', label: 'LABEL', sketch: 'SKETCH',
-  };
-  const HINTS: Record<string, string> = {
-    text: '$ math · \\ commands · F1 help',
-    math: '/ fraction · ^ _ scripts · \\ commands · tab next box · $ or esc exit math',
-    pick: '←→↑↓ move · shift+↑↓ select more / less · shift+←→ extend · tab jump by letter · enter choose · esc cancel',
-    hint: 'type a label to jump · esc cancel',
-    palette: 'enter accept · ↑↓ choose · esc cancel',
-    label: 'enter save · esc cancel',
-    shape: '$ math · enter or esc done · shift+enter new line · ctrl+→ add a connected box',
-    plot: 'enter new row · ↑↓ rows · backspace in an empty row removes it · esc done',
-    sketch: 'v select · p pen · h highlighter · a arrow · r box · o ellipse · d diamond · t text · e eraser · s snapping · enter new box · esc done',
-  };
-  // drawing, with something selected
-  const SKETCH_SEL = 'enter label · ctrl+→ add a connected box · ←→↑↓ move · del delete · c colour · w width · - dashes · f fill · ] [ bring forward / send back · ctrl+d copy · esc done';
-  // drawing, with a 3D graph selected
-  const TURN = 'drag inside to turn it · wheel to zoom · drag its edge to move it · alt+←→↑↓ turn · enter edit · del delete · esc done';
-  const PAN = 'drag inside to pan · wheel or two fingers to zoom · drag its edge to move it · enter edit · esc done';
-  // after a click: what the mouse can do (the keys again after a key)
-  const MOUSE: Record<string, string> = {
-    text: 'right-click for more · alt+drag draws an arrow, alt+shift+drag the most recent shape',
-    math: 'click outside the formula to leave it · right-click for more',
-    pick: 'click where it starts, then where it ends · esc cancel',
-    palette: 'click one to choose · type to filter',
-    style: 'drag its dots to reshape it · scroll over it to change its shape · click elsewhere when done',
-    sketch: 'drag to draw · ctrl+drag to skip snapping · tap with a shape tool to place one · double-click to label · right-click for more · esc done',
-  };
   // typing a note: NOTE, a label in a diagram: LABEL (in its math: MATH, as on the page)
   const name = $derived(ed.noteEd.note && ed.mode === 'text' ? (ed.noteEd.note.shape ? 'LABEL' : 'NOTE') : ed.mode === 'sketch' && ed.sketch.on?.kind === 'block' ? 'DIAGRAM' : LABEL[ed.mode]);
   // a drawing's keys, from the same table as its menu
@@ -50,15 +23,15 @@
   const keys = $derived(
     // (the command palette's keys, over a label being typed too)
     ed.mode === 'palette' && ed.palette?.ctx === 'note' && !ed.palette.open && ed.input !== 'mouse' ? 'enter links the note · ] links the name as typed · esc keeps the text as typed'
-    : ed.mode === 'palette' ? (ed.input === 'mouse' ? MOUSE.palette : HINTS.palette)
+    : ed.mode === 'palette' ? (ed.input === 'mouse' ? pointerHint('palette', ed.pointer) : HINTS.palette)
     : ed.noteEd.note?.plot ? HINTS.plot
     : ed.noteEd.note && ed.mode === 'text' ? HINTS[ed.noteEd.note.shape ? 'shape' : 'label']
     : ed.mode === 'sketch' && ed.sketch.sel.length === 1 && ed.sketch.selected[0]?.k === 'plot' && ed.sketch.selected[0].label?.trim() ? (isPlot3d(ed.sketch.selected[0].label) ? TURN : PAN)
     : ed.mode === 'text' && !ed.config.allow.typing ? `typing is turned off for this note${ed.config.allow.drawing ? ' · draw with the pen or ctrl+shift+d' : ''} · \\pagesetup changes it`
-    : ed.mode === 'text' && ed.sheets.canvas && ed.input === 'mouse' ? 'infinite canvas · draw anywhere · middle-drag or shift+wheel to move about · right-click for more'
+    : ed.mode === 'text' && ed.sheets.canvas && ed.input === 'mouse' ? forPointer('infinite canvas · draw anywhere · middle-drag or shift+wheel to move about · right-click for more', ed.pointer)
     // (no alt+drag to tell of in a note without annotations)
-    : ed.input === 'mouse' && ed.mode === 'text' && !ed.config.allow.annotations ? 'right-click for more'
-    : ed.input === 'mouse' && MOUSE[ed.mode] ? MOUSE[ed.mode]
+    : ed.input === 'mouse' && ed.mode === 'text' && !ed.config.allow.annotations ? forPointer('right-click for more', ed.pointer)
+    : ed.input === 'mouse' && MOUSE[ed.mode] ? pointerHint(ed.mode, ed.pointer)
     : ed.mode === 'style' ? styleHint
     : ed.mode === 'sketch' && ed.sketch.sel.length ? SKETCH_SEL
     : HINTS[ed.mode],
