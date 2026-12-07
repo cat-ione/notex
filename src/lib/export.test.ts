@@ -4,6 +4,7 @@ import { structureTables } from './tables';
 import { block, chars, cmd, math, sym, type Doc, type Mark } from './model';
 import { boxShape, inkShape, lineShape } from './sketch/shapes';
 import { markdownToDoc } from './mdfile';
+import { parseLatex } from './math/parse';
 import { MARK, SUB, SUP, UNDER, parseInline } from './markdown';
 
 const mark = (kind: Mark['kind'], at: string[], extra: Partial<Mark> = {}): Mark => ({ id: 'k' + kind, kind, at, dash: false, label: '', ...extra });
@@ -66,6 +67,34 @@ describe('LaTeX export', () => {
     const tex = docToLatex(doc);
     expect(tex.match(/\\tikzmarknode/g)).toHaveLength(2);
     expect(tex).toMatch(/\(nx\d\) -- \(nx\d\)/);
+  });
+
+  it('draws at the outer part when a drawing points inside another one, as tikzmark nodes inside nodes do not compile', () => {
+    const { doc, x, sq, word } = sample();
+    // a circle round x², an arrow from "big" to the x in it
+    doc.marks.push(mark('circle', [x.id, sq.id]));
+    doc.arrows.push({ id: 'a', from: word, to: [x.id], bend: 0, head: 'end', dash: false, boxed: false, label: '' });
+    const tex = docToLatex(doc);
+    expect(tex).toMatch(/\$\\tikzmarknode\{(nx\d)\}\{x\^\{2\}\}\+1\$/);
+    const circled = /\\tikzmarknode\{(nx\d)\}\{x\^/.exec(tex)![1];
+    expect(tex.match(/\\tikzmarknode/g)).toHaveLength(2);
+    expect(tex).toContain(`fit=(${circled})`);
+    expect(tex).toMatch(new RegExp(`\\(nx\\d\\) -- \\(${circled}\\);`));
+  });
+
+  it('takes in a part inside a fraction, and a formula inside a range of prose, the same way', () => {
+    const a = sym('a'), frac = cmd('frac', [[a], [sym('b')]]);
+    const m = math([frac, sym('+'), sym('1')]);
+    const b = block([...chars('see '), m, ...chars(' here')]);
+    const doc: Doc = { blocks: [b], arrows: [], marks: [] };
+    const see = b.items.slice(0, 3).map((i) => i.id);
+    doc.marks.push(mark('circle', [frac.id]), mark('circle', [...b.items.slice(0, 5).map((i) => i.id)], { id: 'k2' }));
+    doc.arrows.push({ id: 'a', from: see, to: [a.id], bend: 0, head: 'end', dash: false, boxed: false, label: '' });
+    const tex = docToLatex(doc);
+    // (everything is inside the circle round "see …": one node, and the arrow inside it dropped)
+    expect(tex.match(/\\tikzmarknode/g)).toHaveLength(1);
+    expect(tex).not.toContain('\\draw[');
+    expect(tex).toContain('1 drawing(s) could not be exported');
   });
 });
 
@@ -333,6 +362,37 @@ describe('LaTeX export of a note’s setup', () => {
     d.blocks = d.blocks.map((b) => (b.items[0]?.t === 'c' && b.items[0].ch === '#' && b.items[1]?.t === 'c' && b.items[1].ch === ' ' ? block(b.items.slice(2), 'h1') : b));
     return { ...d, settings };
   };
+
+  it('a .tex file is a document of its own: its class and preamble written out, the note between \\begin{document} and \\end{document}', () => {
+    const plain = docToLatex(note('Some text with a [link](https://a.b).', {}), undefined, undefined, true);
+    expect(plain.split('\n')).toEqual(['\\documentclass{article}', '\\usepackage{hyperref}', '', '\\begin{document}', '', 'Some text with a \\href{https://a.b}{link}.', '', '\\end{document}', '']);
+    // (a note's own class: not a second one)
+    const paged = docToLatex(note('# Linear maps\n\nSome text.', { page: { size: 'Letter', titleBlock: 'center' } }), undefined, undefined, true);
+    expect(paged.match(/\\documentclass/g)).toEqual(['\\documentclass']);
+    expect(paged).toMatch(/^\\documentclass\[12pt\]\{article\}\n/);
+    expect(paged).not.toContain('%   ');
+    expect(paged).toMatch(/\\begin\{document\}\n\n\\maketitle[\s\S]*Some text\.\n\n\\end\{document\}\n$/);
+  });
+
+  it('loads amsmath and amssymb for the commands formulas use by name, so the file compiles', () => {
+    const f = (tex: string) => docToLatex({ blocks: [block([math(parseLatex(tex).row)])], arrows: [], marks: [] }, undefined, undefined, true);
+    expect(f(String.raw`x\in\mathbb{R}`)).toContain('\\usepackage{amssymb}');
+    expect(f(String.raw`\begin{pmatrix}1&2\\3&4\end{pmatrix}`)).toContain('\\usepackage{amsmath}');
+    expect(f(String.raw`\text{if } x`)).toContain('\\usepackage{amsmath}');
+    expect(f(String.raw`x^2+1`)).not.toContain('\\usepackage');
+  });
+
+  it('writes symbols in prose as LaTeX names them, which pdflatex can print', () => {
+    const tex = docToLatex({ blocks: [block(chars('f: ℝ → ℝ, θ ≤ 2π'))], arrows: [], marks: [] });
+    expect(tex).toContain('f: \\ensuremath{\\mathbb{R}} \\ensuremath{\\to} \\ensuremath{\\mathbb{R}}, \\ensuremath{\\theta} \\ensuremath{\\le} 2\\ensuremath{\\pi}');
+    expect(tex).toContain('%   \\usepackage{amssymb}');
+  });
+
+  it('puts hyperref after the other packages, as it asks', () => {
+    const d = note('See [x](https://a.b), ~~struck~~.', {});
+    const tex = docToLatex(d);
+    expect(tex.indexOf('hyperref')).toBeGreaterThan(tex.indexOf('ulem'));
+  });
 
   it('writes the class, the paper and margins, and the title from the title block', () => {
     const tex = docToLatex(note('# Linear maps\n\nSome text.', { page: { size: 'Letter', titleBlock: 'center' }, details: { author: 'Ada Lovelace', date: '1 May 2026' } }));

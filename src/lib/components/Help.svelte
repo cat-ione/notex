@@ -67,7 +67,7 @@
       ['\\pagesetup', 'page setup for this note: pageless, pages (A4, Letter, A5… portrait or landscape, shown separately or as one continuous page) or an infinite canvas; margins, header and footer with {page} {pages} {title} {author} {section}…, title placement, columns, page numbers; which tools the note uses (typing, drawing, annotations, note links, checklists, PDF slides), where a tool that’s turned off is hidden from the palette, toolbar and menus, and essays, papers, reports and exams start with the notebook tools turned off; ctrl+z undoes it'],
       ['\\copyas', 'a copy of this note set up another way (a preset, or any part changed), or saved as a markdown, LaTeX or PDF file'],
       ['\\savepreset', 'keep this note’s setup as a preset for new notes (or “save as preset…” in the setup); × deletes one of yours there'],
-      ['\\latex  \\copylatex', 'save / copy as LaTeX, with the note’s class, paper, header and footer, title and columns in its preamble'],
+      ['\\latex  \\copylatex', 'save as a LaTeX file that compiles as it is (Overleaf too), or copy the note as LaTeX to paste into a document of your own; the note’s class, paper, header and footer, title and columns are in its preamble'],
       ['ctrl+o  or drop a .tex', 'open a LaTeX file as a note: sections, lists, theorems, numbered equations, \\ref'],
     ]],
     ['math', [

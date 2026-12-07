@@ -648,10 +648,10 @@ export class NoteFiles {
     this.ed.flash(`${had ? 'updated' : 'saved'} the preset “${name}”: new notes can start from it${md.lost ? ' (presets don’t keep drawings)' : ''}`);
   }
 
-  /** \latex: a copy of the note saved as a LaTeX file (.tex). */
+  /** \latex: a copy of the note saved as a LaTeX file (.tex), a whole document that compiles as it is. */
   async saveLatexCopy() {
     const { docToLatex } = await import('../export');
-    const text = docToLatex($state.snapshot(this.ed.doc) as Doc, this.ed.numbering, this.ed.config);
+    const text = docToLatex($state.snapshot(this.ed.doc) as Doc, this.ed.numbering, this.ed.config, true);
     try {
       const where = await F.saveTextFile(this.ed.fileName.replace(/\.\w+$/, '') || 'note', text, { ext: 'tex', label: 'LaTeX', mime: 'application/x-tex' });
       if (where) this.ed.flash(`saved ${F.baseName(where)}`);

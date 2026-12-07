@@ -29,6 +29,38 @@ const ESC: Record<string, string> = {
   _: '\\_', '^': '\\^{}', '~': '\\~{}',
 };
 
+/**
+ * Symbols in prose that pdflatex (Overleaf's) can't print as they are: what LaTeX calls them,
+ * good in text and in math alike. (Its UTF-8 knows accented letters, quotes and dashes.)
+ */
+const UNI: Record<string, string> = Object.fromEntries(
+  Object.entries({
+    '→': 'to', '←': 'leftarrow', '↔': 'leftrightarrow', '⇒': 'Rightarrow', '⇐': 'Leftarrow', '⇔': 'Leftrightarrow', '↦': 'mapsto', '⟶': 'longrightarrow', '↑': 'uparrow', '↓': 'downarrow',
+    '≤': 'le', '≥': 'ge', '≠': 'ne', '≈': 'approx', '≅': 'cong', '≡': 'equiv', '∼': 'sim', '≃': 'simeq', '∝': 'propto', '≪': 'll', '≫': 'gg',
+    '±': 'pm', '∓': 'mp', '×': 'times', '÷': 'div', '·': 'cdot', '∘': 'circ', '⊕': 'oplus', '⊗': 'otimes', '√': 'surd',
+    '∈': 'in', '∉': 'notin', '∋': 'ni', '⊂': 'subset', '⊆': 'subseteq', '⊃': 'supset', '⊇': 'supseteq', '∪': 'cup', '∩': 'cap', '∅': 'emptyset', '∖': 'setminus',
+    '∀': 'forall', '∃': 'exists', '¬': 'neg', '∧': 'wedge', '∨': 'vee', '⊥': 'perp', '∥': 'parallel', '∠': 'angle', '△': 'triangle',
+    '∞': 'infty', '∂': 'partial', '∇': 'nabla', '∫': 'int', '∮': 'oint', '∑': 'sum', '∏': 'prod', 'ℓ': 'ell', 'ℏ': 'hbar', '′': 'prime',
+    ℝ: 'mathbb{R}', ℕ: 'mathbb{N}', ℤ: 'mathbb{Z}', ℚ: 'mathbb{Q}', ℂ: 'mathbb{C}',
+    α: 'alpha', β: 'beta', γ: 'gamma', δ: 'delta', ε: 'varepsilon', ϵ: 'epsilon', ζ: 'zeta', η: 'eta', θ: 'theta', ϑ: 'vartheta', ι: 'iota', κ: 'kappa', λ: 'lambda', μ: 'mu', ν: 'nu', ξ: 'xi', π: 'pi', ρ: 'rho', σ: 'sigma', ς: 'varsigma', τ: 'tau', υ: 'upsilon', φ: 'varphi', ϕ: 'phi', χ: 'chi', ψ: 'psi', ω: 'omega',
+    Γ: 'Gamma', Δ: 'Delta', Θ: 'Theta', Λ: 'Lambda', Ξ: 'Xi', Π: 'Pi', Σ: 'Sigma', Υ: 'Upsilon', Φ: 'Phi', Ψ: 'Psi', Ω: 'Omega',
+    '²': '^{2}', '³': '^{3}', '¹': '^{1}', '⁰': '^{0}', '₀': '_{0}', '₁': '_{1}', '₂': '_{2}',
+  }).map(([c, t]) => [c, `\\ensuremath{${/^[\^_]/.test(t) ? t : '\\' + t}}`]),
+);
+/** A character of prose as LaTeX. */
+const texChar = (c: string) => ESC[c] ?? UNI[c] ?? c;
+
+/**
+ * The packages a body of LaTeX needs for the commands in it: amsmath's (\text, matrices, cases,
+ * \binom…) and amssymb's (\mathbb, \varnothing…), which a formula can have typed by name.
+ */
+function packagesFor(tex: string): ('amsmath' | 'amssymb')[] {
+  const out: ('amsmath' | 'amssymb')[] = [];
+  if (/\\(text|operatorname|[dt]?binom|[dtc]frac|boxed|i{2,4}nt|overset|underset|sideset|substack|implies|impliedby|[lr][vV]ert|eqref|tag|x(right|left)arrow|genfrac|dddot|begin\{(p|b|B|v|V|small)?matrix\*?\}|begin\{(cases|aligned|gathered|alignedat|split)\})(?![a-zA-Z])/.test(tex)) out.push('amsmath');
+  if (/\\(mathbb|mathfrak|varnothing|nexists|leqslant|geqslant|lesssim|gtrsim|therefore|because|square|blacksquare|checkmark|boxtimes|nmid|nleq|ngeq|nless|ngtr|nsubseteq|nsupseteq|subsetneq|supsetneq|complement|smallsetminus|twoheadrightarrow|rightsquigarrow|curvearrowright|circlearrowleft|dashrightarrow|ltimes|rtimes|intercal|lozenge|varkappa|digamma|hslash|beth|gimel|eth|mho|approxeq|eqsim|lll|ggg|lneq|gneq|nsim|ncong|nparallel|vDash|Vdash|ulcorner|urcorner|llcorner|lrcorner|upharpoonright|restriction|measuredangle|blacktriangle|triangleq|Bbbk)(?![a-zA-Z])/.test(tex)) out.push('amssymb');
+  return out;
+}
+
 /** Escape prose, keeping `$math$` segments as they are. */
 const escText = (s: string) =>
   s
@@ -38,7 +70,7 @@ const escText = (s: string) =>
         ? `$${noteTex(p.slice(1, -1))}$`
         : noteRuns(p)
             .map(({ text, stars }) => {
-              const t = [...text].map((c) => ESC[c] ?? c).join('');
+              const t = [...text].map(texChar).join('');
               return stars === 3 ? `\\textbf{\\emph{${t}}}` : stars === 2 ? `\\textbf{${t}}` : stars === 1 ? `\\emph{${t}}` : t;
             })
             .join(''),
@@ -108,6 +140,20 @@ function fits(taken: Span[], sp: Span) {
   return taken.every((t) => t.key !== sp.key || t.e < sp.s || sp.e < t.s || (t.s <= sp.s && sp.e <= t.e) || (sp.s <= t.s && t.e <= sp.e));
 }
 
+/** Does `outer` take in `inner`: a smaller range of its row, a row inside what it spans, or a formula in its range of prose? */
+function contains(outer: Span, inner: Span, ix: ReturnType<typeof indexDoc>): boolean {
+  if (spanId(outer) === spanId(inner)) return false;
+  if (outer.key === inner.key) return outer.s <= inner.s && inner.e <= outer.e;
+  // (a row's key goes on from the key of the row it's in: `<row>.<node>:<slot>`)
+  const deeper = inner.key.startsWith(outer.key + '.') ? /^\.(\d+):/.exec(inner.key.slice(outer.key.length)) : null;
+  if (deeper) return outer.s <= +deeper[1] && +deeper[1] <= outer.e;
+  if (!outer.math && inner.math && outer.key === `p${inner.b}`) {
+    const at = ix.items.get(inner.key.split('.')[0]);
+    return !!at && outer.s <= at.o && at.o <= outer.e;
+  }
+  return false;
+}
+
 // ── drawing commands ──
 
 // Print-friendly versions of the app's inks.
@@ -150,8 +196,10 @@ const ENUM_LABEL: Record<ListMarker, string> = {
  * The note as LaTeX; `num`: how it's numbered (the editor's settings, else its own); `setup`:
  * the note's settings in full (the editor's, else its own over the defaults), for its document
  * class, paper, header and footer, title, columns, spacing, figure numbers and citations.
+ * `whole`: a document of its own, that compiles as it is (a .tex file); else the body, with what
+ * its preamble needs in comments (to paste into a document of your own).
  */
-export function docToLatex(doc: Doc, num: Numbering = numberingOf(doc.settings), setup?: Config): string {
+export function docToLatex(doc: Doc, num: Numbering = numberingOf(doc.settings), setup?: Config, whole = false): string {
   const ix = indexDoc(doc);
   const c = setup ?? forNote(DEFAULT_CONFIG, doc.settings);
   const pg = c.page, paged = isPaged(pg);
@@ -230,6 +278,34 @@ export function docToLatex(doc: Doc, num: Numbering = numberingOf(doc.settings),
     if (!f || !t || !ok(f) || !ok(t)) { skipped++; continue; }
     overlay(Math.max(f.b, t.b), arrowCmd(a, nodeName(f), nodeName(t)));
   }
+
+  // A node inside another one: tikzmark can't place them (in a formula the outer one goes to the
+  // page's corner, and one in another tikzmarknode isn't made at all), so what's drawn at the
+  // inner part is drawn at the outer one, and the inner node isn't made.
+  const nodes = wraps.filter((w) => w.open.startsWith('\\tikzmarknode'));
+  const outermost = (w: W) => {
+    for (let up: W | undefined = w; up; up = nodes.find((o) => o !== w && contains(o.sp, w.sp, ix))) w = up;
+    return w;
+  };
+  const nameOf = (w: W) => /\{(nx\d+)\}/.exec(w.open)![1];
+  const merged = new Map<string, string>();
+  for (const w of nodes) {
+    const o = outermost(w);
+    if (o !== w) merged.set(nameOf(w), nameOf(o)), wraps.splice(wraps.indexOf(w), 1);
+  }
+  if (merged.size)
+    for (const [b, cmds] of overlays) {
+      const kept: string[] = [];
+      for (const c of cmds) {
+        const to = c.replace(/\bnx\d+\b/g, (n) => merged.get(n) ?? n);
+        // (an arrow between two parts of one node now: nothing to draw)
+        const ends = /\\draw\[[^\]]*\] \((nx\d+)\) .* \((nx\d+)\);$/.exec(to);
+        if (ends && ends[1] === ends[2]) skipped++;
+        else kept.push(to);
+      }
+      if (kept.length) overlays.set(b, kept);
+      else overlays.delete(b);
+    }
 
   // Group wrappers by position: a math node id, or `block:offset` in prose.
   const before = new Map<string, W[]>(), after = new Map<string, W[]>();
@@ -347,7 +423,7 @@ export function docToLatex(doc: Doc, num: Numbering = numberingOf(doc.settings),
       const marker = !!link && (o < link.start + link.open || o >= link.end - link.close);
       out +=
         it.t === 'c'
-          ? it.src ? (need.add('graphicx'), `\\includegraphics[height=1em]{image${++images}.${extOf(it.src)}}`) : it.m || marker ? '' : bare ? urlChar(it.ch) : (ESC[it.ch] ?? it.ch)
+          ? it.src ? (need.add('graphicx'), `\\includegraphics[height=1em]{image${++images}.${extOf(it.src)}}`) : it.m || marker ? '' : bare ? urlChar(it.ch) : texChar(it.ch)
           : it.display && it.num
             ? `\n\\begin{equation} ${toLatexWrapped(it.root, mathWraps)} \\label{${labelOf(it.id)}} \\end{equation}\n`
             : it.display ? `\n\\[ ${toLatexWrapped(it.root, mathWraps)} \\]\n` : `$${toLatexWrapped(it.root, mathWraps)}$`;
@@ -542,7 +618,6 @@ export function docToLatex(doc: Doc, num: Numbering = numberingOf(doc.settings),
 
   if (refs) need.add('amsmath');
   if ([...boxes].some((k) => k !== 'quote' && k !== 'abstract')) need.add('amsthm');
-  const head: string[] = [];
   // the note's setup: its class, paper, title, header and footer, spacing
   const setupLines: string[] = [];
   if (paged || c.latexClass !== 'article' || titled) {
@@ -583,8 +658,10 @@ export function docToLatex(doc: Doc, num: Numbering = numberingOf(doc.settings),
     }
   }
   if (byAuthor && [...written.keys()].some((k) => k.startsWith('cite:'))) setupLines.push('\\usepackage[authoryear]{natbib}');
-  const pre = [...setupLines, ...[...need].map((p) => PKG[p])];
-  if (pre.length) head.push('% preamble:', ...pre.map((l) => `%   ${l}`));
+  // (what the formulas, prose symbols and diagrams' labels use, by name)
+  for (const p of packagesFor(out.join('\n'))) need.add(p);
+  // (hyperref last, as it asks to be)
+  const pre = [...setupLines, ...[...need].sort((x, y) => +(x === 'hyperref') - +(y === 'hyperref')).map((p) => PKG[p])];
   // the boxes' environments (theorems… examples numbered together, problems and exercises each
   // by themselves)
   const thm = [...boxes].filter((k) => NUMBERED_BOX.has(k) || k === 'remark');
@@ -596,23 +673,30 @@ export function docToLatex(doc: Doc, num: Numbering = numberingOf(doc.settings),
       k === 'remark' ? `\\newtheorem*{remark}{Remark}` : k === 'theorem' || OWN_COUNT.has(k) ? `\\newtheorem{${k}}{${BOX_NAME[k]}}${section}` : `\\newtheorem{${k}}[theorem]{${BOX_NAME[k]}}`;
     const plain = thm.filter((k) => ['lemma', 'proposition', 'corollary'].includes(k));
     const defs = thm.filter((k) => k === 'definition' || k === 'example' || OWN_COUNT.has(k));
-    if (shared) head.push(`%   ${def('theorem')}`, ...plain.map((k) => `%   ${def(k)}`));
-    if (defs.length) head.push('%   \\theoremstyle{definition}', ...defs.map((k) => `%   ${def(k)}`));
-    if (thm.includes('remark')) head.push('%   \\theoremstyle{remark}', `%   ${def('remark')}`);
+    if (shared) pre.push(def('theorem'), ...plain.map((k) => def(k)));
+    if (defs.length) pre.push('\\theoremstyle{definition}', ...defs.map((k) => def(k)));
+    if (thm.includes('remark')) pre.push('\\theoremstyle{remark}', def('remark'));
   }
   // numbered within headings: counted again from each section, plain before the first (as in the note)
-  const plainFirst = (c: string) => `%   \\renewcommand{\\the${c}}{\\ifnum\\value{section}>0 \\thesection.\\fi\\arabic{${c}}}`;
-  if ((within || subFirst) && !head.length) head.push('% preamble:');
+  const plainFirst = (c: string) => `\\renewcommand{\\the${c}}{\\ifnum\\value{section}>0 \\thesection.\\fi\\arabic{${c}}}`;
   if (within) {
-    if (eqs) head.push('%   \\counterwithin*{equation}{section}', plainFirst('equation'));
-    if (shared) head.push(plainFirst('theorem'));
-    head.push(...own.map(plainFirst));
+    if (eqs) pre.push('\\counterwithin*{equation}{section}', plainFirst('equation'));
+    if (shared) pre.push(plainFirst('theorem'));
+    pre.push(...own.map(plainFirst));
   }
-  if (subFirst) head.push(plainFirst('subsection'));
-  if (names.size) head.push('% (drawings use tikzmark: compile twice)');
-  if (images) head.push(`% ${images} image(s): save them from the note as image1, image2, …`);
-  if (doc.ink?.length) head.push(`% ${doc.ink.length} drawing(s) on the note itself are not exported (diagrams are)`);
-  if (skipped) head.push(`% ${skipped} drawing(s) could not be exported (they span several paragraphs or overlap other drawings)`);
+  if (subFirst) pre.push(plainFirst('subsection'));
+  const notes: string[] = [];
+  if (names.size) notes.push('% (drawings use tikzmark: compile twice)');
+  if (images) notes.push(`% ${images} image(s): save them from the note as image1, image2, …`);
+  if (doc.ink?.length) notes.push(`% ${doc.ink.length} drawing(s) on the note itself are not exported (diagrams are)`);
+  if (skipped) notes.push(`% ${skipped} drawing(s) could not be exported (they span several paragraphs or overlap other drawings)`);
+  // a document of its own, to compile as it is (a .tex file); else what goes in one, with what
+  // its preamble needs in comments (copied, to paste into a document of your own)
+  if (whole) {
+    const cls = pre.some((l) => l.startsWith('\\documentclass')) ? [] : ['\\documentclass{article}'];
+    return [...cls, ...pre, ...notes, '', '\\begin{document}', '', ...out, '\\end{document}', ''].join('\n');
+  }
+  const head = [...(pre.length ? ['% preamble:', ...pre.map((l) => `%   ${l}`)] : []), ...notes];
   return [...head, ...(head.length ? [''] : []), ...out].join('\n');
 }
 
