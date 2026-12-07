@@ -355,3 +355,28 @@ test('the toolbar’s words show while they fit, and only its symbols when they 
     if (w <= 620) expect(words, `${w}px: the symbols only`).toBe(false);
   }
 });
+
+test('the toolbar’s \\ commands opens the palette, as \\ does (math’s in a formula), and again closes it', async ({ page }) => {
+  const cmd = button(page, 'commands');
+  await expect(cmd).toContainText('commands');
+  await cmd.click();
+  await expect(page.locator('.palette')).toBeVisible();
+  expect(await ed(page, (e) => e.palette?.ctx)).toBe('text');
+  await cmd.click();
+  await expect(page.locator('.palette')).toHaveCount(0);
+  await type(page, '$x');
+  await cmd.click();
+  expect(await ed(page, (e) => e.palette?.ctx)).toBe('math');
+});
+
+test('after a finger, the status bar tells of a finger held rather than a right-click', async ({ page }) => {
+  await type(page, 'hello');
+  const box = (await page.locator('.pane-note.active .page').boundingBox())!;
+  await page.locator('.pane-note.active .page').dispatchEvent('pointerdown', { pointerType: 'touch', clientX: box.x + 40, clientY: box.y + 20, isPrimary: true, button: 0 });
+  await page.locator('.pane-note.active .page').dispatchEvent('pointerup', { pointerType: 'touch', clientX: box.x + 40, clientY: box.y + 20, isPrimary: true, button: 0 });
+  await page.mouse.move(box.x + 60, box.y + 30);
+  await expect.poll(() => ed(page, (e) => e.pointer)).toBe('touch');
+  await ed(page, (e) => (e.input = 'mouse'));
+  await expect(page.locator('.status .keys')).toContainText('hold a finger still for the ring menu');
+  await expect(page.locator('.status .keys')).not.toContainText('right-click');
+});

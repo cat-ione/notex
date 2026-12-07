@@ -1,6 +1,7 @@
-// The desktop app's first start: the notes folder, a theme and the offer of a tour (stood in for
-// in the browser with ?onboarding, and the folder picker by the browser's private storage); the
-// tour, a step at a time; and resetting notex to as it was newly installed.
+// The desktop app's first start: the notes folder, a theme and the slides of the basics, each with
+// a small animation (stood in for in the browser with ?onboarding, and the folder picker by the
+// browser's private storage); \tour, the slides again; and resetting notex to as it was newly
+// installed.
 import { test, expect, open, type, text, ed, saved } from './helpers';
 import type { Page } from '@playwright/test';
 
@@ -12,52 +13,98 @@ async function fakeFolderPicker(page: Page) {
 }
 
 const dialog = (page: Page) => page.locator('[role=dialog][aria-label="welcome to notex"]');
-const card = (page: Page) => page.locator('aside.tour');
+const slides = (page: Page) => page.locator('[role=dialog][aria-label="the basics"]');
+const B = String.fromCharCode(92);
 
-test('the first start asks for the notes folder, then a theme, then offers the tour; it isn’t shown again', async ({ page }) => {
+async function reloaded(page: Page) {
+  await page.reload();
+  await page.waitForFunction(() => (window as any).__nx);
+  await page.waitForTimeout(500);
+}
+
+test('the first start asks for the notes folder, then a theme, then shows the basics; it isn’t shown again', async ({ page }) => {
   await fakeFolderPicker(page);
   await open(page, '&notesfolder&onboarding');
   await expect(dialog(page)).toBeVisible();
   await expect(dialog(page)).toContainText('Where should your notes go?');
+  await expect(dialog(page).locator('.dot')).toHaveCount(6);
   await dialog(page).getByRole('button', { name: 'choose a folder…' }).click();
   await expect(dialog(page)).toContainText('How should it look?');
   expect(await ed(page, (e) => e.files.savedWhere)).toContain('notes');
   await dialog(page).getByRole('radio', { name: /paper/ }).click();
   await expect.poll(() => ed(page, (e) => e.globalConfig.theme)).toBe('paper');
   await dialog(page).getByRole('button', { name: 'next' }).click();
-  await expect(dialog(page)).toContainText('press \\ or ctrl+k and type what you want');
-  await dialog(page).getByRole('button', { name: 'start writing' }).click();
+  await expect(dialog(page)).toContainText(`Press ${B} or ctrl+k and type what you want.`);
+  await dialog(page).getByRole('button', { name: 'skip' }).click();
   await expect(dialog(page)).toHaveCount(0);
-  await expect(card(page)).toHaveCount(0);
-  await page.reload();
-  await page.waitForFunction(() => (window as any).__nx);
-  await page.waitForTimeout(500);
+  await reloaded(page);
   await expect(dialog(page)).toHaveCount(0);
 });
 
-test('a first visit to the site offers a theme and the tour, without the folder; the tour talks of the one note and ends at the welcome note', async ({ page }) => {
+test('a first visit to the site shows a theme and the four slides, without the folder, and ends at the welcome note', async ({ page }) => {
   await open(page, '&onboarding', { welcome: true, oneNote: true });
   await expect(dialog(page)).toContainText('How should it look?');
-  await expect(dialog(page).locator('.dot')).toHaveCount(2);
+  await expect(dialog(page).locator('.dot')).toHaveCount(5);
   await dialog(page).getByRole('button', { name: 'next' }).click();
-  await dialog(page).getByRole('button', { name: 'take the tour' }).click();
-  await expect(card(page)).toContainText('The one thing to remember');
-  await expect.poll(() => text(page)).toBe('# Trying notex\n');
-  for (let i = 0; i < 4; i++) await card(page).getByRole('button', { name: 'skip' }).click();
-  await expect(card(page)).toContainText('Your note');
-  await expect(card(page)).toContainText('Ctrl+s downloads it');
-  // (typed in, so the tour's note has changes not downloaded: done replaces it all the same)
-  await type(page, 'scratch');
-  await card(page).getByRole('button', { name: 'next' }).click();
-  await expect(card(page)).toContainText('Done takes you back to the note you had');
-  await card(page).getByRole('button', { name: 'done' }).click();
-  await expect(card(page)).toHaveCount(0);
+  const titles = ['The one thing to remember', 'Draw on your notes', 'Pen and touch', 'Look at the bottom of the screen'];
+  const demos = ['palette', 'shapes', 'pen', 'hints'];
+  for (let i = 0; i < 4; i++) {
+    await expect(dialog(page).locator('h2')).toHaveText(titles[i]);
+    await expect(dialog(page).locator(`[data-demo=${demos[i]}]`)).toBeVisible();
+    if (i < 3) await dialog(page).getByRole('button', { name: 'next' }).click();
+  }
+  await expect(dialog(page)).toContainText('Next is the welcome note');
+  await dialog(page).getByRole('button', { name: 'start' }).click();
+  await expect(dialog(page)).toHaveCount(0);
   await expect.poll(() => text(page)).toContain('Welcome to notex');
   expect(await ed(page, (e) => e.file.name)).toBe('welcome');
-  await page.reload();
-  await page.waitForFunction(() => (window as any).__nx);
-  await page.waitForTimeout(500);
+  await reloaded(page);
   await expect(dialog(page)).toHaveCount(0);
+});
+
+test('each slide plays out what it says: the palette opens, “math” is typed, a formula comes', async ({ page }) => {
+  await open(page, '&onboarding', { oneNote: true });
+  await page.keyboard.press('Enter');
+  const demo = dialog(page).locator('[data-demo=palette]');
+  await expect(demo.locator('.pal')).toBeVisible({ timeout: 4000 });
+  await expect(demo.locator('.pal .opt.sel')).toContainText('math');
+  await expect(demo.locator('.f .katex')).toBeVisible({ timeout: 4000 });
+  await expect(demo.locator('.bar .mode')).toHaveText('MATH');
+  // (the status bar in it says what the real one says)
+  await expect(demo.locator('.bar .hint')).toContainText('/ fraction');
+  await page.keyboard.press('ArrowRight');
+  await expect(dialog(page).locator('[data-demo=shapes] path.arrow')).toBeAttached({ timeout: 6000 });
+});
+
+test('enter and → go on, ← goes back, and esc skips the rest (to the welcome note)', async ({ page }) => {
+  await open(page, '&onboarding', { oneNote: true });
+  await page.keyboard.press('Enter');
+  await expect(dialog(page).locator('h2')).toHaveText('The one thing to remember');
+  await page.keyboard.press('ArrowRight');
+  await expect(dialog(page).locator('h2')).toHaveText('Draw on your notes');
+  await page.keyboard.press('ArrowLeft');
+  await expect(dialog(page).locator('h2')).toHaveText('The one thing to remember');
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Enter');
+  await expect(dialog(page).locator('h2')).toHaveText('Pen and touch');
+  await page.keyboard.press('Escape');
+  await expect(dialog(page)).toHaveCount(0);
+  await expect.poll(() => text(page)).toContain('Welcome to notex');
+  // (keys go to the note again)
+  await page.keyboard.press('Control+End');
+  await type(page, 'hello');
+  await expect.poll(() => text(page)).toContain('hello');
+});
+
+test('on a touch screen the slides tell of taps: \\ commands in the toolbar, a finger held for the ring menu', async ({ page }) => {
+  await open(page, '&onboarding&touch', { oneNote: true });
+  await expect(dialog(page)).toContainText('⚙ in the toolbar');
+  await page.keyboard.press('Enter');
+  await expect(dialog(page)).toContainText(`Tap ${B} commands in the toolbar and type what you want.`);
+  await expect(dialog(page).locator('[data-demo=palette] .finger')).toBeVisible({ timeout: 4000 });
+  await page.keyboard.press('Enter');
+  await expect(dialog(page)).toContainText('Hold a finger still on the note for the ring menu');
+  await expect(dialog(page).locator('[data-demo=shapes] .ring .item')).toHaveCount(8, { timeout: 5000 });
 });
 
 /** A browser as a visitor's (not one the tests drive), so the first start shows without ?onboarding. */
@@ -70,11 +117,9 @@ test('a visitor’s first visit shows the setup unasked, and resetting notex sho
   await open(page, '', { oneNote: true });
   await expect(dialog(page)).toContainText('How should it look?');
   await page.keyboard.press('Escape');
-  await page.reload();
-  await page.waitForFunction(() => (window as any).__nx);
-  await page.waitForTimeout(500);
+  await reloaded(page);
   await expect(dialog(page)).toHaveCount(0);
-  await type(page, String.fromCharCode(92) + 'resetnotex');
+  await type(page, B + 'resetnotex');
   await page.keyboard.press('Enter');
   await expect(resetDialog(page)).toBeVisible();
   await page.keyboard.type('reset');
@@ -82,84 +127,33 @@ test('a visitor’s first visit shows the setup unasked, and resetting notex sho
   await expect(dialog(page)).toContainText('How should it look?');
 });
 
-test('esc skips the setup, and the first save asks for the folder as before', async ({ page }) => {
-  await open(page, '&notesfolder&onboarding');
-  await expect(dialog(page)).toBeVisible();
-  await page.keyboard.press('Escape');
-  await expect(dialog(page)).toHaveCount(0);
-  // (keys go to the note again)
-  await type(page, 'hello');
-  await expect.poll(() => text(page)).toBe('hello');
-});
-
-test('the tour starts with the palette, goes on as each thing is done, and ends', async ({ page }) => {
-  await open(page, '&onboarding');
-  await page.keyboard.press('Enter'); // the theme as it is
-  await dialog(page).getByRole('button', { name: 'take the tour' }).click();
-  await expect(card(page)).toContainText('The one thing to remember');
-  await expect.poll(() => text(page)).toBe('# Trying notex\n');
-  // 1: the palette, typed into
-  await page.keyboard.press('Control+k');
-  await type(page, 'math');
-  await expect(card(page)).toContainText('Run it with enter');
-  // 2: run (a formula starts)
-  await page.keyboard.press('Enter');
-  await expect(card(page)).toContainText('Math as you type');
-  // 3: written in, and left (an empty formula, or still in it, isn't done)
-  await page.waitForTimeout(300);
-  await expect(card(page)).toContainText('Math as you type');
-  await type(page, 'x^2');
-  await page.waitForTimeout(300);
-  await expect(card(page)).toContainText('Math as you type');
-  await page.keyboard.press('Escape');
-  await expect(card(page)).toContainText('Arrows and marks');
-  // 4: skipped; 5 and 6 by next
-  await card(page).getByRole('button', { name: 'skip' }).click();
-  await expect(card(page)).toContainText('Your notes');
-  await card(page).getByRole('button', { name: 'next' }).click();
-  await expect(card(page)).toContainText('That’s it');
-  await card(page).getByRole('button', { name: 'done' }).click();
-  await expect(card(page)).toHaveCount(0);
-});
-
-test('the tour’s card sits just below the caret’s line, and beside the palette while it’s open', async ({ page }) => {
-  await open(page);
-  await type(page, String.fromCharCode(92) + 'tour');
-  await page.keyboard.press('Enter');
-  await expect(card(page)).toContainText('The one thing to remember');
-  const box = async (sel: string) => (await page.locator(sel).first().boundingBox())!;
-  await expect
-    .poll(async () => {
-      const [c, k] = [await box('aside.tour'), await box('.pane-note.active .caret')];
-      return c.y >= k.y + k.height && c.y - (k.y + k.height) < 40 && Math.abs(c.x - k.x) < 60;
-    })
-    .toBe(true);
-  await page.keyboard.press('Control+k');
-  await expect
-    .poll(async () => {
-      const [c, p] = [await box('aside.tour'), await box('.pane-note.active .palette')];
-      const apart = c.x >= p.x + p.width || c.x + c.width <= p.x;
-      return apart && Math.abs(c.y - p.y) < 2;
-    })
-    .toBe(true);
-});
-
-test('\\tour starts the tour any time, and × ends it',async ({ page }) => {
-  await open(page);
-  await type(page, String.fromCharCode(92) + 'tour');
-  await page.keyboard.press('Enter');
-  await expect(card(page)).toContainText('The one thing to remember');
-  await card(page).getByRole('button', { name: 'end tour' }).click();
-  await expect(card(page)).toHaveCount(0);
-});
-
-test('in the web version, ending the tour early also brings back the welcome note', async ({ page }) => {
+test('a returning visitor’s own note stays where it is after the first start, and the last slide says how to find the welcome note', async ({ page }) => {
   await open(page, '', { oneNote: true });
-  await type(page, String.fromCharCode(92) + 'tour');
+  await type(page, 'my lecture');
+  await saved(page);
+  await page.goto(page.url() + '&onboarding');
+  await page.waitForFunction(() => (window as any).__nx);
+  await expect(dialog(page)).toBeVisible();
+  for (let i = 0; i < 4; i++) await page.keyboard.press('Enter');
+  await expect(dialog(page)).toContainText(`${B}welcome opens the welcome note`);
+  await dialog(page).getByRole('button', { name: 'done' }).click();
+  await expect(dialog(page)).toHaveCount(0);
+  await page.waitForTimeout(300);
+  expect(await text(page)).toBe('my lecture');
+});
+
+test('\\tour shows the slides again, without the setup, and leaves the note as it was', async ({ page }) => {
+  await open(page);
+  await type(page, 'keep me ');
+  await type(page, B + 'tour');
   await page.keyboard.press('Enter');
-  await expect(card(page)).toContainText('The one thing to remember');
-  await card(page).getByRole('button', { name: 'end tour' }).click();
-  await expect.poll(() => text(page)).toContain('Welcome to notex');
+  await expect(slides(page)).toBeVisible();
+  await expect(slides(page).locator('.dot')).toHaveCount(4);
+  await expect(slides(page).locator('h2')).toHaveText('The one thing to remember');
+  for (let i = 0; i < 3; i++) await slides(page).getByRole('button', { name: 'next' }).click();
+  await slides(page).getByRole('button', { name: 'done' }).click();
+  await expect(slides(page)).toHaveCount(0);
+  expect(await text(page)).toBe('keep me ');
 });
 
 test('resetting notex clears the settings and the notes kept, and the first start’s setup shows again', async ({ page }) => {

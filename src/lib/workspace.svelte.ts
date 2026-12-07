@@ -5,7 +5,7 @@
 
 import * as C from './config';
 import * as F from './files';
-import { oneNote, usesLibrary } from './vault.svelte';
+import { usesLibrary } from './vault.svelte';
 import type { UpdateOffer } from './updates';
 import { forgetPdf, keepPdf, loadPdf } from './pdfstore';
 import { loadNote, titleOf } from './library';
@@ -29,10 +29,8 @@ export class Workspace {
   /** The settings for all notes (what's saved in the config). */
   globalConfig = $state<C.Config>(C.DEFAULT_CONFIG);
   showHelp = $state(false);
-  /** The first start's setup (the notes folder, a theme, the offer of a tour), see onboarding.ts. */
-  onboarding = $state(false);
-  /** The tour's step while it's on (Tour.svelte), else null. */
-  tour = $state<number | null>(null);
+  /** The first start's setup and slides of the basics (`first`), or the slides alone (`tour`, \tour), see onboarding.ts. */
+  onboarding = $state<'first' | 'tour' | null>(null);
   /** A newer build of the desktop app, offered in a corner (UpdateNotice.svelte), see updates.ts. */
   update = $state<UpdateOffer | null>(null);
   /** Asking whether to reset notex (ResetDialog.svelte), see reset.ts. */
@@ -173,18 +171,18 @@ export class Workspace {
     this.ed.flash(msg);
   }
 
-  /** The tour, in a note of its own (\tour, or offered at the first start). */
-  async startTour() {
-    // (the web version holds one note: the one there comes back when the tour ends, see endTour)
-    if (oneNote()) await this.ed.files.setAside();
-    await this.ed.files.createNote({ text: '# Trying notex\n\n{{cursor}}' });
-    this.tour = 0;
+  /** The slides of the basics again (\tour). */
+  showTour() {
+    this.ed.closeMenus();
+    this.onboarding = 'tour';
   }
 
-  /** The tour over (done, or ended early). In the web version the note there before it comes back, or the welcome note for a new visitor (who had nothing of their own yet). */
-  async endTour() {
-    this.tour = null;
-    if (oneNote() && !(await this.ed.files.bringBack())) await this.ed.openWelcome({ ask: false });
+  /** The first start over: the welcome note, to look round in (already there for someone new; a
+   * note of your own, in the web version's one note, stays). */
+  async toWelcome() {
+    const ed = this.ed;
+    if (ed.file.name === 'welcome' || ed.dirty || !ed.files.isEmpty()) return;
+    await ed.openWelcome({ ask: false });
   }
 
   /** Every open note saved now (before the app restarts into an update). */

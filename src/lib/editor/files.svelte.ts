@@ -21,7 +21,7 @@ import type { Editor } from '../editor.svelte';
 const UNDOWNLOADED = 'notex.undownloaded';
 /** (localStorage) Set once the web version has told of the notes an older version kept. */
 const TOLD_OLD = 'notex.toldOld';
-/** (localStorage) The web version's note kept aside while the tour has its own (see setAside): its id, and whether it had changes not downloaded. */
+/** (localStorage) The web version's note an older tour kept aside while it had a note of its own (see bringBack): its id, and whether it had changes not downloaded. */
 const ASIDE = 'notex.tourAside';
 
 function aside(): { id: string; undownloaded: boolean } | null {
@@ -103,30 +103,13 @@ export class NoteFiles {
   }
   private saving: Promise<unknown> | undefined;
 
-  /** The web version's one note, replaced by the next one put in without asking (the tour's, which nobody downloads). */
+  /** The web version's one note, replaced by the next one put in without asking (an empty one, or the tour's, which nobody downloads). */
   replaceQuietly() {
     this.leaving = this.ed.file.id;
     this.undownloaded = false;
   }
 
-  /**
-   * The web version's one note, kept aside in the browser while the tour has a note of its own
-   * (it holds one note), to come back when the tour ends. Not the welcome note as it came: nothing
-   * of the user's, so the tour ends at a new one.
-   */
-  async setAside() {
-    await this.persist();
-    const id = this.ed.file.id;
-    if (!id || !(await L.getRow(id))) return;
-    try {
-      localStorage.setItem(ASIDE, JSON.stringify({ id, undownloaded: this.undownloaded }));
-    } catch {
-      return;
-    }
-    this.replaceQuietly();
-  }
-
-  /** The note kept aside for the tour, back in place of the tour's (false: none, and the note is as it was). */
+  /** The note an older version's tour kept aside, back in place of the tour's, if it was left mid-tour (false: none, and the note is as it was). */
   async bringBack(): Promise<boolean> {
     const a = aside();
     if (!a) return false;
@@ -280,7 +263,7 @@ export class NoteFiles {
   async initLibrary() {
     if (!usesLibrary()) return;
     try {
-      // (left mid-tour, by a reload: the tour's over, and the note kept aside for it comes back)
+      // (left mid-tour in an older version, by a reload: the note kept aside for it comes back)
       if (oneNote() && (await this.bringBack())) return;
       const row = this.ed.file.id ? await L.loadNote(this.ed.file.id) : null;
       if (row && this.fromKept) {
@@ -290,7 +273,7 @@ export class NoteFiles {
         this.ed.dirty = dirty;
       } else if (row) this.ed.file.folder = row.folder;
       // (not the welcome note, or an empty one, till they're edited: nothing of the user's yet)
-      else if (this.ed.dirty || (this.ed.file.name !== 'welcome' && !this.empty())) await this.keepInBrowser();
+      else if (this.ed.dirty || (this.ed.file.name !== 'welcome' && !this.isEmpty())) await this.keepInBrowser();
       // (the web version holds one note: those an older version kept, out of sight now, told of once)
       if (oneNote() && !localStorage.getItem(TOLD_OLD) && (await L.listNotes()).some((n) => n.id !== this.ed.file.id)) {
         localStorage.setItem(TOLD_OLD, '1');
@@ -300,7 +283,7 @@ export class NoteFiles {
   }
 
   /** Nothing written in the note: a line, empty. */
-  private empty() {
+  isEmpty() {
     const bs = this.ed.doc.blocks;
     return bs.length === 1 && !bs[0].items.length;
   }

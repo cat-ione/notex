@@ -277,9 +277,9 @@ test('in math, every math command is there to scroll to', async ({ page }) => {
 
 test('typing narrows the list as an autocomplete does, the letters typed marked', async ({ page }) => {
   await type(page, '\\in');
-  // (the best match first; others whose letters come in that order after it)
+  // (the best match first, ∈ typed whole; others whose letters come in that order after it)
   const first = page.locator('.palette .opt').first();
-  expect((await names(page)).slice(0, 3)).toContain('inlinecode');
+  expect((await names(page)).slice(0, 4)).toContain('inlinecode');
   expect(await first.locator('.hit').allInnerTexts()).toEqual(['in']);
   await type(page, 'c');
   // (inlinecode first; a name a typo away, indentmore, after it)
@@ -569,4 +569,74 @@ test('in the palette ctrl+c copies what is selected in what is typed, and ctrl+v
   await page.keyboard.press('Control+v');
   expect(await query(page)).toEqual(['pdfsave', 3, null]);
   expect(await text(page)).toBe('');
+});
+
+// ── finding a command as a newcomer would ──
+
+/** The palette opened from text, `q` typed: the names listed. */
+async function search(page: Page, q: string) {
+  await page.keyboard.press('Control+k');
+  await page.keyboard.type(q);
+  await page.waitForTimeout(150);
+  return names(page);
+}
+
+test('a math command typed in text is offered there, and starts a formula with it', async ({ page }) => {
+  expect((await search(page, 'frac'))[0]).toBe('frac');
+  await page.keyboard.press('Enter');
+  expect(await ed(page, (e) => e.mode)).toBe('math');
+  await type(page, '1');
+  await page.keyboard.press('Tab');
+  await type(page, '2');
+  await page.keyboard.press('Escape');
+  expect(await formulas(page)).toEqual(['\\frac{1}{2}']);
+});
+
+test('in text, integral and alpha find math’s commands; sum is ∑ rather than a near spelling', async ({ page }) => {
+  expect(await search(page, 'integral')).toContain('int');
+  await page.keyboard.press('Escape');
+  expect((await search(page, 'alpha'))[0]).toBe('alpha');
+  await page.keyboard.press('Escape');
+  const sum = await search(page, 'sum');
+  expect(sum[0]).toBe('sum');
+  expect(sum).not.toContain('number');
+});
+
+test('a word of what a command does comes before a near spelling: dark finds the theme, bullet a list, undo undoes', async ({ page }) => {
+  expect((await search(page, 'dark'))[0]).toBe('theme');
+  await page.keyboard.press('Escape');
+  expect((await search(page, 'bullet'))[0]).toBe('li');
+  await page.keyboard.press('Escape');
+  expect((await search(page, 'search'))[0]).toBe('find');
+  await page.keyboard.press('Escape');
+  expect((await search(page, 'font'))[0]).toBe('settings');
+  await page.keyboard.press('Escape');
+  await type(page, 'abc');
+  expect((await search(page, 'undo'))[0]).toBe('undo');
+  await page.keyboard.press('Enter');
+  await expect.poll(() => text(page)).toBe('');
+});
+
+test('space in text’s palette goes on with the words (new note), unless what’s typed is a command’s name', async ({ page }) => {
+  const found = await search(page, 'new note');
+  expect(found[0]).toBe('new');
+  await expect(page.locator('.palette .prompt')).toContainText('new note');
+  // (still open: space didn't run new)
+  expect(await ed(page, (e) => e.mode)).toBe('palette');
+  await page.keyboard.press('Escape');
+  expect(await search(page, 'dark mode')).toContain('theme');
+  await page.keyboard.press('Escape');
+  // a name typed whole: space runs it, as before
+  await search(page, 'bold');
+  await page.keyboard.press(' ');
+  expect(await ed(page, (e) => e.mode)).toBe('text');
+  await type(page, 'x');
+  await expect.poll(() => text(page)).toBe('**x**');
+});
+
+test('wordcount says how many words, formulas and drawings there are', async ({ page }) => {
+  await type(page, 'one two three ');
+  await search(page, 'word count');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.status .msg')).toHaveText('3 words, 0 formulas, 0 drawings');
 });

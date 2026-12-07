@@ -5,7 +5,7 @@
 
   const sections: [string, [string, string][]][] = [
     ['writing', [
-      ['$', 'inline math ($$ for display math)'], ['\\  or  ctrl+k', 'command palette (↑ ↓ choose; ← → home end, shift, ctrl and the mouse move and select in what you typed)'],
+      ['$', 'inline math ($$ for display math)'], ['\\  or  ctrl+k', 'command palette, also \\ commands in the toolbar (↑ ↓ choose; ← → home end, shift, ctrl and the mouse move and select in what you typed; words apart, like “new note”, find a command by what it does)'], ['\\frac  \\alpha …', 'in text, a math command starts a formula with it'],
       ['# ␣   ## ␣   - ␣', 'heading, subheading, bullet list'], ['1. ␣   tab  shift+tab', 'numbered list, indent / outdent (or two spaces before - or 1. for each level, as in markdown)'], ['a) ␣  (a) ␣  a. ␣  i. ␣  (i) ␣', 'lettered or Roman-numeral list; enter continues with b), (ii)'],
       ['ctrl+b  ctrl+i', 'bold, italic (or **bold**, *italic*)'], ['ctrl+shift+x  h', 'strikethrough, highlight (or ~~struck~~, ==highlighted==)'], ['x^2  a_n', 'converted to math automatically'],
       ['`code`  ctrl+e', 'inline code'], ['```py  enter', 'code block (the closing ``` is added for you)'],
@@ -51,7 +51,7 @@
       ['ctrl+shift+o', 'outline of headings and theorems; click one to go there'],
       ['file', 'the toolbar’s file menu: new note or folder, recent notes, open, save, import, note history, recently deleted'],
       ['ctrl+o', 'recent notes, the one opened last first; type to find any note by name, folder or what it says'],
-      ['\\tour', 'a short tour of the basics, a step at a time, in a note of its own (it starts with the palette: press \\ and type what you want)'],
+      ['\\tour', 'the basics again, a slide at a time: the palette (press \\ or ctrl+k and type what you want), drawing, the pen and the hints at the bottom'],
       ['\\resetnotex', 'reset notex to as it was newly installed: settings, the notes kept and their history, open PDFs (asked first; note files on disk stay; also in the settings, advanced)'],
       ['\\checkupdates', 'the desktop app: look for a newer build now (it looks by itself now and then, and asks before updating; “check for updates” in the settings turns that off)'],
       ['\\notesfolder', 'the desktop app: the folder on disk your notes are saved in, every note a file, in folders as in the explorer; what another program changes there shows up; pick another to move your notes there (also in the file menu)'],

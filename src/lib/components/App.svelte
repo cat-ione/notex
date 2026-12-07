@@ -22,7 +22,6 @@
   import PdfDialog from './PdfDialog.svelte';
   import NoteSetup from './NoteSetup.svelte';
   import Onboarding from './Onboarding.svelte';
-  import Tour from './Tour.svelte';
   import UpdateNotice from './UpdateNotice.svelte';
   import ResetDialog from './ResetDialog.svelte';
   import { needsOnboarding } from '$lib/onboarding';
@@ -143,7 +142,7 @@
     document.addEventListener('visibilitychange', away);
     offs.push(() => document.removeEventListener('visibilitychange', away));
     // (the first start, of the desktop app or on the site: its setup, once the settings are in, see onboarding.ts)
-    void ws.loadConfig().then(() => (ws.onboarding = needsOnboarding(isDesktop())));
+    void ws.loadConfig().then(() => (ws.onboarding = needsOnboarding(isDesktop()) ? 'first' : null));
     ws.ed.files.initLibrary();
     // the notes folder: read back, and looked at every little while (a note changed there by another program shows)
     void vault.load();
@@ -279,9 +278,6 @@
     <div class="veil"><span>saving PDF…</span></div>
   {/if}
 
-  {#if ws.tour !== null}
-    <Tour {ws} />
-  {/if}
   {#if ws.onboarding}
     <Onboarding {ws} />
   {/if}

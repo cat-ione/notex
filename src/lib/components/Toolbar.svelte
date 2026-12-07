@@ -51,6 +51,8 @@
   // (what the note turns off isn't offered: the pen without drawing on the note, draw without annotations)
   const NEEDS: Record<string, AllowKey> = { pen: 'drawing', draw: 'annotations' };
   const shown = $derived(insert.filter((b) => !NEEDS[b.id] || ed.config.allow[NEEDS[b.id]]));
+  // (every command: the palette, as \ and ctrl+k open it, there to be seen)
+  const commands: Button = { id: 'commands', glyph: '\\', label: 'commands', tip: 'every command: type what you want (or press \\)', keys: 'ctrl+k', run: () => ed.openCommands() };
   const right: Button[] = [
     { id: 'find', glyph: '/', label: 'find', tip: 'find', keys: 'ctrl+f', run: () => ed.finder.openFind() },
     { id: 'pdf', glyph: '⎙', label: 'pdf', tip: 'save as a PDF file', keys: 'ctrl+p', run: () => ed.paper.askPdf() },
@@ -90,7 +92,7 @@
 </script>
 
 {#snippet button(b: Button)}
-  {@const here = (b.id === 'table' && ed.menus.inTable) || (b.id === 'pen' && ed.sketch.on?.kind === 'free')}
+  {@const here = (b.id === 'table' && ed.menus.inTable) || (b.id === 'pen' && ed.sketch.on?.kind === 'free') || (b.id === 'commands' && ed.openByToolbar === 'commands')}
   <button class="b b-{b.id}" class:glyph={!b.label} class:here onmousedown={(e) => press(e, b)} onclick={(e) => e.preventDefault()} data-tip={here ? (b.id === 'pen' ? 'stop drawing on the note' : 'this table: rows, columns, alignment') : b.tip} data-tip-key={here ? (b.id === 'pen' ? 'esc' : 'right-click a cell') : b.keys} aria-label={here ? (b.id === 'pen' ? 'stop drawing' : 'this table') : b.tip}>
     <span class="g">{b.glyph}</span>{#if b.label}<span class="l">{b.label}</span>{/if}{#if here && b.id === 'table'}<span class="caret">▾</span>{/if}
   </button>
@@ -116,6 +118,7 @@
   <button class="b b-format" class:here={ed.openByToolbar === 'format'} onmousedown={(e) => press(e, { id: 'format', glyph: '', tip: '', run: (at) => ed.menus.openFormatMenu(at) })} onclick={(e) => e.preventDefault()} data-tip="bold, italic, alignment…" aria-label="format" aria-haspopup="menu">
     <span class="word">format</span>
   </button>
+  {@render button(commands)}
   <span class="sep"></span>
   {#each shown as b (b.id)}{@render button(b)}{/each}
   <span class="spacer"></span>

@@ -70,12 +70,14 @@ You can also [build it from source](#development).
 ### First steps
 
 The first time the desktop app opens, it asks where to keep your notes (a folder on your
-computer, so saving never has to ask later), lets you pick a theme, and offers a short tour.
-The first visit to the web version does the same, without the folder. The tour starts with the
-one thing worth remembering: when you don't know how to do something, press **`\`** or
-**Ctrl+K** and type what you want. `\tour` runs it again any time.
+computer, so saving never has to ask later) and lets you pick a theme. Then a few short slides,
+each with a small animation, show the basics: the command palette, drawing on your notes, the
+pen, and the hints at the bottom of the screen. The first visit to the web version does the
+same, without the folder. The one thing worth remembering: when you don't know how to do
+something, press **`\`** or **Ctrl+K** (or **`\` commands** in the toolbar) and type what you
+want. `\tour` shows the slides again any time.
 
-The app opens with a welcome note that walks through every feature. You can edit it freely and
+After the slides comes a welcome note that walks through every feature. You can edit it freely and
 bring it back at any time with `\welcome`.
 
 1. Press **Ctrl+N** to start a new note and type as you normally would.

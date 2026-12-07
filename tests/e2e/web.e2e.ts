@@ -119,37 +119,17 @@ test('ctrl+o opens a file from disk in place of the note', async ({ page }) => {
   await expect.poll(() => kept(page)).toEqual(['Groups']);
 });
 
-/** The tour started from the palette (\tour), with nothing asked on the way. */
-async function startTour(page: Page) {
-  page.on('dialog', (d) => {
-    throw new Error(`asked: ${d.message()}`);
-  });
-  await type(page, String.fromCharCode(92) + 'tour');
-  await page.keyboard.press('Enter');
-  await expect(page.locator('aside.tour')).toContainText('The one thing to remember');
+test('a note the tour of an older version kept aside comes back after a reload, still not downloaded', async ({ page }) => {
+  await type(page, 'my lecture');
+  await saved(page);
+  const id = await ed(page, (e) => e.file.id);
+  // (as that tour left it: this note kept aside, and a note of the tour's own in its place)
+  await page.evaluate((id) => localStorage.setItem('notex.tourAside', JSON.stringify({ id, undownloaded: true })), id);
+  await ed(page, (e) => (e.files.replaceQuietly(), e.files.createNote({ text: '# Trying notex\n\n{{cursor}}' })));
   await expect.poll(() => text(page)).toBe('# Trying notex\n');
-}
-
-test('the tour keeps the note aside and brings it back when it ends, still not downloaded; the tour’s note isn’t kept', async ({ page }) => {
-  await type(page, 'my lecture');
-  await saved(page);
-  await startTour(page);
-  await type(page, 'scratch');
-  await saved(page);
-  await page.locator('aside.tour').getByRole('button', { name: 'end tour' }).click();
-  await expect.poll(() => text(page)).toBe('my lecture');
-  expect(await ed(page, (e) => e.files.undownloaded)).toBe(true);
-  await expect.poll(() => kept(page)).toEqual(['my lecture']);
-});
-
-test('a reload mid-tour brings back the note kept aside', async ({ page }) => {
-  await type(page, 'my lecture');
-  await saved(page);
-  await startTour(page);
-  await type(page, 'scratch');
-  await saved(page);
   await page.reload();
   await page.waitForFunction(() => (window as any).__nx);
   await expect.poll(() => text(page)).toBe('my lecture');
-  await expect.poll(() => kept(page)).toEqual(['my lecture']);
+  expect(await ed(page, (e) => e.files.undownloaded)).toBe(true);
+  expect(await page.evaluate(() => localStorage.getItem('notex.tourAside'))).toBeNull();
 });

@@ -116,7 +116,7 @@ export type FindMatch = { b: number; s: number; e: number; math?: true; note?: I
 /** (`on`: a choice that's in effect, ticked in the menu) */
 export type DrawingAction = { name: string; desc: string; keys: string[]; run: (key?: string) => void; menu?: false; keyOnly?: true; more?: string; off?: boolean; on?: boolean; sep?: true };
 /** (`tex`: what a math command makes, typeset beside it) */
-export type PaletteItem = { name: string; desc: string; draw?: boolean; rule?: true; tex?: string };
+export type PaletteItem = { name: string; desc: string; draw?: boolean; rule?: true; tex?: string; math?: true };
 export type Spacer = { above?: number; below?: number };
 type Hint = { label: string; rect: Rect; act: () => void };
 /** An undo step: the document as it was, the caret then, and (`what`) what the step did, if it can't be seen. */
@@ -2839,7 +2839,7 @@ export class Editor {
   }
 
   /** The welcome note, as it comes (a new copy: one made your own is kept as it is); `ask`: false
-   * replaces the web version's one note without asking (the tour's, which nobody downloads). */
+   * replaces the web version's one note without asking (an empty one, at the end of the first start). */
   async openWelcome({ ask = true } = {}) {
     if (ask && !(await this.files.okToReplace())) return;
     if (!ask) this.files.replaceQuietly();
@@ -2848,9 +2848,19 @@ export class Editor {
     this.showHelp = false;
   }
 
+  /** The palette from the toolbar's button, as \ or ctrl+k opens it (math's, in a formula), with a touch screen's keyboard up to type in it. */
+  openCommands() {
+    if (this.mode !== 'text' && this.mode !== 'math') return;
+    this.commands.openPalette(this.mode);
+    this.keyboard?.();
+  }
+  /** Brings up a touch screen's keyboard for the page (set by the note's pane: see NotePane). */
+  keyboard: (() => void) | undefined;
+
   /** What's open over the page, by the toolbar button that opens it (null: nothing, or something else). */
-  get openByToolbar(): 'draw' | 'table' | 'files' | 'format' | 'image' | 'settings' | 'help' | 'notes' | null {
+  get openByToolbar(): 'commands' | 'draw' | 'table' | 'files' | 'format' | 'image' | 'settings' | 'help' | 'notes' | null {
     if (this.palette?.ctx === 'draw' && this.paletteAt) return 'draw';
+    if ((this.palette?.ctx === 'text' || this.palette?.ctx === 'math') && !this.paletteAt) return 'commands';
     if (this.menus.menu?.table) return 'table';
     if (this.menus.menu?.files) return 'files';
     if (this.menus.menu?.format) return 'format';

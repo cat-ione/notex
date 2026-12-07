@@ -4,7 +4,7 @@
 
 import { tick } from 'svelte';
 import { MARK_KINDS } from '../marks';
-import { rank } from '../match';
+import { matchAt, matchesWell, rank } from '../match';
 import * as U from '../usage';
 import { docToMarkdown } from '../mdfile';
 import { headingOf } from '../markdown';
@@ -93,10 +93,14 @@ export class Palette {
     // what fits where the caret is comes first (as typed, an exact name still wins)
     const near = this.nearCommands();
     // (by its description, and the words of its group: draw finds every drawing command)
-    const ranked = find(cmds.map((c) => c.name), (n) => {
+    const words = (n: string) => {
       const c = cmds.find((c) => c.name === n)!;
       return `${c.desc} ${c.tags ?? ''} ${TAGS[c.name] ?? ''} ${c.draw ? 'draw drawing shape' : ''}`;
-    });
+    };
+    // math's commands too, typed by name in text (frac, alpha, int: a formula starts with it)
+    const maths = this.mathInText(q, cmds);
+    // (and then text's only as typed, not by a near spelling: sum is ∑, not number)
+    const ranked = find(cmds.map((c) => c.name), words).filter((n) => !maths.length || matchesWell(n, q, words(n)));
     // (a short name typed whole: that command first, as an exact name would be)
     const shorts = q ? cmds.filter((c) => c.short?.includes(q.toLowerCase())).map((c) => c.name) : [];
     const found = [...shorts, ...ranked.filter((n) => !shorts.includes(n))];
@@ -105,13 +109,49 @@ export class Palette {
       : q
         ? [...found.filter((n) => n === q || shorts.includes(n)), ...found.filter((n) => n !== q && !shorts.includes(n) && near.names.includes(n)), ...found.filter((n) => n !== q && !shorts.includes(n) && !near.names.includes(n))]
         : [...order(near.names), ...found.filter((n) => !near.names.includes(n))];
-    return listed.map((n, i) => {
+    const items = listed.map((n, i) => {
       const c = cmds.find((c) => c.name === n)!;
       const item: PaletteItem = { name: c.name, desc: c.desc, draw: c.draw };
       // (a line under what fits)
       if (near && !q && i === near.names.length) item.rule = true;
       return item;
     });
+    // (a math command typed whole comes first, unless a text command has that name)
+    const exact = maths.findIndex((m) => m.name === q);
+    return exact >= 0 && !items.some((i) => i.name === q) ? [maths[exact], ...items, ...maths.filter((_, i) => i !== exact)] : [...items, ...maths];
+  }
+
+  /** The note's words, formulas and drawings, counted (as the status bar shows them). */
+  private sayCounts() {
+    const c = this.ed.counts();
+    const n = (k: number, one: string) => `${k} ${one}${k === 1 ? '' : 's'}`;
+    this.ed.flash(`${n(c.words, 'word')}, ${n(c.maths, 'formula')}, ${n(c.drawings, 'drawing')}`);
+  }
+
+  /**
+   * Whether `q` is a command's whole name in text's palette (or a math command's, or a box's short
+   * name), and no other text command's name goes on from it (new may be the start of “new note”).
+   */
+  private isCommandName(q: string): boolean {
+    const cmds = this.textCommands();
+    const whole = cmds.some((c) => c.name === q || c.short?.includes(q)) || this.ed.config.snippets.math[q] !== undefined || !!MATH_PALETTE[q];
+    return whole && !cmds.some((c) => c.name !== q && c.name.startsWith(q));
+  }
+
+  /** Math's commands that what's typed in text names (as a beginning, or whole inside, or by what it's called: integral finds int), to start a formula with. */
+  private mathInText(q: string, cmds: PaletteEntry[]): PaletteItem[] {
+    if (q.length < 2 || /\s/.test(q) || !this.ed.config.allow.typing) return [];
+    const user = this.ed.config.snippets.math;
+    const names = [...new Set([...Object.keys(user), ...Object.keys(MATH_PALETTE)])].filter((n) => !cmds.some((c) => c.name === n) && !SIZED.test(n));
+    const said = (n: string) => MATH_WORDS[n] ?? '';
+    const close = (n: string) => {
+      const hit = matchAt(n, q);
+      return (hit && hit.at(-1)! - hit[0] === hit.length - 1) || matchesWell('', q, said(n));
+    };
+    const use = (n: string) => (this.ed.config.rememberCommands ? U.score('math', n) : 0);
+    return rank(names.filter(close), q, use, said)
+      .slice(0, 8)
+      .map((n) => ({ name: n, desc: user[n] !== undefined ? user[n] : describeInserter(n), tex: user[n] !== undefined ? user[n].replace(/#/g, '\\square ') : inserterTex(n), math: true }));
   }
 
   /**
@@ -368,6 +408,11 @@ export class Palette {
       case 'Enter': case 'Tab': case ' ':
         // (what to refer to has spaces in its name: theorem 2)
         if (k === ' ' && (p.ctx === 'ref' || p.ctx === 'note' || p.ctx === 'cite' || p.ctx === 'folder')) break;
+        // (text's: words apart, “new note”, unless what's typed is a command's name, “bold ”)
+        if (k === ' ' && p.ctx === 'text' && !this.isCommandName(p.query)) {
+          if (p.query.trim() && !p.query.endsWith(' ')) break;
+          return true;
+        }
         this.acceptPalette(items[p.sel]);
         return true;
     }
@@ -512,6 +557,20 @@ export class Palette {
       else if (q) M.insertNode(item.root, this.ed.mc, sym('\\' + q));
       return;
     }
+    // a math command, from text (typed whole, or chosen): a formula, started with it
+    if (!this.textCommands().some((c) => c.name === q)) {
+      const user = this.ed.config.snippets.math;
+      const key = user[q] !== undefined || MATH_PALETTE[q] ? q : picked?.math ? picked.name : undefined;
+      if (key && this.ed.config.allow.typing) {
+        if (this.ed.config.rememberCommands) U.used('math', key);
+        this.ed.insertMath(false);
+        const item = this.ed.mathItem;
+        if (!item) return;
+        if (user[key] !== undefined) M.insertParsed(item.root, this.ed.mc, parseLatex(user[key]));
+        else M.applyInserter(item.root, this.ed.mc, MATH_PALETTE[key]);
+        return;
+      }
+    }
     const c = this.textCommands().find((c) => c.name === (this.textCommands().some((c) => c.name === q) ? q : name));
     // Drawing commands act on the selection, if any, and styles and kinds on it; everything else drops it.
     this.ed.cmdSel = this.ed.selection;
@@ -570,8 +629,8 @@ export class Palette {
       { name: 'h2', desc: 'heading 2', run: setKind('h2'), keep: true },
       { name: 'h3', desc: 'heading 3', run: setKind('h3'), keep: true },
       { name: 'p', desc: 'paragraph', run: setKind('p'), keep: true },
-      { name: 'li', desc: 'list item', run: setKind('li'), keep: true },
-      { name: 'ol', desc: 'numbered list item', run: setKind('ol'), keep: true },
+      { name: 'li', desc: 'list item', run: setKind('li'), keep: true, tags: 'bullet bullets dash list' },
+      { name: 'ol', desc: 'numbered list item', run: setKind('ol'), keep: true, tags: 'numbers ordered list' },
       { name: 'bold', desc: 'bold  ctrl+b', run: () => this.ed.toggleStyle('b'), keep: true },
       { name: 'italic', desc: 'italic  ctrl+i', run: () => this.ed.toggleStyle('i'), keep: true },
       { name: 'code', desc: 'code block  ```', run: setKind('code'), keep: true },
@@ -633,15 +692,19 @@ export class Palette {
       { name: 'foldall', desc: 'fold every section', run: () => this.ed.sections.foldAll(true) },
       { name: 'unfoldall', desc: 'unfold every section', run: () => this.ed.sections.foldAll(false) },
       { name: 'outline', desc: `${this.ed.sections.showOutline ? 'hide' : 'show'} the outline of headings and theorems  ctrl+shift+o`, run: () => this.ed.sections.toggleOutline() },
-      { name: 'replace', desc: 'find and replace  ctrl+h', run: () => this.ed.finder.openFind(true) },
+      { name: 'find', desc: 'find text and math in the note  ctrl+f', run: () => this.ed.finder.openFind(), tags: 'search look for' },
+      { name: 'replace', desc: 'find and replace  ctrl+h', run: () => this.ed.finder.openFind(true), tags: 'search' },
+      { name: 'undo', desc: 'undo the last change  ctrl+z', run: () => this.ed.undo(), tags: 'back revert' },
+      { name: 'redo', desc: 'redo what was undone  ctrl+y', run: () => this.ed.redo() },
+      { name: 'wordcount', desc: 'count the words, formulas and drawings in the note', run: () => this.sayCounts(), tags: 'words count statistics length how long' },
       { name: 'zoom', desc: `back to 100% (now ${Math.round(this.ed.zoom * 100)}%)  ctrl+0`, run: () => this.ed.setZoom(1) },
-      { name: 'theme', desc: `next theme (${this.ed.config.theme})`, run: () => this.ed.cycleTheme() },
+      { name: 'theme', desc: `next theme (${this.ed.config.theme})`, run: () => this.ed.cycleTheme(), tags: 'dark light mode colours colors look appearance' },
       { name: 'focus', desc: 'focus mode (hide the bars, fade other paragraphs)  ctrl+shift+f', run: () => this.ed.toggleFocus(), tags: 'zen distraction free hide bars' },
       { name: 'importbib', desc: 'read a .bib file into your sources, to cite with [@', run: () => void this.ed.cites.importBib(), tags: 'bibtex bibliography citation references zotero sources' },
       { name: 'references', desc: 'write out every source cited under References', run: () => this.ed.cites.fillReferences(), tags: 'bibliography citation sources cite' },
       { name: 'forgetsources', desc: 'forget the sources read from .bib files (notes keep theirs)', run: () => (sources.clear(), this.ed.flash('your sources are forgotten')), tags: 'bibtex bibliography citation clear' },
       { name: 'screenreader', desc: 'screen reader support (read the caret’s line, word or letter as you move)  alt+shift+z', run: () => this.ed.toggleScreenReader(), tags: 'accessibility blind speech nvda jaws voiceover narrator read aloud' },
-      { name: 'settings', desc: 'settings  ctrl+,', run: () => (this.ed.showSettings = true) },
+      { name: 'settings', desc: 'settings  ctrl+,', run: () => (this.ed.showSettings = true), tags: 'preferences options font fonts text size' },
       { name: 'toolbar', desc: `${this.ed.config.ui.toolbar ? 'hide' : 'show'} the toolbar`, run: () => this.ed.toggleBar('toolbar') },
       { name: 'statusbar', desc: `${this.ed.config.ui.statusBar ? 'hide' : 'show'} the status bar`, run: () => this.ed.toggleBar('statusBar') },
       { name: 'substitutions', desc: 'edit substitutions', run: () => ((this.ed.settingsView = 'subs'), (this.ed.showSettings = true)) },
@@ -665,7 +728,7 @@ export class Palette {
       ...(vault.canPick() ? [{ name: 'notesfolder', desc: vault.on ? `the notes folder: “${vault.name}” (pick another to move your notes there)` : 'pick a folder on disk to save your notes in', run: () => void this.ed.files.chooseFolder(), tags: 'folder vault disk save root files' }] : []),
       ...(vault.canPick() ? [{ name: 'importobsidian', desc: 'import an Obsidian vault: every note in it, its folders and pictures', run: () => void this.ed.files.importObsidian(), tags: 'obsidian vault import markdown md folder' }] : []),
       // (the web version's one note: the notes kept by older versions can still be exported)
-      ...(oneNote() ? [{ name: 'exportnotes', desc: 'export every note kept in this browser to one zip file', run: () => void this.ed.files.exportNotes(), tags: 'backup zip download save all' }] : []),
+      ...(oneNote() ? [{ name: 'exportnotes', desc: 'save this note and any an older version kept in this browser to one zip file', run: () => void this.ed.files.exportNotes(), tags: 'backup zip download save all' }] : []),
       ...(!keepsNotes()
         ? []
         : [
@@ -680,9 +743,9 @@ export class Palette {
             { name: 'save', desc: 'save  ctrl+s', run: () => this.ed.files.saveNote() },
             { name: 'saveas', desc: 'save as…  ctrl+shift+s', run: () => this.ed.files.saveNoteAs() },
           ]
-        : [{ name: 'save', desc: 'download the note as a .ntx file  ctrl+s', run: () => this.ed.files.saveNote(), tags: 'download export file' }]),
+        : [{ name: 'save', desc: 'download the note as a .ntx file  ctrl+s', run: () => this.ed.files.saveNote(), tags: 'download export file share' }]),
       { name: 'welcome', desc: 'open the welcome note', run: () => this.ed.openWelcome() },
-      { name: 'tour', desc: 'a tour of the basics, a step at a time, in a note of its own', run: () => void this.ed.ws.startTour(), tags: 'tutorial help learn start basics' },
+      { name: 'tour', desc: 'the basics again: the palette, drawing, the pen and the hints', run: () => this.ed.ws.showTour(), tags: 'tutorial help learn start basics' },
       { name: 'resetnotex', desc: 'reset notex to as it was newly installed (asked first; note files on disk stay)', run: () => askReset(this.ed.ws), tags: 'reset clear cache data fresh install start over' },
       ...(canUpdate() ? [{ name: 'checkupdates', desc: `look for a newer ${CHANNEL} build of notex now`, run: () => void checkForUpdate(this.ed.ws, false), tags: 'update upgrade version new' }] : []),
       { name: 'loadpdf', desc: 'insert PDF pages to write on, like lecture slides', run: () => void this.ed.files.insertSlides(), tags: 'open import pages slides lecture', needs: 'pdfpages' },

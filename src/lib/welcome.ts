@@ -2,7 +2,7 @@
 // then each area in turn, as a note to play with.
 
 import { withMarkdown } from './format';
-import { isDesktop } from './files';
+import { inBrowserTab, isDesktop } from './files';
 import { parseLatex } from './math/parse';
 import { boxShape, inkShape, lineShape, type Shape } from './sketch/shapes';
 import { block, chars, math, uid, type Arrow, type Block, type BlockKind, type BoxKind, type Doc, type Id, type Item, type Mark, type MarkKind, type MathItem, type MNode, type MRow } from './model';
@@ -47,6 +47,8 @@ const arrow = (from: Id[], to: Id[], o: Partial<Arrow> = {}): Arrow => ({ id: ui
 const mark = (kind: MarkKind, at: Id[], o: Partial<Mark> = {}): Mark => ({ id: uid(), kind, at, dash: false, label: '', ...o });
 
 export function welcomeDoc(): Doc {
+  // (a browser's tab keeps ctrl+n for a new window: alt+n there)
+  const newKey = inBrowserTab() ? 'Alt+N' : 'Ctrl+N';
   const arrows: Arrow[] = [];
   const marks: Mark[] = [];
 
@@ -177,9 +179,9 @@ export function welcomeDoc(): Doc {
       intro,
 
       P('The basics', 'h2'),
-      P('Just start typing. Notes are saved automatically, and Ctrl+N starts a new one.', 'li'),
+      P(`Just start typing. Notes are saved automatically, and ${newKey} starts a new one.`, 'li'),
       P('Type $ to start a formula, or $$ for one on its own line. Press Esc to go back to text.', 'li'),
-      P('Press \\ or Ctrl+K to open the command palette and search every command. When you don’t know how to do something, type what you want there. \\tour shows the basics a step at a time.', 'li'),
+      P('Press \\ or Ctrl+K to open the command palette and search every command. When you don’t know how to do something, type what you want there, or use \\ commands in the toolbar. \\tour shows the basics again.', 'li'),
       ...(isDesktop() ? [P('Press Ctrl+Shift+E to see your notes and folders, and Ctrl+O to find a note by name.', 'li')] : []),
 
       P('Annotate your math', 'h2'),
@@ -205,7 +207,7 @@ export function welcomeDoc(): Doc {
       T(['`\\aligned` lines up equations in columns, and `\\array` lets you set the alignment of each column with \\alignleft, \\aligncenter or \\alignright: ', M('\\begin{array}{lcr}\\max & x+y & \\\\ \\text{s.t.} & x\\le 1 & \\forall x\\end{array}')], 'li'),
       P('You can also search for symbols by meaning. \\union finds ∪ and \\integral finds ∫.', 'li'),
       P('Space or Tab moves to the next slot. Brackets close automatically, typing ( before an unmatched ) pairs them, and Backspace or Delete removes one bracket at a time.', 'li'),
-      P('In ordinary text, x^2 or a_n becomes math automatically, without typing $.', 'li'),
+      P('In ordinary text, x^2 or a_n becomes math automatically, without typing $. A math command typed in text, such as \\frac or \\alpha, starts a formula with it.', 'li'),
 
       P('Formatting', 'h2'),
       P('Markdown works as you type, much like in Obsidian. Use **bold**, *italic* and `code`, or Ctrl+B, Ctrl+I and Ctrl+E. The markers hide when the cursor moves away and come back when it returns.'),
@@ -266,7 +268,7 @@ export function welcomeDoc(): Doc {
       P('Alt+↑ and Alt+↓ move a paragraph up or down.', 'li'),
       P('Ctrl+D opens the draw menu. Paste or drop an image to add it to the note. The toolbar’s image menu also takes an image’s link, or puts a small image in the line of text, and typing ![caption](address) does the same. With the caret on an image, the format menu places it or makes the text wrap round it.', 'li'),
       P('Ctrl+\\ opens another note in a new pane, and \\pdfpane opens a PDF, such as a problem set, beside your notes. You can also drag a note from the explorer to either side of a pane. Ctrl+Shift+\\ opens the same note in a second pane, and Ctrl+Alt+← and → switch between panes.', 'li'),
-      P('Ctrl+N asks what kind of note to start: lecture notes, a problem set, an essay, a report, a cheat sheet, a whiteboard and more, or a preset of your own. Change anything before you press Enter, such as the paper, the header or whether you can type in it. Essays, papers and reports start without the notebook tools (drawing, annotations, note links, checklists, PDF slides), so the palette and toolbar only offer what writing one needs. Page setup turns any of them back on.', 'li'),
+      P(`${newKey} asks what kind of note to start: lecture notes, a problem set, an essay, a report, a cheat sheet, a whiteboard and more, or a preset of your own. Change anything before you press Enter, such as the paper, the header or whether you can type in it. Essays, papers and reports start without the notebook tools (drawing, annotations, note links, checklists, PDF slides), so the palette and toolbar only offer what writing one needs. Page setup turns any of them back on.`, 'li'),
       P('\\pagesetup lays this note out on pages (A4, Letter and more), shown separately or as one continuous page, with margins, a header and footer, page numbers and columns, or makes it an infinite canvas to draw on in every direction. \\copyas makes a copy set up another way. A line with just [toc] lists the headings after it.', 'li'),
       P('\\newlecture and \\newproblemset start a note from a template with today’s date filled in, and \\savetemplate saves the current note as a template.', 'li'),
       P('\\history shows past versions of this note, saved every few minutes, and lets you restore one.', 'li'),

@@ -29,6 +29,7 @@
   import { listLabels } from '$lib/numbering';
   import { highlight, preload, whenReady, type Tk } from '$lib/highlight';
   import { cellSpans, findTables } from '$lib/tables';
+  import { touchFirst } from '$lib/onboarding';
 
   // One pane's note (see App.svelte for the window round the panes): its page, what's drawn on
   // it and its menus. The pointer's gestures that start in it are its own; keys come from the
@@ -94,6 +95,14 @@
     // (just under the caret: the keyboard and the browser think that's where typing goes)
     if (a !== sink) (resetSink(), sink.focus({ preventScroll: true }));
   }
+  // (the toolbar's \ commands, on a touch screen: the keyboard, to type in the palette)
+  $effect(() => {
+    ed.keyboard = () => {
+      if (!sink || (ed.pointer === 'mouse' && !touchFirst())) return;
+      resetSink();
+      sink.focus({ preventScroll: true });
+    };
+  });
   // drawing, a panel open: the keyboard goes
   $effect(() => {
     if (!wantKeys() && document.activeElement === sink) sink?.blur();
