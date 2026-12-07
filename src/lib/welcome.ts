@@ -209,7 +209,7 @@ export function welcomeDoc(): Doc {
       T(['`\\cd` draws a commutative diagram. Type the objects with & between them, and in the cells between, the label of each arrow across or down (leave one empty for an arrow without a label, or start it with another arrow, such as <-): ', M('\\begin{array}{ccc}A & \\xrightarrow{\\;f\\;} & B \\\\ \\Big\\downarrow\\rlap{$\\scriptstyle g$} & & \\Big\\downarrow\\rlap{$\\scriptstyle h$} \\\\ C & \\xrightarrow{\\;k\\;} & D\\end{array}', true)], 'li'),
       P('You can also search for symbols by meaning. \\union finds ∪ and \\integral finds ∫.', 'li'),
       P('Space or Tab moves to the next slot. Brackets close automatically, typing ( before an unmatched ) pairs them, and Backspace or Delete removes one bracket at a time.', 'li'),
-      P('In ordinary text, x^2 or a_n becomes math automatically, without typing $. A math command typed in text, such as \\frac or \\alpha, starts a formula with it.', 'li'),
+      P('In ordinary text, x^2 or a_n becomes math automatically, without typing $, along with the math around it: f(x) = x^2 + 1 is one formula. A math command typed in text, such as \\frac or \\alpha, starts a formula with it.', 'li'),
 
       P('Formatting', 'h2'),
       P('Markdown works as you type, much like in Obsidian. Use **bold**, *italic* and `code`, or Ctrl+B, Ctrl+I and Ctrl+E. The markers hide when the cursor moves away and come back when it returns.'),

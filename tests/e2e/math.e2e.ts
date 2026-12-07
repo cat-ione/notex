@@ -94,6 +94,26 @@ test('x^2 typed in a sentence becomes math by itself', async ({ page }) => {
   expect(await text(page)).toBe('the term $a_{n}$ vanishes');
 });
 
+test('x^2 typed in a sentence takes in the math around it: f(x) = x^2 + 1 is one formula', async ({ page }) => {
+  await type(page, 'so f(x) = x^2 + 1 for all x');
+  expect(await text(page)).toBe('so $f(x)=x^{2}+1$ for all x');
+  // a bracket's group before the ^, and an operator after the space carries the formula on
+  await page.keyboard.press('Enter');
+  await type(page, 'then (a+b)^2 >= 0, as said');
+  expect((await text(page)).split('\n')[1]).toBe(String.raw`then $(a+b)^{2}\ge 0$, as said`);
+  // (prose before stays prose: a comma, everyday words)
+  await page.keyboard.press('Enter');
+  await type(page, 'for all x, the term in y^2 is');
+  expect((await text(page)).split('\n')[2]).toBe('for all x, the term in $y^{2}$ is');
+});
+
+test('backspace right after an operator carries the auto-math formula on leaves the operator in the text', async ({ page }) => {
+  await type(page, 'we get x^2 -');
+  await page.keyboard.press('Backspace');
+  await type(page, ' which is less');
+  expect(await text(page)).toBe('we get $x^{2}$ - which is less');
+});
+
 test('the formula renders without errors, with its caret while editing', async ({ page }) => {
   await type(page, '$');
   await type(page, '\\sqrt x');

@@ -31,6 +31,7 @@ import { inkRects, measure, relTo, union, type Rect } from './geom';
 import * as M from './math/edit';
 import { CMDS, MATH_PALETTE, MATRICES } from './math/defs';
 import { definitions } from './math/definitions';
+import { MATH_OF, TEXT_OPS, mathStart } from './math/automath';
 import { toLatex, type MCursor, type MSelRange, type Step } from './math/latex';
 import { Sketcher, type Target, type Tool } from './sketch/sketcher.svelte';
 import type { Workspace } from './workspace.svelte';
@@ -1926,6 +1927,7 @@ export class Editor {
       this.commands.openNotes(false);
       return true;
     }
+    if (this.islandLeft && k.length === 1 && TEXT_OPS.test(k) && !this.selection && !this.literal && this.rejoinIsland(k)) return true;
     if (k.length === 1 && this.pairKey(k)) return true;
     if ((k === '^' || k === '_') && !this.selection && this.config.typing.autoMath && !this.literal && this.autoMath(k)) return true;
     if (k.length === 1) {
@@ -2187,27 +2189,44 @@ export class Editor {
 
   /** A formula made by auto-math: space (, ; :) at its end goes straight back to text. */
   island: Id | null = null;
+  /** The formula auto-math made that a space just left, and at which key: an operator next goes back into it. */
+  private islandLeft: { id: Id; key: number } | null = null;
+
+  /** Leaving the auto-math formula by a space: an operator typed next carries it on (x^2 + 1). */
+  leftIsland(id: Id) {
+    this.islandLeft = { id, key: this.keys };
+  }
 
   /**
    * Auto-math: `^` / `_` typed right after a word in text (`x^2`, `a_n`, having forgotten
-   * the `$`) turns the word into a formula and carries on in it. One undo step.
+   * the `$`) turns the word into a formula and carries on in it, with the math before it
+   * (`f(x) = x^2`, not `f(x) = ` left in the text font); after a bracket, the bracket's
+   * group (`(x+1)^2`). One undo step.
    */
   private autoMath(k: '^' | '_'): boolean {
     const items = this.blk.items;
+    // (anything not a character, or not one UTF-16 unit, as a stand-in that's never math)
+    const text = items.map((i) => (i.t === 'c' && i.ch.length === 1 ? i.ch : '￼')).join('');
     let s = this.o;
-    while (s > 0 && items[s - 1].t === 'c' && /[A-Za-z0-9]/.test((items[s - 1] as Char).ch)) s--;
-    if (s === this.o) return false;
-    // a word of its own (not the tail of something like `e.g` or a URL)...
-    const before = items[s - 1];
-    if (before && !(before.t === 'c' && /[\s([{"'“‘]/.test(before.ch))) return false;
-    // ...that looks like math: x, ab, 10, x1, pi, theta (not snake_case or a file_name)
-    const w = items.slice(s, this.o).map((i) => (i as Char).ch).join('');
-    if (!(w.length <= 2 || /^\d+$/.test(w) || /^[A-Za-z]\d+$/.test(w) || /^[A-Za-z]+$/.test(w) && M.isSubstitution(w))) return false;
+    while (s > 0 && /[A-Za-z0-9]/.test(text[s - 1])) s--;
+    if (s === this.o) {
+      if (text[s - 1] !== ')') return false;
+      s = mathStart(text, s, M.isSubstitution, true);
+      if (s === this.o) return false;
+    } else {
+      // a word of its own (not the tail of something like `e.g` or a URL)...
+      const before = items[s - 1];
+      if (before && !(before.t === 'c' && /[\s([{"'“‘]/.test(before.ch))) return false;
+      // ...that looks like math: x, ab, 10, x1, pi, theta (not snake_case or a file_name)
+      const w = text.slice(s, this.o);
+      if (!(w.length <= 2 || /^\d+$/.test(w) || /^[A-Za-z]\d+$/.test(w) || /^[A-Za-z]+$/.test(w) && M.isSubstitution(w))) return false;
+      s = mathStart(text, s, M.isSubstitution);
+    }
     this.checkpoint();
     const back = this.lineNow(k);
     const m = math([], false);
     const cur: MCursor = { path: [], off: 0 };
-    for (const it of items.slice(s, this.o)) M.typeChar(m.root, cur, (it as Char).ch);
+    for (const c of text.slice(s, this.o)) this.typeAsMath(m.root, cur, c);
     M.typeChar(m.root, cur, k);
     items.splice(s, this.o - s, m);
     this.o = s;
@@ -2215,6 +2234,38 @@ export class Editor {
     this.mc = cur;
     this.setMode('math');
     this.island = m.id;
+    this.substituted(back);
+    return true;
+  }
+
+  /** A character of text typed into a formula: a space as one, → ≤ ≠ as their symbols. */
+  private typeAsMath(root: MRow, cur: MCursor, c: string) {
+    if (c === ' ') M.space(root, cur);
+    else if (MATH_OF[c]) M.insertNode(root, cur, sym(MATH_OF[c]));
+    else M.typeChar(root, cur, c);
+  }
+
+  /**
+   * An operator typed after the formula auto-math made and the space that left it: back into
+   * the formula, so `x^2 + 1` is all math. Backspace right after leaves it in the text.
+   */
+  private rejoinIsland(k: string): boolean {
+    const left = this.islandLeft;
+    this.islandLeft = null;
+    const items = this.blk.items, f = items[this.o - 2], sp = items[this.o - 1];
+    if (!left || this.keys - left.key > 1 || f?.t !== 'm' || f.id !== left.id || sp?.t !== 'c' || sp.ch !== ' ') return false;
+    this.checkpoint();
+    const back = this.lineNow(k);
+    // (a copy carries on, the same formula to what's drawn on it: Backspace puts back the one before)
+    const g = structuredClone($state.snapshot(f)) as MathItem;
+    const cur: MCursor = { path: [], off: g.root.length };
+    this.typeAsMath(g.root, cur, k);
+    items.splice(this.o - 2, 2, g);
+    this.o -= 2;
+    this.anchor = null;
+    this.mc = cur;
+    this.setMode('math');
+    this.island = g.id;
     this.substituted(back);
     return true;
   }

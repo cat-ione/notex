@@ -8,6 +8,7 @@ import { CMDS, GREEK_LEADER, OPENERS, SUB_GROUPS } from '../math/defs';
 import * as M from '../math/edit';
 import { type MathItem, type MCmd, type MRow, cmd, sym } from '../model';
 import { definitions } from '../math/definitions';
+import { endsInOperator } from '../math/automath';
 import type { Defs } from '../math/read';
 import { type MCursor, toLatex } from '../math/latex';
 
@@ -60,8 +61,11 @@ export class MathTyping {
     if (this.ed.island === item.id && /^[ ,;:.!?]$/.test(k) && !this.ed.mathSelRange) {
       // (out of a script it doesn't continue first: `x^2.` but `x^1.5`)
       M.settleAuto(root, cur, k);
-      if (!cur.path.length) {
+      // (a space after an operator is the formula's own: `x^2 + 1` goes on to the 1)
+      if (!cur.path.length && !(k === ' ' && endsInOperator(root, cur.off))) {
         this.ed.exitMath(true);
+        // (and an operator after the space carries the formula on: see rejoinIsland)
+        if (k === ' ') this.ed.leftIsland(item.id);
         return this.ed.textKey(k);
       }
     }

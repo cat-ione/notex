@@ -125,7 +125,7 @@
     { note: { key: 'cites', cat: 'page', tip: 'Citations shown as numbers, [1], or by author and year, (Rudin 1976).', step: (v) => (v === 'numbers' ? 'author-year' : 'numbers') } },
     { note: { key: 'latexClass', cat: 'page', tip: 'The LaTeX document class the note is exported with: article, report (chapters), amsart, IEEEtran (two columns) or acmart.', step: (v, d) => cycle(LATEX_CLASSES, v, d) } },
     // typing
-    { note: toggle('typing.autoMath', 'typing', 'Typing ^ or _ right after a word in text, like x^2 or a_n, turns it into math without typing $ first.') },
+    { note: toggle('typing.autoMath', 'typing', 'Typing ^ or _ right after a word in text, like x^2 or a_n, turns it into math without typing $ first, along with the math around it, as in f(x) = x^2 + 1.') },
     { note: toggle('typing.pairBrackets', 'typing', 'Typing ( [ { or " adds the closing one after the caret. Typing the closing one steps over it, and Backspace between an empty pair removes both. With text selected, the brackets go around it.') },
     { note: toggle('typing.pairMarkdown', 'typing', 'Typing ` adds the closing backtick, and enter after ```py adds the closing ``` of the code block. Typing *, _, ` or ~ with text selected puts the marker on both sides of it, so selecting a word and typing ** makes it bold.') },
     { note: toggle('typing.listShortcuts', 'typing', 'On: typing - , 1. , a) , [ ]  or >  and a space at the start of a line makes a bullet, a numbered item, a box to tick or a quote. Off: they stay as typed (\\theorem and the other commands still work).') },
