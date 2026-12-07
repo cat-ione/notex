@@ -487,6 +487,8 @@ test('a new note from a template: \\newlecture puts today’s date in, and the c
   await fresh(page);
   await type(page, String.raw`\newlecture`);
   await page.keyboard.press('Enter');
+  // (the new note in, before typing in it)
+  await expect.poll(() => text(page)).toContain('#lecture');
   await type(page, 'Groups');
   const today = await page.evaluate(() => new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }));
   await expect.poll(() => text(page)).toBe(`# Groups\n${today} · #lecture\n## Summary`);
