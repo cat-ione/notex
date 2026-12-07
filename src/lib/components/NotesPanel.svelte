@@ -8,7 +8,8 @@
   import { onMount, tick } from 'svelte';
   import { fly } from 'svelte/transition';
   import { cubicOut } from 'svelte/easing';
-  import type { Editor } from '$lib/editor.svelte';
+  import { keyName, type Editor } from '$lib/editor.svelte';
+  import { resolve } from '$lib/keymap';
   import { deletedNotes, keptForGood, listNotes, searchNotes, shownName, titleOf, type NoteMeta } from '$lib/library';
   import { readRecent } from '$lib/recent';
   import { vault } from '$lib/vault.svelte';
@@ -140,8 +141,8 @@
         break;
       }
       default:
-        if ((e.ctrlKey || e.metaKey) !== e.altKey && e.key.toLowerCase() === 'n') (close(), ed.files.newNote());
-        else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'o') close();
+        if (['C-n', 'A-n'].includes(resolve(keyName(e) ?? '', 'other', ed.globalConfig.keys.bound) ?? '')) (close(), ed.files.newNote());
+        else if (resolve(keyName(e) ?? '', 'other', ed.globalConfig.keys.bound) === 'C-o') close();
         else return;
     }
     e.preventDefault();

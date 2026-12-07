@@ -32,6 +32,7 @@ import * as M from './math/edit';
 import { CMDS, MATH_PALETTE, MATRICES } from './math/defs';
 import { definitions } from './math/definitions';
 import { MATH_OF, TEXT_OPS, mathStart } from './math/automath';
+import { label, relabel, resolve, type KeyCtx, type Said } from './keymap';
 import { toLatex, type MCursor, type MSelRange, type Step } from './math/latex';
 import { Sketcher, type Target, type Tool } from './sketch/sketcher.svelte';
 import type { Workspace } from './workspace.svelte';
@@ -496,6 +497,21 @@ export class Editor {
   // ── what all panes share: kept by the workspace (see workspace.svelte.ts) ──
 
   get globalConfig() { return this.ws.globalConfig; }
+  /** Where the keys are now, for the keys you set (keymap.ts): the text, a formula, drawing, a drawing selected. */
+  get keyCtx(): KeyCtx {
+    switch (this.mode) {
+      case 'text': case 'math': case 'sketch': case 'style': return this.mode;
+      default: return 'other';
+    }
+  }
+  /** One of the app's own keys as it's shown now: the key you set for its action, if you did. */
+  keyShown(k: string, ctx: KeyCtx = this.keyCtx): string {
+    return label(k, ctx, this.globalConfig.keys.bound);
+  }
+  /** Text naming the app's own keys (a hint, a tooltip, the help), said with yours (see relabel). */
+  keysSaid(text: string, ctx: KeyCtx | 'all' = this.keyCtx, as: Said = 'prose'): string {
+    return relabel(text, ctx, this.globalConfig.keys.bound, this.globalConfig.keys.drag, as);
+  }
   set globalConfig(c: C.Config) { this.ws.globalConfig = c; }
   get showHelp() { return this.ws.showHelp; }
   set showHelp(v: boolean) { this.ws.showHelp = v; }
@@ -1435,8 +1451,11 @@ export class Editor {
     // (a button reached with tab: enter and space press it, as anywhere else; one just clicked
     // keeps the focus too, but typing after a click goes on into the note: see App's focusin)
     if (e.target instanceof HTMLButtonElement && !e.target.dataset.clicked && (e.key === 'Enter' || e.key === ' ')) return;
-    const k = keyName(e);
-    if (!k) return;
+    const pressed = keyName(e);
+    if (!pressed || this.ws.capturingKey) return;
+    // (a key you set for an action, as the key the action has here: see keymap.ts)
+    const k = resolve(pressed, this.keyCtx, this.globalConfig.keys.bound);
+    if (k === null) return e.preventDefault();
     this.keys++;
     // Let the browser fire copy/cut/paste events; those are handled separately.
     if (/^C-[cxv]$/.test(k)) return;
@@ -1537,7 +1556,7 @@ export class Editor {
       return;
     }
     // (alt+shift+z: ctrl+alt is AltGr, which types letters on many keyboards; a Mac's alt types one too)
-    if (k === 'A-S-z' || (e.altKey && e.shiftKey && !e.ctrlKey && e.code === 'KeyZ')) {
+    if (k === 'A-S-z' || (e.altKey && e.shiftKey && !e.ctrlKey && e.code === 'KeyZ' && !this.globalConfig.keys.bound.screenreader)) {
       e.preventDefault();
       this.toggleScreenReader();
       return;
@@ -3059,14 +3078,8 @@ export function findNode(row: MRow, id: Id, path: Step[] = []): { path: Step[]; 
 }
 export const round = (n: number) => Math.round(n * 100) / 100;
 
-/** A key as the help shows it: `S-F10` → `shift+f10`, `Delete` → `del`. */
-export function keyLabel(k: string): string {
-  const mods: Record<string, string> = { C: 'ctrl', S: 'shift', A: 'alt' };
-  const parts = k.split('-');
-  const key = parts.pop()!;
-  const names: Record<string, string> = { Delete: 'del', Backspace: 'bksp', Escape: 'esc', Up: '↑', Down: '↓', Left: '←', Right: '→', ContextMenu: 'menu' };
-  return [...parts.map((p) => mods[p] ?? p), names[key] ?? (key.length > 1 ? key.toLowerCase() : key)].join('+');
-}
+// (a key as the help shows it, `S-F10` → `shift+F10`: see keymap.ts)
+export { keyLabel } from './keymap';
 
 /** Group each node with the scripts that follow it. */
 export function groups(row: MRow): [number, number][] {

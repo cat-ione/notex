@@ -2,7 +2,7 @@
   import { fly } from 'svelte/transition';
   import { mouseMoved } from '$lib/geom';
   import { cubicOut } from 'svelte/easing';
-  import { keyLabel, type Editor } from '$lib/editor.svelte';
+  import type { Editor } from '$lib/editor.svelte';
 
   // The right-click menu: a drawing's actions (Shift+F10 opens it from the keyboard), or
   // the page's (clipboard, drawing on the selection, undo). Each entry shows its key; its
@@ -41,7 +41,7 @@
         onmousemove={(e) => mouseMoved(e) && ed.menus.menu && !a.off && ed.menus.menu.sel !== i && (ed.menus.menu.sel = i)}
         onclick={() => ed.menus.runMenu(i)}
       >
-        <span class="name">{a.desc}</span>{#if a.on}<span class="on" aria-label="chosen">✓</span>{/if}<kbd>{keyLabel(a.keys[0])}</kbd>
+        <span class="name">{a.desc}</span>{#if a.on}<span class="on" aria-label="chosen">✓</span>{/if}<kbd>{ed.keyShown(a.keys[0])}</kbd>
       </div>
     {/each}
   </div>

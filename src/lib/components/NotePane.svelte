@@ -35,6 +35,8 @@
   // it and its menus. The pointer's gestures that start in it are its own; keys come from the
   // window (to the active pane: see App.svelte).
   let { ed }: { ed: Editor } = $props();
+  /** A command's description, its keys said as you set them (in the place the palette opened from). */
+  const said = (desc: string) => ed.keysSaid(desc, ed.palette?.ctx === 'math' ? 'math' : ed.palette?.ctx === 'style' ? 'style' : 'text');
   let page: HTMLElement;
   /** The pane's element: its own look (its note's theme, text size, zoom) is set on it. */
   let root = $state<HTMLElement>();
@@ -690,8 +692,8 @@
           <div class="opts" bind:this={paletteList} style:max-height="{room}px" role="listbox" aria-label={ed.palette.ctx === 'note' ? 'notes' : ed.palette.ctx === 'cite' ? 'sources' : 'commands'}>
           {#each ed.commands.paletteItems as item, i (item.name)}
             {#if item.rule}<div class="rule"></div>{/if}
-            <div class="opt" class:sel={i === ed.palette.sel} role="option" tabindex="-1" aria-selected={i === ed.palette.sel} aria-label="{item.name}: {item.desc}" onmousemove={(e) => mouseMoved(e) && ed.palette && ed.palette.sel !== i && (ed.palette.sel = i)} onclick={() => ed.commands.pickPalette(i)}>
-              <span class="name">{#if item.draw && ed.palette.ctx !== 'draw'}<span class="pen">✎</span>{/if}{#each matched(item.name, ed.palette.query) as [part, hit], k (k)}<span class:hit>{part}</span>{/each}</span><span class="desc" title={item.desc}>{item.desc}</span>{#if item.tex}<span class="glyph" aria-hidden="true">{@html previewHtml(item.tex)}</span>{/if}
+            <div class="opt" class:sel={i === ed.palette.sel} role="option" tabindex="-1" aria-selected={i === ed.palette.sel} aria-label="{item.name}: {said(item.desc)}" onmousemove={(e) => mouseMoved(e) && ed.palette && ed.palette.sel !== i && (ed.palette.sel = i)} onclick={() => ed.commands.pickPalette(i)}>
+              <span class="name">{#if item.draw && ed.palette.ctx !== 'draw'}<span class="pen">✎</span>{/if}{#each matched(item.name, ed.palette.query) as [part, hit], k (k)}<span class:hit>{part}</span>{/each}</span><span class="desc" title={said(item.desc)}>{said(item.desc)}</span>{#if item.tex}<span class="glyph" aria-hidden="true">{@html previewHtml(item.tex)}</span>{/if}
             </div>
           {:else}
             <div class="opt empty">{ed.palette.ctx === 'math' ? `insert \\${ed.palette.query}` : ed.palette.ctx === 'note' && !ed.palette.open ? (ed.palette.query ? `link to a new note: ${ed.palette.query}` : 'type a note’s name') : ed.palette.ctx === 'folder' ? (ed.palette.query ? `a new folder: ${ed.palette.query}` : 'no other folders yet: type a name for one') : 'no match'}</div>

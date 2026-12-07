@@ -14,6 +14,7 @@ import { type Rect, fromDOM, relTo, sharedRange, union } from '../geom';
 import { attachAt, curveThrough } from '../arrows';
 import { isWall } from '../tables';
 import { labelOffsetAt } from '../labels';
+import { dragHeld } from '../keymap';
 import { type Loc, NOTE_B, type Pos, cmpPos, findNode, groups, isSpace, round } from '../editor.svelte';
 
 export class PointerInput {
@@ -152,7 +153,7 @@ export class PointerInput {
     e.preventDefault();
     // a click on the text while drawing (outside the diagram): back to the text
     if (this.ed.mode === 'sketch') this.ed.sketch.exit();
-    if (e.altKey && (this.ed.mode === 'text' || this.ed.mode === 'math' || this.ed.mode === 'style') && this.beginAltDraw(e)) return;
+    if (dragHeld(e, this.ed.globalConfig.keys.drag) && (this.ed.mode === 'text' || this.ed.mode === 'math' || this.ed.mode === 'style') && this.beginAltDraw(e)) return;
     if (this.ed.mode === 'pick') {
       const id = (this.under(e.clientX, e.clientY)?.closest('[data-nx]') as HTMLElement | null)?.dataset.nx;
       const loc = id ? this.ed.drawings.locFromId(id) : null;

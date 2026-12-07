@@ -315,8 +315,8 @@ export function welcomeDoc(touch = touchFirst()): Doc {
 
       P('Make it yours', 'h2'),
       P(K(
-        'Ctrl+, opens the settings, sorted into categories in a sidebar: appearance (themes, text size, line spacing, fonts), typing and substitutions, math, numbering, drawing and the pen, the interface, and notes and files. Type to find a setting by name. Tab switches between the app’s settings and this note’s, which are saved with it. Press Delete on a note setting to make it match all notes again.',
-        '⚙ in the toolbar opens the settings, sorted into categories in a sidebar: appearance (themes, text size, line spacing, fonts), typing and substitutions, math, numbering, drawing and the pen, the interface, and notes and files. “this note” at the top has the settings saved with this note.',
+        'Ctrl+, opens the settings, sorted into categories in a sidebar: appearance (themes, text size, line spacing, fonts), typing and substitutions, math, numbering, drawing and the pen, the interface, keys, and notes and files. Type to find a setting by name. Tab switches between the app’s settings and this note’s, which are saved with it. Press Delete on a note setting to make it match all notes again. Under keys, any action can have a key of your own: choose it, press Enter, then the key.',
+        '⚙ in the toolbar opens the settings, sorted into categories in a sidebar: appearance (themes, text size, line spacing, fonts), typing and substitutions, math, numbering, drawing and the pen, the interface, keys, and notes and files. “this note” at the top has the settings saved with this note.',
       ), 'li'),
       P(K('Ctrl+Shift+F turns on focus mode, which hides the toolbars and fades every paragraph except the one you’re writing. Press it again to turn it off.', '\\focus turns on focus mode, which hides the toolbars and fades every paragraph except the one you’re writing. \\focus again turns it off.'), 'li'),
       P(K('Alt+Shift+Z', '\\screenreader') + ' turns on screen reader support, which reads the letter, word or line at the cursor as you type and move, and reads formulas in words.', 'li'),

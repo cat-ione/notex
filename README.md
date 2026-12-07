@@ -36,8 +36,8 @@ arrows, boxes and annotations directly on the parts of an equation you want to p
   turned off, so only what writing needs is offered.
 - **Import and export.** Export to PDF, LaTeX (drawings included) or Markdown. Open Markdown
   and LaTeX files as notes, or import a whole Obsidian vault in the desktop app.
-- **Customizable.** Themes, fonts, text size, snippets, custom CSS, and settings for almost
-  every behavior.
+- **Customizable.** Themes, fonts, text size, snippets, custom CSS, your own keys for any
+  action, and settings for almost every behavior.
 - **Accessible.** Screen reader support reads formulas aloud in words.
 
 ## Getting started
@@ -107,6 +107,10 @@ bring it back at any time with `\welcome`.
 | Ctrl+, | Settings |
 | F1 | Help and every shortcut |
 
+Any of these can be changed in **settings › keys**: choose an action, press Enter, then the key to
+use. On Linux desktops that move the window on Alt+drag (Cinnamon, XFCE, MATE), set the drag
+there to Ctrl+Alt.
+
 ## Saving your notes
 
 Notes are saved automatically as you type. `\history` shows past versions of the current note
@@ -136,7 +140,7 @@ folder named after the vault, with its folders, links and pictures.
 ## Configuration
 
 Press **Ctrl+,** to open the settings. They're sorted into categories (appearance, typing,
-math, numbering, drawing and pen, interface, notes and files) in a sidebar, and typing
+math, numbering, drawing and pen, interface, keys, notes and files) in a sidebar, and typing
 finds one by name. Everything there is also stored in a config file (`config.json` in the
 app's config folder on desktop), which you can edit directly:
 
@@ -153,7 +157,8 @@ app's config folder on desktop), which you can edit directly:
   "themes": {
     "ember": { "base": "midnight", "colors": { "accent": "#ff9e64" } }
   },
-  "css": ".block.h1 { letter-spacing: 0.02em; }"
+  "css": ".block.h1 { letter-spacing: 0.02em; }",
+  "keys": { "bound": { "bold": ["C-S-b"] }, "drag": "ctrl+alt" }   // your own keys
 }
 ```
 

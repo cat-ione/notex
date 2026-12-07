@@ -20,8 +20,9 @@
     const h = t as HTMLElement | SVGElement;
     const text = h.dataset.tip;
     if (!text) return null;
-    const keys = (h.dataset.tipKey ?? '').split(' / ').filter(Boolean);
-    return { text, keys, more: h.dataset.tipMore ?? '', r: t.getBoundingClientRect() };
+    // (said with the keys you set: see keymap.ts)
+    const keys = [...new Set((h.dataset.tipKey ?? '').split(' / ').map((k) => ed.keysSaid(k, ed.keyCtx, 'list')).filter(Boolean))];
+    return { text: ed.keysSaid(text), keys, more: ed.keysSaid(h.dataset.tipMore ?? ''), r: t.getBoundingClientRect() };
   };
 
   const hide = () => {

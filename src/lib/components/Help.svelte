@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Editor } from '$lib/editor.svelte';
+  import type { KeyCtx } from '$lib/keymap';
 
   let { ed }: { ed: Editor } = $props();
 
@@ -23,7 +24,7 @@
       ['![caption](address)', 'an image from the web: alone on a line, a figure; in a line of text, an image in the line (\\imagelink asks for the address)'],
       ['\\inlineimage', 'an image from a file in the line of text, the height of the text'],
       ['\\wrapleft  \\wrapright', 'on an image: the text after it wraps round it (\\nowrap puts it on its own line again)'], ['alt+← →', 'resize an image (or drag a corner)'],
-      ['ctrl+c  ctrl+x  ctrl+v', 'copy, cut, paste: pasted into Word or OneNote, formulas become real equations and bold, headings and lists stay (settings › math › copy as equations); plain-text apps get the LaTeX'], ['ctrl+f  F3  ctrl+h', 'find, find next, find and replace'],['ctrl+= ctrl+- ctrl+0', 'zoom (or ctrl+wheel, a pinch)'], ['home  end', 'start / end of the line on the screen, press again for the paragraph'], ['alt+↑ ↓', 'move paragraph up / down'], ['ctrl+z  ctrl+y', 'undo, redo (shows what changed when it’s off-screen, folded or a setting)'], ['ctrl+s  o  n', 'save (the first time, pick a folder on disk for all your notes; in the browser, download the note), open, new'], ['changed elsewhere', 'a note a sync tool changed while you edited it here keeps both versions: the other one is a note of its own beside it'], ['alt+n', 'new note too (in a browser tab, ctrl+n opens a new window instead)'], ['\\savepreset', 'save this note’s setup and text as a preset: new notes can start from it (today’s date filled in where it says {{date}})'], ['\\savepdf  ctrl+p', 'save as a PDF file: pick the theme, paper and margins first (the last ones you used are filled in); lines break where the screen breaks them, shrunk to fit the paper (esc cancels)'], ['ctrl+,', 'settings, for the app or this note, in categories (type to find one; pgup and pgdn go between categories)'], ['\\toolbar  \\statusbar', 'show / hide the bars'], ['ctrl+shift+f  \\focus', 'focus mode, which hides the bars and fades other paragraphs (press again to leave)'], ['alt+shift+z  \\screenreader', 'screen reader support, which reads aloud the letter, word or line the caret reaches (formulas in words)'], ['F1', 'keyboard shortcuts (type to find one)'],
+      ['ctrl+c  ctrl+x  ctrl+v', 'copy, cut, paste: pasted into Word or OneNote, formulas become real equations and bold, headings and lists stay (settings › math › copy as equations); plain-text apps get the LaTeX'], ['ctrl+f  F3  ctrl+h', 'find, find next, find and replace'],['ctrl+= ctrl+- ctrl+0', 'zoom (or ctrl+wheel, a pinch)'], ['home  end', 'start / end of the line on the screen, press again for the paragraph'], ['alt+↑ ↓', 'move paragraph up / down'], ['ctrl+z  ctrl+y', 'undo, redo (shows what changed when it’s off-screen, folded or a setting)'], ['ctrl+s  o  n', 'save (the first time, pick a folder on disk for all your notes; in the browser, download the note), open, new'], ['changed elsewhere', 'a note a sync tool changed while you edited it here keeps both versions: the other one is a note of its own beside it'], ['alt+n', 'new note too (in a browser tab, ctrl+n opens a new window instead)'], ['\\savepreset', 'save this note’s setup and text as a preset: new notes can start from it (today’s date filled in where it says {{date}})'], ['\\savepdf  ctrl+p', 'save as a PDF file: pick the theme, paper and margins first (the last ones you used are filled in); lines break where the screen breaks them, shrunk to fit the paper (esc cancels)'], ['ctrl+,', 'settings, for the app or this note, in categories (type to find one; pgup and pgdn go between categories)'], ['settings › keys', 'your own key for any action here: choose it, press enter, then the key (del puts back its own); this list shows the keys you set. Alt+drag can be ctrl+alt+drag there, for Linux desktops that move the window on alt+drag'], ['\\toolbar  \\statusbar', 'show / hide the bars'], ['ctrl+shift+f  \\focus', 'focus mode, which hides the bars and fades other paragraphs (press again to leave)'], ['alt+shift+z  \\screenreader', 'screen reader support, which reads aloud the letter, word or line the caret reaches (formulas in words)'], ['F1', 'keyboard shortcuts (type to find one)'],
     ]],
     ['structure', [
       ['[ ] ␣   [x] ␣', 'checkbox (also after -); ctrl+enter ticks it'],
@@ -142,13 +143,23 @@
     ]],
   ];
 
+  // each section's keys and what they do, said with the keys you set (settings › keys), each
+  // section where its keys work
+  const WHERE: Record<string, KeyCtx> = { writing: 'text', structure: 'text', math: 'math', drawing: 'text', editing: 'style', mouse: 'style', diagrams: 'sketch' };
+  const said = $derived(
+    sections.map(([name, rows]) => {
+      const ctx = WHERE[name.split(' ')[0]] ?? 'text';
+      return [name, rows.map(([k, d]) => [ed.keysSaid(k, ctx, 'list'), ed.keysSaid(d, ctx)])] as [string, [string, string][]];
+    }),
+  );
+
   // Typing filters the rows: each word typed is somewhere in the key or what it does (or the
   // section's name, so "math" lists the math section)
   let query = $state('');
   const shown = $derived.by(() => {
     const words = query.toLowerCase().split(/\s+/).filter(Boolean);
-    if (!words.length) return sections;
-    return sections
+    if (!words.length) return said;
+    return said
       .map(([name, rows]) => [name, rows.filter(([k, d]) => words.every((w) => `${name} ${k} ${d}`.toLowerCase().includes(w)))] as [string, [string, string][]])
       .filter(([, rows]) => rows.length);
   });

@@ -2,7 +2,7 @@
   import { fly } from 'svelte/transition';
   import { cubicOut } from 'svelte/easing';
   import { innerWidth } from 'svelte/reactivity/window';
-  import { keyLabel, type Editor } from '$lib/editor.svelte';
+  import type { Editor } from '$lib/editor.svelte';
   import { INKS, MARK_KINDS, inkVar } from '$lib/marks';
 
   // A small toolbar over the selected drawing: one click for what its menu (and its keys)
@@ -26,7 +26,7 @@
   const tip = (name: string, more = '') => {
     const a = acts.find((x) => x.name === name);
     // (the buttons show a symbol: what they do is their name, for a screen reader)
-    return a ? { 'data-tip': a.desc, 'data-tip-key': keyLabel(a.keys[0]), 'data-tip-more': more, 'aria-label': a.desc } : { 'aria-label': name };
+    return a ? { 'data-tip': a.desc, 'data-tip-key': ed.keyShown(a.keys[0], 'style'), 'data-tip-more': more, 'aria-label': a.desc } : { 'aria-label': name };
   };
   const down = (e: MouseEvent) => {
     e.stopPropagation();

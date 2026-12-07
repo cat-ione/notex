@@ -7,6 +7,7 @@
   import { fade } from 'svelte/transition';
   import { NOTE_DRAG, Workspace } from '$lib/workspace.svelte';
   import { keyName } from '$lib/editor.svelte';
+  import { resolve } from '$lib/keymap';
   import * as C from '$lib/config';
   import { isDesktop, setWindowTitle } from '$lib/files';
   import { keepsNotes, vault } from '$lib/vault.svelte';
@@ -91,7 +92,10 @@
     // anything else hears it; the browser's own save, print and open never come up (the page as
     // HTML is no use), while ctrl+p and ctrl+o still go on to whatever has the keys
     const first = (e: KeyboardEvent) => {
-      const k = keyName(e);
+      // (as the key you set for saving, if you did; none while settings › keys waits for one)
+      const pressed = keyName(e);
+      if (!pressed || ws.capturingKey) return;
+      const k = resolve(pressed, 'any', ws.globalConfig.keys.bound);
       if (k === 'C-s' || k === 'C-S-s') {
         e.preventDefault();
         e.stopPropagation();

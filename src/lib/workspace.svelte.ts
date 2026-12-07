@@ -41,6 +41,8 @@ export class Workspace {
   settingsView = $state<'main' | 'subs' | 'ring'>('main');
   /** Which settings the panel shows: the app's, those for all notes, or this note's own. */
   settingsTab = $state<'app' | 'note'>('app');
+  /** Settings › keys is waiting for the key to set for an action (no one else hears it). */
+  capturingKey = $state<string | null>(null);
   /** Browser: the list of notes is open (ctrl+o). */
   showNotes = $state(false);
   /** Browser: the notes explorer, a tree of the folders and notes down the left (ctrl+shift+e); kept across visits. */

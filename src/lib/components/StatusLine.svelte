@@ -1,6 +1,6 @@
 <script lang="ts">
   import { fade, fly } from 'svelte/transition';
-  import { keyLabel, type Editor } from '$lib/editor.svelte';
+  import type { Editor } from '$lib/editor.svelte';
   import { isPlot3d } from '$lib/sketch/plot';
   import { LABEL, HINTS, SKETCH_SEL, TURN, PAN, MOUSE, pointerHint, forPointer } from '$lib/hints';
 
@@ -14,13 +14,13 @@
       ? [
           ...(ed.drawings.stylingMark ? [] : ['↑↓←→ bend']),
           // (what the menu shows; the step-by-step keys are in the menu's tooltips and F1)
-          ...ed.drawings.drawingActions(ed.styling).filter((a) => a.menu !== false && !a.keyOnly).map((a) => `${keyLabel(a.keys[0])} ${a.name}`),
+          ...ed.drawings.drawingActions(ed.styling).filter((a) => a.menu !== false && !a.keyOnly).map((a) => `${ed.keyShown(a.keys[0], 'style')} ${a.name}`),
           'enter done',
           'shift+f10 more',
         ].join(' · ')
       : '',
   );
-  const keys = $derived(
+  const hint = $derived(
     // (the command palette's keys, over a label being typed too)
     ed.mode === 'palette' && ed.palette?.ctx === 'note' && !ed.palette.open && ed.input !== 'mouse' ? 'enter links the note · ] links the name as typed · esc keeps the text as typed'
     : ed.mode === 'palette' ? (ed.input === 'mouse' ? pointerHint('palette', ed.pointer) : HINTS.palette)
@@ -36,6 +36,8 @@
     : ed.mode === 'sketch' && ed.sketch.sel.length ? SKETCH_SEL
     : HINTS[ed.mode],
   );
+  // (said with the keys you set, see keymap.ts)
+  const keys = $derived(ed.keysSaid(hint ?? '', ed.keyCtx, 'hint'));
   // Counts don't need to follow every keystroke: refresh them when typing pauses.
   let counts = $state({ words: 0, maths: 0, drawings: 0 });
   let countTimer: ReturnType<typeof setTimeout>;

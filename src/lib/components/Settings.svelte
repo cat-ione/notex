@@ -3,7 +3,8 @@
   import { fly } from 'svelte/transition';
   import { cubicOut } from 'svelte/easing';
   import { mouseMoved } from '$lib/geom';
-  import type { Editor } from '$lib/editor.svelte';
+  import { keyName, type Editor } from '$lib/editor.svelte';
+  import { bindKey, cannotBind, DRAG_KEYS, KEY_ACTIONS, KEY_GROUPS, keyAction, keyLabel, keysOf, resetKey } from '$lib/keymap';
   import { allThemes, configToText, DEFAULT_CONFIG, FONTS, getPath, LATEX_CLASSES, NOTE_LABEL, noteSubs, openConfigExternally, PAPER_NAMES, setPath, showSetting, type NoteKey, type NoteSubs, type SnippetKind } from '$lib/config';
   import { describeSetup } from '$lib/presets';
   import { SUB_GROUPS } from '$lib/math/defs';
@@ -16,8 +17,12 @@
 
   let { ed }: { ed: Editor } = $props();
 
-  /** A row: a setting to change (←→), or something to open (⏎); `own`: the note sets it itself (`reset`: then follows all notes). */
-  type Row = { label: string; tip: string; cat: Cat; value?: () => string; change?: (dir: 1 | -1) => void; act?: () => void; hint?: string | (() => string); own?: () => boolean; reset?: () => void; noteOnly?: boolean };
+  /**
+   * A row: a setting to change (←→), or something to open (⏎); `own`: the note sets it itself
+   * (`reset`: then follows all notes; `resetTip` says so otherwise). `sub`: a heading within
+   * its category (the keys: where they work).
+   */
+  type Row = { label: string; tip: string; cat: Cat; sub?: string; value?: () => string; change?: (dir: 1 | -1) => void; act?: () => void; hint?: string | (() => string); own?: () => boolean; reset?: () => void; resetTip?: string; noteOnly?: boolean };
 
   /** The categories in the sidebar, in order. */
   const CATS = [
@@ -28,6 +33,7 @@
     { id: 'numbers', name: 'numbering' },
     { id: 'drawing', name: 'drawing & pen' },
     { id: 'ui', name: 'interface' },
+    { id: 'keys', name: 'keys' },
     { id: 'files', name: 'notes & files' },
     { id: 'advanced', name: 'advanced' },
   ] as const;
@@ -187,6 +193,40 @@
       value: () => (ed.globalConfig.ui.screenReader ? 'on' : 'off'),
       change: () => ed.toggleScreenReader(),
     },
+    // keys
+    {
+      label: 'draw by dragging with',
+      cat: 'keys',
+      tip: 'Hold this and drag from one word or symbol to another to draw an arrow, with shift too for the shape you drew last. Many Linux desktops (Cinnamon, XFCE, MATE) move the window on alt+drag: choose ctrl+alt there.',
+      value: () => `${ed.globalConfig.keys.drag}+drag`,
+      change: (d) => ed.updateConfig({ keys: { ...ed.globalConfig.keys, drag: cycle(DRAG_KEYS, ed.globalConfig.keys.drag, d) } }),
+    },
+    {
+      label: 'put back every key',
+      cat: 'keys',
+      tip: 'Every action back to its own keys, as notex came with them.',
+      act: () => {
+        if (!Object.keys(ed.globalConfig.keys.bound).length) return ed.flash('every key is already its own');
+        ed.updateConfig({ keys: { ...ed.globalConfig.keys, bound: {} } });
+        ed.flash('every key is back to its own');
+      },
+      hint: () => (Object.keys(ed.globalConfig.keys.bound).length ? `${Object.keys(ed.globalConfig.keys.bound).length} changed` : 'none changed'),
+    },
+    ...KEY_ACTIONS.map((x): Row => {
+      const where = KEY_GROUPS.find((g) => g.id === x.group)!.where;
+      const own = x.keys.map(keyLabel).join(' or ');
+      return {
+        label: x.label,
+        cat: 'keys',
+        sub: where,
+        tip: `${where[0].toUpperCase()}${where.slice(1)}: ${x.label}. Press enter, then the key to use instead (esc to keep it as it is). Delete puts back its own key, ${own}.`,
+        act: () => startCapture(x.id),
+        hint: () => (ed.ws.capturingKey === x.id ? captureError || 'press a key…' : keysOf(x.id, ed.globalConfig.keys.bound).map(keyLabel).join(' / ') || 'none'),
+        own: () => !!ed.globalConfig.keys.bound[x.id],
+        reset: () => ed.globalConfig.keys.bound[x.id] && ed.updateConfig({ keys: { ...ed.globalConfig.keys, bound: resetKey(ed.globalConfig.keys.bound, x.id) } }),
+        resetTip: `back to ${own}`,
+      };
+    }),
     // notes & files
     count('save a version every', 'files', 'While you edit a note, a past version is kept this often, to look back at or restore in note history (\\history).', 'files.historyMinutes', [1, 2, 5, 10, 15, 30, 60], (n) => plural(n, 'minute')),
     count('keep deleted notes', 'files', 'How long a deleted note stays in "recently deleted" (in the file menu) before it’s gone for good.', 'files.keepDeletedDays', [1, 7, 14, 30, 60, 90, 180, 365], (n) => plural(n, 'day')),
@@ -256,7 +296,7 @@
   let searchEl: HTMLInputElement | undefined = $state();
   const words = $derived(query.toLowerCase().split(/\s+/).filter(Boolean));
   const matches = (r: Row) => {
-    const hay = `${r.label} ${CATS.find((c) => c.id === r.cat)!.name} ${r.tip}`.toLowerCase();
+    const hay = `${r.label} ${CATS.find((c) => c.id === r.cat)!.name} ${r.sub ?? ''} ${r.tip} ${typeof r.hint === 'function' ? r.hint() : (r.hint ?? '')}`.toLowerCase();
     return words.every((w) => hay.includes(w));
   };
   const rows = $derived(TABS.find((t) => t.id === ed.settingsTab)!.rows.filter(matches));
@@ -457,6 +497,30 @@
     e.preventDefault();
   }
 
+  // ── keys: the next key pressed set for an action ──
+  let captureError = $state('');
+
+  function startCapture(id: string) {
+    ed.ws.capturingKey = id;
+    captureError = '';
+  }
+
+  /** The key pressed while waiting for one: set (taken from what had it), or why it can't be. */
+  function captureKey(e: KeyboardEvent) {
+    e.preventDefault();
+    e.stopPropagation();
+    const k = keyName(e), id = ed.ws.capturingKey!, x = keyAction(id)!;
+    // (a modifier on its own: the key is still to come)
+    if (!k) return;
+    if (k === 'Escape') return void (ed.ws.capturingKey = null);
+    const why = cannotBind(id, k);
+    if (why) return void (captureError = why);
+    const { bound, took } = bindKey(ed.globalConfig.keys.bound, id, k);
+    ed.updateConfig({ keys: { ...ed.globalConfig.keys, bound } });
+    ed.ws.capturingKey = null;
+    ed.flash(`${keyLabel(k)} is ${x.label} now${took.length ? ` (it was ${took.map((t) => t.label).join(', ')})` : ''}`);
+  }
+
   // ── the config text ──
   async function openEditor() {
     text = configToText($state.snapshot(ed.globalConfig) as typeof ed.globalConfig);
@@ -476,6 +540,7 @@
   }
 
   function close() {
+    ed.ws.capturingKey = null;
     ed.showSettings = false;
     ed.settingsEditing = false;
     ed.settingsView = 'main';
@@ -527,6 +592,7 @@
       else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { saveText(); e.preventDefault(); }
       return;
     }
+    if (ed.ws.capturingKey) return captureKey(e);
     reveal();
     if (ed.settingsView === 'subs') return subsKey(e);
     if (ed.settingsView === 'ring') return ringKey(e);
@@ -595,7 +661,10 @@
   onMount(() => {
     window.addEventListener('keydown', onKey);
     if (ed.settingsEditing) openEditor();
-    return () => window.removeEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      ed.ws.capturingKey = null;
+    };
   });
 </script>
 
@@ -728,17 +797,21 @@
         <div class="list" bind:this={list}>
           {#each rows as r, i}
             {#if i === 0 || rows[i - 1].cat !== r.cat}<div class="section" data-cat={r.cat}>{CATS.find((c) => c.id === r.cat)!.name}</div>{/if}
+            {#if r.sub && (i === 0 || rows[i - 1].sub !== r.sub)}<div class="sub">{r.sub}</div>{/if}
             <div class="row" class:sel={i === sel} data-tip={r.tip} onmousemove={(e) => mouseMoved(e) && (sel = i)} onclick={() => (r.act ? r.act() : r.change?.(1))}>
               <span class="label">{r.label}</span>
               {#if r.value}
                 <span class="value" class:inherited={r.own && !r.own()}>
-                  {#if r.own?.()}<button class="reset" tabindex="-1" data-tip="use the setting for all notes" aria-label="use the setting for all notes" onclick={(e) => { e.stopPropagation(); r.reset?.(); }}>↺</button>{/if}
+                  {#if r.own?.()}<button class="reset" tabindex="-1" data-tip={r.resetTip ?? 'use the setting for all notes'} aria-label={r.resetTip ?? 'use the setting for all notes'} onclick={(e) => { e.stopPropagation(); r.reset?.(); }}>↺</button>{/if}
                   <button tabindex="-1" aria-label="{r.label}: previous" onclick={(e) => { e.stopPropagation(); r.change?.(-1); }}>‹</button>
                   {r.value()}
                   <button tabindex="-1" aria-label="{r.label}: next" onclick={(e) => { e.stopPropagation(); r.change?.(1); }}>›</button>
                 </span>
               {:else}
-                <span class="hint">{typeof r.hint === 'function' ? r.hint() : r.hint} {ed.input === 'mouse' ? '›' : '⏎'}</span>
+                <span class="hint" class:waiting={!!r.sub && ed.ws.capturingKey !== null && i === sel} class:changed={r.own?.()}>
+                  {#if r.own?.()}<button class="reset" tabindex="-1" data-tip={r.resetTip} aria-label={r.resetTip} onclick={(e) => { e.stopPropagation(); r.reset?.(); }}>↺</button>{/if}
+                  {typeof r.hint === 'function' ? r.hint() : r.hint} {ed.input === 'mouse' ? '›' : '⏎'}
+                </span>
               {/if}
             </div>
           {:else}
@@ -746,7 +819,11 @@
           {/each}
         </div>
       </div>
-      <div class="foot" class:hidden={ed.input === 'mouse'}>↑↓ choose · ←→ change{#if ed.settingsTab === 'note'} · del same as all notes{/if} · pgup pgdn category · type to find · tab {TABS.find((t) => t.id === nextTab(1))!.name} · esc close</div>
+      <div class="foot" class:hidden={ed.input === 'mouse'}>
+        {#if ed.ws.capturingKey}press the key to use · esc keep it as it is
+        {:else if catNow === 'keys'}↑↓ choose · enter then a key sets it · del its own key · pgup pgdn category · type to find · esc close
+        {:else}↑↓ choose · ←→ change{#if ed.settingsTab === 'note'} · del same as all notes{/if} · pgup pgdn category · type to find · tab {TABS.find((t) => t.id === nextTab(1))!.name} · esc close{/if}
+      </div>
     {/if}
   </div>
 </div>
@@ -980,6 +1057,15 @@
   .tab:hover { color: var(--accent); }
   .intro { color: var(--muted); font-size: 11.5px; padding: 0 18px 8px; }
   .hint { color: var(--muted); }
+  /* a key you set; and the row waiting for its key */
+  .hint.changed { color: var(--fg); }
+  .hint.waiting { color: var(--accent); }
+  .sub {
+    color: var(--muted);
+    font-size: 11px;
+    padding: 8px 18px 2px;
+    opacity: 0.8;
+  }
   .foot { color: var(--muted); padding: 10px 18px 0; font-size: 11px; }
   textarea {
     width: 100%;

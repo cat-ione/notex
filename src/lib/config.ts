@@ -6,6 +6,7 @@
 import { DEFAULT_RINGS, type RingContext } from './sketch/ring';
 import { isDesktop } from './files';
 import { SUB_DEFAULTS, SUB_GROUPS } from './math/defs';
+import { cleanBound, DRAG_KEYS, type Bound, type DragKey } from './keymap';
 
 export type ThemeDef = { base?: string; colors: Record<string, string> };
 
@@ -66,6 +67,12 @@ export type Config = {
   suggestSources: boolean;
   /** Copying gives apps that read formatted text (Word, OneNote) the formulas as equations (MathML), as well as the plain text. */
   copyEquations: boolean;
+  /**
+   * Keys you set (settings › keys): for an action (see KEY_ACTIONS in keymap.ts), its keys, as
+   * `{ "bold": ["C-S-b"] }`; the rest have their own. `drag`: held while dragging across text
+   * to draw an arrow (with shift, a shape), alt or ctrl+alt.
+   */
+  keys: { bound: Bound; drag: DragKey };
   /**
    * The bars around the page: the toolbar (and whether it fades while you type) and the status
    * bar; and whether focus mode (ctrl+shift+f) fades the paragraphs but the one being typed in.
@@ -258,6 +265,7 @@ export const DEFAULT_CONFIG: Config = {
   suggestNotes: true,
   suggestSources: true,
   copyEquations: true,
+  keys: { bound: {}, drag: 'alt' },
   files: { historyMinutes: 5, keepDeletedDays: 30, recent: 10, updates: true },
   sketch: { penDraws: true, touch: 'auto', scratch: true, straighten: true, pressure: true, fingerTaps: true, eraserTaps: true, snap: false, join: true, guides: true, ring: { tools: [...DEFAULT_RINGS.tools], graph: [...DEFAULT_RINGS.graph], selection: [...DEFAULT_RINGS.selection] } },
   numbering: 'through',
@@ -295,6 +303,7 @@ export function withDefaults(user: Partial<Config> | null | undefined): Config {
     },
     pdf: { ...DEFAULT_CONFIG.pdf, ...(u.pdf ?? {}) },
     ui: { ...DEFAULT_CONFIG.ui, ...(u.ui ?? {}) },
+    keys: { bound: cleanBound(u.keys?.bound), drag: DRAG_KEYS.includes(u.keys?.drag as DragKey) ? (u.keys!.drag as DragKey) : 'alt' },
     sketch: { ...DEFAULT_CONFIG.sketch, ...(u.sketch ?? {}) },
     page: {
       ...DEFAULT_PAGE,

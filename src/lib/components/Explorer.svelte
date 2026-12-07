@@ -12,7 +12,8 @@
   import { folderName, folderPath, listFolders, listNotes, onNotesChange, parentOf, shownName, titleOf, within, type NoteMeta } from '$lib/library';
   import { vault } from '$lib/vault.svelte';
   import { newNoteKeys } from '$lib/files';
-  import { keyLabel } from '$lib/editor.svelte';
+  import { keyLabel, keyName } from '$lib/editor.svelte';
+  import { resolve } from '$lib/keymap';
   import { NOTE_DRAG } from '$lib/workspace.svelte';
 
   let { ws }: { ws: Workspace } = $props();
@@ -289,10 +290,12 @@
     if (renaming) return;
     const at = rows.findIndex((r) => keyOf(r) === sel), r = rows[at];
     const k = e.key;
-    if ((e.ctrlKey || e.metaKey) && e.shiftKey && k.toLowerCase() === 'e') {
+    // (the explorer's and a new note's keys, as you set them)
+    const as = resolve(keyName(e) ?? '', 'other', ws.globalConfig.keys.bound);
+    if (as === 'C-S-e') {
       leave();
       ws.toggleExplorer();
-    } else if ((e.ctrlKey || e.metaKey) !== e.altKey && k.toLowerCase() === 'n') void newNote().then(leave);
+    } else if (as === 'C-n' || as === 'A-n') void newNote().then(leave);
     else if (e.ctrlKey || e.metaKey || e.altKey) return;
     else if (k === 'ArrowDown' || k === 'ArrowUp') {
       if (rows.length) sel = keyOf(rows[at < 0 ? 0 : (at + (k === 'ArrowDown' ? 1 : -1) + rows.length) % rows.length]);
