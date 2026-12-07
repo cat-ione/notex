@@ -124,8 +124,9 @@ it asks first.
 **Browser.** The web version holds one note, kept in the browser's storage and there again on
 your next visit. **Ctrl+S** downloads it as a `.ntx` file, and **Ctrl+O** opens a file in its
 place. Starting or opening another note replaces it, so download it first; notex asks while it
-has changes you haven't downloaded. Clearing the site's data, or browsing in a private window,
-loses the note kept there.
+has changes you haven't downloaded. The note it replaces waits under **Recently deleted** in the
+file menu for 30 days. Clearing the site's data, or browsing in a private window, loses the notes
+kept there.
 
 `.ntx` files are compact JSON. Markdown (`.md`) and LaTeX (`.tex`) files open as notes too. In
 the desktop app, `\importnotes` imports a batch of notes from files or a zip, such as one
