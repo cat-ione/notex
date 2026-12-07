@@ -2838,9 +2838,11 @@ export class Editor {
     return true;
   }
 
-  /** The welcome note, as it comes (a new copy: one made your own is kept as it is). */
-  async openWelcome() {
-    if (!(await this.files.okToReplace())) return;
+  /** The welcome note, as it comes (a new copy: one made your own is kept as it is); `ask`: false
+   * replaces the web version's one note without asking (the tour's, which nobody downloads). */
+  async openWelcome({ ask = true } = {}) {
+    if (ask && !(await this.files.okToReplace())) return;
+    if (!ask) this.files.undownloaded = false;
     this.load(welcomeDoc(), { path: null, name: 'welcome', ...(usesLibrary() ? { id: uid() } : {}) });
     this.showNotes = false;
     this.showHelp = false;

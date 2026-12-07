@@ -35,7 +35,7 @@ test('the first start asks for the notes folder, then a theme, then offers the t
   await expect(dialog(page)).toHaveCount(0);
 });
 
-test('a first visit to the site offers a theme and the tour, without the folder, and the tour talks of the one note', async ({ page }) => {
+test('a first visit to the site offers a theme and the tour, without the folder; the tour talks of the one note and ends at the welcome note', async ({ page }) => {
   await open(page, '&onboarding', { welcome: true, oneNote: true });
   await expect(dialog(page)).toContainText('How should it look?');
   await expect(dialog(page).locator('.dot')).toHaveCount(2);
@@ -46,6 +46,14 @@ test('a first visit to the site offers a theme and the tour, without the folder,
   for (let i = 0; i < 4; i++) await card(page).getByRole('button', { name: 'skip' }).click();
   await expect(card(page)).toContainText('Your note');
   await expect(card(page)).toContainText('Ctrl+s downloads it');
+  // (typed in, so the tour's note has changes not downloaded: done replaces it all the same)
+  await type(page, 'scratch');
+  await card(page).getByRole('button', { name: 'next' }).click();
+  await expect(card(page)).toContainText('Done takes you to the welcome note');
+  await card(page).getByRole('button', { name: 'done' }).click();
+  await expect(card(page)).toHaveCount(0);
+  await expect.poll(() => text(page)).toContain('Welcome to notex');
+  expect(await ed(page, (e) => e.file.name)).toBe('welcome');
   await page.reload();
   await page.waitForFunction(() => (window as any).__nx);
   await page.waitForTimeout(500);
@@ -121,6 +129,15 @@ test('\\tour starts the tour any time, and × ends it',async ({ page }) => {
   await expect(card(page)).toContainText('The one thing to remember');
   await card(page).getByRole('button', { name: 'end tour' }).click();
   await expect(card(page)).toHaveCount(0);
+});
+
+test('in the web version, ending the tour early also brings back the welcome note', async ({ page }) => {
+  await open(page, '', { oneNote: true });
+  await type(page, String.fromCharCode(92) + 'tour');
+  await page.keyboard.press('Enter');
+  await expect(card(page)).toContainText('The one thing to remember');
+  await card(page).getByRole('button', { name: 'end tour' }).click();
+  await expect.poll(() => text(page)).toContain('Welcome to notex');
 });
 
 test('resetting notex clears the settings and the notes kept, and the first start’s setup shows again', async ({ page }) => {

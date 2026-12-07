@@ -29,12 +29,18 @@ export type TourStep = { title: string; text: string; keys?: string[]; done?: (s
 export type TourState = { palette: string | null; paletteWasOpen: boolean; formulas: number; inMath: boolean; arrows: number };
 
 /** The tour's steps; `many`: notes kept in folders (the desktop), else the web version's one note. */
-export const tourSteps = (many: boolean): TourStep[] => TOUR.map((t) => (t.title === 'Your notes' && !many ? WEB_NOTES : t));
+export const tourSteps = (many: boolean): TourStep[] => (many ? TOUR : TOUR.map((t) => (t.title === 'Your notes' ? WEB_NOTES : t.title === 'That’s it' ? WEB_END : t)));
 
 const WEB_NOTES: TourStep = {
   title: 'Your note',
   text: 'Your note saves in this browser as you type. Ctrl+s downloads it as a file, and ctrl+o opens a file in its place. The desktop app keeps as many notes as you like, in folders.',
   keys: ['ctrl+s', 'ctrl+o'],
+};
+
+const WEB_END: TourStep = {
+  title: 'That’s it',
+  text: 'When you don’t know how to do something, press \\ and type it. F1 lists every shortcut. Done takes you to the welcome note, which shows every feature.',
+  keys: ['\\', 'F1'],
 };
 
 const TOUR: TourStep[] = [
