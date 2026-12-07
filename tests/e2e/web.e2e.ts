@@ -118,3 +118,38 @@ test('ctrl+o opens a file from disk in place of the note', async ({ page }) => {
   await saved(page);
   await expect.poll(() => kept(page)).toEqual(['Groups']);
 });
+
+/** The tour started from the palette (\tour), with nothing asked on the way. */
+async function startTour(page: Page) {
+  page.on('dialog', (d) => {
+    throw new Error(`asked: ${d.message()}`);
+  });
+  await type(page, String.fromCharCode(92) + 'tour');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('aside.tour')).toContainText('The one thing to remember');
+  await expect.poll(() => text(page)).toBe('# Trying notex\n');
+}
+
+test('the tour keeps the note aside and brings it back when it ends, still not downloaded; the tour’s note isn’t kept', async ({ page }) => {
+  await type(page, 'my lecture');
+  await saved(page);
+  await startTour(page);
+  await type(page, 'scratch');
+  await saved(page);
+  await page.locator('aside.tour').getByRole('button', { name: 'end tour' }).click();
+  await expect.poll(() => text(page)).toBe('my lecture');
+  expect(await ed(page, (e) => e.files.undownloaded)).toBe(true);
+  await expect.poll(() => kept(page)).toEqual(['my lecture']);
+});
+
+test('a reload mid-tour brings back the note kept aside', async ({ page }) => {
+  await type(page, 'my lecture');
+  await saved(page);
+  await startTour(page);
+  await type(page, 'scratch');
+  await saved(page);
+  await page.reload();
+  await page.waitForFunction(() => (window as any).__nx);
+  await expect.poll(() => text(page)).toBe('my lecture');
+  await expect.poll(() => kept(page)).toEqual(['my lecture']);
+});

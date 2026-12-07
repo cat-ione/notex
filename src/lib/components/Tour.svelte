@@ -2,11 +2,11 @@
   // The tour (\tour, or offered at the first start): a card with one thing to try at a time, in a
   // note of its own, kept beside where you're looking: next to the palette while it's open, else
   // just below the caret's line. A step goes on by itself once it's been done (see TOUR in
-  // onboarding.ts), or with next; esc on the card, or "end tour", stops it. In the web version the
-  // tour took the welcome note's place (it holds one note), so the welcome note comes back after.
+  // onboarding.ts), or with next; esc on the card, or "end tour", stops it (see Workspace.endTour
+  // for the note that comes back after, in the web version).
   import type { Workspace } from '$lib/workspace.svelte';
   import { tourSteps, type TourState } from '$lib/onboarding';
-  import { keepsNotes, oneNote } from '$lib/vault.svelte';
+  import { keepsNotes } from '$lib/vault.svelte';
 
   let { ws }: { ws: Workspace } = $props();
 
@@ -82,8 +82,7 @@
     else ws.tour = i + 1;
   }
   function end() {
-    ws.tour = null;
-    if (oneNote()) void ws.ed.openWelcome({ ask: false });
+    void ws.endTour();
   }
 </script>
 

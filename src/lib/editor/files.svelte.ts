@@ -21,6 +21,16 @@ import type { Editor } from '../editor.svelte';
 const UNDOWNLOADED = 'notex.undownloaded';
 /** (localStorage) Set once the web version has told of the notes an older version kept. */
 const TOLD_OLD = 'notex.toldOld';
+/** (localStorage) The web version's note kept aside while the tour has its own (see setAside): its id, and whether it had changes not downloaded. */
+const ASIDE = 'notex.tourAside';
+
+function aside(): { id: string; undownloaded: boolean } | null {
+  try {
+    return JSON.parse(localStorage.getItem(ASIDE) ?? 'null');
+  } catch {
+    return null;
+  }
+}
 
 export class NoteFiles {
   constructor(private ed: Editor) {}
@@ -86,12 +96,52 @@ export class NoteFiles {
   loaded() {
     const gone = this.leaving;
     this.leaving = undefined;
-    if (!gone || gone === this.ed.file.id) return;
+    if (!gone || gone === this.ed.file.id || gone === aside()?.id) return;
     this.undownloaded = false;
     // (after the one being left was written, if it was: see createNote)
     void Promise.resolve(this.saving).then(() => L.forgetNote(gone)).then(() => this.notesChanged++);
   }
   private saving: Promise<unknown> | undefined;
+
+  /** The web version's one note, replaced by the next one put in without asking (the tour's, which nobody downloads). */
+  replaceQuietly() {
+    this.leaving = this.ed.file.id;
+    this.undownloaded = false;
+  }
+
+  /**
+   * The web version's one note, kept aside in the browser while the tour has a note of its own
+   * (it holds one note), to come back when the tour ends. Not the welcome note as it came: nothing
+   * of the user's, so the tour ends at a new one.
+   */
+  async setAside() {
+    await this.persist();
+    const id = this.ed.file.id;
+    if (!id || !(await L.getRow(id))) return;
+    try {
+      localStorage.setItem(ASIDE, JSON.stringify({ id, undownloaded: this.undownloaded }));
+    } catch {
+      return;
+    }
+    this.replaceQuietly();
+  }
+
+  /** The note kept aside for the tour, back in place of the tour's (false: none, and the note is as it was). */
+  async bringBack(): Promise<boolean> {
+    const a = aside();
+    if (!a) return false;
+    const row = await L.loadNote(a.id).catch(() => null);
+    if (row) {
+      this.replaceQuietly();
+      this.ed.load(row.doc, { path: null, name: row.name, id: row.id, folder: row.folder });
+    }
+    try {
+      localStorage.removeItem(ASIDE);
+    } catch {}
+    if (row && a.undownloaded) this.undownloaded = true;
+    return !!row;
+  }
+
   /**
    * A new note not kept yet: made on purpose, so kept when it's left even with nothing typed in
    * it (not as soon as it's made: what's typed straight after ctrl+n could be saved first, and then
@@ -230,6 +280,8 @@ export class NoteFiles {
   async initLibrary() {
     if (!usesLibrary()) return;
     try {
+      // (left mid-tour, by a reload: the tour's over, and the note kept aside for it comes back)
+      if (oneNote() && (await this.bringBack())) return;
       const row = this.ed.file.id ? await L.loadNote(this.ed.file.id) : null;
       if (row && this.fromKept) {
         this.fromKept = false;

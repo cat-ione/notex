@@ -40,7 +40,7 @@ const WEB_NOTES: TourStep = {
 
 const WEB_END: TourStep = {
   title: 'That’s it',
-  text: 'When you don’t know how to do something, press \\ and type it. F1 lists every shortcut. Done takes you to the welcome note, which shows every feature.',
+  text: 'When you don’t know how to do something, press \\ and type it. F1 lists every shortcut, and the welcome note (\\welcome) shows every feature. Done takes you back to the note you had.',
   keys: ['\\', 'F1'],
 };
 

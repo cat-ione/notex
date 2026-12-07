@@ -2842,7 +2842,7 @@ export class Editor {
    * replaces the web version's one note without asking (the tour's, which nobody downloads). */
   async openWelcome({ ask = true } = {}) {
     if (ask && !(await this.files.okToReplace())) return;
-    if (!ask) this.files.undownloaded = false;
+    if (!ask) this.files.replaceQuietly();
     this.load(welcomeDoc(), { path: null, name: 'welcome', ...(usesLibrary() ? { id: uid() } : {}) });
     this.showNotes = false;
     this.showHelp = false;

@@ -49,7 +49,7 @@ test('a first visit to the site offers a theme and the tour, without the folder;
   // (typed in, so the tour's note has changes not downloaded: done replaces it all the same)
   await type(page, 'scratch');
   await card(page).getByRole('button', { name: 'next' }).click();
-  await expect(card(page)).toContainText('Done takes you to the welcome note');
+  await expect(card(page)).toContainText('Done takes you back to the note you had');
   await card(page).getByRole('button', { name: 'done' }).click();
   await expect(card(page)).toHaveCount(0);
   await expect.poll(() => text(page)).toContain('Welcome to notex');

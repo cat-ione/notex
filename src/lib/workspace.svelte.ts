@@ -5,7 +5,7 @@
 
 import * as C from './config';
 import * as F from './files';
-import { usesLibrary } from './vault.svelte';
+import { oneNote, usesLibrary } from './vault.svelte';
 import type { UpdateOffer } from './updates';
 import { forgetPdf, keepPdf, loadPdf } from './pdfstore';
 import { loadNote, titleOf } from './library';
@@ -175,8 +175,16 @@ export class Workspace {
 
   /** The tour, in a note of its own (\tour, or offered at the first start). */
   async startTour() {
+    // (the web version holds one note: the one there comes back when the tour ends, see endTour)
+    if (oneNote()) await this.ed.files.setAside();
     await this.ed.files.createNote({ text: '# Trying notex\n\n{{cursor}}' });
     this.tour = 0;
+  }
+
+  /** The tour over (done, or ended early). In the web version the note there before it comes back, or the welcome note for a new visitor (who had nothing of their own yet). */
+  async endTour() {
+    this.tour = null;
+    if (oneNote() && !(await this.ed.files.bringBack())) await this.ed.openWelcome({ ask: false });
   }
 
   /** Every open note saved now (before the app restarts into an update). */
