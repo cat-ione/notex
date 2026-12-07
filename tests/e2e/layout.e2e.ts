@@ -109,6 +109,9 @@ test('every drawing in the welcome note is drawn', async ({ page }) => {
   const kinds = await ed(page, (e) => [...new Set(e.doc.marks.map((m: any) => m.kind))].sort());
   expect(kinds).toEqual(['box', 'brace', 'circle', 'highlight', 'strike', 'underline']);
   await expect(page.locator('.nx-err')).toHaveCount(0);
+  await expect(page.locator('.math .katex-error')).toHaveCount(0);
+  // (its commutative diagram read as one, not as an array)
+  expect(await ed(page, (e) => e.doc.blocks.some((b: any) => b.items.some((i: any) => i.t === 'm' && i.root.some((n: any) => n.name === 'cd'))))).toBe(true);
 });
 
 test('after a long paste, the caret is drawn where it is, once what was pasted is all drawn', async ({ page }) => {

@@ -187,3 +187,19 @@ test('an array’s columns start on the left, and the palette lines the caret’
   await page.keyboard.press('Control+z');
   expect(await tex(page)).toContain(String.raw`\begin{array}{lcc}`);
 });
+
+test('a commutative diagram: \\cd, objects and the arrows between them typed cell by cell, each label over or beside its arrow', async ({ page }) => {
+  await type(page, '$$');
+  await type(page, `${B}cd `);
+  for (const [k, v] of [['A', '&'], ['f', '&'], ['B', 'Enter'], ['g', '&'], ['', '&'], ['h', 'Enter'], ['C', '&'], ['k', '&'], ['D', '']] as const) {
+    if (k) await type(page, k);
+    if (v) await page.keyboard.press(v);
+  }
+  expect(await formulas(page)).toEqual([
+    String.raw`\begin{array}{ccc}A & \xrightarrow{\;f\;} & B \\ \Big\downarrow\rlap{$\scriptstyle g$} &  & \Big\downarrow\rlap{$\scriptstyle h$} \\ C & \xrightarrow{\;k\;} & D\end{array}`,
+  ]);
+  // (drawn: the arrows are there, and nothing failed to render)
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.math .katex-error')).toHaveCount(0);
+  await expect(page.locator('.math .katex .x-arrow')).toHaveCount(2);
+});

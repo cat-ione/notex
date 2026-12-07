@@ -3,7 +3,7 @@
 // greek leader key. These are plain data so they can later be extended from
 // user config (snippets, custom commands).
 
-import { cmd, sym, type MCmd, type MNode } from '../model';
+import { cmd, sym, type MCmd, type MNode, type MRow } from '../model';
 
 export type CmdDef = {
   slots: number;
@@ -90,6 +90,18 @@ export const CMDS: Record<string, CmdDef> = {
   matrix: env('matrix'),
   cases: env('cases'),
   aligned: env('aligned'),
+  // A commutative diagram: objects in the even rows' even columns, the arrows between them in
+  // the cells between (see cdCell); an array, so every cell shows, and diagonals can be drawn.
+  cd: {
+    slots: 0,
+    grid: true,
+    linear: true,
+    latex: (s, cols = 1, _t, n) => {
+      const rows: string[] = [];
+      for (let i = 0; i < s.length; i += cols) rows.push(s.slice(i, i + cols).map((x, k) => cdCell(x, Math.floor(i / cols), k, n?.slots[i + k])).join(' & '));
+      return `\\begin{array}{${'c'.repeat(cols)}}${rows.join(' \\\\ ')}\\end{array}`;
+    },
+  },
   // (columns lined up each as chosen: left to start with)
   array: {
     slots: 0,
@@ -102,6 +114,23 @@ export const CMDS: Record<string, CmdDef> = {
     },
   },
 };
+
+/** What a cell of a commutative diagram can start with to draw its own arrow (or =) in place of the usual one. */
+export const OWN_ARROW = /^(\\(leftarrow|gets|rightarrow|to|longrightarrow|longleftarrow|leftrightarrow|hookrightarrow|hookleftarrow|mapsto|twoheadrightarrow|Rightarrow|Leftarrow|Leftrightarrow|uparrow|downarrow|updownarrow|Uparrow|Downarrow|nearrow|searrow|swarrow|nwarrow|rightleftarrows|leftrightarrows|xrightarrow|xleftarrow|\|)|=|\|)$/;
+
+/**
+ * A cell of a commutative diagram as LaTeX (`tex`, its slot's; `slot`, what's in it): an object
+ * as it is; between two objects across, an arrow to the right with what's typed over it; between
+ * two down the page, an arrow down with it beside. One that starts with an arrow of its own (or
+ * =), and a diagonal one, show as typed.
+ */
+export function cdCell(tex: string, row: number, col: number, slot: MRow | undefined): string {
+  const across = row % 2 === 0 && col % 2 === 1, down = row % 2 === 1 && col % 2 === 0;
+  const first = slot?.[0];
+  if ((!across && !down) || (first?.k === 'sym' && OWN_ARROW.test(first.v))) return tex;
+  if (across) return `\\xrightarrow{${tex ? `\\;${tex}\\;` : '\\quad'}}`;
+  return `\\Big\\downarrow${tex ? `\\rlap{$\\scriptstyle ${tex}$}` : ''}`;
+}
 
 /** Big operators: their limits must stay attached, so they are anchored together with their scripts. */
 export const BIG_OPS = new Set(
@@ -186,6 +215,8 @@ export const MATH_PALETTE: Record<string, Inserter> = {
   cases: grid('cases', 2, 2),
   aligned: grid('aligned', 2, 2),
   array: grid('array', 2, 2),
+  // (two objects with an arrow between them, two under them, and arrows down)
+  cd: grid('cd', 3, 3),
   sum: withScript('\\sum', 'subsup'),
   prod: withScript('\\prod', 'subsup'),
   int: withScript('\\int', 'subsup'),
@@ -284,6 +315,7 @@ export const MATH_WORDS: Record<string, string> = {
   overset: 'over above stack', underset: 'under below stack', overbrace: 'brace above', underbrace: 'brace below',
   pmatrix: 'matrix parentheses round', bmatrix: 'matrix square brackets', vmatrix: 'determinant matrix', matrix: 'grid array',
   cases: 'piecewise function cases', aligned: 'align equations steps', array: 'columns align left right center grid',
+  cd: 'commutative diagram arrows square category maps',
   sum: 'sigma series summation', prod: 'product pi', int: 'integral antiderivative', oint: 'contour line integral closed',
   lim: 'limit tends', dsum: 'sum display big', dprod: 'product display big', dint: 'integral display big', dlim: 'limit display big',
   bigcup: 'union big', bigcap: 'intersection big',

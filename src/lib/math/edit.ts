@@ -787,6 +787,9 @@ function toCell(cur: MCursor, d: number, s: number, slots: MRow[], atEnd: boolea
  * away (the caret's; the last one stays). False when the caret is in no grid, or nothing
  * could be done.
  */
+/** Inside a commutative diagram's row or column change, made once of two (see gridEdit). */
+let cdTwice = false;
+
 export function gridEdit(root: MRow, cur: MCursor, what: GridEdit): boolean {
   const g = gridAt(root, cur);
   if (!g) return false;
@@ -805,6 +808,23 @@ export function gridEdit(root: MRow, cur: MCursor, what: GridEdit): boolean {
     a[col] = what.slice(6);
     node.align = a.join('');
     return true;
+  }
+  // (a commutative diagram: rows of objects and rows of arrows take turns, as do the columns, so
+  // they come and go in twos; at least one object stays)
+  if (node.name === 'cd' && /^(row|col)[+-]$/.test(what) && !cdTwice) {
+    if (what === 'row-' ? rows < 3 : what === 'col-' ? cols < 3 : false) return false;
+    if (what === 'row-' || what === 'col-') {
+      // (the pair the caret is in: a row of objects and the arrows under it, or the last one and those above)
+      const [k, n] = what === 'row-' ? [row, rows] : [col, cols];
+      const first = k % 2 === 0 ? (k + 1 < n ? k : k - 1) : k - 1;
+      toCell(cur, d, what === 'row-' ? first * cols + col : row * cols + first, node.slots, false);
+    }
+    cdTwice = true;
+    try {
+      return gridEdit(root, cur, what) && gridEdit(root, cur, what);
+    } finally {
+      cdTwice = false;
+    }
   }
   if (what === 'T') {
     // its rows as columns: the caret stays in the same cell, now across
@@ -855,15 +875,26 @@ function gridBackspace(root: MRow, cur: MCursor): boolean {
     cur.off = i;
     return true;
   }
+  // (a commutative diagram's rows and columns go in twos: only when both are empty)
+  const cd = node.name === 'cd';
+  const partner = (k: number, n: number) => (k % 2 === 0 ? (k + 1 < n ? k + 1 : k - 1) : k - 1);
   const rowCells = node.slots.slice(row * cols, row * cols + cols);
-  if (rows > 1 && empty(rowCells)) {
+  if (cd && rows > 2 && empty(rowCells) && empty(node.slots.slice(partner(row, rows) * cols, partner(row, rows) * cols + cols))) {
+    gridEdit(root, cur, 'row-');
+    return true;
+  }
+  if (!cd && rows > 1 && empty(rowCells)) {
     gridEdit(root, cur, 'row-');
     // (to the end of the row before, as text's backspace joins onto the line before)
     if (row > 0) toCell(cur, d, (row - 1) * cols + cols - 1, node.slots, true);
     return true;
   }
   const colCells = node.slots.filter((_, s) => s % cols === col);
-  if (cols > 1 && empty(colCells)) {
+  if (cd && cols > 2 && empty(colCells) && empty(node.slots.filter((_, s) => s % cols === partner(col, cols)))) {
+    gridEdit(root, cur, 'col-');
+    return true;
+  }
+  if (!cd && cols > 1 && empty(colCells)) {
     gridEdit(root, cur, 'col-');
     if (col > 0) toCell(cur, d, row * (cols - 1) + col - 1, node.slots, true);
     return true;

@@ -5,8 +5,8 @@
 // becomes a plain symbol, which KaTeX renders as-is. In snippets a `#` marks
 // where the caret should land.
 
-import { cmd, sym, type MRow } from '../model';
-import { BIG_OPS, CMDS } from './defs';
+import { cmd, sym, type MCmd, type MNode, type MRow } from '../model';
+import { BIG_OPS, CMDS, OWN_ARROW } from './defs';
 import type { MCursor, Step } from './latex';
 
 /** LaTeX command → [editor cmd name, number of braced args]. */
@@ -199,7 +199,7 @@ export function parseLatex(src: string): Parsed {
         }
         const node = cmd(ENVS[env] ?? 'matrix', grid, width);
         if (env === 'array') node.align = spec.padEnd(width, spec.slice(-1) || 'l').slice(0, width);
-        r.push(node);
+        r.push(asDiagram(node) ?? node);
         continue;
       }
 
@@ -223,6 +223,37 @@ export function parseLatex(src: string): Parsed {
   }
 
   return { row: row([], []), cursor };
+}
+
+/**
+ * An array written as a commutative diagram is (see cdCell in defs.ts): one of centred columns,
+ * an odd number each way, whose cells between objects are arrows (\xrightarrow{\;f\;} across,
+ * \Big\downarrow\rlap{$\scriptstyle g$} down, or an arrow of their own). The diagram, its arrows'
+ * labels taken out of them; else null.
+ */
+function asDiagram(node: MCmd): MCmd | null {
+  const cols = node.cols ?? 1, rows = node.slots.length / cols;
+  if (node.name !== 'array' || !/^c+$/.test(node.align ?? '') || cols % 2 === 0 || rows % 2 === 0 || cols * rows < 2) return null;
+  const v = (n: MNode | undefined) => (n?.k === 'sym' ? n.v : '');
+  let arrows = 0;
+  const slots: MRow[] = [];
+  for (let s = 0; s < node.slots.length; s++) {
+    const row = Math.floor(s / cols), col = s % cols;
+    let cell = node.slots[s];
+    const across = row % 2 === 0 && col % 2 === 1, down = row % 2 === 1 && col % 2 === 0;
+    if (across && v(cell[0]) === '\\xrightarrow') {
+      cell = cell.slice(1);
+      if (v(cell[0]) === '\\;' && v(cell.at(-1)) === '\\;') cell = cell.slice(1, -1);
+      else if (cell.length === 1 && v(cell[0]) === '\\quad') cell = [];
+      arrows++;
+    } else if (down && v(cell[0]) === '\\Big' && v(cell[1]) === '\\downarrow') {
+      cell = cell.slice(2);
+      if (v(cell[0]) === '\\rlap' && v(cell[1]) === '$' && v(cell[2]) === '\\scriptstyle' && v(cell.at(-1)) === '$') cell = cell.slice(3, -1);
+      arrows++;
+    } else if ((across || down) && !OWN_ARROW.test(v(cell[0]))) return null;
+    slots.push(cell);
+  }
+  return arrows ? cmd('cd', slots, cols) : null;
 }
 
 function hasMatch(toks: string[], from: number, open: string, close: string): boolean {

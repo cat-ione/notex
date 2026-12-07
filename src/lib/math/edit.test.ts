@@ -467,6 +467,34 @@ describe('matrices', () => {
     expect(M.gridEdit(one.root, one.cur, 'col-')).toBe(false);
   });
 
+  it('a commutative diagram: objects with arrows to the right and down between them, labelled with what is typed there', () => {
+    const m = matrix('A&f&B|g&&h|C&k&D', 'cd');
+    expect(m.tex()).toBe(
+      String.raw`\begin{array}{ccc}A & \xrightarrow{\;f\;} & B \\ \Big\downarrow\rlap{$\scriptstyle g$} & & \Big\downarrow\rlap{$\scriptstyle h$} \\ C & \xrightarrow{\;k\;} & D\end{array}`,
+    );
+    // (an arrow cell left empty: an arrow without a label; one starting with an arrow of its own: that one)
+    const n = matrix('A&&B|&&|C&<-k&D', 'cd');
+    expect(n.tex()).toBe(String.raw`\begin{array}{ccc}A & \xrightarrow{\quad} & B \\ \Big\downarrow & & \Big\downarrow \\ C & \leftarrow k & D\end{array}`);
+  });
+
+  it('a commutative diagram grows and shrinks a row of objects with its row of arrows, so they keep taking turns', () => {
+    const m = matrix('A&f&B|g&&h|C&k&D', 'cd');
+    M.gridEdit(m.root, m.cur, 'row+');
+    expect(M.gridAt(m.root, m.cur)).toMatchObject({ rows: 5, cols: 3, row: 4 });
+    M.typeChar(m.root, m.cur, 'E');
+    // (in the caret's column, as with a matrix)
+    expect(m.tex()).toMatch(/C & \\xrightarrow\{\\;k\\;\} & D \\\\ \\Big\\downarrow & & \\Big\\downarrow \\\\ & \\xrightarrow\{\\quad\} & E\\end\{array\}$/);
+    M.gridEdit(m.root, m.cur, 'row-');
+    expect(M.gridAt(m.root, m.cur)).toMatchObject({ rows: 3, cols: 3 });
+    expect(m.tex()).not.toContain('E');
+    M.gridEdit(m.root, m.cur, 'col+');
+    expect(M.gridAt(m.root, m.cur)).toMatchObject({ rows: 3, cols: 5 });
+    // (at least one object stays)
+    const one = matrix('', 'cd');
+    M.gridEdit(one.root, one.cur, 'row-');
+    expect(M.gridEdit(one.root, one.cur, 'row-')).toBe(false);
+  });
+
   it('transposed: rows as columns, the caret in the same cell (now across)', () => {
     const m = matrix('a&b&c|d&e&f');
     M.gridEdit(m.root, m.cur, 'T');
