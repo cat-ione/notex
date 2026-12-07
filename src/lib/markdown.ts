@@ -35,6 +35,9 @@ export type Cite = { key: string; loc: string };
 /** What isn't a character (a formula) in the text handed to these. */
 export const OBJ = '￼';
 
+/** Items as the text these read: a formula is OBJ. */
+export const itemsText = (items: readonly { t: string; ch?: string }[]) => items.map((i) => (i.t === 'c' ? i.ch : OBJ)).join('');
+
 const space = (c: string | undefined) => c === undefined || /\s/.test(c);
 const wordChar = (c: string | undefined) => c !== undefined && /[\p{L}\p{N}]/u.test(c);
 

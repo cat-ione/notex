@@ -2,26 +2,10 @@
 // so they come back after a reload: each file as it was, by an id of its own. A database of its
 // own, apart from the notes' (see library.ts).
 
+import { done, opener } from './idb';
+
 const STORE = 'pdfs';
-let opened: Promise<IDBDatabase> | null = null;
-
-function db(): Promise<IDBDatabase> {
-  return (opened ??= new Promise((ok, fail) => {
-    const r = indexedDB.open('notex-pdfs', 1);
-    r.onupgradeneeded = () => r.result.createObjectStore(STORE, { keyPath: 'id' });
-    r.onsuccess = () => ok(r.result);
-    r.onerror = () => {
-      opened = null;
-      fail(r.error);
-    };
-  }));
-}
-
-const done = <T>(r: IDBRequest<T>) =>
-  new Promise<T>((ok, fail) => {
-    r.onsuccess = () => ok(r.result);
-    r.onerror = () => fail(r.error);
-  });
+const db = opener('notex-pdfs', 1, (db) => db.createObjectStore(STORE, { keyPath: 'id' }));
 
 async function store(mode: IDBTransactionMode) {
   return (await db()).transaction(STORE, mode).objectStore(STORE);

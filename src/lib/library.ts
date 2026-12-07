@@ -5,6 +5,7 @@
 import type { Doc } from './model';
 import { plainMath } from './math/plain';
 import { deserialize, serialize, type FileParts } from './format';
+import { done, opener } from './idb';
 
 export type NoteMeta = {
   id: string;
@@ -36,35 +37,13 @@ const STORE = 'notes';
 const FOLDERS = 'folders';
 /** What else is kept: the notes folder picked, by its key. */
 const META = 'meta';
-let opened: Promise<IDBDatabase> | null = null;
-
-function db(): Promise<IDBDatabase> {
-  return (opened ??= new Promise((ok, fail) => {
-    // (version 2: folders; 3: the notes folder)
-    const r = indexedDB.open('notex', 3);
-    r.onupgradeneeded = () => {
-      const names = r.result.objectStoreNames;
-      if (!names.contains(STORE)) r.result.createObjectStore(STORE, { keyPath: 'id' });
-      if (!names.contains(FOLDERS)) r.result.createObjectStore(FOLDERS, { keyPath: 'path' });
-      if (!names.contains(META)) r.result.createObjectStore(META);
-    };
-    r.onsuccess = () => {
-      // (another tab opening a newer version: this one lets go, and opens it again when next asked)
-      r.result.onversionchange = () => (r.result.close(), (opened = null));
-      ok(r.result);
-    };
-    r.onerror = () => {
-      opened = null;
-      fail(r.error);
-    };
-  }));
-}
-
-const done = <T>(r: IDBRequest<T>) =>
-  new Promise<T>((ok, fail) => {
-    r.onsuccess = () => ok(r.result);
-    r.onerror = () => fail(r.error);
-  });
+// (version 2: folders; 3: the notes folder)
+const db = opener('notex', 3, (db) => {
+  const names = db.objectStoreNames;
+  if (!names.contains(STORE)) db.createObjectStore(STORE, { keyPath: 'id' });
+  if (!names.contains(FOLDERS)) db.createObjectStore(FOLDERS, { keyPath: 'path' });
+  if (!names.contains(META)) db.createObjectStore(META);
+});
 
 async function store(mode: IDBTransactionMode, name = STORE) {
   const tx = (await db()).transaction(name, mode);

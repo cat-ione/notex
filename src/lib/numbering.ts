@@ -2,10 +2,11 @@
 // numbered boxes (Theorem 2), through the note or within its # headings (NoteSettings). The
 // page, the outline, the exports and the LaTeX import all count here, so they agree.
 
-import { OBJ, unnumberedOf } from './markdown';
+import { itemsText, unnumberedOf } from './markdown';
 import { BOX_NAME, NUMBERED_BOX, OWN_COUNT, type Block, type Id, type ListMarker, type NoteSettings } from './model';
+import { roman } from './page';
 
-const textOf = (blk: Block) => blk.items.map((it) => (it.t === 'c' ? it.ch : OBJ)).join('');
+const textOf = (blk: Block) => itemsText(blk.items);
 const LEVEL: Record<string, number> = { h1: 0, h2: 1, h3: 2 };
 
 /** A heading with `{-}` at its end: not numbered, and not a section that numbers count within. */
@@ -72,11 +73,6 @@ const alpha = (n: number) => {
   for (; n > 0; n = Math.floor((n - 1) / 26)) s = String.fromCharCode(97 + ((n - 1) % 26)) + s;
   return s;
 };
-const ROMAN: [number, string][] = [[1000, 'm'], [900, 'cm'], [500, 'd'], [400, 'cd'], [100, 'c'], [90, 'xc'], [50, 'l'], [40, 'xl'], [10, 'x'], [9, 'ix'], [5, 'v'], [4, 'iv'], [1, 'i']];
-const roman = (n: number) => ROMAN.reduce((s, [v, r]) => {
-  for (; n >= v; n -= v) s += r;
-  return s;
-}, '');
 
 /** The `n`th item's number in a style: 3 as `3.`, `c)`, `(iii)`. */
 export function listLabel(n: number, marker?: ListMarker): string {

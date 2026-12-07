@@ -6,7 +6,7 @@
 // \tikzmarknode{...}{...} and is drawn in a tikz overlay after the paragraph.
 
 import { BOX_NAME, NUMBERED_BOX, OWN_COUNT, isRefItem, type Arrow, type Block, type Align, type Box, type BoxKind, type Doc, type Id, type Item, type ListMarker, type Mark, type MRow, type MSym } from './model';
-import { OBJ, citationNumbers, contentsBlock, pageBreakBlock, parseInline, ruleBlock, type Cite, type Link, type Ref } from './markdown';
+import { OBJ, itemsText, citationNumbers, contentsBlock, pageBreakBlock, parseInline, ruleBlock, type Cite, type Link, type Ref } from './markdown';
 import { cellSpans, findTables } from './tables';
 import { GIVEN, givenNumber, numberingOf, unnumbered, type Numbering } from './numbering';
 import { toLatex, toLatexWrapped, type Wraps } from './math/latex';
@@ -257,7 +257,7 @@ export function docToLatex(doc: Doc, num: Numbering = numberingOf(doc.settings),
     let ls = linksOf.get(b);
     if (!ls) {
       const blk = doc.blocks[b];
-      ls = blk.kind === 'code' || blk.kind === 'fence' ? [] : parseInline(blk.items.map((i) => (i.t === 'c' ? i.ch : OBJ)).join('')).links;
+      ls = blk.kind === 'code' || blk.kind === 'fence' ? [] : parseInline(itemsText(blk.items)).links;
       linksOf.set(b, ls);
     }
     return ls;
@@ -278,7 +278,7 @@ export function docToLatex(doc: Doc, num: Numbering = numberingOf(doc.settings),
     let rs = refsOf.get(b);
     if (!rs) {
       const blk = doc.blocks[b];
-      rs = blk.kind === 'code' || blk.kind === 'fence' ? [] : parseInline(blk.items.map((i) => (i.t === 'c' ? i.ch : OBJ)).join('')).refs;
+      rs = blk.kind === 'code' || blk.kind === 'fence' ? [] : parseInline(itemsText(blk.items)).refs;
       refsOf.set(b, rs);
     }
     return rs;
@@ -528,7 +528,7 @@ export function docToLatex(doc: Doc, num: Numbering = numberingOf(doc.settings),
   // the sources written out ([@rudin]: …), in the order they're first cited
   const sources = [...written].filter(([k]) => k.startsWith('cite:')).map(([k, w]) => ({ key: k.slice(5), ...w }));
   if (sources.length) {
-    const n = citationNumbers(doc.blocks.map((blk) => (blk.kind === 'code' || blk.kind === 'fence' ? '' : blk.items.map((i) => (i.t === 'c' ? i.ch : OBJ)).join(''))));
+    const n = citationNumbers(doc.blocks.map((blk) => (blk.kind === 'code' || blk.kind === 'fence' ? '' : itemsText(blk.items))));
     sources.sort((x, y) => (n.get(x.key) ?? 1e9) - (n.get(y.key) ?? 1e9));
     // (by author and year: each with its label, as natbib reads it, [Rudin(1976)])
     const item = (key: string, text: string) => {

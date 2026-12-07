@@ -5,6 +5,7 @@
 // tables are markdown: | a | b |, a separator line under the header, \| for a typed |.
 
 import { block, ch, type Block, type Char, type Item } from './model';
+import { itemsText } from './markdown';
 
 export type Align = 'left' | 'center' | 'right' | null;
 export type TableRow = {
@@ -67,7 +68,6 @@ export const emptyRow = (n: number) => block(rowItems(Array.from({ length: Math.
 
 // ── markdown ──
 
-const textOf = (items: Item[]) => items.map((i) => (i.t === 'c' ? i.ch : '￼')).join('');
 
 /** A markdown row line: it starts with | (after spaces). */
 export const rowLike = (text: string) => /^\s*\|/.test(text);
@@ -127,13 +127,13 @@ export function markdownCells(items: Item[]): Item[][] {
  */
 export function structureTables(blocks: Block[]): Block[] {
   const out: Block[] = [];
-  const row = (b: number) => blocks[b]?.kind === 'p' && rowLike(textOf(blocks[b].items));
+  const row = (b: number) => blocks[b]?.kind === 'p' && rowLike(itemsText(blocks[b].items));
   for (let b = 0; b < blocks.length; b++) {
-    if (!(row(b) && row(b + 1) && isSeparator(textOf(blocks[b + 1].items)))) {
+    if (!(row(b) && row(b + 1) && isSeparator(itemsText(blocks[b + 1].items)))) {
       out.push(blocks[b]);
       continue;
     }
-    const al = aligns(textOf(blocks[b + 1].items));
+    const al = aligns(itemsText(blocks[b + 1].items));
     const head = markdownCells(blocks[b].items);
     const n = Math.max(head.length, al.length, 1);
     const make = (src: Block, cells: Item[][]) => {
@@ -146,7 +146,7 @@ export function structureTables(blocks: Block[]): Block[] {
     out.push(h);
     let e = b + 2;
     // (up to a line that isn't a row, or the next table's header)
-    while (row(e) && !(row(e + 1) && isSeparator(textOf(blocks[e + 1].items)))) out.push(make(blocks[e], markdownCells(blocks[e].items))), e++;
+    while (row(e) && !(row(e + 1) && isSeparator(itemsText(blocks[e + 1].items)))) out.push(make(blocks[e], markdownCells(blocks[e].items))), e++;
     b = e - 1;
   }
   return out;

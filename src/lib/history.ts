@@ -8,26 +8,10 @@
 /** A version of a note: whose (`note`: its key, see NoteHistory), when, and the note as saved then. */
 export type Version = { id?: number; note: string; at: number; title: string; words: number; doc: string };
 
+import { done, opener } from './idb';
+
 const STORE = 'versions';
-let opened: Promise<IDBDatabase> | null = null;
-
-function db(): Promise<IDBDatabase> {
-  return (opened ??= new Promise((ok, fail) => {
-    const r = indexedDB.open('notex-history', 1);
-    r.onupgradeneeded = () => r.result.createObjectStore(STORE, { keyPath: 'id', autoIncrement: true }).createIndex('note', 'note');
-    r.onsuccess = () => ok(r.result);
-    r.onerror = () => {
-      opened = null;
-      fail(r.error);
-    };
-  }));
-}
-
-const done = <T>(r: IDBRequest<T>) =>
-  new Promise<T>((ok, fail) => {
-    r.onsuccess = () => ok(r.result);
-    r.onerror = () => fail(r.error);
-  });
+const db = opener('notex-history', 1, (db) => db.createObjectStore(STORE, { keyPath: 'id', autoIncrement: true }).createIndex('note', 'note'));
 
 async function store(mode: IDBTransactionMode) {
   return (await db()).transaction(STORE, mode).objectStore(STORE);
