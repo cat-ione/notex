@@ -282,7 +282,7 @@ export function welcomeDoc(): Doc {
             P('notex looks for updates now and then and asks before installing one. \\checkupdates looks now, and “check for updates” in the settings turns it off.', 'li'),
           ]
         : [
-            P('The web version is a preview of the desktop app, and holds one note at a time. It is saved in this browser as you type and is here again on your next visit. Ctrl+S downloads it as a .ntx file, and Ctrl+O opens a .ntx, markdown or LaTeX file in its place. Starting or opening another note replaces this one, so download it first: notex asks while it has changes you haven’t downloaded.', 'li'),
+            P('The web version is a preview of the desktop app, and holds one note at a time. It is saved in this browser as you type and is here again on your next visit. Ctrl+S downloads it as a .ntx file, and Ctrl+O opens a .ntx, markdown or LaTeX file in its place. Starting or opening another note replaces this one, so download it first: notex asks while it has changes you haven’t downloaded. The note it replaces waits under “recently deleted” in the file menu for 30 days.', 'li'),
             P('To keep many notes, in folders, saved as files on disk, get the desktop app (“get the desktop app” in the file menu).', 'li'),
             P('After your first visit, notex works offline, and you can install it as an app from your browser.', 'li'),
           ]),

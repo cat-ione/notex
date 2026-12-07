@@ -7,7 +7,7 @@ import * as L from '../library';
 import { unzip, zip } from '../zip';
 import { pdfPages, slideBlocks, slidesDoc, type Page } from '../slides';
 import { block, uid, type Doc, type NoteSettings } from '../model';
-import { settingsOf } from '../format';
+import { deserialize, settingsOf } from '../format';
 import { copySettings, describeSetup, presetOf, withDetails } from '../presets';
 import { docToMarkdown } from '../mdfile';
 import { BrowserVault, DesktopVault, noteRow, readVault, type VaultSource } from '../obsidian';
@@ -90,22 +90,39 @@ export class NoteFiles {
       else if (!v) localStorage.removeItem(UNDOWNLOADED);
     } catch {}
   }
-  /** The web version's one note, being replaced: taken out of the browser once the next one is in (see loaded). */
+  /** The web version's one note, being replaced: put among the recently deleted once the next one is in (see loaded). */
   private leaving: string | undefined;
-  /** A note put in the editor: the one it replaced, in the web version, taken out of the browser. */
+  /** The note being replaced is one nobody would want back (see replaceQuietly). */
+  private leavingQuietly = false;
+  /**
+   * A note put in the editor: the one it replaced, in the web version, among the recently deleted
+   * for a while, to be brought back (one with nothing written in it, or replaced quietly, gone).
+   */
   loaded() {
-    const gone = this.leaving;
+    const gone = this.leaving, quietly = this.leavingQuietly;
     this.leaving = undefined;
+    this.leavingQuietly = false;
     if (!gone || gone === this.ed.file.id || gone === aside()?.id) return;
     this.undownloaded = false;
     // (after the one being left was written, if it was: see createNote)
-    void Promise.resolve(this.saving).then(() => L.forgetNote(gone)).then(() => this.notesChanged++);
+    void Promise.resolve(this.saving)
+      .then(() => this.setAside(gone, quietly))
+      .then(() => this.notesChanged++);
   }
   private saving: Promise<unknown> | undefined;
+
+  private async setAside(id: string, quietly: boolean) {
+    const row = await L.getRow(id);
+    if (!row) return;
+    if (quietly || !L.ownTitle(deserialize(row.doc))) return L.forgetNote(id);
+    await L.deleteNote(id);
+    this.ed.flash(`“${L.shownName(row)}” is under recently deleted in the file menu for ${this.ed.config.files.keepDeletedDays} days`);
+  }
 
   /** The web version's one note, replaced by the next one put in without asking (an empty one, or the tour's, which nobody downloads). */
   replaceQuietly() {
     this.leaving = this.ed.file.id;
+    this.leavingQuietly = true;
     this.undownloaded = false;
   }
 
@@ -394,12 +411,15 @@ export class NoteFiles {
     await this.closeDeleted(gone, L.parentOf(path));
   }
 
-  /** Browser: a recently deleted note restored, and opened. */
+  /** Browser: a recently deleted note restored, and opened (in the web version, in place of the note, which is put where it was). */
   async restoreKept(id: string) {
+    if (oneNote() && !(await this.okToReplace())) return;
     await L.restoreNote(id);
     if (vault.on) await vault.place(id);
     await this.openKept(id);
     this.ed.flash('restored');
+    // (not downloaded since, as far as notex knows: leaving it asks first)
+    if (oneNote()) this.undownloaded = true;
   }
 
   /** Browser: a recently deleted note (or one never written in) gone for good. */
@@ -508,7 +528,7 @@ export class NoteFiles {
     if (oneNote()) {
       // (already said yes, as ctrl+n asks before the note's setup)
       if (this.leaving && this.leaving === this.ed.file.id) return true;
-      if (this.undownloaded && !(await this.ask(`“${this.ed.shownName}” has changes you haven't downloaded (ctrl+s downloads it). The web version holds one note at a time: replace it anyway?`, 'Replace'))) return false;
+      if (this.undownloaded && !(await this.ask(`“${this.ed.shownName}” has changes you haven't downloaded (ctrl+s downloads it). The web version holds one note at a time: replace it anyway? It stays under recently deleted in the file menu for ${this.ed.config.files.keepDeletedDays} days.`, 'Replace'))) return false;
       this.leaving = this.ed.file.id;
       return true;
     }

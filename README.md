@@ -63,7 +63,8 @@ nightly. Its browser version is at
 **[cat-ione.github.io/notex/nightly](https://cat-ione.github.io/notex/nightly/)**.
 
 The builds aren't code-signed yet. On Windows, choose **More info** and then **Run anyway** the
-first time. On macOS, right-click the app and choose **Open**.
+first time. On macOS, try to open the app once (macOS blocks it), then open **System Settings**,
+go to **Privacy & Security**, and click **Open Anyway** next to notex. You only need to do this once.
 
 You can also [build it from source](#development).
 

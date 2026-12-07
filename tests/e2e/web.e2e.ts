@@ -36,14 +36,46 @@ test.beforeEach(async ({ page }) => {
   await open(page, '', { oneNote: true });
 });
 
-test('there is no explorer or list of notes: ctrl+shift+e does nothing, and the file menu has none of them', async ({ page }) => {
+test('there is no explorer or list of notes: ctrl+shift+e does nothing, and the file menu has none of them (only the notes replaced, under recently deleted)', async ({ page }) => {
   await expect(page.locator('.toolbar .b-explorer')).toHaveCount(0);
   await page.keyboard.press('Control+Shift+E');
   await expect(page.locator('.explorer')).toHaveCount(0);
   await page.locator('.toolbar .b-files').click();
   const menu = page.locator('.dmenu');
-  for (const gone of ['recent notes', 'new folder', 'import notes', 'export all notes', 'recently deleted']) await expect(menu.locator('.opt', { hasText: gone })).toHaveCount(0);
+  for (const gone of ['recent notes', 'new folder', 'import notes', 'export all notes']) await expect(menu.locator('.opt', { hasText: gone })).toHaveCount(0);
   await expect(menu.locator('.opt', { hasText: 'download' })).toHaveCount(1);
+  await expect(menu.locator('.opt', { hasText: 'recently deleted' })).toHaveCount(1);
+});
+
+test('a note replaced waits under recently deleted, and restoring it puts it back in place of the one that replaced it', async ({ page }) => {
+  await type(page, 'first');
+  await saved(page);
+  expect(await newNote(page, 'accept')).toEqual([expect.stringContaining('recently deleted')]);
+  await expect.poll(() => text(page)).toBe('');
+  await expect.poll(() => ed(page, (e) => e.message)).toContain('is under recently deleted');
+  await type(page, 'second');
+  await saved(page);
+  await expect.poll(() => kept(page)).toEqual(['second']);
+  await page.locator('.toolbar .b-files').click();
+  await page.locator('.dmenu .opt', { hasText: 'recently deleted' }).click();
+  await expect(page.locator('.panel .row .name')).toHaveText(['first']);
+  // (the one open has changes not downloaded: asked first)
+  page.once('dialog', (d) => d.accept());
+  await page.keyboard.press('Enter');
+  await expect.poll(() => text(page)).toBe('first');
+  await expect.poll(() => kept(page)).toEqual(['first']);
+  // (the one it replaced, there now)
+  await page.locator('.toolbar .b-files').click();
+  await page.locator('.dmenu .opt', { hasText: 'recently deleted' }).click();
+  await expect(page.locator('.panel .row .name')).toHaveText(['second']);
+});
+
+test('a note with nothing written in it is not kept when it is replaced', async ({ page }) => {
+  await newNote(page);
+  await newNote(page);
+  await page.locator('.toolbar .b-files').click();
+  await page.locator('.dmenu .opt', { hasText: 'recently deleted' }).click();
+  await expect(page.locator('.panel .empty')).toHaveText('nothing deleted lately');
 });
 
 test('the note comes back on the next visit', async ({ page }) => {

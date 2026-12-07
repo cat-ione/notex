@@ -7,7 +7,7 @@ import * as C from '../config';
 import * as M from '../math/edit';
 import { block, cmd, math, type Id } from '../model';
 import * as F from '../files';
-import { keepsNotes, vault } from '../vault.svelte';
+import { keepsNotes, oneNote, usesLibrary, vault } from '../vault.svelte';
 import type { Editor, DrawingAction } from '../editor.svelte';
 import { TABLE_ACTIONS, gridActions, cmpPos, round, MARK_VERB } from '../editor.svelte';
 
@@ -114,7 +114,8 @@ export class Menus {
       ...(vault.canPick() ? [{ name: 'obsidian', desc: 'import an Obsidian vault…', keys: ['\\importobsidian'], run: () => void f.importObsidian() }] : []),
       ...browser({ name: 'export', desc: 'export all notes…', keys: ['\\exportnotes'], run: () => void f.exportNotes(), ...(vault.canPick() ? {} : { sep: true as const }) }),
       { name: 'history', desc: 'note history…', keys: ['\\history'], run: () => void this.ed.history.show(), ...(desk ? { sep: true as const } : {}) },
-      ...browser({ name: 'deleted', desc: 'recently deleted…', keys: [''], run: () => ws.showDeleted() }),
+      // (the web version too: the notes it replaced)
+      ...(usesLibrary() ? [{ name: 'deleted', desc: 'recently deleted…', keys: [''], run: () => ws.showDeleted(), ...(oneNote() ? { more: 'notes you replaced, kept for a while' } : {}) }] : []),
       { name: 'welcome', desc: 'the welcome note', keys: [''], run: () => void this.ed.openWelcome() },
       ...(web ? [{ name: 'desktop', desc: 'get the desktop app…', keys: [''], run: () => void F.openUrl(DESKTOP_URL), more: 'the web version is a preview: one note at a time, kept in this browser', sep: true as const }] : []),
     ];

@@ -56,7 +56,7 @@
       ['\\checkupdates', 'the desktop app: look for a newer build now (it looks by itself now and then, and asks before updating; “check for updates” in the settings turns that off)'],
       ['\\notesfolder', 'the desktop app: the folder on disk your notes are saved in, every note a file, in folders as in the explorer; what another program changes there shows up; pick another to move your notes there (also in the file menu)'],
       ['ctrl+shift+e  ☰  \\explorer', 'the notes explorer: your folders and notes as a tree at the left; click to open, drag onto a folder to move or onto a pane’s side to open it beside, + folder makes one, a double click on its empty space makes a note, F2 renames, del twice deletes (a folder with its notes); ↑ ↓ → ← and enter with the keys, esc back to the note'],
-      ['\\move', 'move this note to another folder (typing a new name makes one); [[a folder/a note]] links to a note in a folder'], ['recently deleted', 'in the file menu: deleted notes are kept for 30 days (change it in settings); enter restores one'],
+      ['\\move', 'move this note to another folder (typing a new name makes one); [[a folder/a note]] links to a note in a folder'], ['recently deleted', 'in the file menu: deleted notes are kept for 30 days (change it in settings); enter restores one. In the web version, the notes you replaced wait there'],
       ['\\loadpdf  (or open a PDF)', 'insert PDF pages to write on, like lecture slides: draw and highlight on each page, with a line for notes under it'],
       ['\\history', 'note history: past versions of this note, saved every few minutes; restore one (ctrl+z undoes it)'],
       ['\\importnotes', 'in the browser, import notes from a zip, .ntx or .md files (also in the file menu)'],
