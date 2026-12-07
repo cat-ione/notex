@@ -71,8 +71,9 @@ You can also [build it from source](#development).
 
 The first time the desktop app opens, it asks where to keep your notes (a folder on your
 computer, so saving never has to ask later), lets you pick a theme, and offers a short tour.
-The tour starts with the one thing worth remembering: when you don't know how to do something,
-press **`\`** or **Ctrl+K** and type what you want. `\tour` runs it again any time.
+The first visit to the web version does the same, without the folder. The tour starts with the
+one thing worth remembering: when you don't know how to do something, press **`\`** or
+**Ctrl+K** and type what you want. `\tour` runs it again any time.
 
 The app opens with a welcome note that walks through every feature. You can edit it freely and
 bring it back at any time with `\welcome`.

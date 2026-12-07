@@ -1,6 +1,6 @@
-// The first start of the desktop app: a short setup (the notes folder, a theme) and the offer of
-// a tour (Onboarding.svelte, Tour.svelte). Shown once; resetting notex shows it again. The browser
-// tests see it with `?onboarding`.
+// The first start: a short setup (the notes folder on the desktop, a theme) and the offer of a
+// tour (Onboarding.svelte, Tour.svelte), in the desktop app and on a first visit to the site.
+// Shown once; resetting notex shows it again. The browser tests see it only with `?onboarding`.
 
 const DONE = 'notex.onboarded';
 

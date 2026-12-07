@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The first start of the desktop app (see onboarding.ts): where the notes go, a theme, and the
+  // The first start, of the desktop app or on the site (see onboarding.ts): where the notes go, a theme, and the
   // offer of a tour, one step at a time. Enter goes on; esc skips the rest.
   import type { Workspace } from '$lib/workspace.svelte';
   import { vault } from '$lib/vault.svelte';

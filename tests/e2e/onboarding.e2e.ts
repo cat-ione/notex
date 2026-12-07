@@ -35,6 +35,23 @@ test('the first start asks for the notes folder, then a theme, then offers the t
   await expect(dialog(page)).toHaveCount(0);
 });
 
+test('a first visit to the site offers a theme and the tour, without the folder, and the tour talks of the one note', async ({ page }) => {
+  await open(page, '&onboarding', { welcome: true, oneNote: true });
+  await expect(dialog(page)).toContainText('How should it look?');
+  await expect(dialog(page).locator('.dot')).toHaveCount(2);
+  await dialog(page).getByRole('button', { name: 'next' }).click();
+  await dialog(page).getByRole('button', { name: 'take the tour' }).click();
+  await expect(card(page)).toContainText('The one thing to remember');
+  await expect.poll(() => text(page)).toBe('# Trying notex\n');
+  for (let i = 0; i < 4; i++) await card(page).getByRole('button', { name: 'skip' }).click();
+  await expect(card(page)).toContainText('Your note');
+  await expect(card(page)).toContainText('Ctrl+s downloads it');
+  await page.reload();
+  await page.waitForFunction(() => (window as any).__nx);
+  await page.waitForTimeout(500);
+  await expect(dialog(page)).toHaveCount(0);
+});
+
 test('esc skips the setup, and the first save asks for the folder as before', async ({ page }) => {
   await open(page, '&notesfolder&onboarding');
   await expect(dialog(page)).toBeVisible();

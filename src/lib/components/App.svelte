@@ -142,7 +142,7 @@
     const away = () => document.visibilityState === 'hidden' && ws.editors.forEach((e) => void e.files.persist().then(() => e.history.keep(false)));
     document.addEventListener('visibilitychange', away);
     offs.push(() => document.removeEventListener('visibilitychange', away));
-    // (the first start of the desktop app: its setup, once the settings are in, see onboarding.ts)
+    // (the first start, of the desktop app or on the site: its setup, once the settings are in, see onboarding.ts)
     void ws.loadConfig().then(() => (ws.onboarding = needsOnboarding(isDesktop())));
     ws.ed.files.initLibrary();
     // the notes folder: read back, and looked at every little while (a note changed there by another program shows)
