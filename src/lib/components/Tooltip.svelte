@@ -45,13 +45,28 @@
         if (target === t && t.isConnected) tip = read(t);
       }, warm ? 0 : 450);
     };
+    // a finger held on a button (a long press is a right-click to the browser): its tooltip,
+    // which a finger has no hover for, for a few seconds or until the next touch
+    const held = (e: MouseEvent) => {
+      const type = (e as PointerEvent).pointerType;
+      const t = (e.target as Element | null)?.closest?.('button[data-tip], [role="button"][data-tip]');
+      if (!t || (type !== 'touch' && type !== 'pen')) return;
+      e.preventDefault();
+      e.stopPropagation();
+      clearTimeout(timer);
+      target = t;
+      tip = read(t);
+      timer = setTimeout(hide, 3000);
+    };
     const opts = { capture: true, passive: true };
+    document.addEventListener('contextmenu', held, { capture: true });
     document.addEventListener('pointerover', over, opts);
     document.addEventListener('pointerdown', hide, opts);
     document.addEventListener('wheel', hide, opts);
     document.addEventListener('keydown', hide, opts);
     window.addEventListener('blur', hide);
     return () => {
+      document.removeEventListener('contextmenu', held, { capture: true });
       document.removeEventListener('pointerover', over, opts);
       document.removeEventListener('pointerdown', hide, opts);
       document.removeEventListener('wheel', hide, opts);

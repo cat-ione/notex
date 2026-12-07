@@ -464,3 +464,29 @@ test('a pen has no ctrl to hold: the ring switches snapping to shapes off, and a
   expect([l2.a.x, l2.a.y]).toEqual([203, 43]);
 });
 
+
+test('a touch screen’s narrow toolbar shows each button’s word small under its symbol, and a finger held on one shows its tooltip', async ({ page }) => {
+  await open(page, '&touch');
+  await page.setViewportSize({ width: 800, height: 700 });
+  const bar = page.locator('.toolbar');
+  await expect(bar).toHaveClass(/stacked/);
+  const seen = await bar.evaluate((b) => ({
+    fits: b.scrollWidth <= b.clientWidth,
+    // each button with a symbol: its word shown, under the symbol
+    under: [...b.querySelectorAll('.b')].filter((x) => x.querySelector('.g')?.textContent?.trim()).map((x) => {
+      const g = x.querySelector('.g')!.getBoundingClientRect(), l = x.querySelector('.l') as HTMLElement | null;
+      return { b: x.className, under: !!l && l.offsetWidth > 0 && l.getBoundingClientRect().top >= g.bottom - 1 };
+    }),
+  }));
+  expect(seen.fits).toBe(true);
+  expect(seen.under.filter((u) => !u.under)).toEqual([]);
+  // a finger held on find: its tooltip, and nothing else happens
+  await page.locator('.toolbar .b-find').evaluate((el) => el.dispatchEvent(new PointerEvent('contextmenu', { pointerType: 'touch', bubbles: true, cancelable: true })));
+  await expect(page.locator('[role="tooltip"]')).toContainText('find');
+  await expect(page.locator('.findbar')).toHaveCount(0);
+  await expect(page.locator('.radial')).toHaveCount(0);
+  // (with a mouse at the same width: the symbols only)
+  await open(page);
+  await page.setViewportSize({ width: 800, height: 700 });
+  await expect(bar).not.toHaveClass(/stacked/);
+});

@@ -7,6 +7,7 @@
   import type { Editor } from '$lib/editor.svelte';
   import { keepsNotes } from '$lib/vault.svelte';
   import type { AllowKey } from '$lib/config';
+  import { touchFirst } from '$lib/onboarding';
 
   let { ed }: { ed: Editor } = $props();
 
@@ -17,16 +18,20 @@
   /**
    * The buttons' words shown only while they all fit beside the note's name (else just their
    * symbols): measured with the words in, at once taken out again if they don't fit, before
-   * anything is drawn.
+   * anything is drawn. On a touch screen, where a tooltip needs a hover no finger gives, the
+   * words go small under the symbols instead (`stacked`).
    */
+  const touch = touchFirst();
   function fit() {
     if (!bar) return;
-    bar.classList.remove('compact');
+    bar.classList.remove('compact', 'stacked');
     const kids = [...bar.children] as HTMLElement[];
     const style = getComputedStyle(bar);
     const gap = parseFloat(style.columnGap) || 0;
     const need = kids.reduce((w, k) => w + (k.classList.contains('spacer') ? 0 : k.getBoundingClientRect().width + parseFloat(getComputedStyle(k).marginLeft) + parseFloat(getComputedStyle(k).marginRight)), 0) + gap * (kids.length - 1) + parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
-    bar.classList.toggle('compact', need > bar.clientWidth + 0.5);
+    const over = need > bar.clientWidth + 0.5;
+    bar.classList.toggle('compact', over);
+    bar.classList.toggle('stacked', over && touch);
   }
   // (again when the name or the buttons change: a table's button says ▾ in a table)
   $effect(() => {
@@ -37,7 +42,8 @@
     tick().then(fit);
   });
 
-  type Button = { id: string; glyph: string; label?: string; tip: string; keys?: string; run: (at: DOMRect) => unknown };
+  /** `short`: a word for a button that's only a symbol, under it when stacked. */
+  type Button = { id: string; glyph: string; label?: string; short?: string; tip: string; keys?: string; run: (at: DOMRect) => unknown };
   const insert: Button[] = [
     { id: 'math', glyph: '$', label: 'math', tip: 'a formula ($$ for a centred one)', keys: '$', run: () => ed.mode === 'text' && ed.insertMath(false) },
     { id: 'draw', glyph: '✎', label: 'draw', tip: 'draw: arrows, boxes, circles… (alt+drag draws an arrow)', keys: 'ctrl+d', run: (at) => ed.openDrawMenu(at) },
@@ -56,9 +62,9 @@
   const right: Button[] = [
     { id: 'find', glyph: '/', label: 'find', tip: 'find', keys: 'ctrl+f', run: () => ed.finder.openFind() },
     { id: 'pdf', glyph: '⎙', label: 'pdf', tip: 'save as a PDF file', keys: 'ctrl+p', run: () => ed.paper.askPdf() },
-    { id: 'settings', glyph: '⚙', tip: 'settings', keys: 'ctrl+,', run: () => (ed.showSettings = true) },
-    { id: 'help', glyph: '?', tip: 'keyboard shortcuts', keys: 'F1', run: () => (ed.showHelp = !ed.showHelp) },
-    { id: 'hide', glyph: '▴', tip: 'hide the toolbar (settings or \\toolbar bring it back)', run: () => ed.toggleBar('toolbar') },
+    { id: 'settings', glyph: '⚙', short: 'settings', tip: 'settings', keys: 'ctrl+,', run: () => (ed.showSettings = true) },
+    { id: 'help', glyph: '?', short: 'help', tip: 'keyboard shortcuts', keys: 'F1', run: () => (ed.showHelp = !ed.showHelp) },
+    { id: 'hide', glyph: '▴', short: 'hide', tip: 'hide the toolbar (settings or \\toolbar bring it back)', run: () => ed.toggleBar('toolbar') },
   ];
 
   // A button acts without taking the caret away from the page. It closes whatever menu or
@@ -94,7 +100,7 @@
 {#snippet button(b: Button)}
   {@const here = (b.id === 'table' && ed.menus.inTable) || (b.id === 'pen' && ed.sketch.on?.kind === 'free') || (b.id === 'commands' && ed.openByToolbar === 'commands')}
   <button class="b b-{b.id}" class:glyph={!b.label} class:here onmousedown={(e) => press(e, b)} onclick={(e) => e.preventDefault()} data-tip={here ? (b.id === 'pen' ? 'stop drawing on the note' : 'this table: rows, columns, alignment') : b.tip} data-tip-key={here ? (b.id === 'pen' ? 'esc' : 'right-click a cell') : b.keys} aria-label={here ? (b.id === 'pen' ? 'stop drawing' : 'this table') : b.tip}>
-    <span class="g">{b.glyph}</span>{#if b.label}<span class="l">{b.label}</span>{/if}{#if here && b.id === 'table'}<span class="caret">▾</span>{/if}
+    <span class="g">{b.glyph}</span>{#if b.label}<span class="l">{b.label}</span>{:else if b.short}<span class="l short">{b.short}</span>{/if}{#if here && b.id === 'table'}<span class="caret">▾</span>{/if}
   </button>
 {/snippet}
 
@@ -110,7 +116,7 @@
       data-tip-key="ctrl+shift+e"
       aria-label="notes explorer"
       aria-pressed={ed.ws.showExplorer}
-    ><span class="g">☰</span></button>
+    ><span class="g">☰</span><span class="l short">notes</span></button>
   {/if}
   <button class="b b-files" class:here={ed.openByToolbar === 'files'} onmousedown={(e) => press(e, { id: 'files', glyph: '', tip: '', run: (at) => ed.menus.openFilesMenu(at) })} onclick={(e) => e.preventDefault()} aria-label="file" aria-haspopup="menu">
     <span class="word">file</span>
@@ -189,5 +195,28 @@
   }
   .toolbar:global(.compact) > :global(*) {
     flex-shrink: 0;
+  }
+  /* (a symbol's word: only under it, when stacked) */
+  .l.short { display: none; }
+  /* a touch screen's narrow bar: each word small under its symbol, to read without a hover */
+  .toolbar:global(.stacked) {
+    height: 40px;
+  }
+  .toolbar:global(.stacked) .b {
+    flex-direction: column;
+    justify-content: center;
+    gap: 1px;
+    height: 36px;
+    padding: 0 6px;
+  }
+  .toolbar:global(.stacked) .g {
+    font-size: 14px;
+    line-height: 1.1;
+  }
+  .toolbar:global(.stacked) .l,
+  .toolbar:global(.stacked) .l.short {
+    display: block;
+    font-size: 9px;
+    line-height: 1.1;
   }
 </style>
