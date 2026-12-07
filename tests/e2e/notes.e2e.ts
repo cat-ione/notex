@@ -482,11 +482,13 @@ test('a note’s history: versions kept as it’s edited; one chosen shows what 
   await expect.poll(() => text(page)).toBe('first draft and more');
 });
 
-test('a new note from a template: \\newlecture puts today’s date in, and the caret in its heading', async ({ page }) => {
+test('a new note from the lecture preset puts today’s date in, and the caret in its heading', async ({ page }) => {
   await open(page);
-  await fresh(page);
-  await type(page, String.raw`\newlecture`);
+  await page.keyboard.press('Control+n');
+  await page.keyboard.type('lecture');
   await page.keyboard.press('Enter');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('[role=dialog]')).toHaveCount(0);
   // (the new note in, before typing in it)
   await expect.poll(() => text(page)).toContain('#lecture');
   await type(page, 'Groups');
@@ -494,20 +496,26 @@ test('a new note from a template: \\newlecture puts today’s date in, and the c
   await expect.poll(() => text(page)).toBe(`# Groups\n${today} · #lecture\n## Summary`);
 });
 
-test('\\savetemplate keeps this note as a template, and its own \\new… command makes notes from it', async ({ page }) => {
+test('the savepreset command keeps the note’s text too, and a new note from that preset starts with it, the caret in its heading', async ({ page }) => {
   await open(page);
   await fresh(page);
-  await type(page, '# Lab report');
+  await type(page, '# Weekly log');
   await page.keyboard.press('Enter');
-  await type(page, 'Aim: ');
-  await type(page, String.raw`\savetemplate`);
+  await type(page, 'Done: ');
+  await type(page, String.fromCharCode(92) + 'savepreset');
   await page.keyboard.press('Enter');
-  await expect(page.locator('.status .msg, .toast')).toContainText('newlabreport');
-  expect(await ed(page, (e) => e.globalConfig.templates['Lab report'])).toContain('# Lab report');
-  await fresh(page);
-  await type(page, String.raw`\newlabreport`);
+  await expect(page.locator('.status .msg, .toast')).toContainText('saved the preset “Weekly log”');
+  const kept = await ed(page, (e) => e.globalConfig.presets['Weekly log'].text);
+  expect(kept).toContain('# {{cursor}}');
+  expect(kept).toContain('Done:');
+  await page.keyboard.press('Control+n');
+  await page.keyboard.type('weekly');
   await page.keyboard.press('Enter');
-  await expect.poll(() => text(page)).toBe('# Lab report\nAim:\n');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('[role=dialog]')).toHaveCount(0);
+  await expect.poll(() => text(page)).toContain('Done:');
+  await type(page, 'Week 3');
+  await expect.poll(() => text(page)).toMatch(/^# Week 3\nDone:/);
 });
 
 test('a deleted note waits under “recently deleted”: enter restores and opens it, del twice deletes it for good', async ({ page }) => {

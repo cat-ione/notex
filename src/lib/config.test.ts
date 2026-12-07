@@ -130,3 +130,16 @@ describe('heading font', () => {
     expect(vars({ heading: 'Georgia, serif' })).toBe('Georgia, serif');
   });
 });
+
+describe('templates from an older version', () => {
+  it('your own become presets with their text, the ones it started with are dropped, and a preset of the same name stays', () => {
+    const c = withDefaults({
+      templates: { lecture: '# {{cursor}}\n\n{{date}} · #lecture\n\n## Summary\n\n', lab: '# {{cursor}}\n\nAim:\n', mine: 'other' },
+      presets: { mine: { settings: { numbering: 'heading' } } },
+    } as never);
+    expect(c.presets.lab).toEqual({ desc: 'your template, as a preset', settings: {}, text: '# {{cursor}}\n\nAim:\n' });
+    expect(c.presets.lecture).toBeUndefined();
+    expect(c.presets.mine).toEqual({ settings: { numbering: 'heading' } });
+    expect('templates' in c).toBe(false);
+  });
+});

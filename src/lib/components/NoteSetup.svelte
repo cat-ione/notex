@@ -10,7 +10,7 @@
   import * as C from '$lib/config';
   import { allPresets, copySettings, describeSetup, GROUP_NAMES, presetOf, withDetails } from '$lib/presets';
   import { FIELD_NAMES, isPaged, sheetGeo } from '$lib/page';
-  import { longDate } from '$lib/templates';
+  import { longDate } from '$lib/starttext';
 
   let { ed }: { ed: Editor } = $props();
 

@@ -1,6 +1,6 @@
 // Presets for new notes: what a note is laid out on and its settings (a note's own, as
-// NoteSettings), and text to start with (a template's markdown: {{date}}, {{cursor}}, see
-// templates.ts). Built in here; your own are kept in the settings (config.presets).
+// NoteSettings), and text to start with (markdown: {{date}}, {{cursor}}, see starttext.ts).
+// Built in here; your own are kept in the settings (config.presets).
 
 import { ALLOW_KEYS, detailsUsed, forNote, getPath, setPath, type Config, type DetailKey, type NotePreset } from './config';
 

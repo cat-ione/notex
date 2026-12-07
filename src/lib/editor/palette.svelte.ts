@@ -13,7 +13,6 @@ import { canUpdate, checkForUpdate } from '../updates';
 import { askReset } from '../reset';
 import { CHANNEL } from '../channel';
 import { keepsNotes, oneNote, usesLibrary, vault } from '../vault.svelte';
-import { templateCommand } from '../templates';
 import * as L from '../library';
 import { sources } from '../sources.svelte';
 import * as C from '../config';
@@ -720,10 +719,8 @@ export class Palette {
       { name: 'newfrom', desc: 'new note from a preset (always asks which)', run: () => this.ed.files.newNote(undefined, true), tags: 'preset kind type paper template' },
       { name: 'pagesetup', desc: 'page setup: paper, margins, header and footer, columns, and what this note allows', run: () => (this.ed.setup = { mode: 'edit' }), tags: 'page paper size margins header footer columns a4 letter landscape canvas title layout allow typing drawing' },
       { name: 'copyas', desc: 'copy as…: a copy of this note set up another way, or a markdown, LaTeX or PDF file', run: () => (this.ed.setup = { mode: 'copy' }), tags: 'duplicate convert format export preset' },
-      { name: 'savepreset', desc: 'save this note’s setup as a preset for new notes', run: () => this.ed.files.saveAsPreset(), tags: 'preset template' },
+      { name: 'savepreset', desc: 'save this note’s setup and text as a preset for new notes', run: () => this.ed.files.saveAsPreset(), tags: 'preset template' },
       { name: 'latex', desc: 'save a copy as LaTeX (.tex)', run: () => void this.ed.files.saveLatexCopy(), tags: 'export tex' },
-      ...Object.keys(this.ed.config.templates).map((t): PaletteEntry => ({ name: templateCommand(t), desc: `new note from the ${t} template`, run: () => void this.ed.files.newFromTemplate(t), tags: 'template new note' })),
-      { name: 'savetemplate', desc: 'save this note as a template', run: () => this.ed.files.saveAsTemplate(), tags: 'template' },
       { name: 'open', desc: 'open a note  ctrl+o', run: () => this.ed.files.openNote() },
       ...(vault.canPick() ? [{ name: 'notesfolder', desc: vault.on ? `the notes folder: “${vault.name}” (pick another to move your notes there)` : 'pick a folder on disk to save your notes in', run: () => void this.ed.files.chooseFolder(), tags: 'folder vault disk save root files' }] : []),
       ...(vault.canPick() ? [{ name: 'importobsidian', desc: 'import an Obsidian vault: every note in it, its folders and pictures', run: () => void this.ed.files.importObsidian(), tags: 'obsidian vault import markdown md folder' }] : []),

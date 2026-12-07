@@ -4,7 +4,6 @@
 // there is something to edit). Browser: localStorage.
 
 import { DEFAULT_RINGS, type RingContext } from './sketch/ring';
-import { DEFAULT_TEMPLATES } from './templates';
 import { isDesktop } from './files';
 import { SUB_DEFAULTS, SUB_GROUPS } from './math/defs';
 
@@ -30,8 +29,6 @@ export type Config = {
   snippets: { math: Record<string, string>; text: Record<string, string> };
   /** Custom themes: CSS variable overrides on top of a built-in base theme. */
   themes: Record<string, ThemeDef>;
-  /** Templates for new notes, by name: markdown, {{date}} today's date, {{cursor}} where the caret starts (see templates.ts). */
-  templates: Record<string, string>;
   /** Extra CSS appended to the page. */
   css: string;
   /** Now and then, a one-line tip in the status bar when it's useful (each at most twice). */
@@ -203,7 +200,7 @@ export function detailsUsed(p: PageSetup): DetailKey[] {
 export type LatexClass = 'article' | 'report' | 'amsart' | 'IEEEtran' | 'acmart';
 export const LATEX_CLASSES: LatexClass[] = ['article', 'report', 'amsart', 'IEEEtran', 'acmart'];
 
-/** A preset for new notes: its settings (a note's own, as NoteSettings), and text to start with (a template's markdown). */
+/** A preset for new notes: its settings (a note's own, as NoteSettings), and text to start with (markdown, see starttext.ts). */
 export type NotePreset = { desc?: string; settings: Record<string, unknown>; text?: string };
 
 export const DEFAULT_PAGE: PageSetup = {
@@ -241,7 +238,6 @@ export const DEFAULT_CONFIG: Config = {
       '<-': '←',
     },
   },
-  templates: { ...DEFAULT_TEMPLATES },
   themes: {
     ember: {
       base: 'midnight',
@@ -274,7 +270,8 @@ const LOCAL_KEY = 'notex.config';
 
 /** Fill in anything missing from a (possibly partial or old) user config. */
 export function withDefaults(user: Partial<Config> | null | undefined): Config {
-  const u = user ?? {};
+  // (templates, as older versions kept them: presets now, see ownPresets)
+  const { templates, ...u } = (user ?? {}) as Partial<Config> & { templates?: unknown };
   return {
     ...DEFAULT_CONFIG,
     ...u,
@@ -286,7 +283,6 @@ export function withDefaults(user: Partial<Config> | null | undefined): Config {
       text: u.snippets?.text ?? DEFAULT_CONFIG.snippets.text,
     },
     themes: u.themes ?? DEFAULT_CONFIG.themes,
-    templates: u.templates ?? DEFAULT_CONFIG.templates,
     typing: {
       ...DEFAULT_CONFIG.typing,
       ...(u.typing ?? {}),
@@ -305,8 +301,25 @@ export function withDefaults(user: Partial<Config> | null | undefined): Config {
     details: { ...DEFAULT_CONFIG.details, ...(u.details ?? {}) },
     allow: { ...DEFAULT_CONFIG.allow, ...(u.allow ?? {}) },
     newNote: { ...DEFAULT_CONFIG.newNote, ...(u.newNote ?? {}) },
-    presets: u.presets && typeof u.presets === 'object' && !Array.isArray(u.presets) ? u.presets : {},
+    presets: ownPresets(u.presets, templates),
   };
+}
+
+/** The templates older versions started with (no need to keep them: the built-in presets have them). */
+const OLD_TEMPLATES: Record<string, string> = {
+  lecture: '# {{cursor}}\n\n{{date}} · #lecture\n\n## Summary\n\n',
+  problemset: '# {{cursor}}\n\n{{date}} · #problems\n\n> [!problem]\n> \n',
+};
+
+/** Your own presets, with the templates of an older version made presets of their text, so none are lost. */
+function ownPresets(presets: unknown, templates: unknown): Record<string, NotePreset> {
+  const own: Record<string, NotePreset> = presets && typeof presets === 'object' && !Array.isArray(presets) ? { ...(presets as Record<string, NotePreset>) } : {};
+  if (templates && typeof templates === 'object')
+    for (const [name, text] of Object.entries(templates)) {
+      if (typeof text !== 'string' || OLD_TEMPLATES[name] === text || name in own) continue;
+      own[name] = { desc: 'your template, as a preset', settings: {}, text };
+    }
+  return own;
 }
 
 /** The math snippets configs used to start with, now the built-in `shorthands` group (off). */

@@ -12,7 +12,7 @@ import { copySettings, describeSetup, presetOf, withDetails } from '../presets';
 import { docToMarkdown } from '../mdfile';
 import { BrowserVault, DesktopVault, noteRow, readVault, type VaultSource } from '../obsidian';
 import { imageSrc } from '../images';
-import { fromTemplate, longDate, templateCommand } from '../templates';
+import { fromStartText, longDate } from '../starttext';
 import { titleOf } from '../library';
 import { oneNote, usesLibrary, vault } from '../vault.svelte';
 import type { Editor } from '../editor.svelte';
@@ -562,7 +562,7 @@ export class NoteFiles {
   }
 
   /**
-   * Make a new note: with these settings of its own, and a template's text (its date filled in,
+   * Make a new note: with these settings of its own, and a preset's text (its date filled in,
    * the caret where it says), a title (its first heading), or a whole note to copy.
    */
   async createNote(o: { settings?: NoteSettings; text?: string; title?: string; doc?: Doc; name?: string; folder?: string; kind?: string }) {
@@ -570,11 +570,11 @@ export class NoteFiles {
     let text = o.text;
     const title = o.title?.trim();
     if (title) {
-      // (the title in the template's first heading, where the caret would start; else a heading of its own)
+      // (the title in the preset's first heading, where the caret would start; else a heading of its own)
       if (text && /^#\s+\{\{\s*cursor\s*\}\}/.test(text)) text = text.replace(/\{\{\s*cursor\s*\}\}/, title.replace(/\$/g, '$$$$'));
       else text = `# ${title}\n\n${text ?? ''}`;
     }
-    const t = o.doc ? { doc: o.doc, b: 0, o: 0 } : text ? fromTemplate(text) : { doc: { blocks: [block()], arrows: [], marks: [] } as Doc, b: 0, o: 0 };
+    const t = o.doc ? { doc: o.doc, b: 0, o: 0 } : text ? fromStartText(text) : { doc: { blocks: [block()], arrows: [], marks: [] } as Doc, b: 0, o: 0 };
     const doc: Doc = { ...t.doc, ...settingsOf(o.settings as NoteSettings | undefined) };
     if (!doc.settings) delete doc.settings;
     // (the preset it's made from: “New Lecture Notes” till it has a heading)
@@ -610,15 +610,21 @@ export class NoteFiles {
     this.ed.flash('a copy of the note, with its new setup');
   }
 
-  /** \savepreset: this note's setup kept as a preset for new notes, named as the note is (not its text, nor its details). */
+  /**
+   * \savepreset: this note kept as a preset for new notes, named as the note is: its setup (not
+   * its details) and its text to start with (its markdown: drawings aren't in it), the caret
+   * where its first heading's words were, as the built-in presets have it.
+   */
   saveAsPreset() {
     const name = (this.ed.file.name === 'untitled' ? titleOf(this.ed.doc) : this.ed.file.name).replace(/\.\w+$/, '').trim() || 'mine';
     const settings = copySettings(this.ed.doc.settings ?? {}) as Record<string, unknown>;
     delete settings.details;
+    const md = docToMarkdown($state.snapshot(this.ed.doc) as Doc, this.ed.numbering);
+    const text = md.text.trim() ? md.text.replace(/^#[ \t]+.*$/m, '# {{cursor}}') : undefined;
     const presets = this.ed.globalConfig.presets;
     const had = name in presets;
-    this.ed.updateConfig({ presets: { ...presets, [name]: { desc: describeSetup(this.ed.config), settings } } });
-    this.ed.flash(`${had ? 'updated' : 'saved'} the preset “${name}”: new notes can start from it`);
+    this.ed.updateConfig({ presets: { ...presets, [name]: { desc: describeSetup(this.ed.config), settings, ...(text ? { text } : {}) } } });
+    this.ed.flash(`${had ? 'updated' : 'saved'} the preset “${name}”: new notes can start from it${md.lost ? ' (presets don’t keep drawings)' : ''}`);
   }
 
   /** \latex: a copy of the note saved as a LaTeX file (.tex). */
@@ -631,25 +637,6 @@ export class NoteFiles {
     } catch (e) {
       this.ed.flash(`couldn't save: ${e}`);
     }
-  }
-
-  /** A new note from a template (\newlecture): today's date in it, the caret where the template says. */
-  async newFromTemplate(name: string) {
-    const text = this.ed.config.templates[name];
-    if (text === undefined || !(await this.okToReplace())) return;
-    const t = fromTemplate(text);
-    this.ed.load(t.doc, { path: null, name: 'untitled', ...(usesLibrary() ? { id: uid(), folder: this.ed.file.folder } : {}) });
-    this.ed.placeCaret(t.b, t.o);
-    this.ed.touch();
-  }
-
-  /** \savetemplate: this note as a template, named as the note is (its markdown: drawings aren't in it). */
-  saveAsTemplate() {
-    const name = (this.ed.file.name === 'untitled' ? titleOf(this.ed.doc) : this.ed.file.name).replace(/\.\w+$/, '').trim() || 'mine';
-    const { text, lost } = docToMarkdown($state.snapshot(this.ed.doc) as Doc, this.ed.numbering);
-    const had = name in this.ed.globalConfig.templates;
-    this.ed.updateConfig({ templates: { ...this.ed.globalConfig.templates, [name]: text } });
-    this.ed.flash(`${had ? 'updated' : 'saved'} the template “${name}”; \\${templateCommand(name)} starts a new note from it${lost ? ' (templates don’t keep drawings)' : ''}`);
   }
 
   /** \markdown: a copy of the note saved as a markdown file (drawings aren't in it: said so). */

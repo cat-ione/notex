@@ -270,7 +270,7 @@ export function welcomeDoc(): Doc {
       P('Ctrl+\\ opens another note in a new pane, and \\pdfpane opens a PDF, such as a problem set, beside your notes. You can also drag a note from the explorer to either side of a pane. Ctrl+Shift+\\ opens the same note in a second pane, and Ctrl+Alt+← and → switch between panes.', 'li'),
       P(`${newKey} asks what kind of note to start: lecture notes, a problem set, an essay, a report, a cheat sheet, a whiteboard and more, or a preset of your own. Change anything before you press Enter, such as the paper, the header or whether you can type in it. Essays, papers and reports start without the notebook tools (drawing, annotations, note links, checklists, PDF slides), so the palette and toolbar only offer what writing one needs. Page setup turns any of them back on.`, 'li'),
       P('\\pagesetup lays this note out on pages (A4, Letter and more), shown separately or as one continuous page, with margins, a header and footer, page numbers and columns, or makes it an infinite canvas to draw on in every direction. \\copyas makes a copy set up another way. A line with just [toc] lists the headings after it.', 'li'),
-      P('\\newlecture and \\newproblemset start a note from a template with today’s date filled in, and \\savetemplate saves the current note as a template.', 'li'),
+      P('\\savepreset saves the current note as a preset of your own: its setup and its text, for new notes to start from.', 'li'),
       P('\\history shows past versions of this note, saved every few minutes, and lets you restore one.', 'li'),
 
       P('Saving and exporting', 'h2'),
