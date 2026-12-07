@@ -77,6 +77,12 @@ export type Reveal = {
 };
 /** Typed in pairs (config typing.pairBrackets): opening → closing. */
 const PAIRS: Record<string, string> = { '(': ')', '[': ']', '{': '}', '"': '"' };
+/** The words (and their usual short forms) that start a box when a line starts with one and a full stop or colon: `Thm. `, `Proof: `. */
+const BOX_WORDS: Record<string, BoxKind> = {
+  theorem: 'theorem', thm: 'theorem', lemma: 'lemma', lem: 'lemma', proposition: 'proposition', prop: 'proposition',
+  corollary: 'corollary', cor: 'corollary', definition: 'definition', def: 'definition', defn: 'definition',
+  example: 'example', remark: 'remark', rem: 'remark', proof: 'proof', pf: 'proof', problem: 'problem', prob: 'problem', exercise: 'exercise',
+};
 const CLOSERS = ')]}"';
 /** Typed around a selection (config typing.pairMarkdown). */
 const MD_PAIRS = '*_`~';
@@ -1938,7 +1944,7 @@ export class Editor {
       // (![caption](address) closed: an image)
       if (k === ')' && this.images.markdownAt(this.b, this.o)) return true;
       const back = this.lineNow();
-      let made = k === ' ' && this.markdownShortcut();
+      let made = k === ' ' && (this.markdownShortcut() || this.boxShortcut());
       made = this.textSnippet() || made;
       if (made) this.substituted(back);
       return true;
@@ -2522,6 +2528,25 @@ export class Editor {
       return true;
     }
     return false;
+  }
+
+  /**
+   * `Theorem. `, `Proof. `, `Def: `… at a line's start: the line goes in that box, as `\theorem`
+   * puts it there (config typing.boxShortcuts). Only on a line of text not in a box already.
+   */
+  private boxShortcut(): boolean {
+    if (this.noteEd.note || !this.config.typing.boxShortcuts) return false;
+    const blk = this.blk;
+    if (blk.kind !== 'p' || blk.box || blk.indent) return false;
+    const typed = blk.items.slice(0, this.o).map((i) => (i.t === 'c' ? i.ch : '\0')).join('');
+    const k = BOX_WORDS[/^([A-Za-z]+)[.:] $/.exec(typed)?.[1].toLowerCase() ?? ''];
+    if (!k) return false;
+    blk.items.splice(0, this.o);
+    this.o = 0;
+    // (a box of its own, even under another of its kind: Theorem. on the next line is the next theorem)
+    blk.box = { k, id: uid() };
+    this.learned('boxes');
+    return true;
   }
 
   // ── boxes to tick ──

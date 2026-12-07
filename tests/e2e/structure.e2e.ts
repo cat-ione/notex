@@ -90,6 +90,26 @@ test.describe('boxes: theorems, proofs, quotes', () => {
     expect((await blocks(page)).map((b) => b.box)).toEqual(['theorem', 'theorem', null]);
     await expect(page.locator('.boxhead')).toHaveText(['Theorem 1.']);
   });
+  test('a line typed starting with Theorem. , Def: or Pf. goes in that box; backspace right after puts back what was typed; the setting turns it off', async ({ page }) => {
+    await type(page, 'Theorem. Every bounded sequence has a convergent subsequence.\n\n');
+    await type(page, 'Def: A set is compact if every cover has a finite subcover.\n\n');
+    await type(page, 'Pf. ');
+    expect((await blocks(page)).map((b) => b.box)).toEqual(['theorem', 'definition', 'proof']);
+    expect(await text(page)).toBe('Every bounded sequence has a convergent subsequence.\nA set is compact if every cover has a finite subcover.\n');
+    await expect(page.locator('.boxhead')).toHaveText(['Theorem 1.', 'Definition 2.', 'Proof.']);
+    // (taken back: the words as typed, no box)
+    await page.keyboard.press('Backspace');
+    expect((await blocks(page)).map((b) => b.box)).toEqual(['theorem', 'definition', null]);
+    expect((await text(page)).split('\n')[2]).toBe('Pf. ');
+    // (only at a line's start, and only those words)
+    await page.keyboard.press('Enter');
+    await type(page, 'Note: this stays. Proof. so does this');
+    expect((await blocks(page)).map((b) => b.box)).toEqual(['theorem', 'definition', null, null]);
+    await page.evaluate(() => (window as any).__nx.ed.updateConfig({ typing: { ...(window as any).__nx.ed.globalConfig.typing, boxShortcuts: false } }));
+    await page.keyboard.press('Enter');
+    await type(page, 'Lemma. stays as typed');
+    expect((await blocks(page)).at(-1)!.box).toBe(null);
+  });
   test('the short names from LaTeX find the boxes: \\thm a theorem (not the theme), \\defn a definition, \\pf a proof', async ({ page }) => {
     const theme = await ed(page, (e) => e.config.theme);
     await command(page, 'thm');

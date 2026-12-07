@@ -44,6 +44,8 @@ export type Config = {
     pairMarkdown: boolean;
     /** Text: `- `, `1. `, `[ ] ` and `> ` at a line's start make a list item, a box to tick, a quote. */
     listShortcuts: boolean;
+    /** Text: `Theorem. `, `Proof. `, `Def: `… at a line's start put the line in that box. */
+    boxShortcuts: boolean;
     /** Backspace right after a substitution (or x^2 made math) puts back what was typed. */
     takeBack: boolean;
     /** Built-in math substitutions, by group (see SUB_GROUPS): `alpha` → α only if `greek` is on. */
@@ -248,7 +250,7 @@ export const DEFAULT_CONFIG: Config = {
   },
   css: '',
   tips: true,
-  typing: { latexScripts: true, autoMath: true, pairBrackets: true, pairMarkdown: true, listShortcuts: true, takeBack: true, substitutions: { ...SUB_DEFAULTS } },
+  typing: { latexScripts: true, autoMath: true, pairBrackets: true, pairMarkdown: true, listShortcuts: true, boxShortcuts: true, takeBack: true, substitutions: { ...SUB_DEFAULTS } },
   pdf: { theme: 'paper', paper: 'A4', margin: PAPER_MARGIN },
   ui: { toolbar: true, fadeToolbar: true, statusBar: true, focusFade: true, screenReader: false, caretBlink: true, motion: true },
   highlightCode: true,
@@ -440,7 +442,7 @@ export const allThemes =(c: Config) => [...BUILTIN_THEMES, ...Object.keys(c.them
 /** The settings a note can set for itself (dotted paths into Config). */
 export const NOTE_KEYS = [
   'numbering', 'headings', 'theme', 'fontSize', 'pageWidth', 'lineHeight', 'fonts.prose', 'fonts.mono', 'fonts.heading', 'formulas.align', 'formulas.numbers',
-  'typing.latexScripts', 'typing.autoMath', 'typing.pairBrackets', 'typing.pairMarkdown', 'typing.listShortcuts', 'highlightCode',
+  'typing.latexScripts', 'typing.autoMath', 'typing.pairBrackets', 'typing.pairMarkdown', 'typing.listShortcuts', 'typing.boxShortcuts', 'highlightCode',
   'sketch.snap', 'sketch.join',
   'page.size', 'page.landscape', 'page.view', 'page.columns', 'page.indent', 'page.titleBlock', 'page.titleDetails', 'page.breakHeadings', 'page.figureNumbers',
   'page.margins.top', 'page.margins.right', 'page.margins.bottom', 'page.margins.left',
@@ -541,6 +543,7 @@ export const NOTE_LABEL: Record<NoteKey, string> = {
   'typing.pairMarkdown': 'close markdown', highlightCode: 'code colours', 'sketch.snap': 'snap to the grid', 'sketch.join': 'snap to shapes',
   lineHeight: 'line spacing', 'fonts.prose': 'text font', 'fonts.mono': 'code font', 'fonts.heading': 'heading font', 'formulas.align': 'display formulas', 'formulas.numbers': 'formula numbers',
   'typing.listShortcuts': 'start lists as you type',
+  'typing.boxShortcuts': 'start boxes as you type',
   'page.size': 'layout', 'page.landscape': 'orientation', 'page.view': 'view', 'page.columns': 'columns', 'page.indent': 'first-line indent',
   'page.titleBlock': 'title placement', 'page.titleDetails': 'under the title', 'page.breakHeadings': 'chapters start a new page', 'page.figureNumbers': 'number figures',
   'page.margins.top': 'top margin', 'page.margins.right': 'right margin', 'page.margins.bottom': 'bottom margin', 'page.margins.left': 'left margin',

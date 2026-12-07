@@ -498,7 +498,7 @@
             <div class="row">
               <span class="name">typing</span>
               <div class="checks">
-                {#each [['typing.autoMath', 'detect math automatically'], ['typing.pairBrackets', 'close brackets automatically'], ['typing.pairMarkdown', 'close markdown automatically'], ['typing.listShortcuts', 'automatic lists'], ['typing.latexScripts', 'LaTeX-style ^ and _'], ['highlightCode', 'syntax highlighting'], ['sketch.snap', 'snap to grid'], ['sketch.join', 'snap to shapes']] as const as [k, l] (k)}
+                {#each [['typing.autoMath', 'detect math automatically'], ['typing.pairBrackets', 'close brackets automatically'], ['typing.pairMarkdown', 'close markdown automatically'], ['typing.listShortcuts', 'automatic lists'], ['typing.boxShortcuts', 'automatic boxes'], ['typing.latexScripts', 'LaTeX-style ^ and _'], ['highlightCode', 'syntax highlighting'], ['sketch.snap', 'snap to grid'], ['sketch.join', 'snap to shapes']] as const as [k, l] (k)}
                   <label class="check"><input type="checkbox" checked={!!get(k)} onchange={(e) => set(k, e.currentTarget.checked)} />{l}</label>
                 {/each}
               </div>

@@ -129,6 +129,7 @@
     { note: toggle('typing.pairBrackets', 'typing', 'Typing ( [ { or " adds the closing one after the caret. Typing the closing one steps over it, and Backspace between an empty pair removes both. With text selected, the brackets go around it.') },
     { note: toggle('typing.pairMarkdown', 'typing', 'Typing ` adds the closing backtick, and enter after ```py adds the closing ``` of the code block. Typing *, _, ` or ~ with text selected puts the marker on both sides of it, so selecting a word and typing ** makes it bold.') },
     { note: toggle('typing.listShortcuts', 'typing', 'On: typing - , 1. , a) , [ ]  or >  and a space at the start of a line makes a bullet, a numbered item, a box to tick or a quote. Off: they stay as typed (\\theorem and the other commands still work).') },
+    { note: toggle('typing.boxShortcuts', 'typing', 'On: a line that starts with Theorem. , Lemma. , Definition. , Proof. , Example. , Remark. or Problem.  (or Thm. , Def. , Pf. , or a colon instead of the full stop) and a space goes in that box. Backspace right after puts back what you typed. Off: they stay as typed.') },
     flag('backspace takes back', 'typing', 'On: Backspace right after a substitution (-> made →, x^2 made math) puts back what you typed. Off: Backspace deletes as usual (ctrl+z still takes it back).', 'typing.takeBack'),
     { subs: true },
     flag('suggest notes', 'typing', 'Typing [[ in text lists your notes so you can link to one: keep typing to filter, and press enter to pick. A name with no note yet links to a new note.', 'suggestNotes'),

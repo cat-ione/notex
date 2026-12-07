@@ -237,7 +237,7 @@ export function welcomeDoc(): Doc {
       ...inBox('theorem', P('(Parseval) For square-integrable f,'), T([parseval])),
       ...inBox('proof', T(['The exponentials are orthonormal, so both sides of ', ref, ' are the length of f squared.'])),
       ...inBox('problem', T(['(3) Find the Fourier coefficients of ', M('f(x)=x'), ' on ', M('[-\\pi,\\pi]'), '.'])),
-      P('\\theorem, \\definition, \\proof and similar commands put text in a numbered box, as in a textbook. \\problem and \\exercise are numbered separately, and starting one with a number in brackets, such as (3), uses that number instead. Press Enter for a new line in a box, and Enter on an empty line to leave it. Start a line with > for a quote.'),
+      P('\\theorem, \\definition, \\proof and similar commands put text in a numbered box, as in a textbook, and so does starting a line with Theorem. , Def. or Proof. and a space. \\problem and \\exercise are numbered separately, and starting one with a number in brackets, such as (3), uses that number instead. Press Enter for a new line in a box, and Enter on an empty line to leave it. Start a line with > for a quote.'),
       P('\\number numbers a formula, and \\ref refers to a numbered formula or box. Numbers update automatically. In long notes, \\numberwithin restarts the numbering at each # heading, giving (2.5) and Theorem 2.3, and \\numberheadings numbers the headings themselves. End a heading with {-} to leave it unnumbered.'),
       done,
       todo,
