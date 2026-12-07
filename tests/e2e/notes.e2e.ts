@@ -174,7 +174,10 @@ test('escape cancels a pending delete', async ({ page }) => {
   await type(page, 'precious');
   await saved(page);
   await page.keyboard.press('Control+o');
+  // (the list's rows in first: a delete before them has nothing to delete, and esc then closes the list)
+  await expect(page.locator('.panel .row.sel')).toBeVisible();
   await page.keyboard.press('Delete');
+  await expect(page.locator('.panel .warn')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.locator('.panel .warn')).toHaveCount(0);
   await expect(page.locator('.panel')).toBeVisible();
