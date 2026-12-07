@@ -4,6 +4,7 @@
 import { withMarkdown } from './format';
 import { itemsText } from './markdown';
 import { inBrowserTab, isDesktop } from './files';
+import { touchFirst } from './onboarding';
 import { parseLatex } from './math/parse';
 import { boxShape, inkShape, lineShape, type Shape } from './sketch/shapes';
 import { block, chars, math, uid, type Arrow, type Block, type BlockKind, type BoxKind, type Doc, type Id, type Item, type Mark, type MarkKind, type MathItem, type MNode, type MRow } from './model';
@@ -47,9 +48,12 @@ function word(b: Block, text: string, n = 0): Id[] {
 const arrow = (from: Id[], to: Id[], o: Partial<Arrow> = {}): Arrow => ({ id: uid(), from, to, bend: 0.4, head: 'end', dash: false, boxed: false, label: '', ...o });
 const mark = (kind: MarkKind, at: Id[], o: Partial<Mark> = {}): Mark => ({ id: uid(), kind, at, dash: false, label: '', ...o });
 
-export function welcomeDoc(): Doc {
+/** The welcome note; `touch`: told for a finger and the toolbar, not keys (a touch screen). */
+export function welcomeDoc(touch = touchFirst()): Doc {
   // (a browser's tab keeps ctrl+n for a new window: alt+n there)
   const newKey = inBrowserTab() ? 'Alt+N' : 'Ctrl+N';
+  /** What's said with a keyboard, or with a finger. */
+  const K = (keys: string, finger: string) => (touch ? finger : keys);
   const arrows: Arrow[] = [];
   const marks: Mark[] = [];
 
@@ -79,7 +83,10 @@ export function welcomeDoc(): Doc {
   const eq = square.root.findIndex((x) => x.k === 'sym' && x.v === '=');
   marks.push(mark('strike', square.root.slice(eq).map((x) => x.id), { color: 'red', label: '+2ab' }));
 
-  const how = P('To draw an arrow, hold Alt and drag from one word or symbol to another. Alt+Shift+drag draws a shape, starting with a box and then using whichever shape you drew last. Click a drawing to select it (a highlight is selected by its edge), then drag its ends to change what it covers. Press C to change its colour, D for a dashed line and L to add a label. Drawings stay attached to what they point at as you edit.');
+  const how = P(K(
+    'To draw an arrow, hold Alt and drag from one word or symbol to another. Alt+Shift+drag draws a shape, starting with a box and then using whichever shape you drew last. Click a drawing to select it (a highlight is selected by its edge), then drag its ends to change what it covers. Press C to change its colour, D for a dashed line and L to add a label. Drawings stay attached to what they point at as you edit.',
+    'To draw an arrow from one word or symbol to another, choose \\arrow in \\ commands in the toolbar, then tap where it starts and where it ends. \\circle, \\box, \\underline and \\highlight work the same way. Tap a drawing to select it (a highlight is selected by its edge) and drag its ends to change what it covers, and the bar over it changes its colour, makes it dashed or adds a label. Drawings stay attached to what they point at as you edit.',
+  ));
   marks.push(mark('highlight', word(how, 'stay attached to what they point at'), { color: 'blue' }));
 
   // ── a diagram ──
@@ -120,7 +127,7 @@ export function welcomeDoc(): Doc {
   });
 
   // ── a graph ──
-  const graph = Object.assign(block(chars('\\graph inserts a graph of functions and equations. Double-click it to edit. Pinch with two fingers, or choose zoom from the ring menu, to zoom, and anything drawn on it moves along'), 'diagram'), {
+  const graph = Object.assign(block(chars(`\\graph inserts a graph of functions and equations. ${K('Double-click', 'Double-tap')} it to edit. Pinch with two fingers, or choose zoom from the ring menu, to zoom, and anything drawn on it moves along`), 'diagram'), {
     w: 680,
     h: 230,
     shapes: [boxShape('plot', { x: 80, y: 12, w: 520, h: 206 }, { label: '$y=\\sin x$\n$y=\\sin x+\\frac{\\sin 3x}{3}+\\frac{\\sin 5x}{5}$\n$x:-2\\pi ..2\\pi $' })],
@@ -172,7 +179,10 @@ export function welcomeDoc(): Doc {
   const done = Object.assign(P('read chapter 3', 'li'), { check: true });
   const todo = Object.assign(P('exercises 4 to 7, for [[Problem set 2]]', 'li'), { check: false });
 
-  const intro = P('Welcome to notex, a note-taking app for math. This note is a quick tour. It’s an ordinary note, so click anywhere, type and draw as you read. Press F1 at any time to see every shortcut.');
+  const intro = P(K(
+    'Welcome to notex, a note-taking app for math. This note is a quick tour. It’s an ordinary note, so click anywhere, type and draw as you read. Press F1 at any time to see every shortcut.',
+    'Welcome to notex, a note-taking app for math. This note is a quick tour. It’s an ordinary note, so tap anywhere, type and draw as you read. The bar at the bottom of the screen shows what you can do at each moment.',
+  ));
 
   const doc: Doc = {
     blocks: [
@@ -180,10 +190,13 @@ export function welcomeDoc(): Doc {
       intro,
 
       P('The basics', 'h2'),
-      P(`Just start typing. Notes are saved automatically, and ${newKey} starts a new one.`, 'li'),
-      P('Type $ to start a formula, or $$ for one on its own line. Press Esc to go back to text.', 'li'),
-      P('Press \\ or Ctrl+K to open the command palette and search every command. When you don’t know how to do something, type what you want there, or use \\ commands in the toolbar. \\tour shows the basics again.', 'li'),
-      ...(isDesktop() ? [P('Press Ctrl+Shift+E to see your notes and folders, and Ctrl+O to find a note by name.', 'li')] : []),
+      P(K(`Just start typing. Notes are saved automatically, and ${newKey} starts a new one.`, 'Just start typing. Notes are saved automatically, and “new note” in the file menu starts a new one.'), 'li'),
+      P(K('Type $ to start a formula, or $$ for one on its own line. Press Esc to go back to text.', 'Tap $ in the toolbar, or type $, to start a formula, and type $$ for one on its own line. Type $ again to go back to text.'), 'li'),
+      P(K(
+        'Press \\ or Ctrl+K to open the command palette and search every command. When you don’t know how to do something, type what you want there, or use \\ commands in the toolbar. \\tour shows the basics again.',
+        'Tap \\ commands in the toolbar to search every command. When you don’t know how to do something, type what you want there. Typing \\ in the text opens the same list, and \\tour shows the basics again.',
+      ), 'li'),
+      ...(isDesktop() ? [P(K('Press Ctrl+Shift+E to see your notes and folders, and Ctrl+O to find a note by name.', 'Tap ☰ in the toolbar to see your notes and folders.'), 'li')] : []),
 
       P('Annotate your math', 'h2'),
       eulerIntro,
@@ -204,17 +217,17 @@ export function welcomeDoc(): Doc {
       P('If a replacement isn’t what you wanted, press Backspace right after it. For example, a/ stays a slash and $ stays a dollar sign.', 'li'),
       T(['`\\dsum`, `\\dint`, `\\dlim` and similar commands make a large operator inside a sentence, with limits above and below: ', M('\\displaystyle\\sum_{k=0}^{n}\\binom{n}{k}=2^n')], 'li'),
       T(['Type `\\pmatrix` for a matrix, or give a size such as `\\pmatrix2x3`. Press & for a new column and Enter for a new row: ', M('\\begin{pmatrix}a & b\\\\ c & d\\end{pmatrix}')], 'li'),
-      P('Click into any cell to edit it. Use \\addrow, \\deleterow, \\addcolumn and \\deletecolumn, or right-click, to change rows and columns. Backspace in an empty row or column removes it, \\transpose swaps rows and columns, and \\brackets or \\bars changes the brackets.', 'li', 1),
+      P(K('Click into any cell to edit it. Use \\addrow, \\deleterow, \\addcolumn and \\deletecolumn, or right-click, to change rows and columns.', 'Tap into any cell to edit it. Use \\addrow, \\deleterow, \\addcolumn and \\deletecolumn to change rows and columns.') + ' Backspace in an empty row or column removes it, \\transpose swaps rows and columns, and \\brackets or \\bars changes the brackets.', 'li', 1),
       T(['`\\aligned` lines up equations in columns, and `\\array` lets you set the alignment of each column with \\alignleft, \\aligncenter or \\alignright: ', M('\\begin{array}{lcr}\\max & x+y & \\\\ \\text{s.t.} & x\\le 1 & \\forall x\\end{array}')], 'li'),
       T(['`\\cd` draws a commutative diagram. Type the objects with & between them, and in the cells between, the label of each arrow across or down (leave one empty for an arrow without a label, or start it with another arrow, such as <-): ', M('\\begin{array}{ccc}A & \\xrightarrow{\\;f\\;} & B \\\\ \\Big\\downarrow\\rlap{$\\scriptstyle g$} & & \\Big\\downarrow\\rlap{$\\scriptstyle h$} \\\\ C & \\xrightarrow{\\;k\\;} & D\\end{array}', true)], 'li'),
       P('You can also search for symbols by meaning. \\union finds ∪ and \\integral finds ∫.', 'li'),
-      P('Space or Tab moves to the next slot. Brackets close automatically, typing ( before an unmatched ) pairs them, and Backspace or Delete removes one bracket at a time.', 'li'),
+      P(K('Space or Tab moves', 'Space moves') + ' to the next slot. Brackets close automatically, typing ( before an unmatched ) pairs them, and Backspace or Delete removes one bracket at a time.', 'li'),
       P('In ordinary text, x^2 or a_n becomes math automatically, without typing $, along with the math around it: f(x) = x^2 + 1 is one formula. A math command typed in text, such as \\frac or \\alpha, starts a formula with it.', 'li'),
 
       P('Formatting', 'h2'),
-      P('Markdown works as you type, much like in Obsidian. Use **bold**, *italic* and `code`, or Ctrl+B, Ctrl+I and Ctrl+E. The markers hide when the cursor moves away and come back when it returns.'),
+      P('Markdown works as you type, much like in Obsidian. Use **bold**, *italic* and `code`, or ' + K('Ctrl+B, Ctrl+I and Ctrl+E', 'the format menu in the toolbar') + '. The markers hide when the cursor moves away and come back when it returns.'),
       P('Type 1. to start a numbered list', 'ol'),
-      P('Press Tab to indent an item and Shift+Tab to outdent it', 'ol'),
+      P(K('Press Tab to indent an item and Shift+Tab to outdent it', 'The format menu indents an item and outdents it'), 'ol'),
       P('like this', 'li', 1),
       P('and this', 'li', 2),
       { ...P('Start a line with a), (a), a., i. or (i) for a lettered or Roman numeral list, useful for the parts of a problem', 'ol', 1), marker: 'a)' },
@@ -222,7 +235,10 @@ export function welcomeDoc(): Doc {
       P('Use - for a bullet list, # for a heading and ``` for a code block with syntax highlighting:', 'ol'),
       { ...P('def mean(xs):', 'code'), lang: 'py' },
       P('    return sum(xs) / len(xs)', 'code'),
-      P('Tables use markdown syntax, or \\table. Tab moves to the next cell, Enter adds a row, and ↓ from the last row leaves the table. Right-click a cell to add or remove rows and columns, and use \\deletetable to remove the table.'),
+      P(K(
+        'Tables use markdown syntax, or \\table. Tab moves to the next cell, Enter adds a row, and ↓ from the last row leaves the table. Right-click a cell to add or remove rows and columns, and use \\deletetable to remove the table.',
+        'Tables use markdown syntax, or \\table. Enter adds a row. With the caret in a table, ▦ in the toolbar adds or removes rows and columns, and \\deletetable removes the table.',
+      )),
       P('| test | the series converges when |'),
       P('| --- | --- |'),
       T(['| ratio | ', M('\\lim_{n\\to\\infty} \\left|\\frac{a_{n+1}}{a_n}\\right| < 1'), ' |']),
@@ -230,7 +246,7 @@ export function welcomeDoc(): Doc {
       T(['| integral | ', M('\\int_1^\\infty f(x)\\,dx < \\infty'), ' |']),
       P('Three dashes on a line of their own make a horizontal line:'),
       P('---'),
-      P('The format menu, in the toolbar or by right-clicking, has the text styles (underline, ctrl+u, superscript, subscript, colours and clear formatting too), aligns a paragraph left, centred, right or justified, indents it (Tab does too) and sets the space above and below it. With the caret on an image it places the image, and in a table it places the table.'),
+      P(K('The format menu, in the toolbar or by right-clicking, has the text styles (underline, ctrl+u, superscript, subscript, colours and clear formatting too), aligns a paragraph left, centred, right or justified, indents it (Tab does too) and sets the space above and below it.', 'The format menu in the toolbar has the text styles (underline, superscript, subscript, colours and clear formatting too), aligns a paragraph left, centred, right or justified, indents it and sets the space above and below it.') + ' With the caret on an image it places the image, and in a table it places the table.'),
       { ...P('This line is centred (\\center).'), align: 'center' as const },
 
       P('Theorems, references and citations', 'h2'),
@@ -242,14 +258,17 @@ export function welcomeDoc(): Doc {
       P('\\number numbers a formula, and \\ref refers to a numbered formula or box. Numbers update automatically. In long notes, \\numberwithin restarts the numbering at each # heading, giving (2.5) and Theorem 2.3, and \\numberheadings numbers the headings themselves. End a heading with {-} to leave it unnumbered.'),
       done,
       todo,
-      P('Type [ ] for a checkbox, and press Ctrl+Enter to check it. [[A note]] links to another note. Typing [[ lists your notes, and \\backlinks shows the notes that link here. Web addresses become links automatically, and Ctrl+click opens any link.'),
+      P(K(
+        'Type [ ] for a checkbox, and press Ctrl+Enter to check it. [[A note]] links to another note. Typing [[ lists your notes, and \\backlinks shows the notes that link here. Web addresses become links automatically, and Ctrl+click opens any link.',
+        'Type [ ] for a checkbox, and tap it to check it. [[A note]] links to another note. Typing [[ lists your notes, and \\backlinks shows the notes that link here. Web addresses become links automatically, and a tap opens any link.',
+      )),
       P('`[^1]` adds a footnote and `[@rudin]` a citation. Write what each one refers to on a line starting with `[^1]:` or `[@rudin]:`. Citations are numbered in order, `[@rudin, p. 12]` adds a page number, and `[@a; @b]` cites two sources at once. \\importbib reads a .bib file, after which typing [@ lists its sources, and each source you cite is added under References.'),
 
       P('Diagrams', 'h2'),
-      P('\\diagram inserts a diagram. Draw boxes, ellipses and diamonds with $math$ in their labels, connect them with arrows, or draw freely with the pen. Ctrl+arrow on a box adds a connected box.'),
+      P('\\diagram inserts a diagram. Draw boxes, ellipses and diamonds with $math$ in their labels, connect them with arrows, or draw freely with the pen.' + K(' Ctrl+arrow on a box adds a connected box.', '')),
       diagram,
       joined,
-      P('The end of a line snaps onto another line’s end, onto a line, or onto a box, and a box you move snaps to the corners of other boxes. Lines that meet stay joined, so dragging the point where they meet, or one of the lines, moves the others too. Hold Ctrl while dragging to place something exactly, or press S to turn snapping off. On a tablet, use snap to shapes in the ring menu.'),
+      P('The end of a line snaps onto another line’s end, onto a line, or onto a box, and a box you move snaps to the corners of other boxes. Lines that meet stay joined, so dragging the point where they meet, or one of the lines, moves the others too. ' + K('Hold Ctrl while dragging to place something exactly, or press S to turn snapping off. On a tablet, use snap to shapes in the ring menu.', 'To place something exactly, turn off snap to shapes in the ring menu.')),
 
       P('Graphs', 'h2'),
       graph,
@@ -260,17 +279,20 @@ export function welcomeDoc(): Doc {
       P('Select a graph to mark where its curves cross the axes and where they turn. Drag inside it to pan and scroll to zoom. Graphs can also use values defined in the note, such as a = 2.'),
 
       P('Pen and touch', 'h2'),
-      P('Ctrl+Shift+D lets you draw anywhere on the note, and each drawing stays with the line of text beside it. With a pen, just start drawing. Use the eraser end to erase, or scribble quickly back and forth over a stroke. Once you’ve used a pen, a finger scrolls instead of drawing. Dashed lines show the edges of the text: ink past them is cut off in a PDF, so it fades.'),
+      P(K('Ctrl+Shift+D lets you draw anywhere on the note, and each drawing stays with the line of text beside it. With a pen, just start drawing.', 'With a pen, just start drawing anywhere on the note, and each drawing stays with the line of text beside it. To draw with a finger, tap ✐ in the toolbar first.') + ' Use the eraser end to erase, or scribble quickly back and forth over a stroke. Once you’ve used a pen, a finger scrolls instead of drawing. Dashed lines show the edges of the text: ink past them is cut off in a PDF, so it fades.'),
       P('Tap the pen’s side button, or hold a finger still, to open the ring menu of tools. On a selection it shows actions for the selection instead, and you can choose which tools it holds in settings. Drag with the side button held to lasso a selection.'),
       P('Tap the eraser button in the air to switch back to the pen, or tap it twice to undo. Tap with two fingers to undo and three to redo, and pinch to zoom. Tap the text to bring up the touch keyboard.'),
 
       P('Finding your way around', 'h2'),
-      P('Ctrl+F finds text and math, and Ctrl+H replaces it.', 'li'),
-      P('Ctrl+. folds the section under a heading, and Ctrl+Shift+O shows an outline of the note.', 'li'),
-      P('Alt+↑ and Alt+↓ move a paragraph up or down.', 'li'),
-      P('Ctrl+D opens the draw menu. Paste or drop an image to add it to the note. The toolbar’s image menu also takes an image’s link, or puts a small image in the line of text, and typing ![caption](address) does the same. With the caret on an image, the format menu places it or makes the text wrap round it.', 'li'),
-      P('Ctrl+\\ opens another note in a new pane, and \\pdfpane opens a PDF, such as a problem set, beside your notes. You can also drag a note from the explorer to either side of a pane. Ctrl+Shift+\\ opens the same note in a second pane, and Ctrl+Alt+← and → switch between panes.', 'li'),
-      P(`${newKey} asks what kind of note to start: lecture notes, a problem set, an essay, a report, a cheat sheet, a whiteboard and more, or a preset of your own. Change anything before you press Enter, such as the paper, the header or whether you can type in it. Essays, papers and reports start without the notebook tools (drawing, annotations, note links, checklists, PDF slides), so the palette and toolbar only offer what writing one needs. Page setup turns any of them back on.`, 'li'),
+      P(K('Ctrl+F finds text and math, and Ctrl+H replaces it.', 'Tap / in the toolbar to find text and math, and \\replace replaces it.'), 'li'),
+      P(K('Ctrl+. folds the section under a heading, and Ctrl+Shift+O shows an outline of the note.', '\\fold folds the section under a heading, and \\outline shows an outline of the note.'), 'li'),
+      ...(touch ? [] : [P('Alt+↑ and Alt+↓ move a paragraph up or down.', 'li')]),
+      P(K('Ctrl+D opens the draw menu', '✎ in the toolbar opens the draw menu') + '. Paste or drop an image to add it to the note. The toolbar’s image menu also takes an image’s link, or puts a small image in the line of text, and typing ![caption](address) does the same. With the caret on an image, the format menu places it or makes the text wrap round it.', 'li'),
+      P(K(
+        'Ctrl+\\ opens another note in a new pane, and \\pdfpane opens a PDF, such as a problem set, beside your notes. You can also drag a note from the explorer to either side of a pane. Ctrl+Shift+\\ opens the same note in a second pane, and Ctrl+Alt+← and → switch between panes.',
+        '\\pane opens another note in a new pane, and \\pdfpane opens a PDF, such as a problem set, beside your notes. You can also drag a note from the explorer to either side of a pane. \\duplicate opens the same note in a second pane, and a tap in a pane switches to it.',
+      ), 'li'),
+      P(`${K(newKey, '“New note” in the file menu')} asks what kind of note to start: lecture notes, a problem set, an essay, a report, a cheat sheet, a whiteboard and more, or a preset of your own. Change anything before you ${K('press Enter', 'start it')}, such as the paper, the header or whether you can type in it. Essays, papers and reports start without the notebook tools (drawing, annotations, note links, checklists, PDF slides), so the palette and toolbar only offer what writing one needs. Page setup turns any of them back on.`, 'li'),
       P('\\pagesetup lays this note out on pages (A4, Letter and more), shown separately or as one continuous page, with margins, a header and footer, page numbers and columns, or makes it an infinite canvas to draw on in every direction. \\copyas makes a copy set up another way. A line with just [toc] lists the headings after it.', 'li'),
       P('\\savepreset saves the current note as a preset of your own: its setup and its text, for new notes to start from.', 'li'),
       P('\\history shows past versions of this note, saved every few minutes, and lets you restore one.', 'li'),
@@ -278,26 +300,29 @@ export function welcomeDoc(): Doc {
       P('Saving and exporting', 'h2'),
       ...(isDesktop()
         ? [
-            P('The first time you press Ctrl+S, notex asks for a folder for your notes. From then on every note is saved there as a .ntx file as you type, and Ctrl+Shift+E shows them in folders.', 'li'),
+            P(K('The first time you press Ctrl+S, notex asks for a folder for your notes. From then on every note is saved there as a .ntx file as you type, and Ctrl+Shift+E shows them in folders.', 'The first time you save from the file menu, notex asks for a folder for your notes. From then on every note is saved there as a .ntx file as you type, and ☰ in the toolbar shows them in folders.'), 'li'),
             P('\\importobsidian brings in a whole Obsidian vault: every note in it, in a folder named after the vault, with its folders, links, callouts, formulas and pictures.', 'li'),
             P('notex looks for updates now and then and asks before installing one. \\checkupdates looks now, and “check for updates” in the settings turns it off.', 'li'),
           ]
         : [
-            P('The web version is a preview of the desktop app, and holds one note at a time. It is saved in this browser as you type and is here again on your next visit. Ctrl+S downloads it as a .ntx file, and Ctrl+O opens a .ntx, markdown or LaTeX file in its place. Starting or opening another note replaces this one, so download it first: notex asks while it has changes you haven’t downloaded. The note it replaces waits under “recently deleted” in the file menu for 30 days.', 'li'),
+            P('The web version is a preview of the desktop app, and holds one note at a time. It is saved in this browser as you type and is here again on your next visit. ' + K('Ctrl+S downloads it as a .ntx file, and Ctrl+O opens', '“download” in the file menu saves it as a .ntx file, and “open” there opens') + ' a .ntx, markdown or LaTeX file in its place. Starting or opening another note replaces this one, so download it first: notex asks while it has changes you haven’t downloaded. The note it replaces waits under “recently deleted” in the file menu for 30 days.', 'li'),
             P('To keep many notes, in folders, saved as files on disk, get the desktop app (“get the desktop app” in the file menu).', 'li'),
             P('After your first visit, notex works offline, and you can install it as an app from your browser.', 'li'),
           ]),
       P('\\loadpdf inserts the pages of a PDF, such as lecture slides, so you can draw and highlight on each page and type notes below it.', 'li'),
-      P('Ctrl+P or \\savepdf exports the note as a PDF, drawings included, laid out as you see it and shrunk to fit the paper. It asks for the theme, paper size and margins first, starting from the ones you used last. \\pagebreak starts a new page. A note on paper prints with the same pages you see.', 'li'),
+      P(K('Ctrl+P or \\savepdf', '⎙ in the toolbar') + ' exports the note as a PDF, drawings included, laid out as you see it and shrunk to fit the paper. It asks for the theme, paper size and margins first, starting from the ones you used last. \\pagebreak starts a new page. A note on paper prints with the same pages you see.', 'li'),
       P('\\latex saves the note as a LaTeX file that compiles as it is, drawings included, and \\copylatex copies it to paste into a document of your own. \\markdown saves it as Markdown. You can also open .md and .tex files as notes.', 'li'),
 
       P('Make it yours', 'h2'),
-      P('Ctrl+, opens the settings, sorted into categories in a sidebar: appearance (themes, text size, line spacing, fonts), typing and substitutions, math, numbering, drawing and the pen, the interface, and notes and files. Type to find a setting by name. Tab switches between the app’s settings and this note’s, which are saved with it. Press Delete on a note setting to make it match all notes again.', 'li'),
-      P('Ctrl+Shift+F turns on focus mode, which hides the toolbars and fades every paragraph except the one you’re writing. Press it again to turn it off.', 'li'),
-      P('Alt+Shift+Z turns on screen reader support, which reads the letter, word or line at the cursor as you type and move, and reads formulas in words.', 'li'),
+      P(K(
+        'Ctrl+, opens the settings, sorted into categories in a sidebar: appearance (themes, text size, line spacing, fonts), typing and substitutions, math, numbering, drawing and the pen, the interface, and notes and files. Type to find a setting by name. Tab switches between the app’s settings and this note’s, which are saved with it. Press Delete on a note setting to make it match all notes again.',
+        '⚙ in the toolbar opens the settings, sorted into categories in a sidebar: appearance (themes, text size, line spacing, fonts), typing and substitutions, math, numbering, drawing and the pen, the interface, and notes and files. “this note” at the top has the settings saved with this note.',
+      ), 'li'),
+      P(K('Ctrl+Shift+F turns on focus mode, which hides the toolbars and fades every paragraph except the one you’re writing. Press it again to turn it off.', '\\focus turns on focus mode, which hides the toolbars and fades every paragraph except the one you’re writing. \\focus again turns it off.'), 'li'),
+      P(K('Alt+Shift+Z', '\\screenreader') + ' turns on screen reader support, which reads the letter, word or line at the cursor as you type and move, and reads formulas in words.', 'li'),
       P('Every setting is also in a config file you can edit, along with your own themes, snippets and CSS.', 'li'),
 
-      P('Press F1 for every shortcut, and type \\welcome to bring this note back.'),
+      P(K('Press F1 for every shortcut, and type \\welcome to bring this note back.', 'Choose \\welcome in \\ commands to bring this note back.')),
     ],
     arrows,
     marks,

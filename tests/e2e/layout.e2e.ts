@@ -1,7 +1,7 @@
 // Notes on drawings never sit on the text, on each other, or under an arrow's tip: checked
 // on the welcome note (which has every kind of drawing) in each theme, at two widths, and
 // laid out for paper.
-import { test, expect, open, ed } from './helpers';
+import { test, expect, open, ed, text } from './helpers';
 import type { Page } from '@playwright/test';
 
 type Hit = { what: string; a: string; b: string; area: number };
@@ -98,6 +98,26 @@ for (const theme of ['midnight', 'paper', 'phosphor']) {
     await page.evaluate(() => (window as any).__nx.ed.paper.endPrint());
   });
 }
+
+test('on a touch screen the welcome note tells of taps and the toolbar, not keys, its drawings all there', async ({ page }) => {
+  await open(page, '&touch', { welcome: true });
+  const all = await text(page);
+  expect(all).not.toMatch(/\bF1\b|Ctrl\+|Alt\+|right-click|\b[Cc]lick\b|\bTab\b|\bEsc\b/);
+  const B = String.fromCharCode(92);
+  expect(all).toContain(`choose ${B}arrow in ${B} commands in the toolbar, then tap where it starts and where it ends`);
+  expect(all).toContain('tap anywhere');
+  const counts = await ed(page, (e) => ({ arrows: e.doc.arrows.length, marks: e.doc.marks.length, drawnArrows: Object.keys(e.arrowGeos).length, drawnMarks: Object.keys(e.markGeos).length }));
+  expect(counts.drawnMarks).toBe(counts.marks);
+  expect(counts.drawnArrows).toBe(counts.arrows);
+});
+
+test('with a mouse the welcome note tells of keys', async ({ page }) => {
+  await open(page, '', { welcome: true });
+  const all = await text(page);
+  expect(all).toContain('Press F1 at any time');
+  expect(all).toContain('hold Alt and drag');
+});
+
 
 test('every drawing in the welcome note is drawn', async ({ page }) => {
   await open(page, '', { welcome: true });
