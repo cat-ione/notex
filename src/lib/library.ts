@@ -5,7 +5,8 @@
 import type { Doc } from './model';
 import { plainMath } from './math/plain';
 import { deserialize, serialize, type FileParts } from './format';
-import { done, opener } from './idb';
+import { done, opener, written } from './idb';
+import { CHANNEL } from './channel';
 
 export type NoteMeta = {
   id: string;
@@ -122,18 +123,46 @@ export async function loadNote(id: string): Promise<(NoteMeta & { doc: Doc }) | 
   return { ...meta, folder: meta.folder ?? '', doc: deserialize(doc) };
 }
 
+// ── the same notes in another window (or tab): each told what the other saves ──
+
+const channel = typeof window !== 'undefined' && 'BroadcastChannel' in window ? new BroadcastChannel(`notex-notes-${CHANNEL}`) : null;
+/** `f` called when another window saved a note. */
+export function onSavedElsewhere(f: (id: string) => void): () => void {
+  const hear = (e: MessageEvent) => {
+    listeners.forEach((g) => g());
+    if (typeof e.data === 'string') f(e.data);
+  };
+  channel?.addEventListener('message', hear);
+  return () => channel?.removeEventListener('message', hear);
+}
+
 /**
  * Save a note. It stays in its folder; `folder` is
  * where a new one goes. (`parts`: see FileParts; for a snapshot of the editor's)
+ *
+ * `seen`: when the note was last saved, as far as whoever saves it knows. Saved since (in another
+ * window that wasn't heard from), the version there is kept as a note of its own (`aside`: among
+ * the recently deleted), and returned.
  */
-export async function saveNote(n: { id: string; name: string; doc: Doc; folder?: string }, parts?: FileParts) {
+export async function saveNote(n: { id: string; name: string; doc: Doc; folder?: string }, parts?: FileParts, seen?: number, aside = false): Promise<{ updated: number; other: NoteRow | null }> {
   const s = await store('readwrite');
   const was = (await done(s.get(n.id))) as Row | undefined;
   const row: Row = { id: n.id, name: n.name, title: titleOf(n.doc), updated: Date.now(), doc: serialize(n.doc, parts), folder: was ? (was.folder ?? '') : (n.folder ?? '') };
   if (row.title && !ownTitle(n.doc)) row.placeholder = true;
   // (its file in the notes folder kept track of, to be written next: at the next start, if notex is closed before it is)
   if (was?.disk) (row.disk = was.disk), (row.diskTime = was.diskTime), (row.diskDirty = true);
+  let other: Row | null = null;
+  if (was && !was.deleted && seen !== undefined && was.updated !== seen && was.doc !== row.doc) {
+    const { disk: _, diskTime: __, diskDirty: ___, ...rest } = was;
+    other = { ...rest, id: crypto.randomUUID(), name: `${shownName(was)} (changed elsewhere)`, ...(aside ? { deleted: Date.now() } : {}) };
+    await done(s.put(other));
+  }
+  // (never the time it had: another window tells by it that it was saved)
+  if (row.updated === was?.updated) row.updated++;
   await done(s.put(row));
+  await written(s);
+  channel?.postMessage(n.id);
+  return { updated: row.updated, other };
 }
 
 // ── for the notes folder (vault.svelte.ts): the notes as kept, and the folders made ──
@@ -153,12 +182,15 @@ export async function patchRow(id: string, patch: Partial<NoteRow> | ((now: Note
   const next = typeof patch === 'function' ? patch(r) : { ...r, ...patch };
   for (const k of drop) delete next[k];
   if (next !== r) await done(s.put(next));
+  await written(s);
   return next;
 }
 
 /** A note read from a file in the notes folder, kept as a new one. */
 export async function addRow(row: NoteRow) {
-  await done((await store('readwrite')).put(row));
+  const s = await store('readwrite');
+  await done(s.put(row));
+  await written(s);
 }
 
 /** The folders made (not only those with notes in them). */
@@ -189,6 +221,10 @@ export async function renameNote(id: string, name: string) {
   const r = (await done(s.get(id))) as Row | undefined;
   if (r) await done(s.put({ ...r, name }));
 }
+
+/** Whether there's nothing in a note: no words (a heading's # alone isn't one), formulas, pictures or drawings. */
+export const isBlank = (doc: Doc) =>
+  !doc.ink?.length && doc.blocks.every((b) => !b.src && !b.shapes?.length && b.items.every((i) => i.t === 'c' && !i.src && /[\s#]/.test(i.ch)));
 
 /** Delete a note: kept a while among the recently deleted (see deletedNotes), to be restored. */
 export async function deleteNote(id: string, now = Date.now()) {

@@ -15,6 +15,7 @@ import * as L from './library';
 import * as F from './files';
 import { deserialize } from './format';
 import { uid } from './model';
+import { CHANNEL } from './channel';
 
 /** The notes folder: its files and folders, each by its path from it ('/' between). */
 export interface Dir {
@@ -309,8 +310,10 @@ export class Vault {
     this.conflicts.forEach((f) => f(this.nameOf(r), path.replace(/^.*\//, '')));
   }
 
+  /** (one at a time in every window of notex, if there's more than one) */
   private run<T>(f: () => Promise<T>): Promise<T> {
-    const next = this.queue.then(f, f);
+    const locked = () => (typeof navigator !== 'undefined' && navigator.locks ? (navigator.locks.request(`notex-vault-${CHANNEL}`, f) as Promise<T>) : f());
+    const next = this.queue.then(locked, locked);
     this.queue = next.catch(() => {});
     return next;
   }
@@ -466,6 +469,11 @@ export class Vault {
       const { diskDirty: _, ...rest } = now;
       return { ...rest, disk: path, diskTime: time, ...(now.doc !== r.doc ? { diskDirty: true as const } : {}) };
     });
+  }
+
+  /** What was asked for so far, done. */
+  settled() {
+    return this.queue;
   }
 
   /** Every note not in the folder yet written there (notes imported, say). */

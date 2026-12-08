@@ -28,3 +28,14 @@ export const done = <T>(r: IDBRequest<T>) =>
     r.onsuccess = () => ok(r.result);
     r.onerror = () => fail(r.error);
   });
+
+/**
+ * What was asked of `s` written for good: the browser can still drop all of it after each request
+ * went through (out of room). Waited for straight after the last of them.
+ */
+export const written = (s: IDBObjectStore) =>
+  new Promise<void>((ok, fail) => {
+    const tx = s.transaction;
+    tx.addEventListener('complete', () => ok());
+    tx.addEventListener('abort', () => fail(tx.error ?? new Error('the browser couldn’t keep it')));
+  });

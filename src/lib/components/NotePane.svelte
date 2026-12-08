@@ -308,15 +308,19 @@
     ed.afterRender();
   });
 
-  // Debounced autosave.
-  let saveTimer: ReturnType<typeof setTimeout>;
+  // Autosave: once there's a pause, and every few seconds while there's none (typing, a long drag).
+  let saveTimer: ReturnType<typeof setTimeout>, unsavedSince = 0;
   $effect(() => {
     ed.version;
     clearTimeout(saveTimer);
+    const now = performance.now();
+    unsavedSince ||= now;
+    const paused = now - unsavedSince < 5000;
     saveTimer = setTimeout(() => {
-      ed.pruneDrawings();
-      ed.files.persist();
-    }, 600);
+      unsavedSince = 0;
+      if (paused) ed.pruneDrawings();
+      void ed.files.persist();
+    }, paused ? 600 : 0);
   });
 
   const editingMath = (b: number, o: number) => ed.drawings.inFormula && ed.b === b && ed.o === o;

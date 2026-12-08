@@ -8,7 +8,7 @@
 /** A version of a note: whose (`note`: its key, see NoteHistory), when, and the note as saved then. */
 export type Version = { id?: number; note: string; at: number; title: string; words: number; doc: string };
 
-import { done, opener } from './idb';
+import { done, opener, written } from './idb';
 
 const STORE = 'versions';
 const db = opener('notex-history', 1, (db) => db.createObjectStore(STORE, { keyPath: 'id', autoIncrement: true }).createIndex('note', 'note'));
@@ -55,6 +55,7 @@ export async function addVersion(v: Omit<Version, 'id'>) {
   const all = (await done(s.index('note').getAll(v.note))) as Version[];
   const keep = kept(all.map((q) => q.at), v.at);
   await Promise.all(all.filter((_, i) => !keep.has(i)).map((q) => done(s.delete(q.id!))));
+  await written(s);
 }
 
 /** The newest version of a note (when it was made, and the note), if there is one. */

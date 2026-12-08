@@ -11,6 +11,7 @@
   import * as C from '$lib/config';
   import { isDesktop, setWindowTitle } from '$lib/files';
   import { keepsNotes, vault } from '$lib/vault.svelte';
+  import { onSavedElsewhere } from '$lib/library';
   import { watchForUpdates } from '$lib/updates';
   import { APP_NAME } from '$lib/channel';
   import { base } from '$app/paths';
@@ -156,6 +157,8 @@
     offs.push(() => clearInterval(looking));
     // (notes changed there: open ones shown as they are now)
     offs.push(vault.onOutside((ids, texts, moved) => void ws.reloadChanged(ids, texts, moved)));
+    // (saved in another window of notex: shown here as it is there)
+    offs.push(onSavedElsewhere((id) => void ws.reloadChanged([id], undefined, undefined, true)));
     // (changed elsewhere while edited here: both versions kept)
     offs.push(vault.onConflict((name, copy) => ws.ed.flash(`“${name}” was also changed outside notex, so both versions are kept: the other one is “${copy}”`)));
     // offline (see src/service-worker.ts): the built site in a browser, not the desktop app

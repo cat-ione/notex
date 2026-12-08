@@ -293,7 +293,7 @@ test('12 a big note in a pane that is not the active one comes back after a relo
   expect(first).toBe('Z is a big note');
 });
 
-test.fail('13 the same note open in two windows: typing in one keeps what was typed in the other', async ({ page, context }) => {
+test('13 the same note open in two windows: typing in one keeps what was typed in the other', async ({ page, context }) => {
   await open(page, '', { oneNote: true });
   await type(page, 'start.');
   await saved(page);
@@ -313,7 +313,39 @@ test.fail('13 the same note open in two windows: typing in one keeps what was ty
   expect(await text(page)).toContain('An hour of notes.');
 });
 
-test.fail('14 the web version: a note with writing in it but no title yet is kept under recently deleted when it is replaced', async ({ page }) => {
+test('13b the same note changed in two windows that have not heard from each other: both versions are kept', async ({ page, context }) => {
+  // (as when one was asleep)
+  await context.addInitScript(() => delete (window as any).BroadcastChannel);
+  await open(page);
+  await fresh(page);
+  await type(page, 'start.');
+  await saved(page);
+  const other = await context.newPage();
+  await open(other);
+  await expect.poll(() => text(other)).toBe('start.');
+  await other.keyboard.press('Control+End');
+  await type(other, ' An hour of notes.');
+  await saved(other);
+  await page.bringToFront();
+  await type(page, '!');
+  await saved(page);
+  await expect.poll(() => ed(page, (e) => e.message)).toContain('also changed in another window');
+  expect(await text(page)).toBe('start.!');
+  const other_ = await page.evaluate(() => new Promise<string>((ok) => {
+    const r = indexedDB.open('notex');
+    r.onsuccess = () => {
+      const all = r.result.transaction('notes', 'readonly').objectStore('notes').getAll();
+      all.onsuccess = () => (r.result.close(), ok((all.result as any[]).map((n) => n.doc).join()));
+    };
+  }));
+  expect(other_).toContain('An hour of notes.');
+  // (typed on: not taken for a change elsewhere again)
+  await type(page, '?');
+  await saved(page);
+  expect((await kept(page)).filter((n) => n.includes('changed elsewhere'))).toHaveLength(1);
+});
+
+test('14 the web version: a note with writing in it but no title yet is kept under recently deleted when it is replaced', async ({ page }) => {
   await open(page, '', { oneNote: true });
   // (lecture notes, as the preset starts them; the title left for later)
   await ed(page, (e) => e.files.createNote({ text: ['# {{cursor}}', '{{date}} · #lecture', '## Summary', ''].join(String.fromCharCode(10, 10)), kind: 'lecture notes' }));
@@ -328,7 +360,7 @@ test.fail('14 the web version: a note with writing in it but no title yet is kep
   expect(await kept(page, true)).toHaveLength(1);
 });
 
-test.fail('15 the web version: a note that is only drawn on is kept under recently deleted when it is replaced', async ({ page }) => {
+test('15 the web version: a note that is only drawn on is kept under recently deleted when it is replaced', async ({ page }) => {
   await open(page, '', { oneNote: true });
   await type(page, B + 'diagram');
   await page.keyboard.press('Enter');
@@ -350,7 +382,7 @@ test.fail('15 the web version: a note that is only drawn on is kept under recent
   expect(await kept(page, true)).toHaveLength(1);
 });
 
-test.fail('16 a note whose save failed is saved, or asked about, before another takes its place', async ({ page }) => {
+test('16 a note whose save failed is saved, or asked about, before another takes its place', async ({ page }) => {
   await open(page);
   await fresh(page);
   await type(page, 'other');
@@ -376,7 +408,31 @@ test.fail('16 a note whose save failed is saved, or asked about, before another 
   expect(await text(page)).toBe('mine and more');
 });
 
-test.fail('17 a pane with an unsaved note keeps it when a notes folder is picked from the other pane', async ({ page }) => {
+test('16b a new note made while the last one cannot be saved: the last one stays open in a pane of its own', async ({ page }) => {
+  await open(page);
+  await fresh(page);
+  await type(page, 'mine');
+  await page.evaluate(() => {
+    IDBObjectStore.prototype.put = function () {
+      throw new DOMException('no room', 'QuotaExceededError');
+    };
+  });
+  await page.keyboard.press('Control+n');
+  await page.keyboard.press('Enter');
+  await expect.poll(() => page.evaluate(() => (window as any).__nx.ws.panes.map((p: any) => p.ed.doc.blocks[0].items.map((i: any) => i.ch).join('')))).toEqual(['', 'mine']);
+});
+
+test('16c what is typed without a pause is saved every few seconds', async ({ page }) => {
+  await open(page);
+  await fresh(page);
+  for (let k = 0; k < 24; k++) {
+    await type(page, 'ab');
+    await page.waitForTimeout(250);
+  }
+  expect(await page.evaluate(() => Object.keys(localStorage).some((k) => k.endsWith('.doc') && localStorage.getItem(k)!.includes('"ch":"b"')))).toBe(true);
+});
+
+test('17 a pane with an unsaved note keeps it when a notes folder is picked from the other pane', async ({ page }) => {
   const disk = new Disk();
   await openDesktop(page, disk);
   await type(page, 'first pane');
@@ -431,7 +487,7 @@ test('20 a note that could not be written to the notes folder says so, with the 
   await expect(page.locator('body')).toContainText('the disk is full', { timeout: 2000 });
 });
 
-test.fail('21 a note renamed from another pane keeps its new name when it is edited', async ({ page }) => {
+test('21 a note renamed from another pane keeps its new name when it is edited', async ({ page }) => {
   await open(page);
   await fresh(page);
   await type(page, 'one');
@@ -483,7 +539,7 @@ test.fail('23 a note that cannot be drawn does not stop notex from opening again
   await expect(page.locator('.pane')).toHaveCount(1, { timeout: 4000 });
 });
 
-test.fail('24 a save the browser could not finish says so', async ({ page }) => {
+test('24 a save the browser could not finish says so', async ({ page }) => {
   await open(page);
   await fresh(page);
   await type(page, 'mine');

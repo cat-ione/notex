@@ -112,7 +112,7 @@ export class Links {
       .sort((a, b) => Number(b.folder === here) - Number(a.folder === here));
     const hit = notes.find((n) => n.name.toLowerCase() === bare) ?? notes.find((n) => L.shownName(n).toLowerCase() === bare || n.title.toLowerCase() === bare);
     if (hit) return void (await this.ed.files.openKept(hit.id));
-    await this.ed.files.persist();
+    if (!(await this.ed.files.leave())) return;
     const named = name.trim().slice(slash + 1).trim();
     const into = folder === null ? here : (await L.listFolders()).find((f) => f.toLowerCase() === folder) ?? L.cleanPath(name.trim().slice(0, slash));
     this.ed.load({ blocks: [block(chars('# ' + named)), block()], arrows: [], marks: [] }, { path: null, name: named, id: uid(), folder: into });

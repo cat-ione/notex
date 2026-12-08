@@ -45,44 +45,70 @@ function aside(): { id: string; undownloaded: boolean } | null {
 export class NoteFiles {
   constructor(private ed: Editor) {}
 
-  /** Session backup (survives reloads/crashes) plus autosave to the note's file if it has one. */
-  async persist() {
-    if (this.ed.note.waiting) return;
+  /**
+   * Session backup (survives reloads/crashes) plus autosave to where the note is saved, if it's
+   * saved anywhere. False: it couldn't be saved.
+   */
+  async persist(): Promise<boolean> {
+    if (this.ed.note.waiting) return true;
     // caret moves bump the version too: only write when something was edited (or the note is
-    // new and not kept yet)
+    // new and not kept yet, or the last save failed)
     const unkept = this.leavingUnkept();
     const edited = this.ed.edits !== this.ed.persistedEdits;
-    if (!unkept && !edited && !(this.ed.file.path && this.ed.dirty)) return;
+    if (!unkept && !edited && !(this.ed.dirty && (this.ed.file.path || usesLibrary()))) return true;
     this.ed.persistedEdits = this.ed.edits;
     this.ed.writeBackup();
-    if (this.ed.file.path && this.ed.dirty) await this.writeTo(this.ed.file.path, true);
+    let ok = true;
+    if (this.ed.file.path && this.ed.dirty) ok = await this.writeTo(this.ed.file.path, true);
     // (only edits: opening a note doesn't make it the latest)
-    else if (usesLibrary() && (this.ed.dirty || unkept)) await this.keepInBrowser();
+    else if (usesLibrary() && (this.ed.dirty || unkept)) ok = await this.keepInBrowser();
     // (once it's kept, and has its id)
     if (edited && oneNote()) this.undownloaded = true;
     // a version for its history, every few minutes as it's edited
     await this.ed.history.keep();
+    return ok;
   }
 
-  /** Save the note among the notes kept here (and in the notes folder, if there's one), and to its own file if it has one. */
-  async keepInBrowser() {
-    if (this.ed.note.waiting) return;
+  /**
+   * The note saved before another takes its place. It can't be: asked whether to leave it all the
+   * same. False: it stays.
+   */
+  async leave(): Promise<boolean> {
+    return (await this.persist()) || (await this.ask(`“${this.ed.shownName}” couldn't be saved. Leave it anyway? What you changed since it was last saved is lost.`, 'Leave'));
+  }
+
+  /** Save the note among the notes kept here (and in the notes folder, if there's one). False: it couldn't be. */
+  keepInBrowser(): Promise<boolean> {
+    const ed = this.ed, note = ed.note, file = ed.file;
+    if (note.waiting) return Promise.resolve(true);
     // (all of it read now: another note may be open by the time it's written, see newNote)
-    const edits = this.ed.edits;
-    const doc = this.ed.snapshot();
-    const id = (this.ed.file.id ??= uid());
-    const parts = this.ed.fileParts;
-    try {
-      await L.saveNote({ id, name: this.ed.file.name, doc, folder: this.ed.file.folder }, parts);
-      if (vault.on) void vault.place(id);
-      if (edits === this.ed.edits) this.ed.dirty = false;
-      if (this.unkept === id) this.unkept = undefined;
-      this.ed.writeBackup(true);
-      // (once there's a note to lose: asked once a visit, the browser answers by itself)
-      if (!this.askedToKeep) (this.askedToKeep = true), void L.keepForGood();
-    } catch (e) {
-      this.ed.flash(`couldn't save: ${e}`);
-    }
+    const edits = ed.edits, doc = ed.snapshot(), parts = ed.fileParts;
+    const id = (file.id ??= uid()), { name, folder } = file;
+    const write = async () => {
+      try {
+        const { updated, other } = await L.saveNote({ id, name, doc, folder }, parts, file.time, oneNote());
+        file.time = updated;
+        if (vault.on) void vault.place(id);
+        if (this.unkept === id) this.unkept = undefined;
+        if (ed.note === note && ed.file === file) {
+          if (edits === ed.edits) ed.dirty = false;
+          ed.writeBackup(true);
+        }
+        if (other) {
+          if (vault.on) void vault.place(other.id);
+          ed.flash(`this note was also changed in another window, so both versions are kept: the other one is “${other.name}”${other.deleted ? ', under recently deleted in the file menu' : ''}`);
+        }
+        // (once there's a note to lose: asked once a visit, the browser answers by itself)
+        if (!this.askedToKeep) (this.askedToKeep = true), void L.keepForGood();
+        return true;
+      } catch (e) {
+        ed.flash(`couldn't save: ${e}`);
+        return false;
+      }
+    };
+    const next = note.writing.then(write, write);
+    note.writing = next;
+    return next;
   }
   private askedToKeep = false;
 
@@ -124,7 +150,8 @@ export class NoteFiles {
   private async setAside(id: string, quietly: boolean) {
     const row = await L.getRow(id);
     if (!row) return;
-    if (quietly || !L.ownTitle(deserialize(row.doc))) return L.forgetNote(id);
+    // (with nothing in it, or only what its preset started it with)
+    if (quietly || L.isBlank(deserialize(row.doc)) || (this.made?.id === id && sameNote(this.made.text, row.doc))) return L.forgetNote(id);
     await L.deleteNote(id);
     this.ed.flash(`“${L.shownName(row)}” is under recently deleted in the file menu for ${this.ed.config.files.keepDeletedDays} days`);
   }
@@ -143,7 +170,7 @@ export class NoteFiles {
     const row = await L.loadNote(a.id).catch(() => null);
     if (row) {
       this.replaceQuietly();
-      this.ed.load(row.doc, { path: null, name: row.name, id: row.id, folder: row.folder });
+      this.ed.load(row.doc, this.keptFile(row));
     }
     try {
       localStorage.removeItem(ASIDE);
@@ -158,6 +185,8 @@ export class NoteFiles {
    * written over by the empty note).
    */
   private unkept: string | undefined;
+  /** The last note made here, as it was made. */
+  private made: { id: string; text: string } | undefined;
   private leavingUnkept = () => usesLibrary() && !this.ed.file.path && !!this.ed.file.id && this.unkept === this.ed.file.id;
 
   /**
@@ -308,12 +337,14 @@ export class NoteFiles {
       } else if (usesLibrary()) {
         const row = await L.loadNote(file.id!);
         if (row) file.folder = row.folder;
-        if (row && read) doc = row.doc;
+        // (saved since in another window: as it is there; changed here too, both are kept, see saveNote)
+        if (row && (read || (time !== undefined && row.updated !== time && !ed.dirty))) doc = row.doc;
+        if (row && (doc || time === undefined)) time = row.updated;
       }
-      // (the desktop with no notes folder yet: its last version, not saved anywhere else)
+      // (the desktop with no notes folder yet: its backup too big for localStorage, else its last version)
       else if (read) {
-        const v = await H.latest(`note:${file.id}`);
-        if (v) (doc = deserialize(v.doc)), (unsaved = true);
+        const text = (await L.getMeta<string>(ed.backupKey)) ?? (await H.latest(`note:${file.id}`))?.doc;
+        if (text) (doc = deserialize(text)), (unsaved = true);
       }
       if (read && !doc) failed = 'it isn’t there any more';
     } catch (e) {
@@ -330,10 +361,10 @@ export class NoteFiles {
     // (typed in meanwhile: that's saved next, as above)
     if (doc && (read || !ed.dirty)) {
       ed.showDoc(doc);
-      file.time = time;
       ed.dirty = unsaved;
       for (const e of ed.ws.twinsOf(ed)) (e.b = 0), (e.o = 0), (e.anchor = null), e.touch();
     }
+    if (doc || file.time === undefined) file.time = time;
     note.waiting = null;
     ed.writeBackup();
     await this.keepNew();
@@ -373,16 +404,24 @@ export class NoteFiles {
   /** Browser: open one of the notes kept here. */
   async openKept(id: string) {
     if (id === this.ed.file.id) return void (this.ed.showNotes = false);
-    await this.persist();
-    const row = await L.loadNote(id);
+    if (!(await this.leave())) return;
+    let row: Awaited<ReturnType<typeof L.loadNote>>;
+    try {
+      row = await L.loadNote(id);
+    } catch (e) {
+      return this.ed.flash(`couldn't open that note: ${e}`);
+    }
     if (!row) return this.ed.flash('that note is gone');
-    this.ed.load(row.doc, { path: null, name: row.name, id, folder: row.folder });
+    this.ed.load(row.doc, this.keptFile(row));
     this.ed.showNotes = false;
   }
 
+  /** A kept note as the editor's file (see NoteFile). */
+  private keptFile = (r: L.NoteMeta) => ({ path: null, name: r.name, id: r.id, folder: r.folder, time: r.updated });
+
   /** Browser: a note, markdown or LaTeX file from disk read in as a note kept here, in `folder` (a PDF: a note of its slides). */
   async openFromDisk(folder = this.ed.file.folder ?? '') {
-    await this.persist();
+    if (!(await this.leave())) return;
     if (oneNote() && !(await this.okToReplace())) return;
     try {
       const [file] = await F.pickBrowserFiles(`.${F.EXT},application/json,.md,.markdown,text/markdown,.tex,.pdf,application/pdf`);
@@ -402,17 +441,27 @@ export class NoteFiles {
   /** Browser: rename a kept note (the open one too). */
   async renameKept(id: string, name: string) {
     name = name.trim() || 'untitled';
-    if (id === this.ed.file.id) {
-      this.ed.file.name = name;
-      await this.keepInBrowser();
+    const open = this.openAt(id);
+    if (open) {
+      open.file.name = name;
+      await open.files.keepInBrowser();
     } else {
       await L.renameNote(id, name);
       if (vault.on) await vault.place(id);
     }
   }
 
+  /** The editor a kept note is open in (this pane's, or another's), if it is. */
+  private openAt = (id: string) => this.ed.ws.editors.find((e) => e.file.id === id);
+
+  /** Where these notes are open, what was typed in them saved (before they're moved or deleted as they're kept). */
+  private async saveOpen(here: (e: Editor) => boolean) {
+    for (const e of this.ed.ws.editors) if (e.file.id && !e.file.path && e.dirty && here(e)) await e.files.keepInBrowser();
+  }
+
   /** Browser: delete a kept note; deleting the open one opens the next (or a new one). */
   async deleteKept(id: string) {
+    await this.saveOpen((e) => e.file.id === id);
     await L.deleteNote(id);
     if (vault.on) await vault.unplace(id);
     this.ed.flash(`note deleted; you can restore it from recently deleted (ctrl+o) for ${this.ed.config.files.keepDeletedDays} days`);
@@ -425,12 +474,18 @@ export class NoteFiles {
    */
   private async closeDeleted(ids: string[], folder?: string) {
     const gone = new Set(ids);
-    for (const p of [...this.ed.ws.panes]) if (p.kind === 'note' && p.ed !== this.ed && p.ed.file.id && gone.has(p.ed.file.id)) await this.ed.ws.close(p.id);
+    for (const p of [...this.ed.ws.panes]) {
+      if (p.kind !== 'note' || p.ed === this.ed || !p.ed.file.id || !gone.has(p.ed.file.id)) continue;
+      // (saved as it was deleted: not again as it's closed, which would bring it back)
+      p.ed.dirty = false;
+      p.ed.persistedEdits = p.ed.edits;
+      await this.ed.ws.close(p.id);
+    }
     if (!this.ed.file.id || !gone.has(this.ed.file.id)) return;
     // (the next note not open in a pane already)
     const next = (await L.listNotes()).find((n) => !this.ed.ws.paneWithNote({ id: n.id, path: null }, this.ed));
     const row = next ? await L.loadNote(next.id) : null;
-    if (row) this.ed.load(row.doc, { path: null, name: row.name, id: row.id, folder: row.folder });
+    if (row) this.ed.load(row.doc, this.keptFile(row));
     else this.ed.load({ blocks: [block()], arrows: [], marks: [] }, { path: null, name: 'untitled', id: uid(), folder });
     this.ed.writeBackup();
   }
@@ -445,6 +500,7 @@ export class NoteFiles {
   async moveKept(id: string, folder: string) {
     // (the open note saved first, so the move isn't undone by saving it after)
     if (id === this.ed.file.id) await this.keepInBrowser();
+    else await this.saveOpen((e) => e.file.id === id);
     await L.moveNote(id, folder);
     if (vault.on) await vault.place(id);
     for (const e of this.ed.ws.editors) if (e.file.id === id) e.file.folder = folder;
@@ -467,6 +523,7 @@ export class NoteFiles {
 
   /** Browser: a folder deleted with every note in it (they can be restored from recently deleted). */
   async deleteFolder(path: string) {
+    await this.saveOpen((e) => !!e.file.folder && L.within(e.file.folder, path));
     const gone = await L.deleteFolder(path);
     if (vault.on) {
       for (const id of gone) await vault.unplace(id);
@@ -581,11 +638,13 @@ export class NoteFiles {
       this.ed.flash(`couldn't use that folder: ${e}`);
       return false;
     }
-    // (on the desktop, notes are kept by notex from now on: this one first)
-    if (!this.ed.file.path) {
-      this.ed.file.id ??= uid();
-      await this.keepInBrowser();
-      await vault.place(this.ed.file.id);
+    // (on the desktop, notes are kept by notex from now on: this one first, then what's open in the other panes)
+    for (const e of new Set([this.ed, ...this.ed.ws.editors])) {
+      if (e.file.path) continue;
+      e.file.id ??= uid();
+      if (e !== this.ed && (e.note === this.ed.note || e.files.isEmpty() || (e.file.name === 'welcome' && !e.dirty))) continue;
+      await e.files.keepInBrowser();
+      await vault.place(e.file.id);
     }
     this.notesChanged++;
     this.ed.flash(vault.error || (first ? `your notes are saved in “${vault.name}” now` : `your notes are in “${vault.name}” now`));
@@ -632,8 +691,8 @@ export class NoteFiles {
       return true;
     }
     // (every note is kept, in the browser or the notes folder: save this one and go)
-    if (usesLibrary() && !this.ed.file.path) return await this.persist(), true;
-    if (!this.ed.dirty || this.ed.file.path) return true;
+    if (usesLibrary() || this.ed.file.path) return this.leave();
+    if (!this.ed.dirty) return true;
     const msg = `"${this.ed.shownName}" has unsaved changes. Discard them?`;
     if (F.isDesktop()) {
       const { ask } = await import('@tauri-apps/plugin-dialog');
@@ -710,11 +769,20 @@ export class NoteFiles {
     if (usesLibrary() && !this.ed.file.path) {
       if (oneNote() && !(await this.okToReplace())) return;
       this.ed.writeBackup();
-      const saving = (this.saving = !oneNote() && (this.ed.dirty || this.leavingUnkept()) ? this.keepInBrowser() : Promise.resolve());
-      this.ed.load(doc, { path: null, name, id: uid(), folder });
+      const left = { doc: this.ed.snapshot(), file: { ...this.ed.file } };
+      const saving = !oneNote() && (this.ed.dirty || this.leavingUnkept()) ? this.keepInBrowser() : Promise.resolve(true);
+      this.saving = saving;
+      const id = uid();
+      this.ed.load(doc, { path: null, name, id, folder });
       place();
-      this.unkept = this.ed.file.id;
-      return void (await saving);
+      this.unkept = id;
+      if (oneNote()) this.made = { id, text: serialize(this.ed.snapshot()) };
+      if (await saving) return;
+      // (the one left couldn't be saved: back, in a pane of its own)
+      const back = this.ed.ws.newNotePane();
+      back.load(left.doc, left.file);
+      back.dirty = true;
+      return back.flash(`“${back.shownName}” couldn't be saved, so it's still open here`);
     }
     if (!(await this.okToReplace())) return;
     this.ed.load(doc, { path: null, name, ...(usesLibrary() ? { id: uid(), folder } : {}) });

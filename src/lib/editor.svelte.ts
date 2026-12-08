@@ -20,7 +20,7 @@ import { type ArrowGeo } from './arrows';
 import { INKS, lineIds, sideBrace, type MarkGeo } from './marks';
 import { inlineItems } from './paste';
 import { BOLD, CITE, CODE, FOOT, HIGHLIGHT, ITALIC, LINK, MARK, OBJ, STRIKE, SUB, SUP, UNDER, citationNumbers, closesFence, contentsBlock, fenceOf, headingOf, pageBreakBlock, parseInline, ruleBlock, unnumberedOf } from './markdown';
-import { rawInk, settingsOf, withMarkdown, type FileParts } from './format';
+import { rawInk, serialize, settingsOf, withMarkdown, type FileParts } from './format';
 import { welcomeDoc } from './welcome';
 import * as F from './files';
 import { keepsNotes, usesLibrary } from './vault.svelte';
@@ -173,7 +173,10 @@ export const gridActions = (name: string) =>
 /** A matrix of a chosen size (pmatrix3x3): found when typed, not listed with nothing typed. */
 export const SIZED = /\dx\d$/;
 /** A note's file; `folder`, in the browser, the folder it's kept in (none for the top). */
-/** (`time`: when its file last changed, in ms, as notex wrote or read it: another time there, another program changed it) */
+/**
+ * Where a note is saved. `time`: when its file last changed (a kept note: when it was last saved),
+ * in ms, as this window wrote or read it. Another time there: another program or window changed it.
+ */
 export type NoteFile = { path: string | null; name: string; id?: string; folder?: string; time?: number };
 /** Most room (px) a line or formula is ever pushed by, so a feedback bug can't run away. */
 export const MAX_ROOM = 400;
@@ -573,7 +576,7 @@ export class Editor {
       this.sections.showOutline = localStorage.getItem('notex.outline') === '1';
       if (j) {
         // (a file whose time wasn't kept, by an older version: 0, so it's looked at again)
-        this.file = { path: j.path ?? null, name: j.name ?? 'untitled', ...(j.id ? { id: j.id } : {}), ...(j.folder ? { folder: j.folder } : {}), ...(j.path ? { time: j.time ?? 0 } : {}) };
+        this.file = { path: j.path ?? null, name: j.name ?? 'untitled', ...(j.id ? { id: j.id } : {}), ...(j.folder ? { folder: j.folder } : {}), ...(j.path ? { time: j.time ?? 0 } : j.time !== undefined ? { time: j.time } : {}) };
         this.dirty = !!j.dirty;
         if (saved && (j.path || j.id)) this.note.waiting = 'check';
       }
@@ -737,6 +740,8 @@ export class Editor {
             // (too big for the browser's room for it, as with large images: no backup rather
             // than an older one; the note is read back from where it's saved, see files.readBack)
             localStorage.removeItem(`${ed.backupKey}.doc`);
+            // (saved nowhere, the desktop app with no notes folder: the backup is all there is of it)
+            if (F.isDesktop() && !usesLibrary() && !this.file.path) void L.setMeta(ed.backupKey, serialize(this.snapshot(), this.fileParts)).catch(() => {});
           }
         }
         localStorage.setItem(`${ed.backupKey}.file`, file);
@@ -746,6 +751,7 @@ export class Editor {
 
   /** The session backup gone (the pane closed). */
   dropBackup() {
+    if (F.isDesktop()) void L.setMeta(this.backupKey, undefined).catch(() => {});
     try {
       localStorage.removeItem(`${this.backupKey}.doc`);
       localStorage.removeItem(`${this.backupKey}.file`);
@@ -943,8 +949,9 @@ export class Editor {
   }
 
   /** The note replaced by another version of it (one restored from its history): one undo step. */
-  replaceDoc(doc: Doc) {
-    this.checkpoint('restore');
+  replaceDoc(doc: Doc, kind = 'restore') {
+    // (followed from another window as it's typed there: one step for all of it)
+    if (kind === 'restore' || this.lastKind !== kind) this.checkpoint(kind);
     this.showDoc(doc);
   }
 

@@ -2,7 +2,7 @@
 // so they come back after a reload: each file as it was, by an id of its own. A database of its
 // own, apart from the notes' (see library.ts).
 
-import { done, opener } from './idb';
+import { done, opener, written } from './idb';
 
 const STORE = 'pdfs';
 const db = opener('notex-pdfs', 1, (db) => db.createObjectStore(STORE, { keyPath: 'id' }));
@@ -14,7 +14,9 @@ async function store(mode: IDBTransactionMode) {
 /** A PDF kept: its id. */
 export async function keepPdf(name: string, bytes: ArrayBuffer): Promise<string> {
   const id = `pdf-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
-  await done((await store('readwrite')).put({ id, name, bytes }));
+  const s = await store('readwrite');
+  await done(s.put({ id, name, bytes }));
+  await written(s);
   return id;
 }
 

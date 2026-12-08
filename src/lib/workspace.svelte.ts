@@ -194,9 +194,11 @@ export class Workspace {
     await ed.openWelcome({ ask: false });
   }
 
-  /** Every open note saved now (before the app restarts into an update). */
-  async saveAll() {
-    await Promise.all(this.editors.map((e) => e.files.persist()));
+  /** Every open note saved now, in the notes folder too (before the app closes, or restarts into an update). False: one couldn't be. */
+  async saveAll(): Promise<boolean> {
+    const ok = await Promise.all(this.editors.map((e) => e.files.persist()));
+    await vault.settled();
+    return ok.every(Boolean) && !vault.error;
   }
 
   /** The pane an editor is in. */
@@ -270,8 +272,9 @@ export class Workspace {
   /**
    * Notes changed in the notes folder by another program: where they're open (and not being
    * edited), shown as they are now, the caret near where it was (one undo step back).
+   * `elsewhere`: saved in another window of notex, rather than in the folder.
    */
-  async reloadChanged(ids: string[], texts = new Map<string, string>(), moved: string[] = []) {
+  async reloadChanged(ids: string[], texts = new Map<string, string>(), moved: string[] = [], elsewhere = false) {
     const done = new Set<object>();
     for (const e of this.editors) {
       const row = e.file.id && moved.includes(e.file.id) ? await getRow(e.file.id) : null;
@@ -284,25 +287,31 @@ export class Workspace {
         // (edited here too, and not saved yet: its next save writes over the other version, which
         // is kept as a note of its own)
         const t = texts.get(e.file.id);
-        if (t !== undefined) void vault.keepCopy(e.file.id, t);
+        if (t === undefined) continue;
+        void vault.keepCopy(e.file.id, t);
+        const now = await getRow(e.file.id);
+        if (now?.doc === t) e.file.time = now.updated;
         continue;
       }
-      const row = await loadNote(e.file.id);
-      if (!row) continue;
+      const row = await loadNote(e.file.id).catch(() => null);
+      // (this window's own, or looked at already)
+      if (!row || (elsewhere && row.updated === e.file.time)) continue;
       if ((row as { deleted?: number }).deleted) {
         e.flash(`“${e.file.name}” was deleted outside notex: it's under recently deleted, and editing it here keeps it`);
         continue;
       }
       // (as it was here, among its versions)
-      await e.history.keep(false);
-      if (e.dirty) continue;
+      if (!elsewhere) await e.history.keep(false);
+      if (e.dirty || e.file.id !== row.id) continue;
       const { b, o } = e;
-      e.replaceDoc(row.doc);
+      e.replaceDoc(row.doc, elsewhere ? 'elsewhere' : undefined);
+      e.file.name = row.name;
+      e.file.time = row.updated;
       e.b = Math.min(b, e.doc.blocks.length - 1);
       e.o = Math.min(o, e.doc.blocks[e.b].items.length);
       e.touch();
       e.dirty = false;
-      e.flash(`“${e.file.name}” changed outside notex: shown as it is now (ctrl+z goes back)`);
+      if (!elsewhere) e.flash(`“${e.file.name}” changed outside notex: shown as it is now (ctrl+z goes back)`);
     }
   }
 
@@ -380,9 +389,9 @@ export class Workspace {
     if (!p || (p.kind === 'note' && this.editors.length === 1)) return false;
     // (its note saved, or on the desktop, a note not saved to a file yet: asked first)
     if (p.kind === 'note') {
-      await p.ed.files.persist();
       // (another view has it still: nothing to ask)
-      if (!usesLibrary() && !this.twinsOf(p.ed).length && !(await p.ed.files.okToReplace())) return false;
+      if (this.twinsOf(p.ed).length) await p.ed.files.persist();
+      else if (!(await (usesLibrary() ? p.ed.files.leave() : p.ed.files.okToReplace()))) return false;
       p.ed.dropBackup();
     } else if (p.pdf) void forgetPdf(p.pdf).catch(() => {});
     // (the rest share the room equally)
