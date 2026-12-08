@@ -121,6 +121,9 @@
       on('pointerdown', (e) => {
         ws.input = 'mouse';
         ws.pointer = e.pointerType === 'pen' || e.pointerType === 'touch' ? e.pointerType : 'mouse';
+        // (a press away from a graph's slider: the keys are no longer its own)
+        const a = document.activeElement;
+        if (a instanceof SVGElement && a.matches('.pslider') && !a.contains(e.target as Node)) a.blur();
       }),
       // (a button focused by a click, not by tab: enter and space type into the note, see Editor.key)
       on('focusin', (e) => {

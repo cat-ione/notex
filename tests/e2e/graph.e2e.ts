@@ -1252,3 +1252,102 @@ test('a 3D graph’s contour lines and where its surfaces meet are switched in i
   await page.locator('.graph-ed .done').click();
   await drawn3d(page);
 });
+
+/** The knob of the slider under a graph in the note dragged to `at` (0 to 1) along it. */
+async function dragKnob(page: Page, at: number) {
+  const knob = (await page.locator('svg.canvas .pslknob').boundingBox())!, track = (await page.locator('svg.canvas .psltrack').boundingBox())!;
+  await page.mouse.move(knob.x + knob.width / 2, knob.y + knob.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(track.x + track.width * at, knob.y + knob.height / 2, { steps: 5 });
+  await page.mouse.up();
+}
+
+/** Out of the diagram being drawn in, however many escs it takes. */
+async function leave(page: Page) {
+  for (let i = 0; i < 4 && (await mode(page)) !== 'text'; i++) await page.keyboard.press('Escape');
+  expect(await mode(page)).toBe('text');
+}
+
+test('after a drag of a slider in the note, only the keys that move it are the slider’s: ctrl+end, typing and enter are the note’s', async ({ page }) => {
+  await type(page, 'before');
+  await page.keyboard.press('Enter');
+  await graph(page);
+  await page.keyboard.type('y = k x');
+  await leave(page);
+  await dragKnob(page, 0.7);
+  // (the arrows still move it, after an undo too)
+  await page.keyboard.press('ArrowRight');
+  expect((await shapes(page))[0].params.k).toBeCloseTo(2.1, 5);
+  await page.keyboard.press('Control+z');
+  await page.keyboard.press('ArrowLeft');
+  expect((await shapes(page))[0].params.k).toBeCloseTo(1.9, 5);
+  await page.keyboard.press('Control+End');
+  expect((await shapes(page))[0].params.k).toBeCloseTo(1.9, 5);
+  await page.keyboard.type('after');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('more');
+  expect(await ed(page, (e) => e.doc.blocks.map((b: any) => b.items.map((i: any) => i.ch).join('')))).toEqual(['before', '', 'after', 'more']);
+  // a drag, then a click in the text: enter and home are the text's
+  await dragKnob(page, 0.6);
+  const t = (await page.locator('.block', { hasText: 'before' }).locator('.ch').last().boundingBox())!;
+  await page.mouse.click(t.x + t.width, t.y + t.height / 2);
+  await page.keyboard.press('Home');
+  await page.keyboard.press('Enter');
+  expect((await shapes(page))[0].params.k).toBeCloseTo(1, 1);
+  expect(await ed(page, (e) => e.doc.blocks.map((b: any) => b.items.map((i: any) => i.ch).join('')))).toEqual(['', 'before', '', 'after', 'more']);
+});
+
+test('after a drag of a slider in the graph window, typing goes to the formula, ctrl+z undoes the drag and esc closes the window', async ({ page }) => {
+  await graph(page);
+  await page.keyboard.type('y = k x');
+  const slider = page.locator('.graph-ed .slider input[type=range]');
+  const drag = async () => {
+    const r = (await slider.boundingBox())!;
+    await page.mouse.move(r.x + r.width * 0.6, r.y + r.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(r.x + r.width * 0.8, r.y + r.height / 2, { steps: 5 });
+    await page.mouse.up();
+    expect((await shapes(page))[0].params.k).toBeGreaterThan(2.5);
+  };
+  await drag();
+  // (the arrows still move it)
+  const was = (await shapes(page))[0].params.k;
+  await page.keyboard.press('ArrowRight');
+  expect((await shapes(page))[0].params.k).toBeGreaterThan(was);
+  await page.keyboard.press('Control+z');
+  await page.keyboard.press('Control+z');
+  expect((await shapes(page))[0].params?.k ?? 1).toBe(1);
+  await drag();
+  await page.keyboard.type('+1');
+  await drag();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.graph-ed')).toHaveCount(0);
+  expect(await plots(page)).toEqual(['$y=kx+1$']);
+});
+
+test('\\graph typed after the pen was used opens the graph’s window, as enter for a new box opens its label; picked with the pen, it doesn’t', async ({ page }) => {
+  await type(page, B + 'diagram');
+  await page.keyboard.press('Enter');
+  const c = (await page.locator('svg.canvas').boundingBox())!;
+  await pen(page, [[c.x + 60, c.y + 60], [c.x + 120, c.y + 90], [c.x + 200, c.y + 70]]);
+  // (the box drawn no longer selected: enter makes another, its label to type)
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Enter');
+  expect(await ed(page, (e) => !!e.sketch.editing)).toBe(true);
+  await page.keyboard.type('box');
+  await page.keyboard.press('Escape');
+  expect(await ed(page, (e) => e.doc.blocks[0].shapes.map((x: any) => x.label ?? ''))).toEqual(['', 'box']);
+  await leave(page);
+  await page.keyboard.press('Control+End');
+  await graph(page);
+  await page.keyboard.type('y = x');
+  await leave(page);
+  expect(await plots(page)).toEqual(['$y=x$']);
+  // (no keyboard popping up on a tablet: the window opens when asked)
+  await page.keyboard.press('Control+End');
+  await page.evaluate(() => document.body.dispatchEvent(new PointerEvent('pointerdown', { pointerType: 'pen', pointerId: 7, bubbles: true })));
+  await ed(page, (e) => e.sketch.insertGraph());
+  await page.waitForTimeout(300);
+  await expect(page.locator('.graph-ed')).toHaveCount(0);
+  expect(await plots(page)).toEqual(['$y=x$', '']);
+});

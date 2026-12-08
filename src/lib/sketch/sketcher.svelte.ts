@@ -1069,14 +1069,14 @@ export class Sketcher {
 
   /** A new box (or text) where given, selected, its label to type. */
   /** (its label to type then, but for a box drawn with a pen: no keyboard popping up on a tablet) */
-  private addBox(k: BoxKind, b: Box) {
+  private addBox(k: BoxKind, b: Box, label = k === 'text' || this.lastType !== 'pen') {
     const s = boxShape(k, b, { ...this.style(), ...(this.fill && k !== 'text' && k !== 'plot' ? { fill: true } : {}) });
     this.add(s);
     // (a text is nothing till it's typed: the keyboard even for a pen; a graph's window, only when asked)
-    if (k === 'text' || this.lastType !== 'pen') this.editLabel(s.id);
+    if (label) this.editLabel(s.id);
   }
 
-  /** \graph: a diagram with a graph filling it, what to plot to type. */
+  /** \graph: a diagram with a graph filling it, what to plot to type (picked with the pen: when asked). */
   insertGraph() {
     this.insertDiagram();
     const t = this.on;
@@ -1084,7 +1084,7 @@ export class Sketcher {
     if (!blk) return;
     const w = blk.w ?? 720;
     this.tool = 'select';
-    this.addBox('plot', { x: Math.round(w * 0.12), y: 16, w: Math.round(w * 0.76), h: DIAGRAM_H - 32 });
+    this.addBox('plot', { x: Math.round(w * 0.12), y: 16, w: Math.round(w * 0.76), h: DIAGRAM_H - 32 }, this.ed.input === 'keys' || this.ed.pointer !== 'pen');
   }
 
   private eraseTo(p: Pt, type: string) {
@@ -1884,7 +1884,7 @@ export class Sketcher {
       const sc = this.scroller(), o = this.page?.getBoundingClientRect(), r = sc?.getBoundingClientRect(), z = this.ed.zoom;
       at = { x: (this.page?.clientWidth ?? 600) / z / 2 - NEW_BOX.w / 2, y: (r && o ? r.top + r.height / 2 - o.top : 100) / z - NEW_BOX.h / 2 };
     }
-    this.addBox(k, { ...at, ...(k === 'text' ? { w: 40, h: 24 } : NEW_BOX) });
+    this.addBox(k, { ...at, ...(k === 'text' ? { w: 40, h: 24 } : NEW_BOX) }, true);
   }
 
   // ── the clipboard ──

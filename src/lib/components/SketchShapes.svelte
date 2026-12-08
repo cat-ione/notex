@@ -240,6 +240,8 @@
   }
   /** Keys on a slider: ← → a step, page up / down ten, home / end its ends, enter to type its value. */
   function slideKey(e: KeyboardEvent, id: Id, sl: Slider) {
+    // (ctrl+end and the like are the note's)
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
     // (enter: type its value)
     if (e.key === 'Enter' && ontype) {
       e.stopPropagation();

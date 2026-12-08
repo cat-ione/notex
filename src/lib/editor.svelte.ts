@@ -1447,7 +1447,10 @@ export class Editor {
     if (this.anchor && this.anchor.b === this.b && this.anchor.o === this.o) this.anchor = null;
     // Text fields (settings, config editor) handle their own keys (not the one that takes a
     // touch keyboard's typing for the page: see NotePane.svelte, the keyboard's field)
-    if ((e.target instanceof HTMLTextAreaElement && !e.target.dataset.sink) || e.target instanceof HTMLInputElement) return;
+    // (a graph's slider, dragged or tabbed to, keeps only the keys that move it: the rest are the note's)
+    const range = e.target instanceof HTMLInputElement && e.target.type === 'range';
+    if ((e.target instanceof HTMLTextAreaElement && !e.target.dataset.sink) || (e.target instanceof HTMLInputElement && !range)) return;
+    if (range && /^(Arrow|Home|End|Page|Tab)/.test(e.key) && !e.ctrlKey && !e.metaKey && !e.altKey) return;
     // (a button reached with tab: enter and space press it, as anywhere else; one just clicked
     // keeps the focus too, but typing after a click goes on into the note: see App's focusin)
     if (e.target instanceof HTMLButtonElement && !e.target.dataset.clicked && (e.key === 'Enter' || e.key === ' ')) return;
@@ -1459,6 +1462,9 @@ export class Editor {
     this.keys++;
     // Let the browser fire copy/cut/paste events; those are handled separately.
     if (/^C-[cxv]$/.test(k)) return;
+    // (and the focus goes with them, or the next arrow or enter would be the slider's; an undo
+    // leaves it there, to go on moving it)
+    if ((range || (e.target instanceof Element && e.target.matches('.pslider'))) && !/^(C-z|C-y|C-S-z|Tab|S-Tab)$/.test(k)) (e.target as HTMLElement | SVGElement).blur();
     const fileKeys: Record<string, () => unknown> = {
       'C-s': () => this.files.saveNote(),
       'C-S-s': () => this.files.saveNoteAs(),
