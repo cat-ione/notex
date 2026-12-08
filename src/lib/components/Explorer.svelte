@@ -137,12 +137,7 @@
   }
 
   /** Back to the note: the keys go to it again. */
-  function leave() {
-    ws.explorerFocused = false;
-    // (a row clicked has the focus, not the explorer itself)
-    const at = document.activeElement;
-    if (at instanceof HTMLElement && nav?.contains(at)) at.blur();
-  }
+  const leave = () => ws.leaveExplorer();
 
   async function openNote(n: NoteMeta, beside = false) {
     sel = n.id;

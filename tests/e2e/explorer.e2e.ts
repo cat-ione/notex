@@ -320,3 +320,56 @@ test('a note made by a double click and left unnamed (a click elsewhere, or esc)
   await expect.poll(() => text(page)).toBe('Alpha');
   expect((await page.evaluate(() => (window as any).__nx.ws.panes.length))).toBe(1);
 });
+
+test('the app’s shortcuts work with the keys in the explorer; ones that edit the note don’t', async ({ page }) => {
+  await open(page);
+  await note(page, 'Alpha');
+  const explorer = page.locator('.explorer');
+  const back = async () => {
+    await page.keyboard.press('Control+Shift+e');
+    await expect(explorer).toBeFocused();
+  };
+  await back();
+  // zoom, the outline and focus mode: the keys stay in the explorer
+  await page.keyboard.press('Control+=');
+  expect(await ed(page, (e) => e.zoom)).toBeCloseTo(1.1);
+  await page.keyboard.press('Control+0');
+  expect(await ed(page, (e) => e.zoom)).toBe(1);
+  await page.keyboard.press('Control+Shift+o');
+  expect(await ed(page, (e) => e.sections.showOutline)).toBe(true);
+  await page.keyboard.press('Control+Shift+f');
+  expect(await ed(page, (e) => e.focus)).toBe(true);
+  await page.keyboard.press('Control+Shift+f');
+  await expect(explorer).toBeFocused();
+  // undo and typing don't reach the note
+  await page.keyboard.press('Control+z');
+  await page.keyboard.press('x');
+  expect(await text(page)).toBe('Alpha');
+  // help and settings open, and esc closes them
+  for (const [key, shown] of [['F1', '.help'], ['Control+,', '[role=dialog][aria-label=settings]']]) {
+    await page.keyboard.press(key);
+    await expect(page.locator(shown).first()).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.locator(shown)).toHaveCount(0);
+    await back();
+  }
+  // find, typed into at once
+  await page.keyboard.press('Control+f');
+  await expect(page.locator('.findbar input').first()).toBeFocused();
+  await page.keyboard.press('Escape');
+  await back();
+  // the list of notes, and the palette
+  await page.keyboard.press('Control+o');
+  await expect.poll(() => ed(page, (e) => e.showNotes)).toBe(true);
+  await page.keyboard.press('Escape');
+  await expect.poll(() => ed(page, (e) => e.showNotes)).toBe(false);
+  await back();
+  await page.keyboard.press('Control+k');
+  await expect.poll(() => ed(page, (e) => e.mode)).toBe('palette');
+  await page.keyboard.press('Escape');
+  await back();
+  // the same note in a second pane
+  await page.keyboard.press('Control+Shift+Backslash');
+  await expect(page.locator('[data-pane]')).toHaveCount(2);
+  await expect(explorer).not.toBeFocused();
+});

@@ -59,6 +59,13 @@ export class Workspace {
       localStorage.setItem('notex.explorer', this.showExplorer ? '1' : '');
     } catch {}
   }
+  /** The keys out of the explorer, to the note again. */
+  leaveExplorer() {
+    this.explorerFocused = false;
+    // (a row clicked has the focus, not the explorer itself)
+    const at = document.activeElement;
+    if (at instanceof HTMLElement && at.closest('.explorer')) at.blur();
+  }
   /** Bumped to put the keys in the explorer. */
   explorerFocus = $state(0);
   /** The list of notes to open on the notes deleted lately (the files menu's "recently deleted"), once. */

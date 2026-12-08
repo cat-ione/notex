@@ -73,8 +73,7 @@
     e.preventDefault();
     e.stopPropagation();
     // (the keys to the note, not the explorer row the drag started on)
-    if (document.activeElement instanceof HTMLElement && document.activeElement.closest('.explorer')) document.activeElement.blur();
-    ws.explorerFocused = false;
+    ws.leaveExplorer();
     void ws.openKeptBy(note, id, at.side);
   }
 

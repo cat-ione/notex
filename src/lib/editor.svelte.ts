@@ -1476,7 +1476,12 @@ export class Editor {
       'C-p': () => this.paper.askPdf(),
     };
     if (this.showNotes) return; // the list of notes listens for its own keys
-    if (this.ws.explorerFocused) return; // and the notes explorer, when the keys are in it
+    // and the notes explorer, when the keys are in it: but the app's own keys (ctrl+f, F1…) work there too
+    if (this.ws.explorerFocused && !this.fromExplorer(k)) {
+      // (no browser shortcut instead, as in the note)
+      if ((e.ctrlKey || e.metaKey || e.altKey) && !KEEP_BROWSER.test(k)) e.preventDefault();
+      return;
+    }
     if (this.history.open) return; // and the note's history its own
     if (this.paper.asking) return; // and the PDF's choices
     if (this.setup) return; // and setting up a note
@@ -1604,8 +1609,21 @@ export class Editor {
     const handled = inText() && (this.tables.tableKey(k) || this.tables.tableEdgeKey(k)) ? true : this.menus.menu ? this.menus.menuKey(k) : this.menus.runKey(k);
     if (inText()) this.tables.afterTableKey(k);
     // Swallow everything except a few browser/devtools keys.
-    if (handled || !/^(C-S-i|F12|C-S-r)$/.test(k)) e.preventDefault();
+    if (handled || !KEEP_BROWSER.test(k)) e.preventDefault();
     this.touch();
+  }
+
+  /**
+   * A key pressed in the notes explorer that the editor answers all the same. The ones that open
+   * something or go to a pane take the keys out of the explorer; zooming and the like leave them
+   * there. Keys that edit the note (undo, bold…) don't work from it: you'd not be looking there.
+   */
+  private fromExplorer(k: string): boolean {
+    if (EXPLORER_STAYS.has(k)) return true;
+    const typing = this.mode === 'text' || this.mode === 'math';
+    if (!EXPLORER_LEAVES.has(k) && !(typing && (k === 'C-k' || k === 'C-d'))) return false;
+    this.ws.leaveExplorer();
+    return true;
   }
 
   // ── text ──
@@ -3098,6 +3116,13 @@ export function groups(row: MRow): [number, number][] {
   }
   return out;
 }
+
+/** Browser keys (devtools, reload) the app lets through. */
+const KEEP_BROWSER = /^(C-S-i|F12|C-S-r)$/;
+
+/** The app's keys that work in the notes explorer too, the keys staying there or leaving it (see fromExplorer). */
+const EXPLORER_STAYS = new Set(['C-S-o', 'C-S-f', 'A-S-z', 'C-=', 'C-+', 'C-S-+', 'C--', 'C-0']);
+const EXPLORER_LEAVES = new Set(['C-o', 'C-p', 'C-,', 'F1', 'C-/', 'C-S-d', 'C-f', 'C-h', 'F3', 'S-F3', 'C-\\', 'C-S-\\', 'C-S-|', 'C-A-Left', 'C-A-Right']);
 
 export function keyName(e: KeyboardEvent): string | null {
   const k = e.key;
