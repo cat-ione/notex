@@ -42,7 +42,7 @@ export class NoteHistory {
    * (another note opened, the page put away) or before a version replaces it.
    */
   async keep(soon = true) {
-    if (typeof indexedDB === 'undefined') return;
+    if (typeof indexedDB === 'undefined' || this.ed.note.waiting === 'read') return;
     // (a version at most this often while a note's edited: the setting "save a version every")
     const EVERY = this.ed.config.files.historyMinutes * 60_000;
     try {

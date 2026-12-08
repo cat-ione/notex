@@ -173,7 +173,8 @@ export const gridActions = (name: string) =>
 /** A matrix of a chosen size (pmatrix3x3): found when typed, not listed with nothing typed. */
 export const SIZED = /\dx\d$/;
 /** A note's file; `folder`, in the browser, the folder it's kept in (none for the top). */
-type NoteFile = { path: string | null; name: string; id?: string; folder?: string };
+/** (`time`: when its file last changed, in ms, as notex wrote or read it: another time there, another program changed it) */
+export type NoteFile = { path: string | null; name: string; id?: string; folder?: string; time?: number };
 /** Most room (px) a line or formula is ever pushed by, so a feedback bug can't run away. */
 export const MAX_ROOM = 400;
 
@@ -214,6 +215,14 @@ export class NoteDoc {
   /** Word / formula counts of a live block, until it is edited. */
   blockCounts = new WeakMap<Block, { words: number; maths: number }>();
   persistedEdits = -1;
+  /**
+   * Open last time, and not looked up yet where it's saved (see NoteFiles.readBack), so nothing
+   * is saved over that till then. `read`: there's nothing of it here (no backup of it was kept);
+   * `check`: its backup is here, which may be older than its file.
+   */
+  waiting: 'read' | 'check' | null = null;
+  /** Writes to its file, one at a time. */
+  writing: Promise<unknown> = Promise.resolve();
   /** Id → the block it was last seen in. */
   idHome = new Map<Id, Block>();
   homeScanned = -1;
@@ -550,24 +559,27 @@ export class Editor {
     try {
       const [docKey, fileKey] = opts.restore === 'pane' ? [`${this.backupKey}.doc`, `${this.backupKey}.file`] : [STORAGE_KEY, 'notex.file'];
       const saved = localStorage.getItem(docKey);
-      const kept = !saved && !!JSON.parse(localStorage.getItem(fileKey) ?? '{}').id;
+      const j = JSON.parse(localStorage.getItem(fileKey) ?? 'null') as (NoteFile & { dirty?: boolean }) | null;
       if (saved) {
         const { inkFrom, ...d } = JSON.parse(saved);
         this.doc = withMarkdown({ marks: [], ...d, ...(d.ink ? { ink: rawInk({ ink: d.ink, inkFrom }) } : {}) });
       }
-      // (a kept note with no backup, too big for one: read back from those kept, see initLibrary)
-      else if (kept) this.files.fromKept = true;
+      // (no backup of it, too big for one: read from its file or the notes kept, see readBack; till
+      // then the empty note here must not be saved as it)
+      else if (j?.path || j?.id) this.note.waiting = 'read';
       // (nothing saved: the welcome note; or with ?blank, as the browser tests start, an empty one)
       else if (!/[?&]blank\b/.test(location.search)) (this.doc = welcomeDoc()), (this.file.name = 'welcome');
       this.derive(0, Infinity);
       this.sections.showOutline = localStorage.getItem('notex.outline') === '1';
-      const f = localStorage.getItem(fileKey);
-      if (f) {
-        const j = JSON.parse(f);
-        this.file = { path: j.path ?? null, name: j.name ?? 'untitled', ...(j.id ? { id: j.id } : {}), ...(j.folder ? { folder: j.folder } : {}) };
+      if (j) {
+        // (a file whose time wasn't kept, by an older version: 0, so it's looked at again)
+        this.file = { path: j.path ?? null, name: j.name ?? 'untitled', ...(j.id ? { id: j.id } : {}), ...(j.folder ? { folder: j.folder } : {}), ...(j.path ? { time: j.time ?? 0 } : {}) };
         this.dirty = !!j.dirty;
+        if (saved && (j.path || j.id)) this.note.waiting = 'check';
       }
     } catch {
+      this.note.waiting = null;
+      this.file = { path: null, name: 'untitled' };
       this.doc = welcomeDoc();
       this.derive(0, Infinity);
     }
@@ -712,6 +724,8 @@ export class Editor {
    * file (`fileOnly`: just the file, the note being as it was), under the pane's own keys.
    */
   writeBackup(fileOnly = false) {
+    // (nothing here yet to back up: see NoteDoc.waiting)
+    if (this.note.waiting === 'read') return;
     try {
       const doc = fileOnly ? null : this.docJSON(this.snapshot()), file = JSON.stringify({ ...this.file, dirty: this.dirty });
       // (every view of the note: they're saved as one, whichever is saved)
@@ -721,7 +735,7 @@ export class Editor {
             localStorage.setItem(`${ed.backupKey}.doc`, doc);
           } catch {
             // (too big for the browser's room for it, as with large images: no backup rather
-            // than an older one; a kept note is read back from those kept, see files.fromKept)
+            // than an older one; the note is read back from where it's saved, see files.readBack)
             localStorage.removeItem(`${ed.backupKey}.doc`);
           }
         }
@@ -931,6 +945,11 @@ export class Editor {
   /** The note replaced by another version of it (one restored from its history): one undo step. */
   replaceDoc(doc: Doc) {
     this.checkpoint('restore');
+    this.showDoc(doc);
+  }
+
+  /** The note as it's saved, put in place of what's here (no undo step of its own). */
+  showDoc(doc: Doc) {
     const { dropped: _, ...rest } = doc as Doc & { dropped?: string[] };
     this.doc = rest;
     this.derive(0, Infinity);
@@ -961,6 +980,7 @@ export class Editor {
     this.doc = rest;
     this.derive(0, Infinity);
     this.file = file;
+    this.note.waiting = null;
     this.files.loaded();
     // (for the files menu's recent notes)
     rememberRecent({ ...(file.id ? { id: file.id } : file.path ? { path: file.path } : {}), name: file.name }, this.config.files.recent);

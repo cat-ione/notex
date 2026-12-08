@@ -4,10 +4,11 @@
 
 import * as F from '../files';
 import * as L from '../library';
+import * as H from '../history';
 import { unzip, zip } from '../zip';
 import { pdfPages, slideBlocks, slidesDoc, type Page } from '../slides';
 import { block, uid, type Doc, type NoteSettings } from '../model';
-import { deserialize, settingsOf } from '../format';
+import { deserialize, serialize, settingsOf } from '../format';
 import { copySettings, describeSetup, presetOf, withDetails } from '../presets';
 import { docToMarkdown } from '../mdfile';
 import { BrowserVault, DesktopVault, noteRow, readVault, type VaultSource } from '../obsidian';
@@ -24,6 +25,15 @@ const TOLD_OLD = 'notex.toldOld';
 /** (localStorage) The web version's note an older tour kept aside while it had a note of its own (see bringBack): its id, and whether it had changes not downloaded. */
 const ASIDE = 'notex.tourAside';
 
+/** Whether two note files say the same (one may be written by another version of notex). */
+function sameNote(a: string, b: string): boolean {
+  try {
+    return serialize(deserialize(a)) === serialize(deserialize(b));
+  } catch {
+    return false;
+  }
+}
+
 function aside(): { id: string; undownloaded: boolean } | null {
   try {
     return JSON.parse(localStorage.getItem(ASIDE) ?? 'null');
@@ -37,6 +47,7 @@ export class NoteFiles {
 
   /** Session backup (survives reloads/crashes) plus autosave to the note's file if it has one. */
   async persist() {
+    if (this.ed.note.waiting) return;
     // caret moves bump the version too: only write when something was edited (or the note is
     // new and not kept yet)
     const unkept = this.leavingUnkept();
@@ -55,6 +66,7 @@ export class NoteFiles {
 
   /** Save the note among the notes kept here (and in the notes folder, if there's one), and to its own file if it has one. */
   async keepInBrowser() {
+    if (this.ed.note.waiting) return;
     // (all of it read now: another note may be open by the time it's written, see newNote)
     const edits = this.ed.edits;
     const doc = this.ed.snapshot();
@@ -73,8 +85,6 @@ export class NoteFiles {
     }
   }
   private askedToKeep = false;
-  /** The note's backup was too big to keep: it's read back from the notes kept (see initLibrary). */
-  fromKept = false;
 
   /** The web version's one note has changes that weren't downloaded (kept across visits, as the note is). */
   get undownloaded() {
@@ -276,21 +286,76 @@ export class NoteFiles {
   /** Bumped when notes are added to those kept here by other means than typing (the list shows them). */
   notesChanged = $state(0);
 
-  /** Browser: pick up where the last visit left off (the open note's folder), and keep a note from before notes were kept here. */
+  /**
+   * The note open last time, looked up where it's saved: read from there if no backup of it was
+   * kept (too big for one), or if its file was changed by another program since. Nothing is saved
+   * over it till that's done (see NoteDoc.waiting); one that can't be read is left alone where it
+   * is, and an empty note is here instead.
+   */
+  async readBack() {
+    const ed = this.ed, note = ed.note, file = ed.file, read = note.waiting === 'read';
+    if (!note.waiting) return this.keepNew();
+    const name = file.name;
+    let doc: Doc | null = null, time = file.time, failed: unknown = null, unsaved = false;
+    try {
+      if (file.path) {
+        const now = await F.noteTime(file.path);
+        // (with changes of its own not saved yet: those are saved next, and the file's kept beside it, see writeTo)
+        if (read || (now !== null && now !== time && !ed.dirty)) {
+          const r = await F.openPath(file.path);
+          (doc = r.doc), (time = r.file.time);
+        }
+      } else if (usesLibrary()) {
+        const row = await L.loadNote(file.id!);
+        if (row) file.folder = row.folder;
+        if (row && read) doc = row.doc;
+      }
+      // (the desktop with no notes folder yet: its last version, not saved anywhere else)
+      else if (read) {
+        const v = await H.latest(`note:${file.id}`);
+        if (v) (doc = deserialize(v.doc)), (unsaved = true);
+      }
+      if (read && !doc) failed = 'it isn’t there any more';
+    } catch (e) {
+      failed = e;
+    }
+    // (another note opened meanwhile)
+    if (ed.note !== note || ed.file !== file) return;
+    if (read && !doc) {
+      ed.file = { path: null, name: 'untitled', ...(usesLibrary() ? { id: uid() } : {}) };
+      ed.dirty = false;
+      note.waiting = null;
+      return ed.flash(`couldn't open “${name}”: ${failed}`);
+    }
+    // (typed in meanwhile: that's saved next, as above)
+    if (doc && (read || !ed.dirty)) {
+      ed.showDoc(doc);
+      file.time = time;
+      ed.dirty = unsaved;
+      for (const e of ed.ws.twinsOf(ed)) (e.b = 0), (e.o = 0), (e.anchor = null), e.touch();
+    }
+    note.waiting = null;
+    ed.writeBackup();
+    await this.keepNew();
+    if (ed.dirty) await this.persist();
+  }
+
+  /** A note that isn't among those kept yet (from before notes were kept here), kept. */
+  private async keepNew() {
+    if (!usesLibrary() || this.ed.file.path) return;
+    try {
+      // (not the welcome note, or an empty one, till they're edited: nothing of the user's yet)
+      if (!this.ed.dirty && (this.ed.file.name === 'welcome' || this.isEmpty())) return;
+      if (!this.ed.file.id || !(await L.getRow(this.ed.file.id))) await this.keepInBrowser();
+    } catch {}
+  }
+
+  /** The web version, as it starts: a note an older version's tour kept aside brought back, and the notes an older version kept told of. */
   async initLibrary() {
     if (!usesLibrary()) return;
     try {
       // (left mid-tour in an older version, by a reload: the note kept aside for it comes back)
       if (oneNote() && (await this.bringBack())) return;
-      const row = this.ed.file.id ? await L.loadNote(this.ed.file.id) : null;
-      if (row && this.fromKept) {
-        this.fromKept = false;
-        const dirty = this.ed.dirty;
-        this.ed.load(row.doc, { ...this.ed.file, folder: row.folder });
-        this.ed.dirty = dirty;
-      } else if (row) this.ed.file.folder = row.folder;
-      // (not the welcome note, or an empty one, till they're edited: nothing of the user's yet)
-      else if (this.ed.dirty || (this.ed.file.name !== 'welcome' && !this.isEmpty())) await this.keepInBrowser();
       // (the web version holds one note: those an older version kept, out of sight now, told of once)
       if (oneNote() && !localStorage.getItem(TOLD_OLD) && (await L.listNotes()).some((n) => n.id !== this.ed.file.id)) {
         localStorage.setItem(TOLD_OLD, '1');
@@ -436,17 +501,49 @@ export class NoteFiles {
     return 'in this browser';
   }
 
-  private async writeTo(path: string, quiet = false) {
-    const edits = this.ed.edits;
-    try {
-      await F.writeNote(path, this.ed.snapshot(), this.ed.fileParts);
-      if (edits === this.ed.edits) this.ed.dirty = false;
-      if (!quiet) this.ed.flash(`saved ${F.baseName(path)}`);
-      return true;
-    } catch (e) {
-      this.ed.flash(String(e));
-      return false;
-    }
+  /** The note written to a file (one write at a time, so one isn't taken for another program's). */
+  private writeTo(path: string, quiet = false): Promise<boolean> {
+    const ed = this.ed, note = ed.note, file = ed.file;
+    if (note.waiting) return Promise.resolve(false);
+    // (all of it read now: another note may be open by the time it's written)
+    const edits = ed.edits, text = serialize(ed.snapshot(), ed.fileParts);
+    const write = async () => {
+      try {
+        if (file.path === path && file.time !== undefined) await this.keepChanged(path, file.time, text);
+        await F.writeText(path, text);
+        const time = await F.noteTime(path);
+        if (file.path === path) file.time = time ?? undefined;
+        if (ed.note === note && ed.file === file) {
+          if (edits === ed.edits) ed.dirty = false;
+          // (saved, says the backup too: one that says it isn't is written over the file at the next start)
+          ed.writeBackup(true);
+        }
+        if (!quiet) ed.flash(`saved ${F.baseName(path)}`);
+        return true;
+      } catch (e) {
+        ed.flash(String(e));
+        return false;
+      }
+    };
+    const next = note.writing.then(write, write);
+    note.writing = next;
+    return next;
+  }
+
+  /**
+   * The note's file changed by another program since notex wrote or read it (`time`), and about to
+   * be written over with `text`: that version kept in a file beside it, so neither is lost.
+   */
+  private async keepChanged(path: string, time: number, text: string) {
+    const now = await F.noteTime(path);
+    if (now === null || now === time) return;
+    const other = await F.readText(path);
+    if (other === text || sameNote(other, text)) return;
+    const stem = `${path.replace(/\.ntx$/i, '')} (changed elsewhere)`;
+    let copy = `${stem}.${F.EXT}`;
+    for (let k = 2; (await F.noteTime(copy)) !== null; k++) copy = `${stem} ${k}.${F.EXT}`;
+    await F.writeText(copy, other);
+    this.ed.flash(`“${F.baseName(path)}” was also changed outside notex, so both versions are kept: the other one is “${F.baseName(copy)}”`);
   }
 
   /**
@@ -516,7 +613,9 @@ export class NoteFiles {
     if (!path) return false;
     if (!(await this.writeTo(path))) return false;
     const was = this.ed.history.key();
-    this.ed.file = { path, name: F.baseName(path) };
+    const time = await F.noteTime(path).catch(() => null);
+    this.ed.file = { path, name: F.baseName(path), ...(time === null ? {} : { time }) };
+    this.ed.writeBackup(true);
     // (its history goes with it, to the file)
     void this.ed.history.moved(was);
     return true;
@@ -547,7 +646,8 @@ export class NoteFiles {
   async openPath(path: string) {
     if (!(await this.okToReplace())) return;
     try {
-      this.ed.load(await F.readNote(path), { path, name: F.baseName(path) });
+      const r = await F.openPath(path);
+      this.ed.load(r.doc, r.file);
     } catch (e) {
       this.ed.flash(`couldn't open ${F.baseName(path)}: ${e}`);
     }
@@ -560,7 +660,7 @@ export class NoteFiles {
     if (!(await this.okToReplace())) return;
     try {
       const r = await F.openNote();
-      if (r) this.ed.load(r.doc, { path: r.path, name: r.name });
+      if (r) this.ed.load(r.doc, r.file);
     } catch (e) {
       this.ed.flash(`couldn't open: ${e}`);
     }

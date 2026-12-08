@@ -238,6 +238,13 @@ export class Workspace {
     return ed;
   }
 
+  /** The notes open last time looked up where they're saved (see NoteFiles.readBack), as notex starts. */
+  async readBack() {
+    const firsts = this.editors.filter((e, k, all) => all.findIndex((x) => x.note === e.note) === k);
+    await Promise.all(firsts.map((e) => e.files.readBack()));
+    await this.ed.files.initLibrary();
+  }
+
   /** The other editors showing the same note as this one (a duplicate's). */
   twinsOf(ed: Editor): Editor[] {
     return this.editors.filter((e) => e !== ed && e.note === ed.note);
@@ -267,7 +274,7 @@ export class Workspace {
   async reloadChanged(ids: string[], texts = new Map<string, string>()) {
     const done = new Set<object>();
     for (const e of this.editors) {
-      if (!e.file.id || !ids.includes(e.file.id) || done.has(e.note)) continue;
+      if (!e.file.id || !ids.includes(e.file.id) || done.has(e.note) || e.note.waiting) continue;
       done.add(e.note);
       if (e.dirty) {
         // (edited here too, and not saved yet: its next save writes over the other version, which

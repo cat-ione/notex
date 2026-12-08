@@ -5,7 +5,7 @@ import * as F from '../files';
 import * as L from '../library';
 import { oneNote, usesLibrary } from '../vault.svelte';
 import { parseInline, type Link } from '../markdown';
-import { block, chars, uid, type Doc } from '../model';
+import { block, chars, uid } from '../model';
 import type { Editor, Pos } from '../editor.svelte';
 import { plainText } from '../editor.svelte';
 
@@ -94,14 +94,14 @@ export class Links {
     if (!usesLibrary()) {
       if (!this.ed.file.path) return this.ed.flash('save this note first, since [[links]] open notes in the same folder');
       const path = F.siblingPath(this.ed.file.path, name.trim());
-      let doc: Doc;
+      let opened: Awaited<ReturnType<typeof F.openPath>>;
       try {
-        doc = await F.readNote(path);
+        opened = await F.openPath(path);
       } catch {
         return this.ed.flash(`no note called “${name}” next to this one`);
       }
       if (!(await this.ed.files.okToReplace())) return;
-      this.ed.load(doc, { path, name: F.baseName(path) });
+      this.ed.load(opened.doc, opened.file);
       return;
     }
     // ([[a folder/a note]]: the one in that folder; a name alone, the one nearest this note's folder)

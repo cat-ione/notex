@@ -149,9 +149,9 @@
     offs.push(() => document.removeEventListener('visibilitychange', away));
     // (the first start, of the desktop app or on the site: its setup, once the settings are in, see onboarding.ts)
     void ws.loadConfig().then(() => (ws.onboarding = needsOnboarding(isDesktop()) ? 'first' : null));
-    ws.ed.files.initLibrary();
-    // the notes folder: read back, and looked at every little while (a note changed there by another program shows)
-    void vault.load();
+    // the notes open last time, looked up where they're saved; then the notes folder: read back, and
+    // looked at every little while (a note changed there by another program shows)
+    void ws.readBack().finally(() => vault.load());
     const looking = setInterval(() => document.visibilityState === 'visible' && void vault.scan(), 15_000);
     offs.push(() => clearInterval(looking));
     // (notes changed there: open ones shown as they are now)

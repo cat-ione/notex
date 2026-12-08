@@ -136,7 +136,7 @@ test.fail('9 a note with a backslash in its name stays the same note', async ({ 
   expect(await kept(page, true)).toEqual([]);
 });
 
-test.fail('10 starting notex does not write over a file changed elsewhere while it was closed', async ({ page }) => {
+test('10 starting notex does not write over a file changed elsewhere while it was closed', async ({ page }) => {
   const disk = new Disk();
   disk.put('C:/docs/essay.ntx', noteFile('draft one'));
   await openDesktop(page, disk);
@@ -154,7 +154,46 @@ test.fail('10 starting notex does not write over a file changed elsewhere while 
   expect(disk.text('C:/docs/essay.ntx')).toContain('draft two, from the laptop');
 });
 
-test.fail('11 a file too big for the session backup is not replaced by the welcome note on the next start', async ({ page }) => {
+test('10b a file changed elsewhere while it is edited here: both versions are kept', async ({ page }) => {
+  const disk = new Disk();
+  disk.put('C:/docs/essay.ntx', noteFile('draft one'));
+  await openDesktop(page, disk);
+  await ed(page, (e) => e.files.openPath('C:/docs/essay.ntx'));
+  await page.keyboard.press('Control+End');
+  await type(page, '!');
+  await saved(page);
+  disk.put('C:/docs/essay.ntx', noteFile('draft two, from the laptop'));
+  await type(page, '?');
+  await saved(page);
+  expect(disk.text('C:/docs/essay.ntx')).toContain('draft one!?');
+  expect(disk.text('C:/docs/essay (changed elsewhere).ntx')).toContain('draft two, from the laptop');
+  // (saved again: its own writes aren't taken for another program's)
+  await type(page, '.');
+  await page.keyboard.press('Control+s');
+  await saved(page);
+  await page.waitForTimeout(800);
+  expect(disk.names()).toHaveLength(2);
+});
+
+test('10c a file that is gone when notex starts is not written over later', async ({ page }) => {
+  const disk = new Disk();
+  disk.put('C:/docs/slides.ntx', noteFile('my lecture'));
+  await openDesktop(page, disk);
+  await ed(page, (e) => e.files.openPath('C:/docs/slides.ntx'));
+  await page.waitForTimeout(900);
+  // (no backup of it, and its drive isn't there this time)
+  await page.evaluate(() => Object.keys(localStorage).filter((k) => k.endsWith('.doc')).forEach((k) => localStorage.removeItem(k)));
+  disk.moveDir('C:/docs', 'D:/docs');
+  await page.goto('/?lab');
+  await ready(page);
+  await expect.poll(() => ed(page, (e) => e.message)).toContain('open “slides”');
+  disk.moveDir('D:/docs', 'C:/docs');
+  await type(page, 'something else');
+  await page.waitForTimeout(1000);
+  expect(disk.text('C:/docs/slides.ntx')).toContain('my lecture');
+});
+
+test('11 a file too big for the session backup is not replaced by the welcome note on the next start', async ({ page }) => {
   const disk = new Disk();
   disk.put('C:/docs/slides.ntx', noteFile('my lecture'));
   await openDesktop(page, disk);
@@ -179,7 +218,7 @@ test.fail('11 a file too big for the session backup is not replaced by the welco
   expect(disk.text('C:/docs/slides.ntx')).toContain('my lecture!');
 });
 
-test.fail('12 a big note in a pane that is not the active one comes back after a reload', async ({ page }) => {
+test('12 a big note in a pane that is not the active one comes back after a reload', async ({ page }) => {
   await page.addInitScript(() => {
     const set = Storage.prototype.setItem;
     Storage.prototype.setItem = function (k: string, v: string) {

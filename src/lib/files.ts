@@ -13,7 +13,6 @@ export const isMarkdown = (name: string) => /\.(md|markdown)$/i.test(name);
 export const isTex = (name: string) => /\.tex$/i.test(name);
 /** A file read in as a note and never saved over (markdown, LaTeX): not a note file. */
 export const isForeign = (name: string) => isMarkdown(name) || isTex(name);
-/** A file's text as a note: markdown read as markdown, LaTeX as LaTeX, else a note file. */
 /** A file's text as a note: markdown read as markdown, LaTeX as LaTeX (its reader loaded when one's opened). */
 export async function readDoc(name: string, text: string): Promise<Doc> {
   if (isMarkdown(name)) return markdownToDoc(text);
@@ -46,19 +45,19 @@ async function dialog() {
  * Ask for a file to open. Returns null when cancelled. A markdown or LaTeX file comes with no
  * path: it's read in as a note, and saving it asks where (a note isn't written over it).
  */
-export async function openNote(): Promise<{ path: string | null; name: string; doc: Doc } | null> {
+export async function openNote(): Promise<{ doc: Doc; file: { path: string | null; name: string; time?: number } } | null> {
   if (isDesktop()) {
     const path = await (await dialog()).open({ multiple: false, directory: false, filters: OPEN_FILTERS });
     if (typeof path !== 'string') return null;
     if (isForeign(path)) {
       const { invoke } = await core();
-      return { path: null, name: baseName(path), doc: await readDoc(path, await invoke<string>('read_note', { path })) };
+      return { file: { path: null, name: baseName(path) }, doc: await readDoc(path, await invoke<string>('read_note', { path })) };
     }
-    return { path, name: baseName(path), doc: await readNote(path) };
+    return openPath(path);
   }
   const file = await pickBrowserFile();
   if (!file) return null;
-  return { path: null, name: baseName(file.name), doc: await readDoc(file.name, await file.text()) };
+  return { file: { path: null, name: baseName(file.name) }, doc: await readDoc(file.name, await file.text()) };
 }
 
 /** Save `text` as a markdown file named after the note (where the user says; the browser downloads it). */
@@ -84,8 +83,7 @@ export async function saveTextFile(name: string, text: string, kind: { ext: stri
 }
 
 export async function readNote(path: string): Promise<Doc> {
-  const { invoke } = await core();
-  return deserialize(await invoke<string>('read_note', { path }));
+  return deserialize(await readText(path));
 }
 
 /** Ask where to save. Returns the chosen path (desktop) or null if cancelled / browser. */
@@ -96,10 +94,24 @@ export async function chooseSavePath(suggested: string): Promise<string | null> 
   return path.toLowerCase().endsWith(`.${EXT}`) ? path : `${path}.${EXT}`;
 }
 
-/** (`parts`: see FileParts; for a snapshot of the editor's) */
-export async function writeNote(path: string, doc: Doc, parts?: FileParts) {
-  const { invoke } = await core();
-  await invoke('write_note', { path, contents: serialize(doc, parts) });
+/** A note file opened by its path: the note, and its file (with when it last changed: see NoteFile). */
+export async function openPath(path: string): Promise<{ doc: Doc; file: { path: string; name: string; time?: number } }> {
+  // (its time first: changed in between, it's read again later rather than taken for unchanged)
+  const time = await noteTime(path);
+  return { doc: await readNote(path), file: { path, name: baseName(path), ...(time === null ? {} : { time }) } };
+}
+
+/** A note file's text, read and written as it is (desktop). */
+export async function readText(path: string): Promise<string> {
+  return (await core()).invoke<string>('read_note', { path });
+}
+export async function writeText(path: string, contents: string) {
+  await (await core()).invoke('write_note', { path, contents });
+}
+
+/** When a file last changed, in ms (null: it isn't there). */
+export async function noteTime(path: string): Promise<number | null> {
+  return (await core()).invoke<number | null>('vault_time', { path });
 }
 
 /** The Windows app writes PDFs itself; elsewhere a PDF comes from the print dialog. */
