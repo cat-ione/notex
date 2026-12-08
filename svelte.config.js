@@ -5,11 +5,16 @@
 import adapter from "@sveltejs/adapter-static";
 import { vitePreprocess } from "@sveltejs/vite-plugin-svelte";
 
+const out = process.env.KIT_OUT;
+
 /** @type {import('@sveltejs/kit').Config} */
 const config = {
   preprocess: vitePreprocess(),
   kit: {
+    // (notex local builds in a folder of its own: see tools/local-app.mjs)
+    ...(out ? { outDir: out } : {}),
     adapter: adapter({
+      ...(out ? { pages: `${out}/site` } : {}),
       fallback: "index.html",
     }),
     // GitHub Pages serves the site from /<repo>; the desktop app and `pnpm dev` from /

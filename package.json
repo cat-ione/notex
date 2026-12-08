@@ -13,6 +13,7 @@
     "check:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch",
     "test": "vitest run",
     "tauri": "tauri",
+    "local": "node tools/local-app.mjs",
     "test:e2e": "playwright test",
     "test:e2e:quiet": "node tools/e2e-quiet.mjs"
   },

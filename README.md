@@ -185,7 +185,11 @@ pnpm test             # unit tests
 pnpm test:e2e         # browser tests (set CHROME=<path> to use your own Chrome)
 pnpm test:e2e:quiet   # browser tests using fewer cores
 pnpm tauri build      # desktop installer
+pnpm local --install  # Windows: install "notex local", built from this folder
 ```
+
+**notex local** is a separate app with its own notes and settings. Each time you open it from the
+Start menu, it rebuilds first if the source has changed, including uncommitted changes.
 
 See [`AGENTS.md`](AGENTS.md) for how the code is organized and the conventions it follows.
 
