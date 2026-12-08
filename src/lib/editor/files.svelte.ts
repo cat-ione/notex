@@ -560,6 +560,7 @@ export class NoteFiles {
   async forgetKept(id: string) {
     if (vault.on) await vault.unplace(id);
     await L.forgetNote(id);
+    await H.dropVersions(`note:${id}`).catch(() => {});
   }
 
   /** Where the note is saved, for the status bar. */

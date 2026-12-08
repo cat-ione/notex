@@ -57,8 +57,15 @@ export class NoteHistory {
       if (this.last?.doc === doc || (soon && this.last && now - this.last.at < EVERY)) return;
       await H.addVersion({ note: key, at: now, title: titleOf(d), words: wordsOf(d), doc });
       this.last = { key, at: now, doc };
-    } catch {}
+      this.failed = false;
+    } catch (e) {
+      // (said once, till one is kept again)
+      if (!this.failed) this.ed.flash(`couldn't save a version of this note to its history: ${e}`);
+      this.failed = true;
+    }
   }
+  /** The last version couldn't be kept. */
+  private failed = false;
 
   /** The note now kept under another key (saved to a file): its versions go with it. */
   async moved(from: string) {

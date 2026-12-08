@@ -8,6 +8,7 @@ import { deserialize, serialize, type FileParts } from './format';
 import { done, opener, written } from './idb';
 import { CHANNEL } from './channel';
 import { escapeRegex } from './escape';
+import { dropVersions } from './history';
 
 export type NoteMeta = {
   id: string;
@@ -244,8 +245,10 @@ export async function deletedNotes(now = Date.now(), keep = KEEP_DELETED): Promi
   const out: (NoteMeta & { deleted: number })[] = [];
   for (const r of await allRows()) {
     if (!r.deleted) continue;
-    if (now - r.deleted > keep) await forgetNote(r.id);
-    else out.push({ ...metaOf(r), deleted: r.deleted });
+    if (now - r.deleted > keep) {
+      await forgetNote(r.id);
+      await dropVersions(`note:${r.id}`).catch(() => {});
+    } else out.push({ ...metaOf(r), deleted: r.deleted });
   }
   return out.sort((a, b) => b.deleted - a.deleted);
 }

@@ -485,6 +485,47 @@ test('a note’s history: versions kept as it’s edited; one chosen shows what 
   await expect.poll(() => text(page)).toBe('first draft and more');
 });
 
+test('a note’s pictures are kept once in its history, older versions’ too, and come back with a version; a note deleted for good takes its history with it', async ({ page }) => {
+  await open(page);
+  await fresh(page);
+  const pic = 'data:image/png;base64,' + 'iVBORw0KGgo'.repeat(2000);
+  await type(page, 'one');
+  await page.evaluate((pic) => { const e = (window as any).__nx.ed; e.doc.blocks.push({ id: 'pic1', kind: 'img', items: [], src: pic }); e.changed(); e.touch(); }, pic);
+  /** Everything in one of the history's stores. */
+  const rows = (db: string, store: string) =>
+    page.evaluate(([db, store]) => new Promise<any[]>((ok) => {
+      const r = indexedDB.open(db);
+      r.onsuccess = () => { const q = r.result.transaction(store).objectStore(store).getAll(); q.onsuccess = () => (r.result.close(), ok(q.result)); };
+    }), [db, store] as const);
+  await ed(page, (e) => e.history.keep(false));
+  const first = (await rows('notex-history', 'versions')).find((v) => v.pics.length);
+  // (one as it was kept before: whole)
+  await page.evaluate(([v, pic]) => new Promise<void>((ok) => {
+    const r = indexedDB.open('notex-history');
+    r.onsuccess = () => {
+      const t = r.result.transaction('versions', 'readwrite');
+      const { id: _, pics, ...old } = v as any;
+      t.objectStore('versions').put({ ...old, id: v.id, at: v.at - 60_000, doc: v.doc.replace('nxpic:' + pics[0], pic) });
+      t.oncomplete = () => (r.result.close(), ok());
+    };
+  }), [first, pic] as const);
+  await page.reload();
+  await page.waitForFunction(() => (window as any).__nx);
+  await page.keyboard.press('Control+Home');
+  await type(page, 'two ');
+  await ed(page, (e) => e.history.keep(false));
+  const all = await rows('notex-history', 'versions');
+  expect(all.filter((v) => v.pics?.length === 1).length).toBeGreaterThan(1);
+  expect(Math.max(...all.map((v) => v.doc.length))).toBeLessThan(2000);
+  expect(await rows('notex-pictures', 'pictures')).toHaveLength(1);
+  await ed(page, async (e) => { await e.history.show(); await e.history.choose(e.history.list.findLastIndex((v: any) => v.pics?.length)); await e.history.restore(); });
+  expect(await ed(page, (e) => e.doc.blocks.find((b: any) => b.kind === 'img').src)).toBe(pic);
+  expect(await text(page)).not.toContain('two');
+  await ed(page, (e) => e.files.forgetKept(e.file.id));
+  expect((await rows('notex-history', 'versions')).filter((v) => v.note === first.note)).toEqual([]);
+  expect(await rows('notex-pictures', 'pictures')).toEqual([]);
+});
+
 test('a new note from the lecture preset puts today’s date in, and the caret in its heading', async ({ page }) => {
   await open(page);
   await page.keyboard.press('Control+n');

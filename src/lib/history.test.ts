@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { kept } from './history';
+import { kept, putPictures, takePictures } from './history';
 
 const H = 3_600_000, D = 24 * H, now = 100 * D;
 
@@ -20,5 +20,19 @@ describe('which versions are kept', () => {
     const keep = kept(times, now);
     expect(keep.size).toBe(200);
     expect(keep.has(0) && !keep.has(299)).toBe(true);
+  });
+});
+
+describe('a note’s pictures kept apart from its versions', () => {
+  const pic = (c: string) => `data:image/png;base64,${c.repeat(3000)}`;
+  it('come out once each, and go back exactly where they were', async () => {
+    const doc = JSON.stringify({ a: pic('A'), b: pic('B'), again: pic('A'), small: 'data:image/png;base64,AAAA', text: 'nxpic:not one' });
+    const got = await takePictures(doc);
+    expect(got.pics.size).toBe(2);
+    expect(got.doc.length).toBeLessThan(500);
+    expect(putPictures(got.doc, got.pics)).toBe(doc);
+  });
+  it('a note with none is as it was', async () => {
+    expect(await takePictures('{"text":"hello"}')).toEqual({ doc: '{"text":"hello"}', pics: new Map() });
   });
 });

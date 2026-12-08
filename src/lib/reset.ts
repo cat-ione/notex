@@ -12,7 +12,7 @@ import { CHANNEL } from './channel';
 
 const MARK = 'notex.reset';
 /** Every IndexedDB database notex keeps (library.ts, history.ts, pdfstore.ts). */
-const DATABASES = ['notex', 'notex-history', 'notex-pdfs'];
+const DATABASES = ['notex', 'notex-history', 'notex-pictures', 'notex-pdfs'];
 /** The nightly's own names for what it keeps (see hooks.client.ts). */
 const NIGHTLY = 'nightly:';
 
