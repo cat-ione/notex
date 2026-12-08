@@ -6,7 +6,6 @@
 import { tick } from 'svelte';
 import * as P from '../page';
 import * as C from '../config';
-import { titleOf } from '../library';
 import type { Editor } from '../editor.svelte';
 import { plainText } from '../editor.svelte';
 import { pageBreakBlock } from '../markdown';
@@ -84,7 +83,7 @@ export class Sheets {
   /** Each sheet's header and footer, filled in. */
   get heads(): Heads {
     if (!this.paged) return [];
-    const title = titleOf(this.ed.doc) || this.ed.file.name;
+    const title = this.ed.note.title || this.ed.file.name;
     return P.headsOf(this.setup, this.count, P.noteFields(this.ed.config, title), (k) => this.sections[k] ?? '');
   }
 

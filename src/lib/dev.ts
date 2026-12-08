@@ -10,7 +10,8 @@ import { inkRects, type Rect } from './geom';
 import { parseLatex } from './math/parse';
 import { rowAt } from './math/edit';
 import type { Step } from './math/latex';
-import { block, chars, math, uid, type Block, type Doc, type Item, type Mark, type MarkKind, type MRow } from './model';
+import { block, chars, math, uid, type Block, type Doc, type Item, type Mark, type MarkKind, type MRow, type NoteSettings } from './model';
+import type { Placed } from './sketch/shapes';
 import { deserialize, withMarkdown } from './format';
 import { docToLatex } from './export';
 import { findTables } from './tables';
@@ -147,9 +148,11 @@ export function metrics(ed: Editor) {
 /**
  * A large document for performance checks: `paras` paragraphs of about `chars`
  * characters, every `mathEvery`-th paragraph with an inline formula, and a
- * display formula every `displayEvery` paragraphs.
+ * display formula every `displayEvery` paragraphs. `cite`: a citation in the last one;
+ * `strokes`: pen strokes drawn on it; `settings`: the note's own.
  */
-export function bigDoc({ paras = 200, chars = 400, mathEvery = 3, displayEvery = 10 } = {}): Doc {
+type Big = { paras?: number; chars?: number; mathEvery?: number; displayEvery?: number; cite?: boolean; strokes?: number; settings?: NoteSettings };
+export function bigDoc({ paras = 200, chars = 400, mathEvery = 3, displayEvery = 10, cite, strokes = 0, settings }: Big = {}): Doc {
   const words = 'the integral of a function over an interval measures the signed area under its graph and depends only on'.split(' ');
   const blocks: Block[] = [];
   let w = 0;
@@ -161,7 +164,9 @@ export function bigDoc({ paras = 200, chars = 400, mathEvery = 3, displayEvery =
     blocks.push(block(items, p % 25 === 0 ? 'h2' : 'p'));
     if (displayEvery && p % displayEvery === 0) blocks.push(block([math(parseLatex(String.raw`\sum_{i=1}^{n} \int_0^1 f_i(x)\,dx = \lim_{h\to 0} \frac{F(x+h)-F(x)}{h}`).row, true)]));
   }
-  return { blocks, arrows: [], marks: [] };
+  if (cite) blocks.push(block(chars_('as shown in [@rudin]')));
+  const ink = Array.from({ length: strokes }, (_, k): Placed => ({ id: `s${k}`, k: 'ink', at: blocks[k % blocks.length].id, pts: Array.from({ length: 40 }, (_, i) => [(k % 7) * 60 + i * 2, 8 + 6 * Math.sin(i / 3), 0.5]).flat() }));
+  return { blocks, arrows: [], marks: [], ...(strokes ? { ink } : {}), ...(settings ? { settings } : {}) };
 }
 const chars_ = chars;
 
@@ -180,7 +185,7 @@ export function install(ws: Workspace) {
       return ws.ed;
     },
     loadText: (text: string, name = 'note') => ed.load(deserialize(text), { path: null, name }),
-    loadBig: (opts?: Parameters<typeof bigDoc>[0]) => ed.load(withMarkdown(bigDoc(opts)), { path: null, name: 'big' }),
+    loadBig: (opts?: Big & { name?: string }) => ed.load(withMarkdown(bigDoc(opts)), { path: null, name: opts?.name ?? 'big' }),
     load: (scs: Scenario[]) => ed.load(withMarkdown(buildDoc(scs)), { path: null, name: 'lab' }),
     metrics: () => metrics(ed),
     /** The note as LaTeX (as \copylatex copies it). */

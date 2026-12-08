@@ -5,8 +5,8 @@
 
 import type { Editor, PaletteItem } from '../editor.svelte';
 import { plainText } from '../editor.svelte';
-import { block, chars, type Item } from '../model';
-import { citesOf, refDefBlock, refDefOf } from '../markdown';
+import { block, chars, type Block, type Doc, type Item } from '../model';
+import { citationNumbers, citesOf, refDefBlock, refDefOf } from '../markdown';
 import { authorYear, describeSource, formatSource, people } from '../bib';
 import { sources } from '../sources.svelte';
 import * as F from '../files';
@@ -32,6 +32,29 @@ export class Citations {
       if (d?.kind === 'cite' && !out.has(d.key)) out.set(d.key, text.slice(text.indexOf(':') + 1).trim());
     }
     return out;
+  }
+
+  /** The numbers last worked out, for the note and its edits then; each line's text, by its snapshot ('': it cites nothing). */
+  private last: { doc: Doc; edits: number; map: Map<string, number> } | null = null;
+  private textOf = new WeakMap<Block, string>();
+
+  /** Each citation's number by its key (the very same map while the numbers are). */
+  numbers(): Map<string, number> {
+    const { doc, edits } = this.ed, was = this.last;
+    if (was?.doc === doc && was.edits === edits) return was.map;
+    const text = (b: Block) => (b.kind !== 'code' && b.kind !== 'fence' && b.items.some((it) => it.t === 'c' && it.cn) ? plainText(b.items) : '');
+    // (a line unchanged since its snapshot: read once, as a long note has a great many characters)
+    const texts = doc.blocks.map((b) => {
+      const snap = this.ed.cachedSnap(b);
+      if (!snap || snap.items.length !== b.items.length) return text(b);
+      let t = this.textOf.get(snap);
+      if (t === undefined) this.textOf.set(snap, (t = text(snap)));
+      return t;
+    });
+    let map = citationNumbers(texts.filter(Boolean));
+    if (was && was.map.size === map.size && [...map].every(([k, n]) => was.map.get(k) === n)) map = was.map;
+    this.last = { doc, edits, map };
+    return map;
   }
 
   /** What a source is: as the note writes it out, else from your sources ('' if neither has it). */

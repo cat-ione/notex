@@ -2,7 +2,7 @@
 // own. With a notes folder picked (see vault.svelte.ts), each is also a file in it, which this
 // keeps track of (`disk`).
 
-import type { Doc } from './model';
+import type { Block, Doc } from './model';
 import { plainMath } from './math/plain';
 import { deserialize, serialize, type FileParts } from './format';
 import { done, opener, written } from './idb';
@@ -88,11 +88,16 @@ export function titleOf(doc: Doc): string {
 /** What a note's own text calls it (see titleOf), without New and its preset: '' while nothing does. */
 export function ownTitle(doc: Doc): string {
   // (a formula as plain text, as short as it would be typed: x²+1; a long one cut short)
-  const lines = doc.blocks.map((b) => b.items.map((i) => (i.t === 'c' ? i.ch : shortMath(plainMath(i.root)))).join(''));
-  const heading = doc.kind ? lines.find((t) => /^#{1,3}\s/.test(t)) : undefined;
-  if (heading !== undefined) return lineName(heading) ?? '';
-  for (const t of lines) {
-    const n = lineName(t);
+  const line = (b: Block) => b.items.map((i) => (i.t === 'c' ? i.ch : shortMath(plainMath(i.root)))).join('');
+  // (read no further than the line that names it: an open note's title is followed as it's typed)
+  if (doc.kind)
+    for (const b of doc.blocks) {
+      const first = b.items[0];
+      const t = first?.t === 'c' && first.ch === '#' ? line(b) : '';
+      if (/^#{1,3}\s/.test(t)) return lineName(t) ?? '';
+    }
+  for (const b of doc.blocks) {
+    const n = lineName(line(b));
     if (n) return n;
   }
   return '';

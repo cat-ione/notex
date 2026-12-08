@@ -6,10 +6,11 @@ import { untrack } from 'svelte';
 import type { Editor } from '../editor.svelte';
 import { CMDS, GREEK_LEADER, OPENERS, SUB_GROUPS } from '../math/defs';
 import * as M from '../math/edit';
-import { type MathItem, type MCmd, type MRow, cmd, sym } from '../model';
+import { type Doc, type MathItem, type MCmd, type MRow, cmd, sym } from '../model';
 import { definitions } from '../math/definitions';
 import { endsInOperator } from '../math/automath';
 import type { Defs } from '../math/read';
+import type { Shape } from '../sketch/shapes';
 import { type MCursor, toLatex } from '../math/latex';
 
 export class MathTyping {
@@ -268,28 +269,32 @@ export class MathTyping {
     void this.ed.version;
     return untrack(() => this.graphDefs());
   });
-  private defsMemo: { edits: number; key: string; defs: Defs | null } | null = null;
+  private defsMemo: { doc: Doc; edits: number; key: string; defs: Defs | null } | null = null;
   /** Each formula's LaTeX, by its snapshot (shared while its line is unchanged: see Editor.snapshot). */
   private texOf = new WeakMap<MRow, string>();
   private graphDefs(): Defs | null {
-    const memo = this.defsMemo;
-    if (memo?.edits === this.ed.edits) return memo.defs;
+    const memo = this.defsMemo, live = this.ed.doc;
+    // (another note opened is another doc, though nothing's edited yet)
+    if (memo?.doc === live && memo.edits === this.ed.edits) return memo.defs;
+    const isPlot = (s: Shape) => s.k === 'plot';
+    if (!live.blocks.some((b) => b.shapes?.some(isPlot)) && !live.ink?.some(isPlot)) {
+      this.defsMemo = { doc: live, edits: this.ed.edits, key: '', defs: null };
+      return null;
+    }
     // (read from the note's snapshot: plain copies, only the lines edited copied afresh, which on
     // every key is far quicker than reading every formula of the live note)
     const doc = this.ed.snapshot();
-    const graphs = doc.blocks.some((b) => b.shapes?.some((s) => s.k === 'plot')) || !!doc.ink?.some((s) => s.k === 'plot');
     const fs: string[] = [];
-    if (graphs)
-      for (const blk of doc.blocks)
-        for (const it of blk.items)
-          if (it.t === 'm' && it.root.some((n) => n.k === 'sym' && n.v === '=')) {
-            let tex = this.texOf.get(it.root);
-            if (tex === undefined) this.texOf.set(it.root, (tex = toLatex(it.root)));
-            fs.push(tex);
-          }
-    const key = graphs ? fs.join('\n') : '';
-    const defs = !graphs ? null : memo?.key === key && memo.defs ? memo.defs : definitions(fs);
-    this.defsMemo = { edits: this.ed.edits, key, defs };
+    for (const blk of doc.blocks)
+      for (const it of blk.items)
+        if (it.t === 'm' && it.root.some((n) => n.k === 'sym' && n.v === '=')) {
+          let tex = this.texOf.get(it.root);
+          if (tex === undefined) this.texOf.set(it.root, (tex = toLatex(it.root)));
+          fs.push(tex);
+        }
+    const key = fs.join('\n');
+    const defs = memo?.key === key && memo.defs ? memo.defs : definitions(fs);
+    this.defsMemo = { doc: live, edits: this.ed.edits, key, defs };
     return defs;
   }
 }

@@ -19,7 +19,7 @@ import { tick, untrack } from 'svelte';
 import { type ArrowGeo } from './arrows';
 import { INKS, lineIds, sideBrace, type MarkGeo } from './marks';
 import { inlineItems } from './paste';
-import { BOLD, CITE, CODE, FOOT, HIGHLIGHT, ITALIC, LINK, MARK, OBJ, STRIKE, SUB, SUP, UNDER, citationNumbers, closesFence, contentsBlock, fenceOf, headingOf, pageBreakBlock, parseInline, ruleBlock, unnumberedOf } from './markdown';
+import { BOLD, CITE, CODE, FOOT, HIGHLIGHT, ITALIC, LINK, MARK, OBJ, STRIKE, SUB, SUP, UNDER, closesFence, contentsBlock, fenceOf, headingOf, pageBreakBlock, parseInline, ruleBlock, unnumberedOf } from './markdown';
 import { rawInk, serialize, settingsOf, withMarkdown, type FileParts } from './format';
 import { welcomeDoc } from './welcome';
 import * as F from './files';
@@ -195,8 +195,10 @@ export class NoteDoc {
    * preset it was made from (New Lecture Notes).
    */
   get shownName(): string {
-    return this.file.name === 'untitled' ? L.titleOf(this.doc) || 'untitled' : this.file.name;
+    return this.file.name === 'untitled' ? this.title || 'untitled' : this.file.name;
   }
+  /** What its text calls it (see titleOf), worked out again only when the line that names it changes. */
+  title = $derived(L.titleOf(this.doc));
   /** That as a file's name: without the characters a file's name can't have. */
   get fileName(): string {
     return this.shownName.replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim() || 'untitled';
@@ -333,9 +335,7 @@ export class Editor {
    */
   citeNumbers = $derived.by(() => {
     void this.version;
-    return untrack(() =>
-      citationNumbers(this.doc.blocks.filter((b) => b.kind !== 'code' && b.kind !== 'fence' && b.items.some((it) => it.t === 'c' && it.cn)).map((b) => plainText(b.items))),
-    );
+    return untrack(() => this.cites.numbers());
   });
 
   /** The note's file (path is null for unsaved notes or in the browser). */

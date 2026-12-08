@@ -1,11 +1,12 @@
 // Performance harness: everyday editing on large notes, against the dev server.
 //
 //   pnpm dev                          # in another terminal
-//   node tools/perf/perf.mjs [--profile] [--file=note.ntx]
+//   node tools/perf/perf.mjs [--all] [--profile] [--file=note.ntx]
 //
 // For each document it measures how long actions take (keydown to the next
 // painted frame after the editor settles: median / p95 / max), how many
-// layouts each action triggers and how long they take. --file measures a note
+// layouts each action triggers and how long they take. --all adds an untitled note, one on
+// pages, one with a citation and one with a lot of ink. --file measures a note
 // of yours instead of the built-in ones. --profile prints the hottest functions
 // (INCLUSIVE=1: with callees; CALLERS=<regex>: who calls them). CULL=Infinity
 // lays out every drawing, not just those near the screen.
@@ -220,6 +221,14 @@ async function suite(doc, load) {
 if (FILE) await suite(FILE.split(/[\/]/).pop(), () => page.evaluate((t) => window.__nx.loadText(t), readFileSync(FILE, 'utf8')));
 else {
 await suite('long prose', () => page.evaluate(() => window.__nx.loadBig({ paras: 200, chars: 400 })));
+// (what each of these adds to a key: the title read from the text, pages laid out, citations numbered, ink)
+const all = process.argv.includes('--all');
+if (all) {
+await suite('untitled', () => page.evaluate(() => window.__nx.loadBig({ paras: 200, chars: 400, name: 'untitled' })));
+await suite('on pages', () => page.evaluate(() => window.__nx.loadBig({ paras: 200, chars: 400, settings: { page: { size: 'letter' } } })));
+await suite('a citation', () => page.evaluate(() => window.__nx.loadBig({ paras: 200, chars: 400, cite: true })));
+await suite('2000 strokes', () => page.evaluate(() => window.__nx.loadBig({ paras: 200, chars: 400, strokes: 2000 })));
+}
 await suite('many drawings', () => page.evaluate((scs) => window.__nx.load([...scs, ...scs, ...scs]), scenarios));
 }
 
