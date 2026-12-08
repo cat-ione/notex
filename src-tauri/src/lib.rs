@@ -1,5 +1,6 @@
 use std::fs;
-use std::path::PathBuf;
+use std::io::Write;
+use std::path::{Component, Path, PathBuf};
 use tauri::Manager;
 use tauri_plugin_opener::OpenerExt;
 
@@ -16,15 +17,45 @@ fn read_note(path: String) -> Result<String, String> {
 }
 
 /// Write a note atomically: write a sibling temp file, then rename over the target,
-/// so a crash mid-write never leaves a truncated note behind.
-#[tauri::command]
+/// so a crash mid-write never leaves a truncated note behind (on the disk before it's renamed:
+/// after a power cut, the name could otherwise be there and the text not).
+#[tauri::command(async)]
 fn write_note(path: String, contents: String) -> Result<(), String> {
     let tmp = format!("{path}.tmp");
-    fs::write(&tmp, contents).map_err(|e| format!("could not write {path}: {e}"))?;
-    fs::rename(&tmp, &path).map_err(|e| format!("could not save {path}: {e}"))
+    let write = || {
+        let mut f = fs::File::create(&tmp)?;
+        f.write_all(contents.as_bytes())?;
+        f.sync_all()
+    };
+    write().and_then(|_| fs::rename(&tmp, &path)).map_err(|e| {
+        let _ = fs::remove_file(&tmp);
+        format!("could not save {path}: {e}")
+    })
+}
+
+/// When a file last changed, in ms (none there: None), to tell whether another program (a sync
+/// tool) wrote it since notex last did.
+#[tauri::command]
+fn note_time(path: String) -> Option<u64> {
+    fs::metadata(&path).ok().map(|m| modified_ms(&m))
 }
 
 // ── the notes folder: the folder picked for the notes, with a folder of its own for each of theirs ──
+
+/// A path in the notes folder. The folder itself has to be there, and is never made: if it's gone
+/// it was moved, or its drive isn't here, and an empty one in its place would look as if every
+/// note had been deleted. And the path stays in it, whatever a note or a folder is called.
+fn inside(root: &str, path: &str) -> Result<PathBuf, String> {
+    let dir = Path::new(root);
+    if !dir.is_dir() {
+        return Err(format!("the folder {root} isn't there"));
+    }
+    let rel = Path::new(path);
+    if path.is_empty() || !rel.components().all(|c| matches!(c, Component::Normal(_))) {
+        return Err(format!("{path} isn't a place in the notes folder"));
+    }
+    Ok(dir.join(rel))
+}
 
 /// What's in the notes folder: each note file (its path from the folder, with / between,
 /// and when it last changed, in ms) and each folder, however deep. Hidden folders (.git,
@@ -62,7 +93,7 @@ fn walk(dir: &std::path::Path, rel: &str, out: &mut VaultList) -> Result<(), Str
     Ok(())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn vault_list(root: String) -> Result<VaultList, String> {
     let mut out = VaultList { files: vec![], dirs: vec![] };
     walk(std::path::Path::new(&root), "", &mut out)?;
@@ -71,49 +102,51 @@ fn vault_list(root: String) -> Result<VaultList, String> {
 
 /// A note written into the notes folder (its folders made first, as write_note writes it);
 /// when it changed then, in ms.
-#[tauri::command]
-fn vault_write(path: String, contents: String) -> Result<u64, String> {
-    if let Some(dir) = std::path::Path::new(&path).parent() {
+#[tauri::command(async)]
+fn vault_write(root: String, path: String, contents: String) -> Result<u64, String> {
+    let file = inside(&root, &path)?;
+    if let Some(dir) = file.parent() {
         fs::create_dir_all(dir).map_err(|e| format!("could not make {}: {e}", dir.display()))?;
     }
-    write_note(path.clone(), contents)?;
-    fs::metadata(&path).map(|m| modified_ms(&m)).map_err(|e| e.to_string())
+    write_note(file.to_string_lossy().into_owned(), contents)?;
+    fs::metadata(&file).map(|m| modified_ms(&m)).map_err(|e| e.to_string())
 }
 
-/// When a note's file last changed, in ms (none there: None), to tell whether another program
-/// (a sync tool) wrote it since notex last did.
+#[tauri::command(async)]
+fn vault_read(root: String, path: String) -> Result<String, String> {
+    fs::read_to_string(inside(&root, &path)?).map_err(|e| format!("could not read {path}: {e}"))
+}
+
+/// When a note's file last changed (see note_time). The folder not there: an error, not None.
 #[tauri::command]
-fn vault_time(path: String) -> Option<u64> {
-    fs::metadata(&path).ok().map(|m| modified_ms(&m))
+fn vault_time(root: String, path: String) -> Result<Option<u64>, String> {
+    Ok(fs::metadata(inside(&root, &path)?).ok().map(|m| modified_ms(&m)))
 }
 
 /// A note's file taken away (none there: nothing to do).
 #[tauri::command]
-fn vault_remove(path: String) -> Result<(), String> {
-    match fs::remove_file(&path) {
+fn vault_remove(root: String, path: String) -> Result<(), String> {
+    match fs::remove_file(inside(&root, &path)?) {
         Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(format!("could not delete {path}: {e}")),
         _ => Ok(()),
     }
 }
 
 #[tauri::command]
-fn vault_make_dir(path: String) -> Result<(), String> {
-    fs::create_dir_all(&path).map_err(|e| format!("could not make {path}: {e}"))
+fn vault_make_dir(root: String, path: String) -> Result<(), String> {
+    fs::create_dir_all(inside(&root, &path)?).map_err(|e| format!("could not make {path}: {e}"))
 }
 
 /// A folder taken away if nothing's left in it (what else is in it is never deleted).
 #[tauri::command]
-fn vault_remove_dir(path: String) -> Result<bool, String> {
-    Ok(fs::remove_dir(&path).is_ok())
+fn vault_remove_dir(root: String, path: String) -> Result<bool, String> {
+    Ok(fs::remove_dir(inside(&root, &path)?).is_ok())
 }
 
-/// A folder renamed or moved, all it holds with it.
+/// A file or a folder renamed where it is (a folder, with all it holds).
 #[tauri::command]
-fn vault_rename(from: String, to: String) -> Result<(), String> {
-    if let Some(dir) = std::path::Path::new(&to).parent() {
-        fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-    }
-    fs::rename(&from, &to).map_err(|e| format!("could not move {from}: {e}"))
+fn vault_rename(root: String, from: String, to: String) -> Result<(), String> {
+    fs::rename(inside(&root, &from)?, inside(&root, &to)?).map_err(|e| format!("could not rename {from}: {e}"))
 }
 
 // ── importing: a folder of someone's notes from another app (an Obsidian vault), read in ──
@@ -291,7 +324,9 @@ pub fn run() {
             reset_config,
             vault_list,
             vault_write,
+            vault_read,
             vault_time,
+            note_time,
             vault_remove,
             vault_make_dir,
             vault_remove_dir,
@@ -308,4 +343,66 @@ pub fn run() {
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// An empty folder of the test's own.
+    fn folder(name: &str) -> (PathBuf, String) {
+        let dir = std::env::temp_dir().join(format!("notex-test-{}-{name}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let root = dir.to_string_lossy().into_owned();
+        (dir, root)
+    }
+
+    #[test]
+    fn a_note_is_written_in_its_folders_and_listed_with_its_time() {
+        let (dir, root) = folder("write");
+        let time = vault_write(root.clone(), "math/Limits.ntx".into(), "one".into()).unwrap();
+        vault_write(root.clone(), "math/Limits.ntx".into(), "two".into()).unwrap();
+        let seen = vault_list(root.clone()).unwrap();
+        assert_eq!(seen.dirs, ["math"]);
+        assert_eq!(seen.files.len(), 1);
+        assert!(seen.files[0].1 >= time);
+        assert_eq!(vault_read(root, "math/Limits.ntx".into()).unwrap(), "two");
+        // (nothing left beside it)
+        assert_eq!(fs::read_dir(dir.join("math")).unwrap().count(), 1);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_notes_folder_that_is_gone_is_not_made_again() {
+        let (dir, root) = folder("gone");
+        fs::remove_dir_all(&dir).unwrap();
+        assert!(vault_write(root.clone(), "a.ntx".into(), "x".into()).is_err());
+        assert!(vault_make_dir(root.clone(), "math".into()).is_err());
+        assert!(vault_list(root.clone()).is_err());
+        assert!(vault_time(root, "a.ntx".into()).is_err());
+        assert!(!dir.exists());
+    }
+
+    #[test]
+    fn a_path_out_of_the_notes_folder_is_refused() {
+        let (dir, root) = folder("out");
+        for p in ["../evil.ntx", "a/../../evil.ntx", "/evil.ntx", ""] {
+            assert!(vault_write(root.clone(), p.into(), "x".into()).is_err(), "{p}");
+            assert!(vault_remove(root.clone(), p.into()).is_err(), "{p}");
+        }
+        assert!(!dir.parent().unwrap().join("evil.ntx").exists());
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_folder_is_renamed_in_its_capitals_with_its_notes() {
+        let (dir, root) = folder("caps");
+        vault_write(root.clone(), "math/a.ntx".into(), "x".into()).unwrap();
+        vault_rename(root.clone(), "math".into(), "Math".into()).unwrap();
+        let seen = vault_list(root).unwrap();
+        assert_eq!(seen.dirs, ["Math"]);
+        assert_eq!(seen.files[0].0, "Math/a.ntx");
+        fs::remove_dir_all(dir).unwrap();
+    }
 }
