@@ -3,7 +3,8 @@
 // place of backups made by hand: nothing to remember to do.
 //
 // A version a few minutes at most while a note's edited; then fewer as they age (every one from
-// the last day, one an hour for the week before, one a day before that), 200 a note at most.
+// the last day, one an hour for the week before, one a day before that), 200 a note at most (a
+// long day's are thinned out before older ones go).
 
 /** A version of a note: whose (`note`: its key, see NoteHistory), when, and the note as saved then. */
 export type Version = { id?: number; note: string; at: number; title: string; words: number; doc: string };
@@ -26,14 +27,15 @@ const HOUR = 3_600_000, DAY = 24 * HOUR;
 export function kept(times: number[], now = Date.now(), most = 200): Set<number> {
   const order = times.map((t, i) => ({ t, i })).sort((a, b) => b.t - a.t);
   const keep = new Set<number>(), seen = new Set<string>();
+  // (first the newest an hour or a day, however many there are from today, to half the room)
   for (const { t, i } of order) {
-    const age = now - t;
-    const bucket = age <= DAY ? `v${i}` : age <= 8 * DAY ? `h${Math.floor(t / HOUR)}` : `d${Math.floor(t / DAY)}`;
-    if (seen.has(bucket)) continue;
+    const bucket = now - t <= 8 * DAY ? `h${Math.floor(t / HOUR)}` : `d${Math.floor(t / DAY)}`;
+    if (seen.has(bucket) || keep.size >= most / 2) continue;
     seen.add(bucket);
     keep.add(i);
-    if (keep.size >= most) break;
   }
+  // (then every one from the last day, the newest first, while there's room)
+  for (const { t, i } of order) if (now - t <= DAY && keep.size < most) keep.add(i);
   return keep;
 }
 
