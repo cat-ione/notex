@@ -1417,6 +1417,13 @@ export class Editor {
     if (this.tables.clearCells(r, cells)) return true;
     const first = this.noteEd.blockAt(r.s.b);
     const last = this.noteEd.blockAt(r.e.b);
+    // whole lines, from a line's start to another's: that one stays as it is
+    if (r.e.b > r.s.b && !r.s.o && !r.e.o && last.items.length) {
+      this.doc.blocks.splice(r.s.b, r.e.b - r.s.b);
+      this.b = r.s.b;
+      this.o = 0;
+      return true;
+    }
     const tail = last.items.slice(r.e.o);
     first.items.splice(r.s.o, Infinity, ...tail);
     if (r.e.b > r.s.b) this.doc.blocks.splice(r.s.b + 1, r.e.b - r.s.b);

@@ -103,7 +103,7 @@ test('U3 lines pasted in the middle of a line are saved as they show', async ({ 
   expect(await text(page)).toBe('abcxyz\none\ntwo\nthreedef');
 });
 
-test.fail('U4 list items cut and pasted are still list items', async ({ page }) => {
+test('U4 list items cut and pasted are still list items', async ({ page }) => {
   await open(page);
   await fresh(page);
   await type(page, '- one');

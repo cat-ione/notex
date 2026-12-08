@@ -8,18 +8,20 @@ import { pickImageFiles } from '../images';
 import * as M from '../math/edit';
 import { toLatex } from '../math/latex';
 import { parseLatex } from '../math/parse';
-import { block, chars, cloneRow, isFigure, itemAt, uid, type Doc, type Item } from '../model';
+import { block, chars, isFigure, itemAt, uid, type Doc, type Item } from '../model';
+import { likeLine, linesFor, standsAlone, takeLines, type Clip } from '../clip';
+import { InkList } from '../sketch/shapes';
 import { parsePaste, type PastedBlock } from '../paste';
 import { blocksHtml, itemsHtml, mathML } from '../copyhtml';
 import { cellSpans, rowMarkdown, separatorLine } from '../tables';
 import type { Editor } from '../editor.svelte';
 import { NOTE_B } from '../editor.svelte';
 
+/** The last copy made in this window, in any pane, so pasting it keeps what its text can't say. */
+let clip: Clip | null = null;
+
 export class Clipboard {
   constructor(private ed: Editor) {}
-
-  /** Last internal copy, so pasting it back keeps math intact. */
-  private clip: { text: string; blocks: Item[][] } | null = null;
 
   /** Handle a DOM copy/cut event. */
   copy(e: ClipboardEvent, cut: boolean) {
@@ -84,12 +86,16 @@ export class Clipboard {
       e.clipboardData?.setData('text/html', lines.length === 1 ? itemsHtml(lines[0].items) : blocksHtml(lines));
     }
     e.preventDefault();
-    // (tables paste back from their markdown)
-    const rows = cs || blocks.some((_, i) => this.ed.doc.blocks[r.s.b + i]?.kind === 'tr');
-    this.clip = rows ? null : { text, blocks: $state.snapshot(blocks) as Item[][] };
-    if (cut && this.ed.allowed('typing')) {
+    cut &&= this.ed.allowed('typing');
+    // (cells paste back from their markdown, and a note on a drawing is only text)
+    const doc = r.s.b === NOTE_B ? { blocks: [block(blocks[0])], arrows: [], marks: [] } : this.ed.doc;
+    clip = cs ? null : takeLines(doc, r.s.b === NOTE_B ? { s: { b: 0, o: 0 }, e: { b: 0, o: blocks[0].length } } : r, text, cut);
+    if (cut) {
       this.ed.checkpoint();
       this.ed.deleteSelection();
+      // (a figure cut with the lines after it: its line is left, a plain one)
+      const left = this.ed.blk;
+      if (clip?.whole && isFigure(clip.lines[0].kind) && left.id === clip.lines[0].id) likeLine(left, block());
     }
     this.ed.touch();
   }
@@ -218,14 +224,13 @@ export class Clipboard {
     this.ed.checkpoint();
     this.ed.deleteSelection();
     if (this.ed.tables.tableRow()) return this.ed.tables.pasteInTable(text);
-    if (this.ed.blk.kind === 'p' && this.ed.b !== NOTE_B && this.ed.tables.pasteTable(text)) return;
     // our own copy comes back as it was; anything else is read for its math and markdown
+    if (clip && clip.text === text && this.ed.blk.kind !== 'code') return this.pasteLines(clip);
+    if (this.ed.blk.kind === 'p' && this.ed.b !== NOTE_B && this.ed.tables.pasteTable(text)) return;
     const blocks: PastedBlock[] =
       this.ed.blk.kind === 'code'
         ? text.replace(/\r\n?/g, '\n').replace(/\t/g, '  ').split('\n').map((l) => ({ kind: 'p', items: chars(l) }))
-        : this.clip && this.clip.text === text
-          ? this.clip.blocks.map((items) => ({ kind: 'p', items: items.map(cloneItem) }))
-          : parsePaste(text);
+        : parsePaste(text);
     const blk = this.ed.blk;
     // pasted onto an empty line: it takes the first pasted line's kind (a heading, a list item)
     if (!blk.items.length && blocks.length > 1 && this.ed.b !== NOTE_B) {
@@ -254,9 +259,58 @@ export class Clipboard {
     if (text.includes('![')) this.ed.images.markdownIn(this.ed.b - blocks.length + 1, this.ed.b);
     this.ed.touch();
   }
-}
 
-const cloneItem = (it: Item): Item => (it.t === 'c' ? { ...it, id: uid() } : { ...it, id: uid(), root: cloneRow(it.root) });
+  /** Lines copied in notex put in at the caret, as they were (see clip.ts). */
+  private pasteLines(from: Clip) {
+    const ed = this.ed, doc = ed.doc, blk = ed.blk, at = ed.b;
+    // the line a cut left behind has the id of the first line cut: that goes with the line
+    const old = from.lines[0].id, left = from.cut && from.whole && blk.id !== old ? doc.blocks.find((b) => b.id === old && !b.items.length) : undefined;
+    const empty = !blk.items.length && !standsAlone(blk) && at !== NOTE_B;
+    if (left && empty) {
+      left.id = uid();
+      ed.forgetBlock(left);
+      const cut = new Set(from.ink.map(([id]) => id));
+      if (doc.ink?.some((s) => s.at === old)) doc.ink = InkList.keep(doc.ink.map((s) => (s.at === old && !cut.has(s.id) ? { ...s, at: left.id } : s)));
+    }
+    const got = linesFor(doc, from), [first, ...rest] = got.lines;
+    // whole lines put in at a line's start: before it, which stays as it is
+    const before = from.whole && !ed.o && at !== NOTE_B && !standsAlone(blk) && !rest.at(-1)!.items.length && !standsAlone(rest.at(-1)!);
+    const tail = before ? [] : blk.items.splice(ed.o);
+    if (before) {
+      rest.pop();
+      rest.unshift(first);
+    } else if (from.whole && empty) {
+      const was = blk.id, box = blk.box;
+      likeLine(blk, first);
+      if (box) blk.box = box;
+      // (nothing is drawn on this line: it can be the one that was cut, for what points at it)
+      if (first.id === old && !doc.ink?.some((s) => s.at === was)) blk.id = old;
+      blk.items.push(...first.items);
+    } else if (from.whole && standsAlone(first)) rest.unshift(first);
+    else blk.items.push(...first.items);
+    // (lines pasted in a box are in it)
+    if (blk.box) for (const b of rest) if (b.kind !== 'tr') b.box = { ...blk.box };
+    const last = before ? blk : (rest.at(-1) ?? blk);
+    if (!before) ed.o = last.items.length;
+    if (tail.length && rest.length && standsAlone(last)) rest.push(block(tail));
+    else last.items.push(...tail);
+    if (before) {
+      doc.blocks.splice(at, 0, ...rest);
+      ed.b = at + rest.length;
+    } else if (rest.length) {
+      doc.blocks.splice(at + 1, 0, ...rest);
+      ed.forgetBlock(blk);
+      ed.b = at + 1 + rest.indexOf(last);
+    }
+    doc.arrows.push(...got.arrows);
+    doc.marks.push(...got.marks);
+    // what was drawn on lines that were cut goes back on them
+    const pins = new Map(got.ink);
+    if (pins.size && doc.ink) doc.ink = InkList.keep(doc.ink.map((s) => (pins.has(s.id) ? { ...s, at: pins.get(s.id)! } : s)));
+    if (at !== NOTE_B) ed.derive(at - 1, at + rest.length + 1);
+    ed.touch();
+  }
+}
 
 function itemsToText(items: Item[]): string {
   // (an image in the line as markdown's, which pasting turns back into one)
