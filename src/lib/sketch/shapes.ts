@@ -159,12 +159,47 @@ export function lineLabelBox(s: LineShape, find: Lookup, w = 160, h = 26): Box {
   return { x: (a.x + b.x) / 2 - w / 2, y: (a.y + b.y) / 2 - h / 2, w, h };
 }
 
+/**
+ * What's drawn on the note, kept as it is: Svelte wraps plain arrays and all that's in them to
+ * follow every change inside, a great deal of work for a page of handwriting, and leaves any
+ * other kind of array alone. So a shape in it is never changed in place, only replaced (with
+ * the whole list), and the same list can be shared by the note and its undo steps.
+ */
+export class InkList extends Array<Placed> {
+  static get [Symbol.species]() {
+    return Array;
+  }
+  static keep(list: Placed[] | undefined): InkList | undefined {
+    if (!list?.length || list instanceof InkList) return list as InkList | undefined;
+    const out = new InkList();
+    for (const s of list) out.push(s);
+    return out;
+  }
+}
+
+/** A stroke moved from where it's kept to where it is on the page: the stroke, and by how much (its outline is drawn once, then only moved). */
+const from = new WeakMap<Shape, { s: InkShape; dx: number; dy: number }>();
+export const movedFrom = (s: Shape) => from.get(s);
+export function movedInk<S extends Shape>(s: S, dx: number, dy: number): S {
+  const m = moved(s, dx, dy);
+  if (s.k === 'ink') from.set(m, { s, dx, dy });
+  return m;
+}
+
 /** Whether a shape can have a label (typed with enter or a double-click). */
 export const labelled = (s: Shape): s is BoxShape | LineShape => isBox(s) || s.k === 'line';
 
+/** (the box round each stroke on the note, where it's kept) */
+const boxes = new WeakMap<Shape, Box>();
 /** The smallest box around a shape (an attached line's ends as drawn). */
 export function bounds(s: Shape, find: Lookup = () => undefined): Box {
   if (isBox(s)) return { x: s.x, y: s.y, w: s.w, h: s.h };
+  const was = from.get(s);
+  if (was) {
+    let b = boxes.get(was.s);
+    if (!b) boxes.set(was.s, (b = bounds(was.s)));
+    return { ...b, x: b.x + was.dx, y: b.y + was.dy };
+  }
   const ps = s.k === 'ink' ? inkPoints(s) : lineEnds(s, find);
   const xs = ps.map((p) => p.x), ys = ps.map((p) => p.y);
   const x = Math.min(...xs), y = Math.min(...ys);
@@ -248,6 +283,17 @@ export function inPolygon(poly: Pt[], p: Pt): boolean {
   return inside;
 }
 
+/** Whether a shape may reach the box round `ps`, or within `by` of it: a stroke nowhere near is passed over without looking at each of its points (a page of handwriting has a great many). */
+function reaches(ps: Pt[], by: number): (s: Shape) => boolean {
+  const xs = ps.map((p) => p.x), ys = ps.map((p) => p.y);
+  const l = Math.min(...xs) - by - HL_PX, r = Math.max(...xs) + by + HL_PX, t = Math.min(...ys) - by - HL_PX, u = Math.max(...ys) + by + HL_PX;
+  return (s) => {
+    if (s.k !== 'ink') return true;
+    const b = bounds(s);
+    return b.x <= r && b.x + b.w >= l && b.y <= u && b.y + b.h >= t;
+  };
+}
+
 /**
  * The shapes a lasso goes round: most of each one's points inside the loop (a stroke's
  * points, a line's ends and middle, a box's sides' middles and its own), so a loose loop will do.
@@ -265,7 +311,9 @@ export function shapesInLasso(list: Shape[], poly: Pt[], find: Lookup = lookupIn
     const c = centre(b);
     return [{ x: c.x, y: b.y }, { x: b.x + b.w, y: c.y }, { x: c.x, y: b.y + b.h }, { x: b.x, y: c.y }, c];
   };
+  const near = reaches(poly, 0);
   return list.filter((s) => {
+    if (!near(s)) return false;
     const ps = points(s);
     return ps.length > 0 && ps.filter((p) => inPolygon(poly, p)).length >= Math.ceil(ps.length * 0.75);
   });
@@ -275,9 +323,10 @@ export function shapesInLasso(list: Shape[], poly: Pt[], find: Lookup = lookupIn
 export function erased(list: Shape[], a: Pt, b: Pt, tol: number, find: Lookup = lookupIn(list)): Shape[] {
   const n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / Math.max(1, tol)));
   const steps = Array.from({ length: n + 1 }, (_, i) => ({ x: a.x + ((b.x - a.x) * i) / n, y: a.y + ((b.y - a.y) * i) / n }));
+  const near = reaches([a, b], tol);
   return list.filter((s) => {
     // (a graph isn't erased, only deleted: what's drawn on it is erased over it)
-    if (s.k === 'plot') return false;
+    if (s.k === 'plot' || !near(s)) return false;
     // (a box is erased by going over its outline or label, not by passing through an empty inside)
     if (isBox(s) && s.k !== 'text' && !s.fill && !s.label) {
       const ring = (p: Pt) => hits(s, p, tol, find) && !hits({ ...s, x: s.x + tol, y: s.y + tol, w: s.w - 2 * tol, h: s.h - 2 * tol }, p, 0, find);
@@ -302,8 +351,9 @@ export function scratched(list: Shape[], passes: number[][], tol: number, find: 
       const a = ps[i], n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / 3));
       return Array.from({ length: n }, (_, k) => ({ x: a.x + ((b.x - a.x) * k) / n, y: a.y + ((b.y - a.y) * k) / n }));
     }).concat(ps[ps.length - 1]);
+  const near = reaches(path, tol);
   return list.filter((s) => {
-    if (s.k === 'plot') return false;
+    if (s.k === 'plot' || !near(s)) return false;
     let ps: Pt[];
     if (s.k === 'ink') ps = along(inkPoints(s));
     else if (s.k === 'line') ps = along(lineEnds(s, find));

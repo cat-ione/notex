@@ -1,5 +1,6 @@
 <script module lang="ts">
   import type { Id as ShapeId } from '$lib/model';
+  import { inkPoints, penOutline, smoothPath, strokePx, type InkShape } from '$lib/sketch/shapes';
   /**
    * 3D graphs drawn finely (by key), for every diagram: a graph is drawn coarsely at once as it
    * changes (a slider moved, typed in, panned), and finely once it's been still a moment (`due`,
@@ -10,6 +11,16 @@
   const due = new Map<ShapeId, { key: string; release: () => void; timer?: ReturnType<typeof setTimeout> }>();
   /** (one more fine drawing is ready: the graphs are drawn again) */
   const fineReady = $state({ n: 0 });
+
+  /** A stroke's outline (a pen's, its width following the pressure) or the line along it. */
+  const outline = (s: InkShape) => (s.pen && !s.dash && !s.hl ? penOutline(s.pts, strokePx(s.width) * 1.6) : smoothPath(inkPoints(s)));
+  /** The same, worked out once for a stroke that's never changed in place (see InkList). */
+  const outlines = new WeakMap<InkShape, string>();
+  function outlineOf(s: InkShape): string {
+    let d = outlines.get(s);
+    if (d === undefined) outlines.set(s, (d = outline(s)));
+    return d;
+  }
 </script>
 
 <script lang="ts">
@@ -23,7 +34,7 @@
   import { cssRgb, GL_N, OPACITY, QUICK_N, gl3d, hold, makeFine, onLook, paint3d, ratio, render3d, type Look3d } from '$lib/sketch/render3d';
   import { plotLineTex, renderLabel } from '$lib/labels';
   import {
-    diamondPath, HL_PX, inkPoints, isBox, lineEnds, lineLabelBox, lookupIn, penOutline, smoothPath, strokePx,
+    diamondPath, HL_PX, isBox, lineEnds, lineLabelBox, lookupIn, movedFrom,
     type Box, type Pt, type Shape,
   } from '$lib/sketch/shapes';
 
@@ -335,17 +346,21 @@
   {@const c = ink(s.color)}
   <g class="shape k-{s.k}" class:sel={selected.has(s.id)} class:draft={isDraft} class:plain={!s.color} data-sid={s.id} style="--c: {c}">
     {#if s.k === 'ink'}
+      <!-- (on the note: drawn where it's kept, once, and moved to where its line is) -->
+      {@const was = movedFrom(s)}
+      {@const d = was ? outlineOf(was.s) : outline(s)}
+      {@const at = was ? `translate(${was.dx} ${was.dy})` : undefined}
       {#if s.hl}
-        <path class="stroke hl" d={smoothPath(inkPoints(s))} stroke-width={HL_PX} />
+        <path class="stroke hl" {d} transform={at} stroke-width={HL_PX} />
       {:else if s.pen}
         {#if s.dash}
           <!-- (dashed: an even line, as a pen's outline can't be dashed) -->
-          <path class="stroke dash" d={smoothPath(inkPoints(s))} stroke-width={w * 1.2} />
+          <path class="stroke dash" {d} transform={at} stroke-width={w * 1.2} />
         {:else}
-          <path class="fillink" d={penOutline(s.pts, w * 1.6)} />
+          <path class="fillink" {d} transform={at} />
         {/if}
       {:else}
-        <path class="stroke" class:dash={s.dash} d={smoothPath(inkPoints(s))} stroke-width={w} />
+        <path class="stroke" class:dash={s.dash} {d} transform={at} stroke-width={w} />
       {/if}
     {:else if s.k === 'line'}
       {@const [a, b] = lineEnds(s, find)}

@@ -6,6 +6,7 @@
 // eraser end erases. A finger draws until a pen has been seen, then it scrolls (so a palm on
 // the screen does nothing). The mouse draws with the tool chosen.
 
+import { untrack } from 'svelte';
 import type { DrawingAction, Editor } from '../editor.svelte';
 import { block, type Block, type Id } from '../model';
 import { INKS } from '../marks';
@@ -16,8 +17,8 @@ import { outline, recognize, scratchPasses } from './recognize';
 import { defsKey, isPlot3d, parsePlot, plotGeometry, rangeLine, VIEW, withRanges, zoom3d } from './plot';
 import { followGraphs, type GraphView } from './ongraph';
 import {
-  attachTarget, boundsOf, boxOf, boxShape, centre, cloneShapes, detach, erased, scratched, inkShape, isBox, labelled, lineShape, lookupIn,
-  endOn, lineEnds, moved, nearOutline, scaled, shapeAt, shapesIn, shapesInLasso, simplify, WIDTHS, bounds, endsAt, keepJoined, snapEnd, snapMove,
+  attachTarget, boundsOf, boxOf, boxShape, centre, cloneShapes, detach, erased, scratched, InkList, inkShape, isBox, labelled, lineShape, lookupIn,
+  endOn, lineEnds, moved, movedInk, nearOutline, scaled, shapeAt, shapesIn, shapesInLasso, simplify, WIDTHS, bounds, endsAt, keepJoined, snapEnd, snapMove,
   type Box, type BoxKind, type BoxShape, type End, type EndRef, type LineShape, type Placed, type Pt, type Shape, type Width,
 } from './shapes';
 
@@ -168,20 +169,29 @@ export class Sketcher {
    */
   shapes(t: Target | null = this.on): Shape[] {
     if (!t) return [];
-    if (t.kind === 'block') return this.blockOf(t.id)?.shapes ?? [];
-    const z = this.ed.zoom;
-    return (this.ed.doc.ink ?? []).map((s) => {
-      const o = this.inkAt[s.at] ?? this.offsetOf(s.at);
-      return o ? (moved(s, o.x / z, o.y / z) as Placed) : s;
-    });
+    return t.kind === 'block' ? (this.blockOf(t.id)?.shapes ?? []) : this.free;
   }
+  /** What's drawn on the note, where it is on the page (a shape that hasn't moved or changed is the very same one as before). */
+  private free = $derived.by((): Shape[] => {
+    const z = this.ed.zoom, find = this.finder(), places = new Map<Id, Pt | null>();
+    return (this.ed.doc.ink ?? []).map((s) => {
+      let o: Pt | null | undefined = this.inkAt[s.at] ?? places.get(s.at);
+      if (o === undefined) places.set(s.at, (o = find(s.at)));
+      if (!o) return s;
+      const x = o.x / z, y = o.y / z, was = this.placed.get(s);
+      if (was && was.x === x && was.y === y) return was.s;
+      const m = movedInk(s, x, y);
+      this.placed.set(s, { x, y, s: m });
+      return m;
+    });
+  });
+  private placed = new WeakMap<Placed, { x: number; y: number; s: Shape }>();
 
   /** How far down the page the lowest of what's drawn on the note reaches (at no zoom; 0: nothing drawn). */
-  get inkBottom(): number {
-    if (!this.ed.doc.ink?.length) return 0;
-    const b = boundsOf(this.shapes({ kind: 'free' }));
+  inkBottom = $derived.by(() => {
+    const b = this.ed.doc.ink?.length ? boundsOf(this.free) : null;
     return b ? b.y + b.h : 0;
-  }
+  });
 
   /** The pointer's cursor over what it would take hold of (a handle, a shape to move), or null for the tool's own. */
   cursor = $state<string | null>(null);
@@ -204,27 +214,56 @@ export class Sketcher {
   /**
    * How far down the page a drawing's anchor is: a character of the line it's on (so it goes
    * where that line goes), or a block with no text. Only the height: a drawing keeps its
-   * place across the page, from the text's left edge. (null: not on the page)
+   * place across the page, from the text's left edge. (null: not on the page) One of these is
+   * for anchors looked up at one time: the page's blocks are listed once, and only the block
+   * an anchor is in is searched for it (a long note has a great many characters).
    */
-  private offsetOf(id: Id): Pt | null {
+  private finder(): (id: Id) => Pt | null {
     const page = this.page;
-    const el = page?.querySelector(`.ch[data-nx="${id}"]`) ?? page?.querySelector(`[data-bid="${id}"]`);
-    if (!page || !el) return null;
-    const o = page.getBoundingClientRect(), r = el.getBoundingClientRect();
-    const blk = (el.closest('[data-bid]') as HTMLElement | null)?.dataset.bid;
-    if (blk) this.anchorBlock.set(id, blk);
-    // (in a column: across with it)
-    return { x: this.textLeft() + this.ed.sheets.shiftX(blk), y: Math.round(r.top - o.top) };
+    if (!page) return () => null;
+    let blocks: Map<string, Element> | null = null, home: ((id: Id) => Id | undefined) | null = null, top = 0, left = 0;
+    return (id) => {
+      if (!blocks) {
+        blocks = new Map([...page.children].flatMap((e): [string, Element][] => ((e as HTMLElement).dataset?.bid ? [[(e as HTMLElement).dataset.bid!, e]] : [])));
+        (top = page.getBoundingClientRect().top), (left = this.textLeft());
+      }
+      let el = blocks.get(id) ?? null, blk: Id | undefined = id;
+      if (!el) {
+        // (found already, and still there)
+        const was = this.anchorEls.get(id);
+        blk = was?.isConnected ? this.anchorBlock.get(id) : (home ??= untrack(() => this.homes()))(id);
+        el = was?.isConnected ? was : ((blk && blocks.get(blk)?.querySelector(`.ch[data-nx="${id}"]`)) || null);
+        if (!el || !blk) return null;
+        this.anchorEls.set(id, el);
+      }
+      this.anchorBlock.set(id, blk);
+      // (in a column: across with it)
+      return { x: left + this.ed.sheets.shiftX(blk), y: Math.round(el.getBoundingClientRect().top - top) };
+    };
   }
-  /** The block each anchor was last seen in (for anchors that have gone since). */
+  /** The block each anchor was last seen in (for anchors that have gone since), and its element. */
   private anchorBlock = new Map<Id, Id>();
+  private anchorEls = new Map<Id, Element>();
+
+  /** Which block an anchor is in now: itself, or the one with the character (undefined: it's gone). */
+  private homes(): (id: Id) => Id | undefined {
+    const blocks = this.ed.doc.blocks, byId = new Map(blocks.map((b) => [b.id, b]));
+    return (id) => {
+      if (byId.has(id)) return id;
+      const b = byId.get(this.anchorBlock.get(id) ?? '');
+      if (b && this.ed.itemIds(b).has(id)) return b.id;
+      // (not seen yet, or now in another block: look for it)
+      return blocks.find((x) => this.ed.itemIds(x).has(id))?.id;
+    };
+  }
 
   /** Measure where the blocks with drawings on them are (after each layout). */
   measure() {
     const ink = this.ed.doc.ink;
     if (!ink?.length && !Object.keys(this.inkAt).length) return;
-    const next: Record<Id, Pt> = {};
-    for (const s of ink ?? []) if (!next[s.at]) next[s.at] = this.offsetOf(s.at) ?? this.inkAt[s.at] ?? { x: this.textLeft(), y: 0 };
+    const next: Record<Id, Pt> = {}, find = this.finder();
+    for (const s of ink ?? []) if (!next[s.at]) next[s.at] = find(s.at) ?? this.inkAt[s.at] ?? { x: this.textLeft(), y: 0 };
+    for (const id of this.anchorEls.keys()) if (!next[id]) this.anchorEls.delete(id);
     const old = this.inkAt;
     const same = Object.keys(next).length === Object.keys(old).length && Object.entries(next).every(([k, p]) => old[k] && old[k].x === p.x && old[k].y === p.y);
     if (!same) this.inkAt = next;
@@ -327,7 +366,7 @@ export class Sketcher {
       if (p) out.push(p);
     }
     this.inkAt = at;
-    this.ed.doc.ink = out;
+    this.ed.doc.ink = InkList.keep(out) ?? [];
     this.ed.changed();
   }
 
@@ -1935,25 +1974,22 @@ export class Sketcher {
   tidy(lastIndex: Map<Id, number>) {
     const ink = this.ed.doc.ink;
     if (!ink?.length) return;
-    const blocks = this.ed.doc.blocks;
-    const byId = new Map(blocks.map((b) => [b.id, b]));
-    const here = (at: Id): boolean => {
-      if (byId.has(at)) return true;
-      const b = byId.get(this.anchorBlock.get(at) ?? '');
-      if (b && this.ed.itemIds(b).has(at)) return true;
-      // (not seen yet, or now in another block: look for it)
-      const found = blocks.find((x) => this.ed.itemIds(x).has(at));
-      if (found) this.anchorBlock.set(at, found.id);
-      return !!found;
-    };
-    if (ink.every((s) => here(s.at))) return;
-    this.ed.doc.ink = ink.map((s) => {
-      if (here(s.at)) return s;
-      const was = this.anchorBlock.get(s.at);
-      if (was && byId.has(was)) return { ...s, at: was };
-      const i = Math.min(blocks.length - 1, Math.max(0, (lastIndex.get(was ?? s.at) ?? 1) - 1));
-      return { ...s, at: blocks[i].id };
-    });
+    const blocks = this.ed.doc.blocks, home = this.homes(), gone = new Set<Id>();
+    for (const at of new Set(ink.map((s) => s.at))) {
+      const b = home(at);
+      if (!b) gone.add(at);
+      else if (b !== at) this.anchorBlock.set(at, b);
+    }
+    if (!gone.size) return;
+    this.ed.doc.ink = InkList.keep(
+      ink.map((s) => {
+        if (!gone.has(s.at)) return s;
+        const was = this.anchorBlock.get(s.at);
+        if (was && blocks.some((b) => b.id === was)) return { ...s, at: was };
+        const i = Math.min(blocks.length - 1, Math.max(0, (lastIndex.get(was ?? s.at) ?? 1) - 1));
+        return { ...s, at: blocks[i].id };
+      }),
+    );
   }
 }
 

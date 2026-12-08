@@ -58,7 +58,7 @@ import { NoteImages } from './editor/images.svelte';
 import { ScreenReader } from './editor/reader.svelte';
 import { Citations } from './editor/cites.svelte';
 import { Sheets } from './editor/sheets.svelte';
-import { isBox, labelled, strokePx, WIDTHS, type Shape } from './sketch/shapes';
+import { InkList, isBox, labelled, strokePx, WIDTHS, type Placed, type Shape } from './sketch/shapes';
 import { ringOf, RING_ITEMS, type RingContext, type RingId } from './sketch/ring';
 import type { IconName } from './icons';
 import { rememberRecent } from './recent';
@@ -240,7 +240,7 @@ export class Editor {
   /** The note: this editor's own, or shared with a duplicate (see NoteDoc). What follows reads it. */
   note = $state.raw(new NoteDoc());
   get doc(): Doc { return this.note.doc; }
-  set doc(v: Doc) { this.note.doc = v; }
+  set doc(v: Doc) { this.note.doc = v.ink ? { ...v, ink: InkList.keep(v.ink) } : v; }
   get file(): NoteFile { return this.note.file; }
   set file(v: NoteFile) { this.note.file = v; }
   get shownName(): string { return this.note.shownName; }
@@ -772,7 +772,7 @@ export class Editor {
       blocks: this.doc.blocks.map((b) => this.snapBlock(b)),
       arrows: plainCopy(this.doc.arrows),
       marks: plainCopy(this.doc.marks),
-      ...(this.doc.ink?.length ? { ink: plainCopy(this.doc.ink) } : {}),
+      ...(this.doc.ink?.length ? { ink: this.doc.ink } : {}),
       ...settingsOf(this.doc.settings),
       ...(this.doc.kind ? { kind: this.doc.kind } : {}),
     };
@@ -828,6 +828,9 @@ export class Editor {
     return { words, maths, drawings: this.doc.arrows.length + this.doc.marks.length };
   }
 
+  /** What's drawn on the note, as JSON (the same list is the same drawings: see InkList). */
+  private inkJSON: { ink: Placed[]; json: string } | undefined;
+
   /** The document as JSON (the in-memory form), built from cached per-block JSON. */
   docJSON(d: Doc): string {
     const parts = d.blocks.map((b) => {
@@ -836,7 +839,8 @@ export class Editor {
       return j;
     });
     // (placed from the text's edge: see rawInk)
-    const ink = d.ink?.length ? `,"ink":${JSON.stringify(d.ink)},"inkFrom":"text"` : '';
+    if (d.ink !== this.inkJSON?.ink) this.inkJSON = d.ink && { ink: d.ink, json: JSON.stringify(d.ink) };
+    const ink = d.ink?.length ? `,"ink":${this.inkJSON!.json},"inkFrom":"text"` : '';
     const settings = d.settings ? `,"settings":${JSON.stringify(d.settings)}` : '';
     const kind = d.kind ? `,"kind":${JSON.stringify(d.kind)}` : '';
     return `{"blocks":[${parts.join(',')}],"arrows":${JSON.stringify(d.arrows)},"marks":${JSON.stringify(d.marks)}${ink}${settings}${kind}}`;
@@ -1086,7 +1090,7 @@ export class Editor {
     this.doc.blocks = s.doc.blocks.map((sb) => live.get(sb) ?? (structuredClone(sb) as Block));
     this.doc.arrows = structuredClone(s.doc.arrows);
     this.doc.marks = structuredClone(s.doc.marks);
-    this.doc.ink = s.doc.ink ? structuredClone(s.doc.ink) : undefined;
+    this.doc.ink = s.doc.ink;
     this.doc.settings = s.doc.settings ? { ...s.doc.settings } : undefined;
     this.doc.blocks.forEach((blk, i) => this.blockSnaps.set(blk, s.doc.blocks[i]));
     this.b = Math.min(s.b, this.doc.blocks.length - 1);
