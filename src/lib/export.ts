@@ -5,13 +5,14 @@
 // between places (arrows, circles, notes) wraps its targets in
 // \tikzmarknode{...}{...} and is drawn in a tikz overlay after the paragraph.
 
-import { BOX_NAME, NUMBERED_BOX, OWN_COUNT, isRefItem, itemAt, type Arrow, type Block, type Align, type Box, type BoxKind, type Doc, type Id, type Item, type ListMarker, type Mark, type MRow, type MSym } from './model';
+import { BOX_NAME, NUMBERED_BOX, OWN_COUNT, isFigure, isRefItem, itemAt, type Arrow, type Block, type Align, type Box, type BoxKind, type Doc, type Id, type Item, type ListMarker, type Mark, type MRow, type MSym } from './model';
 import { OBJ, itemsText, citationNumbers, contentsBlock, pageBreakBlock, parseInline, ruleBlock, type Cite, type Link, type Ref } from './markdown';
 import { cellSpans, findTables } from './tables';
 import { GIVEN, givenNumber, numberingOf, unnumbered, type Numbering } from './numbering';
 import { toLatex, toLatexWrapped, type Wraps } from './math/latex';
 import { CMDS } from './math/defs';
 import { noteRuns, noteTex } from './labels';
+import { lineIds, sideBrace } from './marks';
 import { diagramTikz } from './sketch/tikz';
 import { definitions } from './math/definitions';
 import { DEFAULT_CONFIG, forNote, titleDetailsOf, type Config, type Paper } from './config';
@@ -169,12 +170,13 @@ function markWrap(m: Mark, math: boolean): [string, string] | null {
     case 'highlight': return math ? [`\\colorbox{${hl}}{$`, '$}'] : [`\\colorbox{${hl}}{`, '}'];
     case 'strike': return math ? ['\\cancel{', '}'] : ['\\sout{', '}'];
     case 'brace': return math ? ['\\underbrace{', `}_{\\text{${note}}}`] : ['$\\underbrace{\\text{', `}}_{\\text{${note}}}$`];
-    case 'circle': return null; // drawn in the overlay
+    case 'circle': case 'leftbrace': case 'rightbrace': return null; // drawn in the overlay
   }
 }
 
 const PKG = {
   tikz: '\\usepackage{tikz} \\usetikzlibrary{tikzmark,fit,shapes.geometric}',
+  braces: '\\usetikzlibrary{decorations.pathreplacing}',
   cancel: '\\usepackage{cancel}',
   ulem: '\\usepackage[normalem]{ulem}',
   xcolor: '\\usepackage{xcolor}',
@@ -230,8 +232,10 @@ export function docToLatex(doc: Doc, num: Numbering = numberingOf(doc.settings),
   const overlays = new Map<number, string[]>(); // block -> tikz commands drawn after it
   let seq = 0;
 
+  // (code is put down as it is, and footnotes and sources go elsewhere: nothing can be drawn round them)
+  const drawable = (b: number) => doc.blocks[b].kind !== 'code' && doc.blocks[b].kind !== 'fence' && !/^\[[\^@][^\]]+\]:/.test(itemsText(doc.blocks[b].items));
   const accept = (sp: Span | null): sp is Span => {
-    if (!sp || !fits(taken, sp)) return false;
+    if (!sp || !drawable(sp.b) || !fits(taken, sp)) return false;
     taken.push(sp);
     return true;
   };
@@ -251,7 +255,71 @@ export function docToLatex(doc: Doc, num: Numbering = numberingOf(doc.settings),
     overlays.get(b)!.push(cmd);
   };
 
+  /**
+   * A brace beside its lines, drawn from a node round each. (A node's text can't wrap, so a
+   * line too long for the page is left out: the brace would cost the line its wrapping.)
+   */
+  const braceBeside = (m: Mark): boolean => {
+    const lines = new Map<number, Id[]>();
+    const whole = m.at.some((id) => ix.blocks.has(id)) ? null : locate(doc, ix, m.at);
+    if (!whole)
+      for (const id of m.at) {
+        // (a line's own id goes with what's on it; one whose text is gone, with nothing)
+        const b = ix.items.get(id)?.b ?? ix.nodes.get(id)?.b ?? ix.blocks.get(id);
+        if (b === undefined) continue;
+        if (isFigure(doc.blocks[b].kind)) return false;
+        lines.set(b, [...(lines.get(b) ?? []), ...(ix.blocks.has(id) ? lineIds(doc.blocks[b]).slice(1) : [id])]);
+      }
+    // (and the lines put in between them since)
+    const bs = [...lines.keys()].sort((a, b) => a - b);
+    for (let b = (bs[0] ?? 0) + 1; b < (bs.at(-1) ?? 0); b++) {
+      if (isFigure(doc.blocks[b].kind)) return false;
+      if (!lines.has(b)) lines.set(b, lineIds(doc.blocks[b]).slice(1));
+    }
+    const left = m.kind === 'leftbrace', side = left ? 'west' : 'east';
+    // (each taken to the end of its line on the brace's side, so the brace isn't over the rest)
+    const toEdge = (sp: Span): Span => {
+      const at = sp.math && ix.items.get(sp.key.split('.')[0]);
+      if (at && at.it.t === 'm' && at.it.display) {
+        const root = at.it.root, top = sp.key === at.it.id;
+        const s = left || !top ? 0 : sp.s, e = left && top ? sp.e : root.length - 1;
+        return { key: at.it.id, s, e, b: sp.b, math: { first: root[s].id, last: root[e].id } };
+      }
+      const blk = doc.blocks[sp.b], s = at ? at.o : sp.s, e = at ? at.o : sp.e;
+      // (a heading's #s are at its start: not in it)
+      return { key: `p${sp.b}`, b: sp.b, s: left && ['p', 'li', 'ol'].includes(blk.kind) ? 0 : s, e: left ? e : blk.items.length - 1 };
+    };
+    const sps = (whole ? [whole] : [...lines.values()].filter((ids) => ids.length).map((ids) => locate(doc, ix, [...new Set(ids)]))).map((sp) => sp && toEdge(sp));
+    const ok = sps.every((sp): sp is Span => {
+      if (!sp || !drawable(sp.b) || doc.blocks[sp.b].kind === 'tr' || !fits(taken, sp)) return false;
+      return !!sp.math || doc.blocks[sp.b].items.slice(sp.s, sp.e + 1).reduce((n, it) => n + (it.t === 'm' ? toLatex(it.root).length / 2 : 1), 0) <= 60;
+    });
+    if (!ok || !sps.length) return false;
+    taken.push(...(sps as Span[]));
+    // (on the left of list items: past their bullets)
+    const out = left && sps.some((sp) => ['li', 'ol'].includes(doc.blocks[sp!.b].kind)) ? '[xshift=-1.6em]' : '';
+    const name = `nxb${braces++}`;
+    // (on the left of a theorem: past its name, from a point at the left margin. A box in a
+    // paragraph's \vadjust is there, in a column too)
+    const head = left && sps.some((sp) => { const bx = doc.blocks[sp!.b].box; return bx && bx.k !== 'quote' && doc.blocks[sp!.b - 1]?.box?.id !== bx.id; });
+    const ends = ['south', 'north'].map((y) => (head ? `([xshift=-2pt]${name}m |- ${name}.${y} west)` : `(${out}${name}.${y} ${side})`));
+    const note = m.label ? ` node[midway, ${left ? 'left' : 'right'}=5pt, font=\\scriptsize${m.label.length > 40 ? `, text width=4cm, align=${left ? 'right' : 'left'}` : ''}] {${escText(m.label)}}` : '';
+    need.add('tikz').add('braces');
+    const end = Math.max(...sps.map((sp) => sp!.b));
+    if (head) margins.set(end, [...(margins.get(end) ?? []), `${name}m`]);
+    overlay(end,
+      `\\node[inner sep=2pt, fit=${sps.map((sp) => `(${nodeName(sp!)})`).join('')}] (${name}) {}; \\draw[decorate, decoration={brace, amplitude=4pt}${m.dash ? ', dashed' : ''}${tikzColor(m.color)}] ${(left ? ends : ends.reverse()).join(' -- ')}${note};`);
+    if (m.color) need.add('xcolor');
+    return true;
+  };
+  let braces = 0;
+  const margins = new Map<number, string[]>(); // block -> points at the left margin, made in it
+
   for (const m of doc.marks) {
+    if (sideBrace(m.kind)) {
+      if (!braceBeside(m)) skipped++;
+      continue;
+    }
     const sp = locate(doc, ix, m.at);
     if (!accept(sp)) { skipped++; continue; }
     const w = markWrap(m, !!sp.math);
@@ -383,8 +451,16 @@ export function docToLatex(doc: Doc, num: Numbering = numberingOf(doc.settings),
   const OPEN = (st: string) => [...st].map((c) => OPENS[c]).join('');
   const CLOSE = (st: string) => '}'.repeat(st.length);
   // (`base`: where `items` start in their block, for a cell of a table row)
+  // (a footnote in a box that can't break over lines would lose its text: it's put after the box)
+  const boxed = wraps.filter((w) => !w.sp.math && /^\\(tikzmarknode|colorbox|fbox)/.test(w.open));
   const inline = (items: Item[], b: number, base = 0) => {
     let out = '', cur = '';
+    const held: string[] = [];
+    const letGo = (o: number) => {
+      if (!held.length || boxed.some((w) => w.sp.b === b && w.sp.s <= o && o < w.sp.e)) return;
+      held.forEach((t, i) => (out += `\\footnotetext${i < held.length - 1 ? `[\\numexpr\\value{footnote}-${held.length - 1 - i}\\relax]` : ''}{${t}}`));
+      held.length = 0;
+    };
     const ls = links(b);
     items.forEach((it, i) => {
       const o = base + i;
@@ -392,13 +468,15 @@ export function docToLatex(doc: Doc, num: Numbering = numberingOf(doc.settings),
       const lopen = link && o === link.start ? (link.note ? '' : !link.open ? '\\url{' : `\\href{${[...link.to].map(urlChar).join('')}}{`) : '';
       const lclose = link && o === link.end - 1 && !link.note ? '}' : '';
       if (lopen || lclose) need.add('hyperref');
-      const pre = opens(before.get(`${b}:${o}`)) + lopen, post = lclose + closes(after.get(`${b}:${o}`));
+      const pre = opens(before.get(`${b}:${o}`)) + lopen;
+      let post = lclose + closes(after.get(`${b}:${o}`));
       // a reference: \eqref{…} to a formula, Theorem~\ref{…} to a box
       if (isRefItem(it)) {
         const r = it.root[0] as MSym;
         refs = true;
         if (cur) (out += CLOSE(cur)), (cur = '');
         out += pre + (/^\(/.test(r.v) ? `\\eqref{${labelOf(r.ref!)}}` : `${r.v.replace(/\s*\d[\d.]*[a-z]?$/, '')}~\\ref{${labelOf(r.ref!)}}`) + post;
+        letGo(o);
         return;
       }
       // a footnote or a citation: \footnote{…} or \cite{…} where it starts, nothing for the rest of it
@@ -407,7 +485,13 @@ export function docToLatex(doc: Doc, num: Numbering = numberingOf(doc.settings),
         if (o > fr.start) return;
         if (cur) (out += CLOSE(cur)), (cur = '');
         const w = written.get(`${fr.kind}:${fr.key}`);
-        out += pre + (fr.kind === 'cite' ? citeTex(fr.cites) : `\\footnote{${w ? inline(doc.blocks[w.b].items.slice(w.from), w.b, w.from).trim() : ''}}`) + post;
+        // (what ends at any of its characters ends after it)
+        for (let k = o + 1; k < fr.end; k++) post += closes(after.get(`${b}:${k}`));
+        const text = fr.kind === 'cite' || !w ? '' : inline(doc.blocks[w.b].items.slice(w.from), w.b, w.from).trim();
+        const hold = fr.kind !== 'cite' && boxed.some((x) => x.sp.b === b && x.sp.s <= o && o <= x.sp.e);
+        if (hold) held.push(text);
+        out += pre + (fr.kind === 'cite' ? citeTex(fr.cites) : hold ? '\\footnotemark{}' : `\\footnote{${text}}`) + post;
+        letGo(fr.end - 1);
         return;
       }
       const st = styleOf(it);
@@ -427,8 +511,9 @@ export function docToLatex(doc: Doc, num: Numbering = numberingOf(doc.settings),
           : it.display && it.num
             ? `\n\\begin{equation} ${toLatexWrapped(it.root, mathWraps)} \\label{${labelOf(it.id)}} \\end{equation}\n`
             : it.display ? `\n\\[ ${toLatexWrapped(it.root, mathWraps)} \\]\n` : `$${toLatexWrapped(it.root, mathWraps)}$`;
-      if (post) (out += CLOSE(cur)), (cur = ''), (out += post);
+      if (post) (out += CLOSE(cur)), (cur = ''), (out += post), letGo(o);
     });
+    letGo(Infinity);
     return out + CLOSE(cur);
   };
 
@@ -578,6 +663,7 @@ export function docToLatex(doc: Doc, num: Numbering = numberingOf(doc.settings),
     else if (blk.align && ALIGN_ENV[blk.align]) out.push(`\\begin{${ALIGN_ENV[blk.align]}}`, body, `\\end{${ALIGN_ENV[blk.align]}}` + (overlays.has(b) ? '' : '\n'));
     else out.push(body + (overlays.has(b) ? '' : '\n'));
     const ov = overlays.get(b);
+    for (const at of margins.get(b) ?? []) out.push(`\\vadjust{\\hbox{\\tikz[remember picture, overlay] \\coordinate (${at});}}%`);
     if (ov) out.push('\\begin{tikzpicture}[remember picture, overlay]', ...ov.map((c) => '  ' + c), '\\end{tikzpicture}' + (blk.kind === 'p' ? '\n' : ''));
     if (blk.after) out.push(`\\vspace{${blk.after}\\baselineskip}\n`);
   };

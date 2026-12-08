@@ -130,7 +130,7 @@
   .line.dash {
     stroke-dasharray: 5 4;
   }
-  .brace .line {
+  :is(.brace, .leftbrace, .rightbrace) .line {
     stroke-width: 1.3;
   }
   .strike .line {

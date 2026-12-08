@@ -36,7 +36,9 @@ export class Finder {
     const notes: FindMatch[] = [];
     for (const d of [...this.ed.doc.marks, ...this.ed.doc.arrows]) {
       if (!d.label.toLowerCase().includes(q)) continue;
-      const first = 'at' in d ? d.at[0] : d.from[0];
+      // (the first of it that's still there)
+      const ids = 'at' in d ? d.at : d.from;
+      const first = this.ed.withFrame(() => ids.find((id) => this.ed.blockOf(id) >= 0));
       const pos = first ? this.ed.mouse.findItem(first) : null;
       const b = pos?.b ?? (first ? this.ed.withFrame(() => this.ed.blockOf(first)) : -1);
       if (b >= 0) notes.push({ b, s: pos?.o ?? 0, e: (pos?.o ?? 0) + 1, note: d.id });

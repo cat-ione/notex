@@ -649,7 +649,7 @@
 <!-- What comes before a block's text: an image, a box to tick, a box's name, a heading's fold. -->
 {#snippet blockHead(blk: Block, b: number)}{#if blk.kind === 'li' && blk.check !== undefined && itemAt(ed.doc.blocks, b) === b}<span class="tick" class:on={blk.check} data-tick={b} role="checkbox" aria-checked={blk.check} tabindex="-1" onmousedown={(e) => tick(e, b)}></span>{/if}{#if level(blk) && (blk.fold || ed.sections.sectionEnd(b) > b + 1)}<span class="foldbtn" class:folded={blk.fold} data-fold={b} role="button" tabindex="-1" data-tip={blk.fold ? 'unfold' : 'fold'} data-tip-key="ctrl+." onmousedown={(e) => fold(e, b)}></span>{/if}{#if blk.box && blk.box.k !== 'quote' && ed.boxStarts(b)}<span class="boxhead">{ed.labels.get(blk.box.id) ?? BOX_NAME[blk.box.k]}.</span>{/if}{#if blk.kind === 'img'}<div class="figure">
       <!-- (an image's id is on the picture: drawings on it are on the picture, not its caption) -->
-      <img src={blk.src} alt="" draggable="false" data-nx={blk.id} style:width={blk.w ? `calc(${blk.w}px * var(--zoom, 1))` : undefined} />
+      <img src={blk.src} alt="" draggable="false" data-nx={blk.id} onload={() => blk.float && ed.pageLayout.relayoutAll()} style:width={blk.w ? `calc(${blk.w}px * var(--zoom, 1))` : undefined} />
       <!-- svelte-ignore a11y_no_static_element_interactions -->
       <span class="grip" onmousedown={(e) => resizeImage(e, b)} data-tip="drag to resize" data-tip-key="alt+← →"></span>
     </div>{:else if blk.kind === 'diagram'}{@const on = ed.sketch.isOn(blk.id)}<div class="figure diagram" class:on data-diagram={blk.id}>
@@ -2121,8 +2121,9 @@
   /* laid out for paper (Editor.beginPrint): the page alone, nothing of the editing */
   :global(html.nx-print) .page {
     padding: 0;
-    /* (at the paper's left margin, as the text is on screen: not centred, when narrower than the paper) */
-    margin: 0;
+    /* (at the paper's left margin, as the text is on screen: not centred, when narrower than the paper;
+       in from it by what braces in the margin need: see Paper.beginPrint) */
+    margin: 0 calc(-1 * var(--bleed, 0px)) 0 var(--bleed, 0px) !important;
     display: flow-root;
   }
   :global(html.nx-print) .block {

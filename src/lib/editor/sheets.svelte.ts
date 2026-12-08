@@ -220,7 +220,7 @@ export class Sheets {
     this.count = count;
     this.breaks = breaks;
     // (laid out again once drawn: a few times at most, should it not settle)
-    if (++this.passes < 6 && !this.ed.paper.printing) tick().then(() => this.ed.pageLayout.layout());
+    if (++this.passes < 6 && !this.ed.paper.printing) this.ed.pageLayout.again();
     return true;
   }
 

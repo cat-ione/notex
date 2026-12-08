@@ -102,6 +102,8 @@ export class Palette {
     const ranked = find(cmds.map((c) => c.name), words).filter((n) => !maths.length || matchesWell(n, q, words(n)));
     // (a short name typed whole: that command first, as an exact name would be)
     const shorts = q ? cmds.filter((c) => c.short?.includes(q.toLowerCase())).map((c) => c.name) : [];
+    // (\left and \right are alignment's as far as they're typed, not the braces')
+    if (q.length > 2) shorts.push(...cmds.filter((c) => c.early?.startsWith(q.toLowerCase()) && !shorts.includes(c.name)).map((c) => c.name));
     const found = [...shorts, ...ranked.filter((n) => !shorts.includes(n))];
     const listed = !near
       ? found
@@ -651,8 +653,8 @@ export class Palette {
       ...(this.ed.tables.tableRow() ? TABLE_ACTIONS.map(([what, name, desc]) => ({ name, desc, run: () => this.ed.tables.tableCommand(what), tags: 'table' })) : []),
       // (a paragraph's alignment, or an image's or a table's place across the page)
       ...(this.ed.tables.tableRow()
-        ? ([['left', 'tableleft', 'put this table at the left'], ['center', 'tablecenter', 'put this table in the middle of the page'], ['right', 'tableright', 'put this table at the right']] as const).map(([a, name, desc]): PaletteEntry => ({ name, desc, run: () => this.ed.formatting.placeTable(a), keep: true, tags: 'table align place format' }))
-        : ([['left', 'flushleft', 'align the paragraph left (an image: at the left)'], ['center', 'center', 'centre the paragraph (an image: in the middle)'], ['right', 'flushright', 'align the paragraph right (an image: at the right)'], ['justify', 'justify', 'justify the paragraph, both edges straight']] as const).map(([a, name, desc]): PaletteEntry => ({ name, desc, run: () => this.ed.formatting.align(a), keep: true, tags: 'align alignment paragraph format centre' }))),
+        ? ([['left', 'tableleft', 'put this table at the left'], ['center', 'tablecenter', 'put this table in the middle of the page'], ['right', 'tableright', 'put this table at the right']] as const).map(([a, name, desc]): PaletteEntry => ({ name, desc, run: () => this.ed.formatting.placeTable(a), keep: true, early: a === 'center' ? undefined : a, tags: 'table align place format' }))
+        : ([['left', 'flushleft', 'align the paragraph left (an image: at the left)'], ['center', 'center', 'centre the paragraph (an image: in the middle)'], ['right', 'flushright', 'align the paragraph right (an image: at the right)'], ['justify', 'justify', 'justify the paragraph, both edges straight']] as const).map(([a, name, desc]): PaletteEntry => ({ name, desc, run: () => this.ed.formatting.align(a), keep: true, early: a === 'left' || a === 'right' ? a : undefined, tags: 'align alignment paragraph format centre' }))),
       { name: 'image', desc: 'insert an image (or paste / drop one)', run: () => void this.ed.clipboard.chooseImages() },
       { name: 'imagelink', desc: 'insert an image from its address on the web (or type ![caption](address))', run: () => this.ed.images.askLink(), tags: 'image picture url web link' },
       { name: 'inlineimage', desc: 'put an image in the line of text, the height of the text', run: () => void this.ed.images.chooseInline(), tags: 'image picture icon inline' },

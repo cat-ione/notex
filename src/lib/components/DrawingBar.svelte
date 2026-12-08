@@ -2,7 +2,7 @@
   import { fly } from 'svelte/transition';
   import { cubicOut } from 'svelte/easing';
   import { innerWidth } from 'svelte/reactivity/window';
-  import type { Editor } from '$lib/editor.svelte';
+  import { MARK_NAME, type Editor } from '$lib/editor.svelte';
   import { INKS, MARK_KINDS, inkVar } from '$lib/marks';
 
   // A small toolbar over the selected drawing: one click for what its menu (and its keys)
@@ -43,6 +43,8 @@
     {:else if k === 'underline'}<text x="8" y="10" text-anchor="middle">a</text><line x1="2.5" y1="13" x2="13.5" y2="13" />
     {:else if k === 'highlight'}<rect class="fill" x="2" y="4" width="12" height="8" rx="1" /><text x="8" y="10.5" text-anchor="middle">a</text>
     {:else if k === 'brace'}<path d="M2,5 Q2,8 5,8 H6.5 Q8,8 8,11 Q8,8 9.5,8 H11 Q14,8 14,5" />
+    {:else if k === 'leftbrace'}<path d="M11,2 Q8,2 8,5 V6.5 Q8,8 5,8 Q8,8 8,9.5 V11 Q8,14 11,14" />
+    {:else if k === 'rightbrace'}<path d="M5,2 Q8,2 8,5 V6.5 Q8,8 11,8 Q8,8 8,9.5 V11 Q8,14 5,14" />
     {:else}<text x="8" y="11" text-anchor="middle">a</text><line x1="2.5" y1="8.5" x2="13.5" y2="8.5" />{/if}
   </svg>
 {/snippet}
@@ -63,7 +65,7 @@
     {#if mark}
       <div class="group">
         {#each MARK_KINDS as k (k)}
-          <button class:on={mark.kind === k} aria-pressed={mark.kind === k} data-tip={k} aria-label={k} data-tip-key="t / shift+t" data-tip-more="or scroll over it" onclick={() => ed.mouse.setMarkKind(id, k)}>{@render kindIcon(k)}</button>
+          <button class:on={mark.kind === k} aria-pressed={mark.kind === k} data-tip={MARK_NAME[k]} aria-label={MARK_NAME[k]} data-tip-key="t / shift+t" data-tip-more="or scroll over it" onclick={() => ed.mouse.setMarkKind(id, k)}>{@render kindIcon(k)}</button>
         {/each}
       </div>
     {:else if arrow}

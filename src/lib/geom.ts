@@ -14,7 +14,7 @@ export const union = (rs: Rect[]): Rect | null => {
 };
 
 export const fromDOM = (r: DOMRect): Rect => ({ x: r.left, y: r.top, w: r.width, h: r.height });
-const INK = 'svg, .frac-line, .rule, .overline-line, .underline-line, .hline';
+const INK = 'svg, img, .frac-line, .rule, .overline-line, .underline-line, .hline';
 
 /**
  * One Range for all measuring. The browser keeps every live Range up to date on

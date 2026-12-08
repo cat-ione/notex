@@ -4,9 +4,11 @@
 // stroke animation as arrows.
 
 import { union, type Rect } from './geom';
-import type { MarkKind } from './model';
+import { isFigure, type Block, type Id, type Item, type MarkKind } from './model';
 
-export const MARK_KINDS: MarkKind[] = ['box', 'circle', 'underline', 'highlight', 'brace', 'strike'];
+export const MARK_KINDS: MarkKind[] = ['box', 'circle', 'underline', 'highlight', 'brace', 'leftbrace', 'rightbrace', 'strike'];
+/** Braces standing beside what they cover (often several lines), their note at the tip. */
+export const sideBrace = (kind: MarkKind) => kind === 'leftbrace' || kind === 'rightbrace';
 
 export type MarkGeo = {
   d: string;
@@ -17,6 +19,9 @@ export type MarkGeo = {
   outline?: { r: Rect; round: boolean };
   /** Extent of the drawn ink (without the label). */
   bounds: Rect;
+  /** A brace beside its lines: the pieces it's in (`bounds`: the one with the note), and the items whose lines make room for the note. */
+  parts?: Rect[];
+  room?: { first: string; last: string };
   /** A line from the shape to its note, when the note had to move away (set by layout). */
   leader?: string;
 };
@@ -39,6 +44,8 @@ function shape(kind: MarkKind, r: Rect): MarkGeo {
   const bounds =
     g.outline?.r ??
     (kind === 'underline' ? { x: r.x, y: r.y + r.h + 1, w: r.w, h: 2 }
+      : kind === 'rightbrace' ? { x: r.x + r.w + SIDE_GAP, y: r.y, w: sideDepth(r.h), h: r.h }
+      : kind === 'leftbrace' ? { x: r.x - SIDE_GAP - sideDepth(r.h), y: r.y, w: sideDepth(r.h), h: r.h }
       : kind === 'brace' ? { x: r.x, y: r.y + r.h + 3, w: r.w, h: Math.min(8, Math.max(5, r.w / 10)) }
       : r);
   return { ...g, bounds };
@@ -92,13 +99,111 @@ function path(kind: MarkKind, r: Rect): Omit<MarkGeo, 'bounds'> {
         label: { ...below, y: y + d + 13 },
       };
     }
+    case 'leftbrace':
+    case 'rightbrace': {
+      // The same brace upright, its tip pointing away from the target.
+      const s = kind === 'leftbrace' ? -1 : 1, d = sideDepth(r.h), c = Math.min(d, r.h / 4);
+      const x = (s < 0 ? r.x : r.x + r.w) + s * SIDE_GAP, mx = x + (s * d) / 2, tip = x + s * d, y0 = r.y, y1 = r.y + r.h;
+      return {
+        d: `M${f(x)},${f(y0)} Q${f(mx)},${f(y0)} ${f(mx)},${f(y0 + c)} V${f(cy - c)} Q${f(mx)},${f(cy)} ${f(tip)},${f(cy)} Q${f(mx)},${f(cy)} ${f(mx)},${f(cy + c)} V${f(y1 - c)} Q${f(mx)},${f(y1)} ${f(x)},${f(y1)}`,
+        filled: false,
+        // (where a note starts being typed; layout puts it beside the tip by its width)
+        label: { x: tip + s * 8, y: cy + 5, below: true },
+      };
+    }
   }
+}
+
+/** Between the target and a brace beside it, and how far the brace reaches out. */
+const SIDE_GAP = 4;
+const sideDepth = (h: number) => Math.min(10, Math.max(6, h / 10));
+/** Notes beside a brace wrap at this width, and go under it when there's less room than the other. */
+const SIDE_NOTE = 200, SIDE_ROOM = 64;
+
+/**
+ * Where a brace beside `t` goes: right next to it, or past whatever else is on its lines
+ * (the rest of a sentence, a longer line). `r` is the target stretched out to there, to draw
+ * the brace for. Its note (`size`: how big it is, wrapped) sits at the tip, or under the
+ * brace's end when there's no room between the tip and the edge (`lo`, `hi`). There it keeps
+ * off what's `drawn` only: the text under it moves to make room for it, and a note moving for
+ * the text too would chase it down the page.
+ */
+export function besideBrace(
+  kind: MarkKind, t: Rect,
+  o: { obstacles: Rect[]; drawn?: Rect[]; lo: number; hi: number; size?: (maxW: number) => { w: number; h: number } },
+): { r: Rect; note?: { box: Rect; maxW?: number } } {
+  // worked out as a right brace; a left one is its mirror image
+  const left = kind === 'leftbrace';
+  const flip = (q: Rect): Rect => (left ? { ...q, x: -q.x - q.w } : q);
+  const T = flip(t), drawn = (o.drawn ?? []).map(flip), all = [...o.obstacles.map(flip), ...drawn], limit = left ? -o.lo : o.hi, start = left ? -o.hi : o.lo;
+  const lines = all.filter((q) => q.y < t.y + t.h - 2 && q.y + q.h > t.y + 2).sort((a, b) => a.x - b.x);
+  const reach = SIDE_GAP + sideDepth(t.h);
+  const clear = (x: number) => {
+    for (const q of lines) if (q.x < x + reach + 2 && q.x + q.w > x + 0.5) x = q.x + q.w;
+    return x;
+  };
+  const hits = (b: Rect, qs = all) => qs.filter((q) => q.x < b.x + b.w && b.x < q.x + q.w && q.y < b.y + b.h - 1 && b.y + 1 < q.y + q.h);
+  const at = (x: number): Rect => flip({ ...T, w: x - T.x });
+  const near = clear(T.x + T.w);
+  if (!o.size) return { r: at(near) };
+  const one = o.size(Infinity).w;
+  const wrapped = (w: number, maxW: number) => (one > maxW ? Math.ceil(w) + 1 : undefined);
+  // (each try goes past something in the way, so there are no more tries than obstacles)
+  for (let x = near, k = 0; k <= all.length; k++) {
+    const nx = x + reach + 3, room = limit - nx, maxW = Math.min(SIDE_NOTE, room);
+    if (room < Math.min(one, SIDE_ROOM)) break;
+    const s = o.size(maxW);
+    if (s.w > room) break; // (a word too long for it)
+    const box = { x: nx, y: t.y + t.h / 2 - s.h / 2, w: s.w, h: s.h };
+    const hit = hits(box);
+    if (!hit.length) return { r: at(x), note: { box: flip(box), maxW: wrapped(s.w, maxW) } };
+    x = clear(Math.max(x, ...hit.map((q) => q.x + q.w)));
+  }
+  const maxW = Math.min(SIDE_NOTE, Math.max(SIDE_ROOM, limit - start)), s = o.size(maxW);
+  const box = { x: Math.min(near + reach, limit) - s.w, y: t.y + t.h + 4, w: s.w, h: s.h };
+  for (let k = 0, hit = hits(box, drawn); hit.length && k <= drawn.length; k++, hit = hits(box, drawn)) box.y = Math.max(...hit.map((q) => q.y + q.h)) + 2;
+  return { r: at(near), note: { box: flip(box), maxW: wrapped(s.w, maxW) } };
 }
 
 /** Colours a drawing can take; '' is the theme's arrow colour. */
 export const INKS = ['', 'red', 'green', 'blue', 'purple'] as const;
 export type Ink = (typeof INKS)[number];
 export const inkVar = (c: string | undefined) => (c ? `var(--ink-${c})` : 'var(--arrow)');
+
+/**
+ * A whole line as a brace beside it keeps it: its block, so what's typed on it is braced too,
+ * and the first and last things on it, so the brace goes where they go when the line is split
+ * or joined to another. (A blank line: nothing.)
+ */
+export function lineIds(blk: Block): Id[] {
+  if (isFigure(blk.kind)) return [blk.id];
+  const on = (i: Item) => !(i.t === 'c' && (i.cell || /\s/.test(i.ch)));
+  const first = blk.items.find(on), last = blk.items.findLast(on);
+  return !first || !last ? [] : first === last ? [blk.id, first.id] : [blk.id, first.id, last.id];
+}
+
+/**
+ * What a brace beside text is on, brought up to date with the lines as they are now (before
+ * each edit): the ends of each whole line, the other half of a line that was split, and a line
+ * on its own again after it was joined to another. `idsIn`: every id in a block.
+ */
+export function followLines(at: Id[], blocks: Block[], idsIn: (b: Block) => Set<Id>): Id[] {
+  const has = new Set(at);
+  const lines = blocks.map((blk) => lineIds(blk));
+  const whole = lines.map((l, b) => l.length > 0 && (has.has(blocks[b].id) || (l.length > 1 && has.has(l[1]) && has.has(l[l.length - 1]))));
+  if (!whole.includes(true)) return at;
+  lines.forEach((l, b) => l.length > 1 && !whole[b] && whole[b - 1] && has.has(l[l.length - 1]) && (whole[b] = true));
+  for (let b = lines.length - 2; b >= 0; b--) if (lines[b].length > 1 && !whole[b] && whole[b + 1] && has.has(lines[b][1])) whole[b] = true;
+  // (a line cleared to be typed again is still braced; one left blank by enter at its start isn't)
+  const moved = (b: number) => !!blocks[b] && whole[b] && !has.has(blocks[b].id);
+  const kept = blocks.flatMap((blk, b) => (whole[b] ? lines[b] : !lines[b].length && has.has(blk.id) && !moved(b + 1) && !moved(b - 1) ? [blk.id] : []));
+  const on = new Set(kept), sets = blocks.filter((_, b) => whole[b]).map(idsIn);
+  // (and what's on part of a line, joined to one that isn't braced)
+  const rest = at.filter((id) => !on.has(id) && !sets.some((s) => s.has(id)));
+  const part = rest.length ? blocks.filter((_, b) => !whole[b] && lines[b].length).map(idsIn) : [];
+  const next = [...kept, ...rest.filter((id) => part.some((s) => s.has(id)))];
+  return next.length === at.length && next.every((id, i) => id === at[i]) ? at : next;
+}
 
 /**
  * Spread boxes along a row so they don't overlap, keeping each as close to its

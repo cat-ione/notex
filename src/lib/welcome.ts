@@ -1,6 +1,7 @@
 // The welcome note: a tour of notex for someone opening it the first time, the basics first,
 // then each area in turn, as a note to play with.
 
+import { lineIds } from './marks';
 import { withMarkdown } from './format';
 import { itemsText } from './markdown';
 import { inBrowserTab, isDesktop } from './files';
@@ -84,8 +85,8 @@ export function welcomeDoc(touch = touchFirst()): Doc {
   marks.push(mark('strike', square.root.slice(eq).map((x) => x.id), { color: 'red', label: '+2ab' }));
 
   const how = P(K(
-    'To draw an arrow, hold Alt and drag from one word or symbol to another. Alt+Shift+drag draws a shape, starting with a box and then using whichever shape you drew last. Click a drawing to select it (a highlight is selected by its edge), then drag its ends to change what it covers. Press C to change its colour, D for a dashed line and L to add a label. Drawings stay attached to what they point at as you edit.',
-    'To draw an arrow from one word or symbol to another, choose \\arrow in \\ commands in the toolbar, then tap where it starts and where it ends. \\circle, \\box, \\underline and \\highlight work the same way. Tap a drawing to select it (a highlight is selected by its edge) and drag its ends to change what it covers, and the bar over it changes its colour, makes it dashed or adds a label. Drawings stay attached to what they point at as you edit.',
+    'To draw an arrow, hold Alt and drag from one word or symbol to another. Alt+Shift+drag draws a shape, starting with a box and then using whichever shape you drew last. Click a drawing to select it (a highlight is selected by its edge), then drag its ends to change what it covers. Press C to change its colour, D for a dashed line and L to add a label. Select several lines and use \\rightbrace or \\leftbrace to put a brace beside them. Drawings stay attached to what they point at as you edit.',
+    'To draw an arrow from one word or symbol to another, choose \\arrow in \\ commands in the toolbar, then tap where it starts and where it ends. \\circle, \\box, \\underline and \\highlight work the same way. Tap a drawing to select it (a highlight is selected by its edge) and drag its ends to change what it covers, and the bar over it changes its colour, makes it dashed or adds a label. Select several lines and use \\rightbrace or \\leftbrace to put a brace beside them. Drawings stay attached to what they point at as you edit.',
   ));
   marks.push(mark('highlight', word(how, 'stay attached to what they point at'), { color: 'blue' }));
 
@@ -178,6 +179,7 @@ export function welcomeDoc(touch = touchFirst()): Doc {
   const ref = math([{ k: 'sym', id: uid(), v: '(1)', ref: parseval.id }]);
   const done = Object.assign(P('read chapter 3', 'li'), { check: true });
   const todo = Object.assign(P('exercises 4 to 7, for [[Problem set 2]]', 'li'), { check: false });
+  marks.push(mark('rightbrace', [...lineIds(done), ...lineIds(todo)], { color: 'green', label: 'for Friday' }));
 
   const intro = P(K(
     'Welcome to notex, a note-taking app for math. This note is a quick tour. It’s an ordinary note, so click anywhere, type and draw as you read. Press F1 at any time to see every shortcut.',

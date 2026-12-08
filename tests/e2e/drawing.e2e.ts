@@ -176,3 +176,191 @@ for (const kind of ['pen', 'touch'] as const) {
     expect(await ed(page, (e) => (e.doc.ink ?? []).length)).toBe(0);
   });
 }
+
+// ── braces beside the text ──
+
+const command = async (page: Page, name: string) => {
+  await type(page, String.fromCharCode(92) + name);
+  await page.keyboard.press('Enter');
+};
+
+/** A brace's and its note's boxes, and the box of the text it's beside. */
+async function brace(page: Page) {
+  await page.waitForTimeout(500); // (drawn in, the note eased into place)
+  const note = page.locator('.dlabel[data-id]');
+  return {
+    b: (await page.locator('svg.marks .line').first().boundingBox())!,
+    note: (await note.count()) ? (await note.first().boundingBox())! : null,
+    one: await rectOfText(page, 'the start of it all leads to the end'),
+    two: await rectOfText(page, 'and a second line with words'),
+  };
+}
+
+test('a brace on the right of two selected lines, past the longer one, its note at the tip', async ({ page }) => {
+  await page.keyboard.press('Control+a');
+  await command(page, 'rightbrace');
+  await page.keyboard.press('l');
+  await type(page, 'both of these');
+  await page.keyboard.press('Enter');
+  const { b, note, one, two } = await brace(page);
+  expect(b.x).toBeGreaterThan(Math.max(one.x + one.w, two.x + two.w));
+  expect(b.x).toBeLessThan(Math.max(one.x + one.w, two.x + two.w) + 12);
+  expect(b.y).toBeLessThan(one.cy);
+  expect(b.y + b.height).toBeGreaterThan(two.cy);
+  expect(note!.x).toBeGreaterThanOrEqual(b.x + b.width);
+  expect(Math.abs(note!.y + note!.height / 2 - (b.y + b.height / 2))).toBeLessThan(3);
+});
+
+test('a brace on the left is in the margin, its note under it', async ({ page }) => {
+  await page.keyboard.press('Control+a');
+  await command(page, 'leftbrace');
+  await page.keyboard.press('l');
+  await type(page, 'both of these lines');
+  await page.keyboard.press('Enter');
+  const { b, note, one, two } = await brace(page);
+  expect(b.x + b.width).toBeLessThan(one.x);
+  expect(note!.x).toBeGreaterThan(0);
+  expect(note!.x >= two.x + two.w || note!.x + note!.width <= two.x || note!.y >= two.cy + 6).toBe(true);
+});
+
+test('a brace beside part of a line goes past the rest of it, and past text typed after it', async ({ page }) => {
+  await page.keyboard.press('Home');
+  await page.keyboard.press('Control+Shift+ArrowRight');
+  await command(page, 'rightbrace');
+  await page.keyboard.press('Escape');
+  const before = await brace(page);
+  expect(before.b.x).toBeGreaterThan(before.two.x + before.two.w);
+  await page.keyboard.press('Control+End');
+  await type(page, ' and more');
+  const after = await brace(page);
+  const more = await rectOfText(page, 'more');
+  expect(after.b.x).toBeGreaterThan(more.x + more.w);
+});
+
+test('a brace beside lines takes in another line, and lets go of it', async ({ page }) => {
+  await page.keyboard.press('Enter');
+  await type(page, 'a third');
+  await page.keyboard.press('Shift+Home');
+  await command(page, 'rightbrace');
+  const lines = () => ed(page, (e) => e.doc.blocks.map((b: any) => b.items.some((i: any) => e.doc.marks[0].at.includes(i.id))));
+  expect(await lines()).toEqual([false, false, true]);
+  await page.keyboard.press('Control+Shift+ArrowLeft');
+  expect(await lines()).toEqual([false, true, true]);
+  await page.keyboard.press('Shift+ArrowLeft');
+  expect(await lines()).toEqual([false, true, false]);
+  // its handle, dragged down
+  await page.waitForTimeout(300);
+  const h = (await page.locator('.marks .handle').nth(1).boundingBox())!;
+  const third = await rectOfText(page, 'third');
+  await drag(page, { x: h.x + h.width / 2, y: h.y + h.height / 2 }, { x: third.cx, y: third.cy }, []);
+  expect(await lines()).toEqual([false, true, true]);
+});
+
+test('alt+shift+drag down the lines puts a brace beside them, once a brace was drawn last', async ({ page }) => {
+  await page.keyboard.press('Shift+Home');
+  await command(page, 'rightbrace');
+  await page.keyboard.press('Delete');
+  const a = await rectOfText(page, 'start'), b = await rectOfText(page, 'second');
+  await drag(page, { x: a.cx, y: a.cy }, { x: b.cx, y: b.cy }, ['Alt', 'Shift']);
+  expect(await ed(page, (e) => e.doc.marks.map((m: any) => [m.kind, e.doc.blocks.map((b: any) => m.at.includes(b.id))]))).toEqual([['rightbrace', [true, true]]]);
+});
+
+test('a brace on the left of a list is past its bullets, its note right under it, and there on paper too', async ({ page }) => {
+  await page.keyboard.press('Enter');
+  await type(page, '- first item');
+  await page.keyboard.press('Enter');
+  await type(page, 'second item');
+  await page.keyboard.press('Shift+ArrowUp');
+  await page.keyboard.press('Shift+Home');
+  await command(page, 'leftbrace');
+  await page.keyboard.press('l');
+  await type(page, 'the items');
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Control+End');
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Enter');
+  await type(page, 'text under the list');
+  const { b, note } = await brace(page);
+  const item = await rectOfText(page, 'second item'), under = await rectOfText(page, 'text under the list');
+  expect(b.x + b.width).toBeLessThan(item.x - 16);
+  // (it doesn't push the text down, then follow it)
+  expect(note!.y - (b.y + b.height)).toBeLessThan(12);
+  expect(under.y - (item.y + item.h)).toBeLessThan(60);
+  // in the paper's margin, where it would be cut off: room is made for it there
+  const bleed = await ed(page, (e) => {
+    e.paper.beginPrint();
+    const past = -Math.min(...Object.values(e.markGeos).map((g: any) => g.bounds.x));
+    const room = parseFloat(getComputedStyle(e.page).marginLeft);
+    e.paper.endPrint();
+    return { past, room };
+  });
+  expect(bleed.past).toBeGreaterThan(0);
+  expect(bleed.room).toBeGreaterThan(bleed.past);
+});
+
+test('a brace stays beside its lines as they are typed on, split, cleared and joined', async ({ page }) => {
+  await page.keyboard.press('Enter');
+  await type(page, 'third');
+  await page.keyboard.press('Shift+ArrowUp');
+  await page.keyboard.press('Shift+Home');
+  await command(page, 'rightbrace');
+  await page.keyboard.press('Escape');
+  const lines = () => ed(page, (e) => (e.drawings.followLines(), e.doc.blocks.map((b: any) => e.doc.marks[0].at.includes(b.id))));
+  expect(await lines()).toEqual([false, true, true]);
+  await page.keyboard.press('Control+End');
+  // (long enough to wrap: the brace reaches down to its last row)
+  await type(page, ' and a good deal more typed on the end of it, until the line is too long for the page and has to go on under itself');
+  const { b } = await brace(page);
+  const last = await rectOfText(page, 'itself');
+  expect(b.y + b.height).toBeGreaterThan(last.cy);
+  // (all of it cleared, then typed again)
+  await ed(page, (e) => void ((e.anchor = { b: 2, o: 0 }), e.touch()));
+  await page.keyboard.press('Backspace');
+  expect(await ed(page, (e) => e.doc.blocks[2].items.length)).toBe(0);
+  await type(page, 'new');
+  expect(await lines()).toEqual([false, true, true]);
+  // enter after its last line starts one that isn't braced; in the middle of a line, both halves are
+  await page.keyboard.press('Enter');
+  await type(page, 'out');
+  expect(await lines()).toEqual([false, true, true, false]);
+  await ed(page, (e) => void ((e.b = 1), (e.o = 5), (e.anchor = null), e.touch()));
+  await page.keyboard.press('Enter');
+  expect(await lines()).toEqual([false, true, true, true, false]);
+});
+
+test('a brace beside lines moves up and down by lines, and changed to a box and back is as it was', async ({ page }) => {
+  await page.keyboard.press('Shift+Home');
+  await command(page, 'rightbrace');
+  const { b, one } = await brace(page);
+  const at = () => ed(page, (e) => e.doc.marks[0].at.slice());
+  const grab = { x: b.x + b.width / 2, y: b.y + 4 };
+  await drag(page, grab, { x: grab.x, y: one.cy }, []);
+  const first = await ed(page, (e) => e.doc.blocks[0].id);
+  expect((await at())[0]).toBe(first);
+  const was = await at();
+  await page.keyboard.press('t');
+  expect((await at()).length).toBe('thestartofitallleadstotheend'.length);
+  await page.keyboard.press('Shift+T');
+  expect(await at()).toEqual(was);
+});
+
+test('\\left and \\right still line the text up; the braces come after', async ({ page }) => {
+  for (const [typed, first, then] of [['left', 'flushleft', 'leftbrace'], ['rig', 'flushright', 'rightbrace']]) {
+    await type(page, String.fromCharCode(92) + typed);
+    const names = await ed(page, (e) => e.commands.paletteItems.map((i: any) => i.name));
+    expect(names[0]).toBe(first);
+    expect(names).toContain(then);
+    await page.keyboard.press('Escape');
+  }
+});
+
+test('on a phone the bar of a brace is clear of the toolbar, and of the brace', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 700 });
+  await page.keyboard.press('Control+a');
+  await command(page, 'rightbrace');
+  const { b } = await brace(page);
+  const bar = (await page.locator('.dbar').boundingBox())!;
+  expect(bar.y).toBeGreaterThanOrEqual(30);
+  expect(bar.y >= b.y + b.height || bar.y + bar.height <= b.y).toBe(true);
+});

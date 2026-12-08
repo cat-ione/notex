@@ -17,7 +17,7 @@
 
 import { tick, untrack } from 'svelte';
 import { type ArrowGeo } from './arrows';
-import { INKS, type MarkGeo } from './marks';
+import { INKS, lineIds, sideBrace, type MarkGeo } from './marks';
 import { inlineItems } from './paste';
 import { BOLD, CITE, CODE, FOOT, HIGHLIGHT, ITALIC, LINK, MARK, OBJ, STRIKE, SUB, SUP, UNDER, citationNumbers, closesFence, contentsBlock, fenceOf, headingOf, pageBreakBlock, parseInline, ruleBlock, unnumberedOf } from './markdown';
 import { rawInk, settingsOf, withMarkdown, type FileParts } from './format';
@@ -27,7 +27,7 @@ import { keepsNotes, usesLibrary } from './vault.svelte';
 import * as L from './library';
 import { cellSpans, findTables, isWall, wall } from './tables';
 import * as C from './config';
-import { inkRects, measure, relTo, union, type Rect } from './geom';
+import { inkRects, measure, relTo, union, type Rect, byLine, fromDOM } from './geom';
 import * as M from './math/edit';
 import { CMDS, MATH_PALETTE, MATRICES } from './math/defs';
 import { definitions } from './math/definitions';
@@ -103,7 +103,7 @@ export type Pos = { b: number; o: number };
 /** `tags`: words it's found by too, as a group (draw, table, box…), besides its description's. */
 /** `short`: names it's known by in LaTeX (thm, defn), which find it first when typed whole. */
 /** A command in the palette; `needs`: what a note must allow for it to be listed (else typing its name says it's off). */
-export type PaletteEntry = { name: string; desc: string; run: () => void; draw?: boolean; keep?: true; tags?: string; short?: string[]; needs?: C.AllowKey };
+export type PaletteEntry = { name: string; desc: string; run: () => void; draw?: boolean; keep?: true; tags?: string; short?: string[]; early?: string; needs?: C.AllowKey };
 /** A choice on the ring menu: does `run`, or opens a ring of its own (`sub`). `color`: shown as a dot of it. */
 /** An item of the ring menu: its icon (see icons.ts), or a colour's dot, or a line `width` wide; `bottom`: the ring turns to put it at the bottom. */
 export type RadialItem = { label: string; icon: IconName | ''; run?: () => void; sub?: () => RadialItem[]; on?: boolean; off?: boolean; color?: string; width?: number; bottom?: boolean };
@@ -993,6 +993,7 @@ export class Editor {
   }
 
   private pushUndo(kind: string) {
+    this.drawings.followLines();
     // an edit follows: lookups made before it may not hold afterwards
     if (this.frame) this.frame.blockOfs = undefined;
     this.dirty = true;
@@ -1232,6 +1233,8 @@ export class Editor {
     rects: Map<string, Rect[]>;
     ink: Map<Element, Rect[]>;
     blockEls?: Element[];
+    floats?: Rect[];
+    lines?: Map<Element, { lines: Rect[]; extras: Rect[] }>;
     byBlock?: Map<number, Map<string, Element[]>>;
     blockIdx?: Map<Block, number>;
     marks?: Mark[];
@@ -1253,7 +1256,7 @@ export class Editor {
     let r = this.frame?.ink.get(el);
     if (!r) {
       const box = el.getBoundingClientRect();
-      const sig = `${Math.round(box.width)}x${Math.round(box.height)}|${el.textContent?.length}|${this.fontEpoch}`;
+      const sig = this.inkSig(el, box);
       const hit = this.inkCache.get(el);
       if (hit && hit.sig === sig) r = hit.rel.map((q) => ({ ...q, x: q.x + box.left, y: q.y + box.top }));
       else {
@@ -1262,6 +1265,41 @@ export class Editor {
       }
       this.frame?.ink.set(el, r);
     }
+    return r;
+  }
+
+  /** What a block's ink depends on: its size, its text, the fonts, and the pictures its text wraps round. */
+  private inkSig(el: Element, box: DOMRect): string {
+    const round = this.floats().filter((r) => r.y < box.bottom && r.y + r.h > box.top).map((r) => [r.x - box.left, r.y - box.top, r.w, r.h].map(Math.round).join());
+    return `${Math.round(box.width)}x${Math.round(box.height)}|${this.fontEpoch}|${round.join()}|${el.textContent}`;
+  }
+
+  /** The pictures text wraps round (viewport coordinates, with the space kept beside them). */
+  floats(): Rect[] {
+    const f = this.frame;
+    if (f?.floats) return f.floats;
+    const rs = [...this.page!.children].filter((e) => e.hasAttribute('data-float')).map((e) => fromDOM(e.getBoundingClientRect()));
+    if (f) f.floats = rs;
+    return rs;
+  }
+
+  private lineCache = new WeakMap<Element, { sig: string; lines: Rect[]; extras: Rect[] }>();
+  /** A block's text line by line, one box each, and what else is on its lines: a formula's number, a proof's ∎, a fold's count (viewport coordinates). */
+  blockLines(el: Element): { lines: Rect[]; extras: Rect[] } {
+    const done = this.frame?.lines?.get(el);
+    if (done) return done;
+    const box = el.getBoundingClientRect(), sig = this.inkSig(el, box);
+    const by = (rs: Rect[], k: 1 | -1) => rs.map((q) => ({ ...q, x: q.x + k * box.left, y: q.y + k * box.top }));
+    let hit = this.lineCache.get(el);
+    if (hit?.sig !== sig) {
+      const extras = [...el.querySelectorAll('.eqn, .qed, .foldinfo')].map((e) => fromDOM(e.getBoundingClientRect())).filter((r) => r.w);
+      const off = (r: Rect) => extras.some((x) => r.x >= x.x - 1 && r.x + r.w <= x.x + x.w + 1 && r.y + r.h / 2 >= x.y && r.y + r.h / 2 <= x.y + x.h);
+      // (the end of line's marker is ink with no width, on a line of its own under a display formula)
+      const ink = this.blockInk(el).filter((r) => r.w > 0.5 && !off(r));
+      this.lineCache.set(el, (hit = { sig, lines: by(byLine(ink), -1), extras: by(extras, -1) }));
+    }
+    const r = { lines: by(hit.lines, 1), extras: by(hit.extras, 1) };
+    if (this.frame) (this.frame.lines ??= new Map()).set(el, r);
     return r;
   }
 
@@ -3102,6 +3140,9 @@ export class Editor {
     const ts = [
       ...this.doc.arrows.filter((a) => this.arrowGeos[a.id]).map((a) => at(this.arrowGeos[a.id].mid, a.id)),
       ...this.doc.marks.flatMap((m) => {
+        // (a brace beside lines: at the brace, not where other drawings on them start)
+        const g = sideBrace(m.kind) && this.markGeos[m.id]?.bounds;
+        if (g) return [at({ x: g.x + g.w / 2, y: g.y + g.h / 2 }, m.id)];
         const r = this.rectOfIds(m.at);
         return r ? [at({ x: r.x - origin.left, y: r.y - origin.top }, m.id)] : [];
       }),
@@ -3134,7 +3175,10 @@ export class Editor {
     const ids = { has: (id: Id) => sets.some((set) => set.has(id)) };
     const keep = this.doc.arrows.filter((a) => a.from.some((i) => ids.has(i)) && a.to.some((i) => ids.has(i)));
     if (keep.length !== this.doc.arrows.length) this.doc.arrows = keep;
-    const marks = this.doc.marks.filter((m) => m.at.some((i) => ids.has(i)));
+    this.drawings.followLines();
+    // (a brace beside lines that are all blank now has nothing to be beside)
+    const blank = new Set(this.doc.blocks.filter((b) => !lineIds(b).length).map((b) => b.id));
+    const marks = this.doc.marks.filter((m) => m.at.some((i) => ids.has(i) && !(sideBrace(m.kind) && blank.has(i))));
     if (marks.length !== this.doc.marks.length) this.doc.marks = marks;
   }
 
@@ -3252,6 +3296,7 @@ export function hintLabels(n: number): string[] {
 
 /** The groups commands are found by, besides their names and descriptions (style finds bold…). */
 export const TAGS: Record<string, string> = Object.fromEntries([
+  ...['leftbrace', 'rightbrace'].map((n) => [n, 'side sidebrace lines']),
   ...['bold', 'italic', 'textunderline', 'superscript', 'subscript', 'inlinecode', 'strikethrough', 'texthighlight'].map((n) => [n, 'style format text']),
   ...['h1', 'h2', 'h3', 'p', 'li', 'ol', 'code', 'todo'].map((n) => [n, 'kind block line format']),
   ...['fold', 'foldall', 'unfoldall', 'outline'].map((n) => [n, 'fold section outline']),
@@ -3287,10 +3332,16 @@ export const MARK_DESC: Record<MarkKind, string> = {
   underline: 'underline something, drawn on top',
   highlight: 'highlight something, drawn on top',
   brace: 'brace under something',
+  leftbrace: 'brace on the left of something, or of several lines',
+  rightbrace: 'brace on the right of something, or of several lines',
   strike: 'strike something out',
 };
+/** A shape's name as it's read (its command's name is one word). */
+export const MARK_NAME: Record<MarkKind, string> = {
+  box: 'box', circle: 'circle', underline: 'underline', highlight: 'highlight', brace: 'brace', leftbrace: 'left brace', rightbrace: 'right brace', strike: 'strike',
+};
 export const MARK_VERB: Record<MarkKind, string> = {
-  box: 'box', circle: 'circle', underline: 'underline', highlight: 'highlight', brace: 'put a brace under', strike: 'strike out',
+  box: 'box', circle: 'circle', underline: 'underline', highlight: 'highlight', brace: 'put a brace under', leftbrace: 'put a brace on the left of', rightbrace: 'put a brace on the right of', strike: 'strike out',
 };
 
 export const nextInk = (c: string | undefined) => INKS[(INKS.indexOf((c ?? '') as (typeof INKS)[number]) + 1) % INKS.length] || undefined;

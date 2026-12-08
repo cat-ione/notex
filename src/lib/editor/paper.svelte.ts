@@ -7,6 +7,7 @@ import { parseInline } from '../markdown';
 import * as F from '../files';
 import { hexColour, pdfOf, type PdfLink, type PdfRun } from '../pdf';
 import { wall } from '../tables';
+import { sideBrace } from '../marks';
 import * as C from '../config';
 import * as P from '../page';
 import { toLatex } from '../math/latex';
@@ -52,6 +53,20 @@ export class Paper {
     const g = P.sheetGeo(this.ed.config.page);
     if (g) return g.w;
     return Math.floor(this.shownPx / this.ed.zoom) || Math.floor((this.paper.w - 2 * this.margin) * 96);
+  }
+  /** How far braces beside the text reach past the page's sides, into the paper's margin (CSS px). */
+  private bleed(): number {
+    const w = this.ed.page?.offsetWidth ?? 0;
+    const past = this.ed.doc.marks.flatMap((m) => {
+      const g = sideBrace(m.kind) ? this.ed.markGeos[m.id] : undefined;
+      return (g?.parts ?? []).flatMap((b) => [-b.x, b.x + b.w - w]);
+    });
+    const most = Math.max(0, ...past);
+    return most ? Math.min(Math.ceil(most) + 2, Math.floor((this.margin * 96) / this.scale)) : 0;
+  }
+  /** The paper's margin left and right, less what braces in it need (inches). */
+  private get sideMargin() {
+    return Math.max(0, this.margin - (this.bleed() * this.scale) / 96);
   }
   /** How much the page is shrunk to fit the paper's text width (never grown: a narrow page stays its size). */
   get scale() {
@@ -157,6 +172,7 @@ export class Paper {
           const room = JSON.stringify(this.ed.room) + this.ed.sheets.key;
           this.ed.spacerPasses = 0;
           flushSync();
+          this.ed.pageLayout.drawn();
           this.ed.pageLayout.relayoutAll();
           flushSync();
           if (i >= 2 && JSON.stringify(this.ed.room) + this.ed.sheets.key === room) break;
@@ -205,7 +221,17 @@ export class Paper {
       }
       settle();
     }
+    // braces in the margin: the system cuts off what's past the paper's text, so that is wider
+    // by as much as they need, and the page moved in by it (the text stays where it is)
+    const bleed = this.bleed();
+    let sides: HTMLStyleElement | null = null;
+    if (bleed) {
+      sides = document.createElement('style');
+      sides.textContent = `@page { margin-left: ${this.sideMargin}in; margin-right: ${this.sideMargin}in; } html.nx-print { --bleed: ${bleed}px; }`;
+      document.head.append(sides);
+    }
     this.endPrinting = () => {
+      sides?.remove();
       spacers.forEach((x) => x.remove());
       this.ed.setRoom(screenRoom);
       root.classList.remove('nx-print');
@@ -238,7 +264,7 @@ export class Paper {
       await settled3d();
       // (esc meanwhile: stopped before it's printed; once the system prints it, it can't be)
       if (this.pdfCancel) return void this.ed.flash('PDF cancelled');
-      await F.savePdf(path, this.paper, this.margin, this.scale);
+      await F.savePdf(path, this.paper, this.margin, this.scale, this.sideMargin);
       this.ed.flash(`saved ${path.split(/[\\/]/).pop()}`);
     } catch (e) {
       this.ed.flash(`could not save the PDF: ${e}`);
@@ -369,7 +395,7 @@ export class Paper {
       await settled3d();
       const blob = await pdfOf(
         this.ed.page,
-        { w: paper.w, h: paper.h, margin: this.margin, textHeight: this.sheetHeight(), scale: this.scale, bg },
+        { w: paper.w, h: paper.h, margin: this.margin, textHeight: this.sheetHeight(), scale: this.scale, bg, bleed: this.bleed() },
         {
           progress: (p) => {
             const m = this.pdfMaking ?? making;

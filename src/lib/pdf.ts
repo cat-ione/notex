@@ -11,7 +11,7 @@ import bigFont from 'katex/dist/fonts/KaTeX_Size1-Regular.ttf?url';
  * What a sheet is: its size and margin (inches), how tall a sheet's worth of the page is in CSS
  * pixels, its colour; `scale`: how much the page is shrunk onto it (as on screen, to fit).
  */
-export type Sheet = { w: number; h: number; margin: number; textHeight: number; scale?: number; bg: string };
+export type Sheet = { w: number; h: number; margin: number; textHeight: number; scale?: number; bg: string; bleed?: number };
 
 /**
  * How making a PDF is going, as it goes (to show it): how many sheets there will be, which
@@ -42,7 +42,8 @@ export async function pdfOf(
   }: { ratio?: number; progress?: (p: PdfProgress) => void; cancelled?: () => boolean; text?: { runs: PdfRun[]; links: PdfLink[] } } = {},
 ): Promise<Blob> {
   const [{ toSvg, getFontEmbedCSS }, { jsPDF }] = await Promise.all([import('html-to-image'), import('jspdf')]);
-  const width = page.offsetWidth, total = Math.max(page.scrollHeight, page.offsetHeight);
+  // (in columns the page has a set height: its text is laid out further down, and moved up into them)
+  const width = page.offsetWidth, total = page.style.height ? page.offsetHeight : Math.max(page.scrollHeight, page.offsetHeight);
   const ph = sheet.textHeight;
   const count = Math.max(1, Math.ceil((total - 2) / ph));
   progress?.({ count });
@@ -53,9 +54,11 @@ export async function pdfOf(
   sheetImages(jsPDF);
   const pdf = new jsPDF({ unit: 'in', format: [sheet.w, sheet.h], orientation: sheet.w > sheet.h ? 'landscape' : 'portrait', compress: true });
   const writes = text && text.runs.length ? await textLayer(pdf, sheet, text) : null;
-  const s = sheet.scale ?? 1, tw = (width * s) / 96, th = (ph * s) / 96;
+  const s = sheet.scale ?? 1, tw = ((width + 2 * (sheet.bleed ?? 0)) * s) / 96, th = (ph * s) / 96;
+  // what's drawn past the page's sides (a brace beside a full line), in the paper's margin
+  const bleed = sheet.bleed ?? 0, wide = width + 2 * bleed;
   const sliceAt = document.createElement('canvas');
-  sliceAt.width = Math.round(width * ratio);
+  sliceAt.width = Math.round(wide * ratio);
   sliceAt.height = Math.round(ph * ratio);
   const sc = sliceAt.getContext('2d')!;
   // a moment for the page every so often while it's copied (most of the time a PDF takes), so
@@ -80,7 +83,7 @@ export async function pdfOf(
     progress?.({ drawing: Array.from({ length: count }, (_, k) => k) });
     // the page copied once, as a picture of it all (copying it is most of the work: a part
     // copied for each few sheets made a long note take as long as the square of its length)
-    const svg = await toSvg(page, { width, height: total, fontEmbedCSS, includeStyleProperties: PAPER_STYLES, style: { margin: '0' }, pause } as Parameters<typeof toSvg>[1]);
+    const svg = await toSvg(page, { width: wide, height: total, fontEmbedCSS, includeStyleProperties: PAPER_STYLES, style: { margin: bleed ? `0 0 0 ${bleed}px` : '0', width: `${width}px` }, pause } as Parameters<typeof toSvg>[1]);
     const img = new Image();
     img.src = svg;
     await img.decode();
@@ -92,11 +95,11 @@ export async function pdfOf(
       const top = Math.floor(k * ph), over = k * ph - top;
       sc.fillStyle = sheet.bg;
       sc.fillRect(0, 0, sliceAt.width, sliceAt.height);
-      sc.drawImage(img, 0, top, width, Math.ceil(over + ph), 0, -Math.round(over * ratio), sliceAt.width, Math.ceil(over + ph) * ratio);
+      sc.drawImage(img, 0, top, wide, Math.ceil(over + ph), 0, -Math.round(over * ratio), sliceAt.width, Math.ceil(over + ph) * ratio);
       if (k > 0) pdf.addPage([sheet.w, sheet.h], sheet.w > sheet.h ? 'landscape' : 'portrait');
       pdf.setFillColor(sheet.bg);
       pdf.rect(0, 0, sheet.w, sheet.h, 'F');
-      pdf.addImage(await sheetImage(sc, `nx-sheet-${k}`), 'NXSHEET', sheet.margin, sheet.margin, tw, Math.min(th, sheet.h - 2 * sheet.margin), `nx-sheet-${k}`);
+      pdf.addImage(await sheetImage(sc, `nx-sheet-${k}`), 'NXSHEET', sheet.margin - (bleed * s) / 96, sheet.margin, tw, Math.min(th, sheet.h - 2 * sheet.margin), `nx-sheet-${k}`);
       writes?.(k);
       if (progress) {
         const small = document.createElement('canvas');

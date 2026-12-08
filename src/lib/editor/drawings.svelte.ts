@@ -3,7 +3,7 @@
 // (see editor.svelte.ts).
 
 import { defaultBend, nextSide, sideName } from '../arrows';
-import { MARK_KINDS } from '../marks';
+import { followLines, lineIds, MARK_KINDS, sideBrace } from '../marks';
 import * as L from '../library';
 import * as C from '../config';
 import { type Rect } from '../geom';
@@ -11,7 +11,7 @@ import * as M from '../math/edit';
 import { type MCursor } from '../math/latex';
 import { block, cmd, isFigure, math, sym, uid, type Attach, type Arrow, type Mark, type MarkKind, type Id, type MathItem } from '../model';
 import type { Editor, Loc, Pos, DrawingAction } from '../editor.svelte';
-import { isSpace, findNode, round, groups, MARK_VERB, nextInk, cmpLoc } from '../editor.svelte';
+import { isSpace, findNode, round, groups, MARK_NAME, MARK_VERB, nextInk, cmpLoc } from '../editor.svelte';
 
 export class Drawings {
   constructor(private ed: Editor) {}
@@ -179,9 +179,9 @@ export class Drawings {
   private addMark(kind: MarkKind, at: Id[]) {
     if (!at.length || !this.ed.allowed('annotations')) return;
     this.ed.checkpoint();
-    const m: Mark = { id: uid(), kind, at, dash: false, label: '' };
+    const m: Mark = { id: uid(), kind, at: sideBrace(kind) ? this.targetFor(kind, at) : at, dash: false, label: '' };
     this.ed.lastMarkKind = kind;
-    this.ed.tip('alt-shift-drag', `alt+shift+drag across text to draw a ${kind}`, 2);
+    this.ed.tip('alt-shift-drag', `alt+shift+drag across text to draw a ${MARK_NAME[kind]}`, 2);
     this.ed.doc.marks.push(m);
     this.ed.pick = null;
     this.selectDrawing(m.id);
@@ -330,6 +330,8 @@ export class Drawings {
   resizeTargetAt(fixed: Loc, x: number, y: number): Loc | null {
     let cands: Loc[] = [];
     if (fixed.k === 'word') cands = this.wordsIn(fixed.b);
+    // (whole lines: the ones around it are enough to drag to)
+    else if (fixed.k === 'block') cands = this.ed.doc.blocks.flatMap((_, b): Loc[] => (Math.abs(b - fixed.b) <= 60 && this.linesLoc(b, b) ? [{ k: 'block', b }] : []));
     else if (fixed.k === 'node') {
       const row = M.rowAt((this.ed.doc.blocks[fixed.b].items[fixed.o] as MathItem).root, fixed.path);
       cands = groups(row).map(([i, j]) => ({ ...fixed, i, j }));
@@ -389,8 +391,78 @@ export class Drawings {
     return null;
   }
 
+  /** Whole lines, from one block to another (null: nothing on them). */
+  linesLoc(a: number, b: number): Loc | null {
+    const from = Math.min(a, b);
+    const ids = this.ed.doc.blocks.slice(from, Math.max(a, b) + 1).flatMap((blk) => lineIds(blk));
+    return ids.length ? { k: 'ids', b: from, ids } : null;
+  }
+
+  /** Keep the braces beside lines on them (see followLines in marks.ts). */
+  followLines() {
+    for (const m of this.ed.doc.marks) {
+      if (!sideBrace(m.kind)) continue;
+      const at = followLines(m.at, this.ed.doc.blocks, (blk) => this.ed.itemIds(blk));
+      if (at !== m.at) m.at = at;
+    }
+  }
+
+  /** The blocks some ids are in, in order (ids whose text is gone are in none). */
+  blocksWith(ids: Id[]): number[] {
+    return this.ed.withFrame(() => [...new Set(ids.map((id) => this.ed.blockOf(id)))].filter((b) => b >= 0).sort((a, b) => a - b));
+  }
+
+  /** What a shape is on, as its kind keeps it: a brace beside text has whole lines by their ends (see lineIds), another shape everything on them. */
+  targetFor(kind: MarkKind, ids: Id[]): Id[] {
+    const at = new Set(ids), bs = this.blocksWith(ids);
+    const out: Id[] = [];
+    for (let b = bs[0] ?? 0; b <= (bs.at(-1) ?? -1); b++) {
+      const blk = this.ed.doc.blocks[b], line = lineIds(blk);
+      const all = isFigure(blk.kind) ? [blk.id] : blk.items.filter((i) => !isSpace(i) && !(i.t === 'c' && i.cell)).map((i) => i.id);
+      // (a line between the first and the last that none of them are on was put in since)
+      const whole = at.has(blk.id) || !bs.includes(b) || (all.length > 0 && all.every((id) => at.has(id)));
+      if (whole) out.push(...(sideBrace(kind) ? line : all));
+      else {
+        const has = this.ed.itemIds(blk);
+        out.push(...ids.filter((id) => has.has(id)));
+      }
+    }
+    return out.length ? out : ids;
+  }
+
+  /** Put a shape on something else. */
+  retargetTo(m: Mark, ids: Id[]) {
+    m.at = sideBrace(m.kind) ? this.targetFor(m.kind, ids) : ids;
+  }
+
+  /** Make a shape another kind. */
+  setKind(m: Mark, kind: MarkKind) {
+    if (sideBrace(m.kind) !== sideBrace(kind)) m.at = this.targetFor(kind, m.at);
+    m.kind = kind;
+  }
+
+  /** The lines a brace beside them is on, first and last (null: another shape, or only on part of a line). */
+  bracedLines(m: Mark): [number, number] | null {
+    if (!sideBrace(m.kind)) return null;
+    const bs = this.blocksWith(m.at);
+    return bs.length > 1 || (bs.length && m.at.includes(this.ed.doc.blocks[bs[0]].id)) ? [bs[0], bs[bs.length - 1]] : null;
+  }
+
   /** Move one end of a shape by one target: out (grow) or in (shrink, down to one target). */
   private resizeMark(m: Mark, end: 'start' | 'end', d: 1 | -1) {
+    // a brace beside whole lines: a line more or less (blank ones passed over)
+    const byLines = (ls: [number, number]) => {
+      const k = end === 'start' ? 0 : 1;
+      do ls[k] += d; while (this.ed.doc.blocks[ls[k]] && !this.linesLoc(ls[k], ls[k]));
+      const l = this.ed.doc.blocks[ls[k]] && ls[0] <= ls[1] ? this.linesLoc(ls[0], ls[1]) : null;
+      if (!l) return;
+      this.ed.checkpoint('style');
+      m.at = this.anchorIds(l);
+    };
+    const ls = this.bracedLines(m);
+    if (ls) return byLines(ls);
+    // (and beside part of one, with no more of it to take in: the next line)
+    const on = sideBrace(m.kind) && (end === 'end') === d > 0 ? this.blocksWith(m.at)[0] : undefined;
     const l = this.locForIds(m.at);
     let next: Loc | null = null;
     if (l.k === 'word') {
@@ -412,10 +484,10 @@ export class Drawings {
         const g = d < 0 ? gs.findLast(([, j]) => j < l.i) : gs.find(([i]) => i > l.i && i <= l.j);
         if (g) next = { ...l, i: g[0] };
       }
-    } else return this.ed.flash("this shape can't be resized");
-    if (!next) return;
+    } else if (on === undefined) return this.ed.flash("this shape can't be resized");
+    if (!next) return on === undefined ? undefined : byLines([on, on]);
     this.ed.checkpoint('style');
-    m.at = this.anchorIds(next);
+    this.retargetTo(m, this.anchorIds(next));
   }
 
   private extendLoc(l: Loc, d: 1 | -1): Loc {
@@ -495,6 +567,9 @@ export class Drawings {
 
   /** The best Loc for a set of anchor ids (so re-picking starts where the drawing is). */
   locForIds(ids: Id[]): Loc {
+    // (on several lines, or a whole one: just that)
+    const bs = this.blocksWith(ids);
+    if (bs.length > 1 || (bs.length && ids.includes(this.ed.doc.blocks[bs[0]].id) && !isFigure(this.ed.doc.blocks[bs[0]].kind))) return { k: 'ids', b: bs[0], ids };
     const key = ids.join();
     const exact = this.level0().find((l) => this.anchorIds(l).join() === key);
     if (exact) return exact;
@@ -555,7 +630,7 @@ export class Drawings {
       else delete a[key];
     } else if (m) {
       this.ed.checkpoint();
-      m.at = ids;
+      this.retargetTo(m, ids);
     }
     this.ed.pick = null;
     this.selectDrawing(edit.id);
@@ -623,9 +698,9 @@ export class Drawings {
       ];
     }
     if (m) {
-      const shape = (d: number) => edit(() => (m.kind = MARK_KINDS[(MARK_KINDS.indexOf(m.kind) + d + MARK_KINDS.length) % MARK_KINDS.length]));
+      const shape = (d: number) => edit(() => this.setKind(m, MARK_KINDS[(MARK_KINDS.indexOf(m.kind) + d + MARK_KINDS.length) % MARK_KINDS.length]));
       return [
-        { name: 'shape', desc: `next shape (${m.kind})`, keys: ['t', 'Right', 'Down'], run: (k) => { shape(1)(); if (k) this.ed.tip('wheel', 'scroll over a selected drawing to change it', 2); }, more: 'or scroll over it' },
+        { name: 'shape', desc: `next shape (${MARK_NAME[m.kind]})`, keys: ['t', 'Right', 'Down'], run: (k) => { shape(1)(); if (k) this.ed.tip('wheel', 'scroll over a selected drawing to change it', 2); }, more: 'or scroll over it' },
         { name: 'prevshape', desc: 'previous shape', keys: ['S-t', 'T', 'Left', 'Up'], run: shape(-1), menu: false },
         { name: 'dash', desc: m.dash ? 'solid line' : 'dashed line', keys: ['d'], run: edit(() => (m.dash = !m.dash)) },
         { name: 'colour', desc: `colour (${m.color || 'default'})`, keys: ['c'], run: edit(() => (m.color = nextInk(m.color))), more: 'or shift+scroll over it' },

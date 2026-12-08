@@ -120,9 +120,9 @@ export async function writeBytes(path: string, b: Blob) {
 }
 
 /** Write the page as it would print to a PDF file (sizes in inches). */
-export async function savePdf(path: string, paper: { w: number; h: number }, margin: number, scale = 1) {
+export async function savePdf(path: string, paper: { w: number; h: number }, margin: number, scale = 1, side = margin) {
   const { invoke } = await core();
-  await invoke('save_pdf', { path, width: paper.w, height: paper.h, margin, scale });
+  await invoke('save_pdf', { path, width: paper.w, height: paper.h, margin, side, scale });
 }
 
 /** Where a file made in the browser goes: a download, named `name.ext`. */

@@ -155,8 +155,8 @@ export type Arrow = {
 /** A point on the edge of an arrow end's target box, as fractions of its width and height. */
 export type Attach = { x: number; y: number };
 
-/** A shape drawn around / under a run of text or math. */
-export type MarkKind = 'box' | 'circle' | 'underline' | 'highlight' | 'brace' | 'strike';
+/** A shape drawn around / under / beside a run of text or math. */
+export type MarkKind = 'box' | 'circle' | 'underline' | 'highlight' | 'brace' | 'leftbrace' | 'rightbrace' | 'strike';
 export type Mark = { id: Id; kind: MarkKind; at: Id[]; dash: boolean; label: string; color?: string; note?: NoteAt };
 /** A note placed by hand: its centre's offset from the middle of its drawing (an arrow's midpoint). */
 export type NoteAt = { dx: number; dy: number };

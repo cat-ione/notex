@@ -6,7 +6,7 @@
 // (see editor.svelte.ts); App.svelte puts `said` in a live region.
 
 import type { Editor } from '../editor.svelte';
-import { BOX_NAME, itemAt, type Block, type Id, type Item, type MNode, type MRow } from '../model';
+import { type Mark, BOX_NAME, itemAt, type Block, type Id, type Item, type MNode, type MRow } from '../model';
 import { isWall } from '../tables';
 import * as M from '../math/edit';
 import { toLatex } from '../math/latex';
@@ -169,13 +169,22 @@ export class ScreenReader {
     const doc = this.ed.doc, ids = new Set<Id>();
     const walk = (row: MRow) => row.forEach((n) => (ids.add(n.id), n.k === 'cmd' && n.slots.forEach(walk)));
     for (const it of blk.items) (ids.add(it.id), it.t === 'm' && walk(it.root));
-    const marks = doc.marks.filter((m) => m.at.some((x) => ids.has(x)));
+    const here = doc.blocks.indexOf(blk), lines = new Map(doc.marks.map((m) => [m.id, this.ed.drawings.bracedLines(m)]));
+    const marks = doc.marks.filter((m) => {
+      const ls = lines.get(m.id);
+      return ls ? ls[0] <= here && here <= ls[1] : m.at.some((x) => ids.has(x));
+    });
     const arrows = doc.arrows.filter((a) => a.from.some((x) => ids.has(x)) || a.to.some((x) => ids.has(x)));
     if (!marks.length && !arrows.length) return '';
-    const MARKED: Record<string, string> = { box: 'boxed', circle: 'circled', underline: 'underlined', highlight: 'highlighted', brace: 'braced', strike: 'struck out' };
+    const MARKED: Record<string, string> = { box: 'boxed', circle: 'circled', underline: 'underlined', highlight: 'highlighted', brace: 'braced', leftbrace: 'braced on the left', rightbrace: 'braced on the right', strike: 'struck out' };
     const note = (label: string) => (label.trim() ? `, note: ${label.trim()}` : '');
+    // (a brace beside several lines: which of them this is, not all they say)
+    const said = (m: Mark) => {
+      const ls = lines.get(m.id), n = ls ? ls[1] - ls[0] + 1 : 1;
+      return n > 1 ? `line ${here - ls![0] + 1} of ${n} ${MARKED[m.kind]}` : `${MARKED[m.kind] ?? m.kind}: ${this.idsWords(ls ? this.ed.drawings.targetFor('box', m.at) : m.at)}`;
+    };
     return [
-      ...marks.map((m) => `${MARKED[m.kind] ?? m.kind}: ${this.idsWords(m.at)}${note(m.label)}`),
+      ...marks.map((m) => `${said(m)}${note(m.label)}`),
       ...arrows.map((a) => `arrow from ${this.idsWords(a.from)} to ${this.idsWords(a.to)}${note(a.label)}`),
     ].join('. ');
   }

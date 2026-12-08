@@ -7,7 +7,7 @@ import { innerHeight, innerWidth } from 'svelte/reactivity/window';
 import type { Editor } from '../editor.svelte';
 import { type Arrow, type Id, type Item, type MCmd, type MSym, type Mark, type MarkKind, type MathItem, type NoteAt, isRefItem } from '../model';
 import { CMDS } from '../math/defs';
-import { INKS, MARK_KINDS } from '../marks';
+import { INKS, MARK_KINDS, sideBrace } from '../marks';
 import * as M from '../math/edit';
 import { type MCursor, type Step, slotPath } from '../math/latex';
 import { type Rect, fromDOM, relTo, sharedRange, union } from '../geom';
@@ -373,7 +373,7 @@ export class PointerInput {
   }
 
   /** A drag on a drawing itself: a shape moves to what's under the mouse, an arrow bends. */
-  private bodyDrag: { id: Id; x: number; y: number; moved: boolean; count: number; grab: number } | null = null;
+  private bodyDrag: { id: Id; x: number; y: number; moved: boolean; count: number; grab: number; lines?: { first: number; last: number; at: number } } | null = null;
 
   /**
    * A press on a drawing's outline: select it; a drag from there moves a shape onto
@@ -399,9 +399,17 @@ export class PointerInput {
           if (d < best) (best = d), (grab = k);
         });
       }
-      this.bodyDrag = { id, x: e.clientX, y: e.clientY, moved: false, count, grab };
+      // (a brace beside whole lines: which of them it was grabbed at)
+      const ls = m && this.ed.drawings.bracedLines(m);
+      const lines = ls ? { first: ls[0], last: ls[1], at: Math.max(ls[0], Math.min(ls[1], this.lineAt(ls[0], e) ?? ls[0])) } : undefined;
+      this.bodyDrag = { id, x: e.clientX, y: e.clientY, moved: false, count, grab, lines };
       this.ed.touch();
     });
+  }
+
+  /** The line (its block) nearest the mouse, of those around `b`. */
+  private lineAt(b: number, e: MouseEvent): number | undefined {
+    return this.ed.drawings.resizeTargetAt({ k: 'block', b }, e.clientX, e.clientY)?.b;
   }
 
   /** The single targets (words, math groups) a range is made of. */
@@ -437,6 +445,14 @@ export class PointerInput {
       if (fr && tr) this.setCurve(a, curveThrough(fr, tr, { x: e.clientX, y: e.clientY }, { from: a.fromAt, to: a.toAt }));
       return this.ed.touch();
     }
+    // a brace beside whole lines goes up and down, beside as many as before
+    if (bd.lines) {
+      const { first, last, at } = bd.lines, to = this.lineAt(at, e) ?? at;
+      const d = Math.max(-first, Math.min(this.ed.doc.blocks.length - 1 - last, to - at));
+      const l = this.ed.drawings.linesLoc(first + d, last + d);
+      if (l) m!.at = this.ed.drawings.anchorIds(l);
+      return this.ed.touch();
+    }
     // the shape lands on what's under the mouse, the grabbed piece there, as many pieces as before
     const id = (this.under(e.clientX, e.clientY)?.closest('[data-nx]') as HTMLElement | null)?.dataset.nx;
     const t = id ? this.ed.drawings.locFromId(id) : null;
@@ -447,7 +463,7 @@ export class PointerInput {
     const end = Math.min(around.length - 1, start + bd.count - 1);
     const span = start === end ? around[start] : (this.ed.drawings.spanLoc(around[start], around[end]) ?? t);
     const ids = this.ed.drawings.anchorIds(span);
-    if (ids.length && ids.join() !== m!.at.join()) m!.at = ids;
+    if (ids.length && ids.join() !== m!.at.join()) this.ed.drawings.retargetTo(m!, ids);
     this.ed.touch();
   }
 
@@ -469,7 +485,7 @@ export class PointerInput {
   setMarkKind(id: Id, kind: MarkKind) {
     const m = this.ed.doc.marks.find((x) => x.id === id);
     if (!m || m.kind === kind) return;
-    this.ed.withFrame(() => { this.ed.checkpoint('style'); m.kind = kind; this.ed.lastMarkKind = kind; this.ed.touch(); });
+    this.ed.withFrame(() => { this.ed.checkpoint('style'); this.ed.drawings.setKind(m, kind); this.ed.lastMarkKind = kind; this.ed.touch(); });
   }
 
   setInk(id: Id, color: string) {
@@ -529,7 +545,7 @@ export class PointerInput {
     this.ed.withFrame(() => {
       this.ed.checkpoint('style');
       if (e.shiftKey) d.color = INKS[(INKS.indexOf((d.color ?? '') as (typeof INKS)[number]) + dir + INKS.length) % INKS.length] || undefined;
-      else if ('kind' in d) d.kind = MARK_KINDS[(MARK_KINDS.indexOf(d.kind) + dir + MARK_KINDS.length) % MARK_KINDS.length];
+      else if ('kind' in d) this.ed.drawings.setKind(d, MARK_KINDS[(MARK_KINDS.indexOf(d.kind) + dir + MARK_KINDS.length) % MARK_KINDS.length]);
       else d.bend = round(d.bend - 0.1 * dir * (this.ed.arrowGeos[d.id]?.dir ?? 1));
       this.ed.touch();
     });
@@ -552,13 +568,17 @@ export class PointerInput {
     const r = union(parts)!;
     // ...and of the text, notes and shapes around it, if it can be: try further out above
     // and below, and take whichever side needed less (above when it's a tie)
-    const W = 'at' in (d ?? {}) ? 360 : 330, H = 30, cx = r.x + r.w / 2;
+    // (in a window too narrow for all its buttons, on two rows)
+    const W = 'at' in (d ?? {}) ? 405 : 330, H = W > (innerWidth.current ?? W) - 16 ? 52 : 30, cx = r.x + r.w / 2;
     const around = [
       ...[...this.ed.page!.querySelectorAll('.dlabel[data-id]')].map((e) => relTo(fromDOM(e.getBoundingClientRect()), o)),
       ...Object.values(this.ed.markGeos).map((g) => g.bounds),
       ...parts.slice(2).flatMap((t) => {
-        const blk = this.ed.el(('at' in (d ?? {}) ? (d as Mark).at : (d as Arrow).from)[0])?.closest('.block');
-        return blk ? this.ed.blockInk(blk).map((q) => relTo(q, o)).filter((q) => q.y < t.y + t.h + 40 && q.y + q.h > t.y - 40) : [];
+        const ids = 'at' in (d ?? {}) ? (d as Mark).at : (d as Arrow).from;
+        const bs = this.ed.drawings.blocksWith(ids), by = 'at' in (d ?? {}) && sideBrace((d as Mark).kind);
+        // (a brace beside lines: the bar goes above the first or below the last of them)
+        const blks = this.ed.withFrame(() => (by ? [bs[0] - 1, bs[0], bs[bs.length - 1], bs[bs.length - 1] + 1] : bs.slice(0, 1)).flatMap((b) => this.ed.blockEl(b) ?? []));
+        return blks.length ? blks.flatMap((b) => this.ed.blockInk(b)).map((q) => relTo(q, o)).filter((q) => q.y < t.y + t.h + 40 && q.y + q.h > t.y - 40) : [];
       }),
     ];
     const clear = (y: number) => !around.some((q) => q.x < cx + W / 2 && q.x + q.w > cx - W / 2 && q.y < y + H && q.y + q.h > y);
@@ -570,6 +590,9 @@ export class PointerInput {
       else if (clear(down)) best = { y: down, below: true, d };
     }
     best ??= fits(r.y - 8 - H) ? { y: r.y - 8, below: false, d: 0 } : { y: r.y + r.h + 8, below: true, d: 0 };
+    // (a drawing that goes on past the top and the bottom of the screen: at the top of it)
+    const v = this.ed.page!.parentElement!.getBoundingClientRect(), top = o.top + best.y - (best.below ? 0 : H);
+    if ((top < v.top || top + H > v.bottom) && o.top + r.y < v.bottom - 60 && o.top + r.y + r.h > v.top + 60) best = { y: Math.max(v.top, 34) + 8 - o.top, below: true, d: 0 };
     // (kept in the window by its own width: see DrawingBar)
     return { x: cx, y: best.y, below: best.below, pageLeft: o.left, pageTop: o.top };
   }
@@ -585,6 +608,8 @@ export class PointerInput {
     const el = this.noteEl(id);
     parts.push(el ? relTo(fromDOM(el.getBoundingClientRect()), o) : r0);
     const d = this.drawing(id);
+    // (a brace beside lines is clear of them already, and they may go on past the screen)
+    if (d && 'at' in d && sideBrace(d.kind)) return [...parts, r0];
     for (const ids of d ? ('at' in d ? [d.at] : [d.from, d.to]) : []) {
       const t = this.ed.rectOfIds(ids);
       if (t) parts.push(relTo(t, o));
@@ -684,7 +709,9 @@ export class PointerInput {
     if (!pk) return void (this.altDraw = null);
     const id = (this.under(e.clientX, e.clientY)?.closest('[data-nx]') as HTMLElement | null)?.dataset.nx;
     const loc = id ? this.ed.drawings.locFromId(id) : null;
-    if (loc) pk.loc = ad.shape ? (this.ed.drawings.spanLoc(ad.start, loc) ?? ad.start) : loc;
+    // (a brace beside the text, dragged down over more lines: beside all of them)
+    const lines = () => (loc && pk.purpose !== 'arrow' && sideBrace(pk.purpose) ? this.ed.drawings.linesLoc(ad.start.b, loc.b) : null);
+    if (loc) pk.loc = ad.shape ? (this.ed.drawings.spanLoc(ad.start, loc) ?? lines() ?? ad.start) : loc;
     this.ed.touch();
   }
 
@@ -721,8 +748,15 @@ export class PointerInput {
   beginMarkResize(id: Id, end: 'start' | 'end') {
     const m = this.ed.doc.marks.find((x) => x.id === id);
     if (!m) return;
+    const lines = this.ed.withFrame(() => this.ed.drawings.bracedLines(m));
+    if (lines) {
+      this.ed.checkpoint();
+      this.ed.dragBusy = true;
+      this.ed.handleDrag = { id, part: end, fixed: { k: 'block', b: lines[end === 'end' ? 0 : 1] } };
+      return;
+    }
     const l = this.ed.drawings.locForIds(m.at);
-    if (l.k !== 'word' && l.k !== 'node') return this.ed.flash("this shape can't be resized");
+    if (l.k !== 'word' && l.k !== 'node' && !(sideBrace(m.kind) && l.k === 'item')) return this.ed.flash("this shape can't be resized");
     this.ed.checkpoint();
     this.ed.dragBusy = true;
     this.ed.handleDrag = { id, part: end, fixed: this.ed.drawings.edgeUnit(l, end === 'end' ? 'start' : 'end') };
@@ -732,11 +766,14 @@ export class PointerInput {
     const hd = this.ed.handleDrag!;
     if (hd.part === 'start' || hd.part === 'end') {
       const m = this.ed.doc.marks.find((x) => x.id === hd.id);
-      const loc = hd.fixed ? this.ed.drawings.resizeTargetAt(hd.fixed, e.clientX, e.clientY) : null;
-      const span = m && loc && hd.fixed ? this.ed.drawings.spanLoc(hd.fixed, loc) : null;
+      // (a brace beside text: onto another line, it's beside whole lines)
+      const line = m && hd.fixed && sideBrace(m.kind) ? this.lineAt(hd.fixed.b, e) : undefined;
+      const lines = hd.fixed && line !== undefined && (hd.fixed.k === 'block' || hd.fixed.k === 'item' || line !== hd.fixed.b) ? this.ed.drawings.linesLoc(hd.fixed.b, line) : null;
+      const loc = hd.fixed && !lines ? this.ed.drawings.resizeTargetAt(hd.fixed, e.clientX, e.clientY) : null;
+      const span = lines ?? (loc && hd.fixed ? this.ed.drawings.spanLoc(hd.fixed, loc) : null);
       if (m && span) {
         const ids = this.ed.drawings.anchorIds(span);
-        if (ids.join() !== m.at.join()) m.at = ids;
+        if (ids.join() !== m.at.join()) this.ed.drawings.retargetTo(m, ids);
       }
       this.ed.touch();
       return;

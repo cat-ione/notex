@@ -4,16 +4,22 @@
 
 import { tick } from 'svelte';
 import { arrowGeo, type ArrowGeo, type Outline } from '../arrows';
-import { markGeo, type MarkGeo } from '../marks';
+import { besideBrace, lineIds, markGeo, sideBrace, type MarkGeo } from '../marks';
 import { besideNote, layoutRow, measureLabel, noteText, pinnedLeader, provisional, solves, type RowNote } from '../labels';
 import { isWall, wall } from '../tables';
 import { byLine, fromDOM, inkRects, measure, relTo, releaseRange, sharedRange, union, type Rect } from '../geom';
 import * as M from '../math/edit';
 import { BIG_OPS, CMDS } from '../math/defs';
 import { Drawings } from './drawings.svelte';
-import { block, cmd, math, plainCopy, sym, type Arrow, type Mark, type MarkKind, type Id, type Item, type MNode } from '../model';
+import { block, cmd, isFigure, math, plainCopy, sym, type Arrow, type Mark, type MarkKind, type Id, type Item, type MNode } from '../model';
 import type { Editor, Spacer } from '../editor.svelte';
 import { NOTE_B, MAX_ROOM, SPACES, round, idKey } from '../editor.svelte';
+
+/** The lines a brace is beside, on one sheet or column: their ink, and which blocks (all of each, or part). */
+type BracedPart = { key: string; ink: Rect[]; blocks: { b: number; whole: boolean }[] };
+type Braced = BracedPart[];
+/** How much of the space kept beside a picture a brace and its note may be in. */
+const SIDE_ROOM_BY = 16;
 
 export class PageLayout {
   constructor(private ed: Editor) {}
@@ -36,6 +42,21 @@ export class PageLayout {
       this.laidHeight = this.ed.page.offsetHeight;
     }
   }
+  /** Lay out again once what changed is drawn: once, however many ask (a second pass would measure the page before the first one's changes are in it). */
+  again() {
+    if (this.queued) return;
+    this.queued = true;
+    tick().then(() => {
+      this.queued = this.roomAsked = false;
+      this.layout();
+    });
+  }
+  /** What was asked for is on the page already (drawn at once, for paper): the next pass can measure it. */
+  drawn() {
+    this.roomAsked = false;
+  }
+  private queued = false;
+  private roomAsked = false;
   /** The page's height when it was last laid out (a change since: see NotePane.svelte's ResizeObserver). */
   laidHeight = 0;
 
@@ -92,14 +113,18 @@ export class PageLayout {
     const mgeos: Record<Id, MarkGeo> = {};
     const outlines = new Map<string, Outline>();
     const lines: Record<Id, Rect[]> = {};
+    const braced: Record<Id, Braced> = {};
     const active = new Set<Id>();
     // plain copies of the marks laid out (reading through proxies in hot loops is slow)
     const act: Mark[] = [];
     for (const pm of this.ed.doc.marks) {
-      const id = pm.id, bi = pm.at.length ? this.ed.blockOf(pm.at[0]) : -1;
-      if (bi >= 0 && !near.has(bi) && id !== this.ed.styling) {
+      const id = pm.id, on = this.blocksOf(pm);
+      if (!on) continue;
+      // (on several lines: as near as the nearest of them, and kept while both ends are where they were)
+      const tops = on[0] === on[1] ? near.at(on[0]) : [...near.at(on[0]), ...near.at(on[1])];
+      if (!near.spans(...on) && id !== this.ed.styling) {
         const old = this.ed.markGeos[id];
-        if (old && kept(id, near.at(bi))) mgeos[id] = old;
+        if (old && kept(id, tops)) mgeos[id] = old;
         continue;
       }
       const m = plainCopy(pm);
@@ -107,14 +132,22 @@ export class PageLayout {
       if (this.ed.noteEd.note?.id === m.id) m.label = noteText(this.ed.noteEd.note.blk.items);
       act.push(m);
       active.add(m.id);
-      if (bi >= 0) this.geoTops.set(m.id, { epoch: this.geoEpoch, tops: near.at(bi) });
+      this.geoTops.set(m.id, { epoch: this.geoEpoch, tops });
+      if (sideBrace(m.kind)) {
+        const parts = this.bracedLines(m, on, origin);
+        if (!parts.length) continue;
+        braced[m.id] = parts;
+        lines[m.id] = parts.flatMap((p) => byLine(p.ink));
+        mgeos[m.id] = markGeo(m.kind, byLine(parts[0].ink))!;
+        continue;
+      }
       lines[m.id] = byLine(this.ed.rectsOfIds(m.at)).map((r) => relTo(r, origin));
       const g = markGeo(m.kind, lines[m.id]);
       if (g) mgeos[m.id] = g;
     }
     this.ed.frame!.marks = act;
     provisional();
-    this.placeLabels(mgeos, lines, origin, active);
+    this.placeLabels(mgeos, lines, braced, origin, active);
     if (provisional()) {
       // rows moved by typing kept their last layout; solve them properly once typing
       // pauses, a few at a time (each pass solves for up to 8ms)
@@ -146,8 +179,12 @@ export class PageLayout {
       const first = ls[0], last = ls[ls.length - 1];
       const y = (r: Rect) => (under ? r.y + r.h + 4 : r.y + r.h / 2);
       // (a formula is one line, even when a sum's limits split its ink into rows)
-      const inMath = !!mk?.at.length && !!this.ed.el(mk.at[0])?.closest('.math');
-      this.ed.markEnds = ls.length === 1 || inMath
+      const inMath = !!mk?.at.length && !!mk.at.map((id) => this.ed.el(id)).find((e) => e && !e.classList.contains('block'))?.closest('.math');
+      // (a brace beside its target: the target's own ends)
+      const all = union(ls)!, side = !!mk && sideBrace(mk.kind), on = side && this.blocksOf(mk);
+      this.ed.markEnds = on && inMath && on[0] === on[1]
+        ? { id: sm, a: { x: all.x - 2, y: all.y + all.h / 2 }, b: { x: all.x + all.w + 2, y: all.y + all.h / 2 } }
+        : (ls.length === 1 || inMath) && !side
         ? { id: sm, a: { x: b.x - 1, y: b.y + b.h / 2 }, b: { x: b.x + b.w + 1, y: b.y + b.h / 2 } }
         : { id: sm, a: { x: first.x - 2, y: y(first) }, b: { x: last.x + last.w + 2, y: y(last) } };
     } else if (this.ed.markEnds) this.ed.markEnds = null;
@@ -261,7 +298,10 @@ export class PageLayout {
     const extra = new Set([this.ed.b, this.ed.anchor?.b ?? -1]);
     // where a block is and how tall: a drawing's geometry still holds while both are unchanged
     const at = (bi: number) => [box(bi).top, box(bi).height];
-    return { has: (bi: number) => (bi >= lo && bi <= hi) || extra.has(bi), top, at };
+    const has = (bi: number) => (bi >= lo && bi <= hi) || extra.has(bi);
+    /** Whether any of the blocks from `a` to `b` is near. */
+    const spans = (a: number, b: number) => (a <= hi && b >= lo) || [...extra].some((e) => e >= a && e <= b);
+    return { has, spans, top, at };
   }
 
   /** On scroll: lay out again once the screen gets near the edge of what was laid out. */
@@ -307,7 +347,7 @@ export class PageLayout {
    * (nesting level), the way nested underbraces are written.
    * Other lines are not obstacles here; makeRoom pushes those apart afterwards.
    */
-  private placeLabels(geos: Record<Id, MarkGeo>, lines: Record<Id, Rect[]>, origin: DOMRect, active: Set<Id>) {
+  private placeLabels(geos: Record<Id, MarkGeo>, lines: Record<Id, Rect[]>, braced: Record<Id, Braced>, origin: DOMRect, active: Set<Id>) {
     const page = this.ed.page!;
     const cs = getComputedStyle(page);
     const left = parseFloat(cs.paddingLeft) || 0, right = page.clientWidth - (parseFloat(cs.paddingRight) || 0);
@@ -342,10 +382,12 @@ export class PageLayout {
       const g = geos[m.id];
       if (!g || !active.has(m.id)) continue;
       g.leader = undefined;
-      const target = this.ed.rectOfIds(m.at);
-      const blockEl = m.at.length ? this.ed.el(m.at[0])?.closest('.block') : null;
-      if (!target || !blockEl) continue;
-      const t = relTo(target, origin);
+      const target = braced[m.id] ? null : this.ed.rectOfIds(m.at);
+      // (the first of it that's still there: its first letters may have been deleted)
+      const on = braced[m.id]?.[0].blocks[0].b;
+      const blockEl = on !== undefined ? this.ed.blockEl(on) : m.at.map((id) => this.ed.el(id)).find((e) => !!e)?.closest('.block');
+      const t = braced[m.id] ? union(braced[m.id].flatMap((p) => p.ink)) : target && relTo(target, origin);
+      if (!t || !blockEl) continue;
       const line = inkLines(blockEl).findIndex((l) => { const u = union(l)!; return u.y < t.y + t.h && t.y < u.y + u.h; });
       infos.push({ m, g, t, blockEl, line, level: 0 });
     }
@@ -376,7 +418,7 @@ export class PageLayout {
     // away); automatic notes keep clear of it.
     const pinned = new Set<Info>();
     for (const i of infos) {
-      if (!i.m.note || !i.m.label) continue;
+      if (!i.m.note || !i.m.label || sideBrace(i.m.kind)) continue;
       const box = this.pinNote(i.m, i.g);
       pinned.add(i);
       placed.push(box);
@@ -391,7 +433,7 @@ export class PageLayout {
       const t = i.t, u = union([t, ...inkLines(i.blockEl)[i.line].filter((r) => r.x < t.x + t.w + 12 && t.x - 12 < r.x + r.w)])!;
       if (t.y + t.h / 2 <= u.y + u.h * 0.6) continue;
       const shape = g.outline.r;
-      const others = infos.filter((o) => o !== i).map((o) => o.g.bounds);
+      const others = infos.filter((o) => o !== i && !sideBrace(o.m.kind)).map((o) => o.g.bounds);
       const r = besideNote(shape, this.ed.noteEd.noteSize(m), { left, right, obstacles: [...inkLines(i.blockEl)[i.line], ...others, ...placed] });
       if (!r) {
         g.label = { x: shape.x + shape.w / 2, y: shape.y + shape.h + 15, below: true };
@@ -420,7 +462,7 @@ export class PageLayout {
       }
       // rows: same block, line, side and level
       const rows = new Map<string, Info[]>();
-      for (const i of infos.filter((i) => i.level === level && i.m.label && !beside.has(i) && !pinned.has(i))) {
+      for (const i of infos.filter((i) => i.level === level && i.m.label && !beside.has(i) && !pinned.has(i) && !sideBrace(i.m.kind))) {
         const key = `${firstOfBlock.get(i.blockEl)}:${i.line}:${i.g.label.below}`;
         rows.set(key, [...(rows.get(key) ?? []), i]);
       }
@@ -436,7 +478,7 @@ export class PageLayout {
         // keep off ink on this line, other shapes and notes already placed
         const mine = new Set(row.map((i) => i.m.id));
         const ink = row[0].line >= 0 ? inkLines(row[0].blockEl)[row[0].line] : [];
-        const others = infos.filter((i) => !mine.has(i.m.id)).map((i) => i.g.bounds);
+        const others = infos.filter((i) => !mine.has(i.m.id) && !sideBrace(i.m.kind)).map((i) => i.g.bounds);
         // (laid out for paper, always solved: a layout coming after beginPrint's, as the page's
         // narrowing makes, mustn't move notes the page breaks were measured with)
         const quick = !this.ed.paper.printing && (this.quickLabels || (solves() > solvedBefore && performance.now() > until));
@@ -452,6 +494,139 @@ export class PageLayout {
         });
       }
     }
+
+    // Braces beside their lines, last: they go past the text, shapes and notes on those lines
+    // (and a brace round more lines past the ones inside it).
+    const sides = infos.filter((i) => sideBrace(i.m.kind)).sort((a, b) => a.t.h - b.t.h);
+    const done = infos.filter((i) => !sideBrace(i.m.kind));
+    for (const i of sides) {
+      this.placeBrace(i.m, i.g, braced[i.m.id], origin, (t) =>
+        done.filter((o) => o.t.y < t.y + t.h && t.y < o.t.y + o.t.h).flatMap((o) => [...(o.g.parts ?? [o.g.bounds]), ...(noteOf.get(o.m.id) ?? [])]));
+      if (i.m.label) noteOf.set(i.m.id, [this.noteBox(i.m, i.g)]);
+      done.push(i);
+    }
+  }
+
+  /** A note's box as LabelLayer draws it: hanging from y - 12 (below) or standing on y + 3 (above). */
+  private noteBox(m: Mark, g: MarkGeo): Rect {
+    const s = this.ed.noteEd.noteSize(m, g.label.maxW ?? Infinity);
+    return { x: g.label.x - s.w / 2, y: g.label.below ? g.label.y - 12 : g.label.y + 3 - s.h, w: s.w, h: s.h };
+  }
+
+  /** The blocks a drawing is on, first and last (null: none of it is left). Its ids may be gone (text deleted since), or out of order (lines moved). */
+  private blocksOf(m: Mark): [number, number] | null {
+    const at = (id: Id) => this.ed.blockOf(id);
+    if (!sideBrace(m.kind)) {
+      const a = m.at.find((id) => at(id) >= 0), b = m.at.findLast((id) => at(id) >= 0);
+      return a === undefined || b === undefined ? null : [Math.min(at(a), at(b)), Math.max(at(a), at(b))];
+    }
+    const bs = m.at.map(at).filter((b) => b >= 0);
+    return bs.length ? [bs.reduce((a, b) => Math.min(a, b)), bs.reduce((a, b) => Math.max(a, b))] : null;
+  }
+
+  /**
+   * What a brace beside lines covers, as drawn: the whole of each line it has (its block's id)
+   * or that's between them (put in since), and the rest by what's in it. In parts, one for each
+   * sheet or column of paper it's on: a brace can't go on through the gap between them.
+   */
+  private bracedLines(m: Mark, [b0, b1]: [number, number], origin: DOMRect): Braced {
+    const ids = new Set(m.at);
+    const parts = new Map<string, BracedPart>();
+    const add = (b: number, whole: boolean, rs: Rect[]) => {
+      for (const r of rs) {
+        const key = this.paperPart(r);
+        let p = parts.get(key);
+        if (!p) parts.set(key, (p = { key, ink: [], blocks: [] }));
+        p.ink.push(r);
+        if (p.blocks.at(-1)?.b !== b) p.blocks.push({ b, whole });
+      }
+    };
+    const some = new Map<number, Id[]>();
+    for (const id of m.at) {
+      const b = this.ed.blockOf(id);
+      if (b >= 0) some.set(b, [...(some.get(b) ?? []), id]);
+    }
+    for (let b = b0; b <= b1; b++) {
+      const el = this.ed.blockEl(b), blk = this.ed.doc.blocks[b];
+      if (!el?.getClientRects().length) continue; // (folded away)
+      const whole = ids.has(blk.id) || (b > b0 && b < b1);
+      // (a table's row: all its cells, as the brace goes beside the table)
+      const here = el.classList.contains('tr') ? this.rowCells(el)
+        : !whole ? this.ed.rectsOfIds(some.get(b) ?? [])
+        : isFigure(blk.kind) ? this.ed.rectsOfIds([blk.id, ...blk.items.map((it) => it.id)])
+        : this.ed.blockLines(el).lines;
+      add(b, whole || el.classList.contains('tr'), here.map((r) => relTo(r, origin)));
+    }
+    return [...parts.values()];
+  }
+
+  /** A table row's cells, as far down as they'd go without the room made in them for a note (else the note would go down with it, and need more). */
+  private rowCells(el: Element): Rect[] {
+    const cells = [...el.querySelectorAll(':scope > .td')].map((e) => fromDOM(e.getBoundingClientRect()));
+    const text = union(this.ed.blockLines(el).lines);
+    return cells.map((r) => (text ? { ...r, h: Math.min(r.h, text.y + text.h + (text.y - r.y) - r.y) } : r));
+  }
+
+  /** The sheet (and column) of paper a place on the page is on ('' when it isn't on sheets). */
+  private paperPart(r: Rect): string {
+    const sh = this.ed.sheets, y = r.y + r.h / 2;
+    const g = sh.asSheets ? sh.geo : null;
+    if (g) return `${Math.floor(y / sh.pitch)}:${g.columns > 1 ? Math.max(0, Math.floor((r.x + 1 - g.left) / (g.colW + g.colGap))) : 0}`;
+    return this.ed.paper.printing ? `${Math.floor(y / this.ed.paper.sheetHeight())}` : '';
+  }
+
+  /** Put a brace beside its lines (a piece for each part: see bracedLines), and its note at the tallest piece. `drawn`: the shapes and notes on some lines. */
+  private placeBrace(m: Mark, g: MarkGeo, parts: Braced, origin: DOMRect, drawn: (t: Rect) => Rect[]) {
+    const page = this.ed.page!;
+    const tall = (p: BracedPart) => union(p.ink)!.h;
+    const main = parts.reduce((a, b) => (tall(b) > tall(a) + 1 ? b : a));
+    const floats = this.ed.floats().map((r) => relTo(r, origin));
+    const sheet = this.ed.sheets.asSheets ? this.ed.sheets.geo : null;
+    const natural = m.label ? measureLabel(m.label).w : 0;
+    const size = (maxW: number) => (natural <= maxW && this.ed.noteEd.typingLabel === m.id ? this.ed.noteEd.noteSize(m) : measureLabel(m.label, maxW));
+    const geos = parts.map((p) => {
+      const t = union(p.ink)!;
+      const obstacles: Rect[] = [];
+      for (const { b, whole } of p.blocks) {
+        const el = this.ed.blockEl(b)!;
+        // (a whole line's text is in the target: only what else is on it is in the way)
+        obstacles.push(...(whole ? this.ed.blockLines(el).extras : this.ed.blockInk(el).filter((r) => r.w > 0.5)).map((r) => relTo(r, origin)));
+        // (bullets and numbers aren't text: the room they're in, left of an item's)
+        if (m.kind === 'leftbrace' && el.matches('.li, .ol')) {
+          const cs = getComputedStyle(el), r = relTo(fromDOM(el.getBoundingClientRect()), origin), w = 1.4 * parseFloat(cs.fontSize);
+          obstacles.push({ x: r.x + parseFloat(cs.paddingLeft) - w, w, y: r.y, h: Math.min(r.h, w) });
+        }
+      }
+      // the note may be in the page's margin (not in columns: there's text beside them)
+      const col = sheet && sheet.columns > 1 ? +p.key.split(':')[1] : -1;
+      let lo = col < 0 ? 6 : col ? sheet!.left + col * (sheet!.colW + sheet!.colGap) : 6;
+      let hi = col < 0 || col === sheet!.columns - 1 ? page.clientWidth - 6 : sheet!.left + col * (sheet!.colW + sheet!.colGap) + sheet!.colW;
+      // (a picture the lines wrap round: the brace is between them, in the space kept beside it;
+      // past it when some of the lines go on under it)
+      for (const r of floats) {
+        if (r.y > t.y + t.h || r.y + r.h < t.y) continue;
+        if (r.x >= t.x + t.w - 1) hi = Math.min(hi, r.x + SIDE_ROOM_BY);
+        else if (r.x + r.w <= t.x + 1) lo = Math.max(lo, r.x + r.w - SIDE_ROOM_BY);
+        else obstacles.push(r);
+      }
+      const here = (r: Rect) => this.paperPart(r) === p.key;
+      const res = besideBrace(m.kind, t, { obstacles: obstacles.filter(here), drawn: drawn(t).filter(here), lo, hi, size: p === main && m.label && !m.note ? size : undefined });
+      return { p, geo: markGeo(m.kind, [res.r])!, note: res.note };
+    });
+    const at = geos.find((x) => x.p === main)!;
+    Object.assign(g, at.geo, { d: geos.map((x) => x.geo.d).join(' '), parts: geos.map((x) => x.geo.bounds) });
+    // (the lines that make room for the note: the first and last it's beside)
+    const items = [main.blocks[0], main.blocks.at(-1)!].map(({ b, whole }, k) => {
+      if (whole) return lineIds(this.ed.doc.blocks[b]).slice(1).at(k ? -1 : 0);
+      const on = m.at.flatMap((id) => (this.ed.blockOf(id) === b ? (this.ed.el(id)?.closest('.ch, .math') as HTMLElement | null)?.dataset.nx ?? [] : []));
+      return on.at(k ? -1 : 0);
+    });
+    g.room = items[0] && items[1] ? { first: items[0], last: items[1] } : undefined;
+    if (m.label && m.note) this.pinNote(m, g);
+    else if (at.note) {
+      const b = at.note.box;
+      g.label = { x: b.x + b.w / 2, y: b.y + 12, below: true, maxW: at.note.maxW };
+    }
   }
 
   /**
@@ -466,6 +641,8 @@ export class PageLayout {
    * Everything is measured, so this settles in a pass or two.
    */
   private makeRoom(geos: Record<Id, MarkGeo>, origin: DOMRect, active: Set<Id>, view: { has(bi: number): boolean }) {
+    // (changes not drawn yet: the pass after them measures)
+    if (this.roomAsked) return;
     const page = this.ed.page!;
     const GAP = 3;
     type Item = { anchor: Id; side: 'above' | 'below'; r: Rect };
@@ -473,26 +650,29 @@ export class PageLayout {
     for (const m of this.ed.fMarks) {
       const g = geos[m.id];
       if (!g || !active.has(m.id)) continue;
-      const target = this.ed.rectOfIds(m.at);
+      const side = sideBrace(m.kind);
+      const target = side ? g.bounds : this.ed.rectOfIds(m.at);
       if (!target) continue;
       // anchor the room on the item at the start (above) / end (below) of the target
-      const anchors = m.at.flatMap((id) => {
+      const anchors = g.room ? [] : m.at.flatMap((id) => {
         const el = this.ed.el(id);
         if (el?.classList.contains('block')) return [...el.children].filter((e) => e.matches('.ch, .math')).map((e) => (e as HTMLElement).dataset.nx!);
         const it = (el?.closest('.ch, .math') as HTMLElement | null)?.dataset.nx;
         return it ? [it] : [];
       });
-      if (!anchors.length) continue;
-      const first = anchors[0], last = anchors[anchors.length - 1];
+      const { first, last } = g.room ?? { first: anchors[0], last: anchors[anchors.length - 1] };
+      if (!first || !last) continue;
       const b = { x: g.bounds.x + origin.left, y: g.bounds.y + origin.top, w: g.bounds.w, h: g.bounds.h };
-      if (b.y + b.h > target.y + target.h + 4) items.push({ anchor: last, side: 'below', r: b });
-      if (b.y < target.y - 4) items.push({ anchor: first, side: 'above', r: b });
+      if (!side && b.y + b.h > target.y + target.h + 4) items.push({ anchor: last, side: 'below', r: b });
+      if (!side && b.y < target.y - 4) items.push({ anchor: first, side: 'above', r: b });
       if (m.label) {
         // the note as LabelLayer draws it: hanging from y - 12 (below) or standing on y + 3 (above)
         const s = this.ed.noteEd.noteSize(m, g.label.maxW ?? Infinity);
         const x = g.label.x + origin.left - s.w / 2;
         const y = g.label.below ? g.label.y - 12 + origin.top : g.label.y + 3 - s.h + origin.top;
         items.push({ anchor: g.label.below ? last : first, side: g.label.below ? 'below' : 'above', r: { x, y, w: s.w, h: s.h } });
+        // (beside a line, a note taller than the line reaches over it too)
+        if (side && g.label.below && y < b.y) items.push({ anchor: first, side: 'above', r: { x, y, w: s.w, h: s.h } });
       }
     }
 
@@ -652,7 +832,8 @@ export class PageLayout {
     if (same(next, this.ed.room)) return;
     if (++this.ed.spacerPasses > 8) return; // never loop forever on odd layouts
     this.ed.setRoom(next);
-    tick().then(() => this.layout());
+    this.roomAsked = true;
+    this.again();
   }
 
   /**

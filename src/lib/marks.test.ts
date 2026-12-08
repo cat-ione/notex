@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { byLine } from './geom';
-import { MARK_KINDS, markGeo, spread } from './marks';
+import { MARK_KINDS, besideBrace, followLines, lineIds, markGeo, spread } from './marks';
+import { block, chars, type Block } from './model';
 
 const r = (x: number, y: number, w = 10, h = 16) => ({ x, y, w, h });
 
@@ -68,5 +69,79 @@ describe('spread', () => {
     expect(groups).toEqual([[1, 0, 2]]);
     expect(x[1]).toBeLessThan(x[0]);
     expect(x[0]).toBeLessThan(x[2]);
+  });
+});
+
+describe('a brace beside its lines', () => {
+  const t = r(100, 0, 200, 60), size = (w: number) => (w < 80 ? { w: 50, h: 30 } : { w: 80, h: 15 });
+  const o = { obstacles: [t], lo: 0, hi: 600 };
+
+  it('stands next to them, its note at the tip', () => {
+    const g = besideBrace('rightbrace', t, { ...o, size });
+    expect(g.r).toEqual(t);
+    expect(g.note!.box.x).toBeGreaterThan(300);
+    expect(g.note!.box.y + 7.5).toBe(30);
+  });
+
+  it('goes past what else is on the lines, not past what is under them', () => {
+    expect(besideBrace('rightbrace', t, { ...o, obstacles: [t, r(304, 0, 50), r(300, 80, 250)] }).r.w).toBe(254);
+    // (a wide enough gap is used)
+    expect(besideBrace('rightbrace', t, { ...o, obstacles: [t, r(340, 0, 50)] }).r.w).toBe(200);
+  });
+
+  it('a left one is its mirror image', () => {
+    const g = besideBrace('leftbrace', t, { ...o, obstacles: [t, r(60, 0, 36)], lo: -200, size });
+    expect([g.r.x, g.r.w]).toEqual([60, 240]);
+    expect(g.note!.box.x + g.note!.box.w).toBeLessThan(60);
+  });
+
+  it('puts the note under the brace when there is no room beside it', () => {
+    const g = besideBrace('rightbrace', t, { ...o, hi: 330, size });
+    expect(g.note!.box.y).toBeGreaterThan(60);
+    expect(g.note!.box.x + g.note!.box.w).toBeLessThanOrEqual(330);
+  });
+});
+
+describe('the lines a brace is beside, as they are edited', () => {
+  const ids = (b: Block) => new Set([b.id, ...b.items.map((i) => i.id)]);
+  const line = (t: string) => block(chars(t));
+  const on = (at: string[], blocks: Block[]) => blocks.map((b) => (at.includes(b.id) ? 'all' : b.items.some((i) => at.includes(i.id)) ? 'part' : ''));
+
+  it('a line is its block and its ends, without the spaces; a blank one is nothing', () => {
+    const b = line(' ab c ');
+    expect(lineIds(b)).toEqual([b.id, b.items[1].id, b.items[4].id]);
+    expect(lineIds(line('  '))).toEqual([]);
+  });
+
+  it('keeps up with a line typed longer', () => {
+    const a = line('one'), at = lineIds(a);
+    a.items.push(...chars(' more'));
+    expect(followLines(at, [a], ids)).toEqual(lineIds(a));
+  });
+
+  it('a split line is braced on both halves, and one pushed down by enter only where its text is', () => {
+    const a = line('one two'), after = line('after'), at = lineIds(a);
+    const half = block(a.items.splice(3));
+    expect(on(followLines(at, [a, half, after], ids), [a, half, after])).toEqual(['all', 'all', '']);
+    const b = line('text'), was = lineIds(b), down = block(b.items.splice(0));
+    expect(on(followLines(was, [b, down], ids), [b, down])).toEqual(['', 'all']);
+  });
+
+  it('a line joined to one that is not braced keeps its own part, and is whole again once split off', () => {
+    const x = line('x'), a = line('one'), b = line('two');
+    const at = [...lineIds(a), ...lineIds(b)], n = x.items.length;
+    x.items.push(...a.items);
+    const joined = followLines(at, [x, b], ids);
+    expect(on(joined, [x, b])).toEqual(['part', 'all']);
+    const back = block(x.items.splice(n));
+    expect(on(followLines(joined, [x, back, b], ids), [x, back, b])).toEqual(['', 'all', 'all']);
+  });
+
+  it('a line cleared to be typed again is still braced', () => {
+    const a = line('one'), b = line('two'), at = [...lineIds(a), ...lineIds(b)];
+    b.items = [];
+    const cleared = followLines(at, [a, b], ids);
+    b.items = chars('new');
+    expect(followLines(cleared, [a, b], ids)).toEqual([...lineIds(a), ...lineIds(b)]);
   });
 });

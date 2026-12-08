@@ -106,6 +106,8 @@ test('on a touch screen the welcome note tells of taps and the toolbar, not keys
   const B = String.fromCharCode(92);
   expect(all).toContain(`choose ${B}arrow in ${B} commands in the toolbar, then tap where it starts and where it ends`);
   expect(all).toContain('tap anywhere');
+  // (the ones further down too, which aren't laid out till they're scrolled to)
+  await ed(page, (e) => ((e.pageLayout.cullScreens = Infinity), e.pageLayout.relayoutAll()));
   const counts = await ed(page, (e) => ({ arrows: e.doc.arrows.length, marks: e.doc.marks.length, drawnArrows: Object.keys(e.arrowGeos).length, drawnMarks: Object.keys(e.markGeos).length }));
   expect(counts.drawnMarks).toBe(counts.marks);
   expect(counts.drawnArrows).toBe(counts.arrows);
@@ -127,7 +129,7 @@ test('every drawing in the welcome note is drawn', async ({ page }) => {
   expect(counts.drawnMarks).toBe(counts.marks);
   // every kind of shape is shown off
   const kinds = await ed(page, (e) => [...new Set(e.doc.marks.map((m: any) => m.kind))].sort());
-  expect(kinds).toEqual(['box', 'brace', 'circle', 'highlight', 'strike', 'underline']);
+  expect(kinds).toEqual(['box', 'brace', 'circle', 'highlight', 'rightbrace', 'strike', 'underline']);
   await expect(page.locator('.nx-err')).toHaveCount(0);
   await expect(page.locator('.math .katex-error')).toHaveCount(0);
   // (its commutative diagram read as one, not as an array)

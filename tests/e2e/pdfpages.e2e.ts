@@ -220,3 +220,39 @@ test('the copy for the PDF writes every property the paper layout uses to look a
   }, NOT_SHOWN.map((r) => r.source));
   expect(missing).toEqual([]);
 });
+
+test('a brace over columns is in pieces, one in each, and the PDF has no blank sheets after them', async ({ page }) => {
+  await open(page);
+  await fresh(page);
+  await ed(page, (e) => {
+    for (const [k, v] of Object.entries({ 'page.size': 'A5', 'page.columns': 2 })) e.setNoteSetting(k, v);
+    let n = 0;
+    const id = () => `cb${n++}`;
+    e.doc.blocks = Array.from({ length: 34 }, (_, i) => ({ id: id(), kind: 'p', items: [...`line ${i}`].map((ch) => ({ t: 'c', ch, id: id() })) }));
+    (e.b = 0), (e.o = 0);
+    // (the first has its note under it, so the lines after it, and what's drawn on them, move)
+    e.doc.marks.push({ id: 'm1', kind: 'rightbrace', at: e.drawings.linesLoc(1, 3).ids, dash: false, label: 'a note with no room beside them' });
+    e.doc.marks.push({ id: 'm2', kind: 'rightbrace', at: e.drawings.linesLoc(8, 22).ids, dash: false, label: '' });
+    e.touch();
+  });
+  await page.waitForTimeout(800);
+  /** Each piece of the brace starts above a line and ends under one. */
+  const pieces = () =>
+    ed(page, (e) => {
+      const top = e.page.getBoundingClientRect().top;
+      const rows = e.doc.blocks.slice(8, 23).map((b: any) => (document.querySelector(`[data-nx="${b.items[5].id}"]`) as HTMLElement).getBoundingClientRect()).map((r: DOMRect) => ({ x: r.x, y: r.y - top, b: r.bottom - top }));
+      const cols = [...new Set(rows.map((r: any) => Math.round(r.x / 50)))].map((x) => rows.filter((r: any) => Math.round(r.x / 50) === x));
+      return { parts: e.markGeos.m2.parts.map((p: any) => [p.y, p.y + p.h]), cols: cols.map((c: any) => [c[0].y, c[c.length - 1].b]) };
+    });
+  const check = (g: any) => {
+    expect(g.parts.length).toBe(2);
+    g.parts.forEach((p: number[], i: number) => p.forEach((y, k) => expect(Math.abs(y - g.cols[i][k])).toBeLessThan(6)));
+  };
+  check(await pieces());
+  await ed(page, (e) => e.paper.beginPrint());
+  await page.waitForTimeout(100);
+  check(await pieces());
+  await ed(page, (e) => e.paper.endPrint());
+  const sheets = await ed(page, (e) => e.sheets.count);
+  expect((await makePdf(page)).length).toBe(sheets);
+});

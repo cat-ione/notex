@@ -4,6 +4,7 @@ import { structureTables } from './tables';
 import { block, chars, cmd, math, sym, type Doc, type Mark } from './model';
 import { boxShape, inkShape, lineShape } from './sketch/shapes';
 import { markdownToDoc } from './mdfile';
+import { lineIds } from './marks';
 import { parseLatex } from './math/parse';
 import { MARK, SUB, SUP, UNDER, parseInline } from './markdown';
 
@@ -36,6 +37,37 @@ describe('LaTeX export', () => {
     const { doc, m } = sample();
     doc.marks.push(mark('brace', [m.id], { label: 'the sum' }));
     expect(docToLatex(doc)).toContain('$\\underbrace{x^{2}+1}_{\\text{the sum}}$');
+  });
+
+  it('draws a brace beside several lines, and leaves out one beside a line that has to wrap', () => {
+    const a = block(chars('one')), b = block([math([sym('x')], true)]), long = block(chars('word '.repeat(30).trim()));
+    const doc: Doc = { blocks: [a, b, long], arrows: [], marks: [mark('rightbrace', [...a.items, ...b.items].map((i) => i.id), { label: 'both' })] };
+    const tex = docToLatex(doc);
+    expect(tex).toContain('decorations.pathreplacing');
+    expect(tex).toContain('fit=(nx0)(nx1)] (nxb0)');
+    expect(tex).toContain('(nxb0.north east) -- (nxb0.south east) node[midway, right=5pt, font=\\scriptsize] {both};');
+    doc.marks = [mark('leftbrace', [...b.items, ...long.items].map((i) => i.id))];
+    expect(docToLatex(doc)).toContain('1 drawing(s) could not be exported');
+  });
+
+  it('a brace beside a line kept by its block takes in what was put between, and is past a theorem’s name', () => {
+    const a = block(chars('one')), mid = block(chars('mid')), b = block(chars('two'));
+    const doc: Doc = { blocks: [a, mid, b], arrows: [], marks: [mark('leftbrace', [...lineIds(a), ...lineIds(b)])] };
+    expect(docToLatex(doc)).toContain('fit=(nx0)(nx1)(nx2)]');
+    for (const x of doc.blocks) x.box = { id: 'th', k: 'theorem' };
+    const tex = docToLatex(doc);
+    expect(tex).toContain('\\coordinate (nxb0m);');
+    expect(tex).toContain('([xshift=-2pt]nxb0m |- nxb0.south west)');
+  });
+
+  it('leaves out a brace beside code, and keeps the footnotes of a line it is beside', () => {
+    const code: Doc = { blocks: [block(chars('```'), 'fence'), block(chars('x = 1'), 'code'), block(chars('```'), 'fence')], arrows: [], marks: [] };
+    code.marks = [mark('rightbrace', lineIds(code.blocks[1]))];
+    expect(docToLatex(code)).toContain('1 drawing(s) could not be exported');
+    expect(docToLatex(code)).not.toContain('tikzmarknode');
+    const doc = markdownToDoc('a[^1] b[^2]\n\n[^1]: first\n\n[^2]: second');
+    doc.marks = [mark('rightbrace', lineIds(doc.blocks[0]))];
+    expect(docToLatex(doc)).toContain('{a\\footnotemark{} b\\footnotemark{}}\\footnotetext[\\numexpr\\value{footnote}-1\\relax]{first}\\footnotetext{second}');
   });
 
   it('nests marks on overlapping-but-nested ranges, skips crossing ones', () => {
