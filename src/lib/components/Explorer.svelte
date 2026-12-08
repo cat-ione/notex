@@ -367,6 +367,16 @@
     </div>
   {:else if vault.error}
     <div class="warn">{vault.error}</div>
+  {:else if vault.missing.length}
+    <!-- (most of the notes at once: asked, as the disk may just not be there) -->
+    <div class="warn">
+      {vault.missing.length} notes are gone from “{vault.name}”
+      <button class="allow" onclick={() => void vault.putBack()}>put them back</button>
+      <button class="allow" onclick={() => void vault.letGo()}>delete them here too</button>
+    </div>
+  {/if}
+  {#if vault.unreadable.length}
+    <div class="warn">couldn’t read {vault.unreadable.slice(0, 3).join(', ')}{vault.unreadable.length > 3 ? ` and ${vault.unreadable.length - 3} more` : ''}</div>
   {/if}
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div class="list" role="tree" tabindex="-1" class:drop={dropOn === ''} ondragover={(e) => dragOver(e, '')} ondragleave={() => dropOn === '' && (dropOn = null)} ondrop={(e) => drop(e, '')}>

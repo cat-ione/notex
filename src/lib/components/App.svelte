@@ -155,7 +155,7 @@
     const looking = setInterval(() => document.visibilityState === 'visible' && void vault.scan(), 15_000);
     offs.push(() => clearInterval(looking));
     // (notes changed there: open ones shown as they are now)
-    offs.push(vault.onOutside((ids, texts) => void ws.reloadChanged(ids, texts)));
+    offs.push(vault.onOutside((ids, texts, moved) => void ws.reloadChanged(ids, texts, moved)));
     // (changed elsewhere while edited here: both versions kept)
     offs.push(vault.onConflict((name, copy) => ws.ed.flash(`“${name}” was also changed outside notex, so both versions are kept: the other one is “${copy}”`)));
     // offline (see src/service-worker.ts): the built site in a browser, not the desktop app
@@ -254,9 +254,9 @@
   {/if}
   {#if ed.config.ui.statusBar}
     <StatusLine {ed} />
-  {:else if ed.message}
+  {:else if ed.message || vault.trouble}
     <!-- (no status bar: what it would say, for a moment) -->
-    <div class="toast" transition:fade={{ duration: 150 }}>{ed.message}</div>
+    <div class="toast" transition:fade={{ duration: 150 }}>{ed.message || ed.keysSaid(vault.trouble, 'all')}</div>
   {/if}
 
   <!-- (a fresh list each time it opens, even while the last one is still fading out) -->

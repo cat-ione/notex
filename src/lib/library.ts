@@ -131,8 +131,8 @@ export async function saveNote(n: { id: string; name: string; doc: Doc; folder?:
   const was = (await done(s.get(n.id))) as Row | undefined;
   const row: Row = { id: n.id, name: n.name, title: titleOf(n.doc), updated: Date.now(), doc: serialize(n.doc, parts), folder: was ? (was.folder ?? '') : (n.folder ?? '') };
   if (row.title && !ownTitle(n.doc)) row.placeholder = true;
-  // (its file in the notes folder kept track of, to be written next)
-  if (was?.disk) (row.disk = was.disk), (row.diskTime = was.diskTime);
+  // (its file in the notes folder kept track of, to be written next: at the next start, if notex is closed before it is)
+  if (was?.disk) (row.disk = was.disk), (row.diskTime = was.diskTime), (row.diskDirty = true);
   await done(s.put(row));
 }
 
@@ -145,14 +145,15 @@ export async function getRow(id: string): Promise<NoteRow | null> {
   return ((await done((await store('readonly')).get(id))) as Row | undefined) ?? null;
 }
 
-/** A note's row changed (`patch` merged in), as it is now; none kept by that id: nothing. */
-export async function patchRow(id: string, patch: Partial<NoteRow>, drop: (keyof NoteRow)[] = []) {
+/** A note's row changed (`patch` merged in, or worked out from the row as it is now): the row then. None kept by that id: nothing. */
+export async function patchRow(id: string, patch: Partial<NoteRow> | ((now: NoteRow) => NoteRow), drop: (keyof NoteRow)[] = []): Promise<NoteRow | undefined> {
   const s = await store('readwrite');
   const r = (await done(s.get(id))) as Row | undefined;
   if (!r) return;
-  const next = { ...r, ...patch };
+  const next = typeof patch === 'function' ? patch(r) : { ...r, ...patch };
   for (const k of drop) delete next[k];
-  await done(s.put(next));
+  if (next !== r) await done(s.put(next));
+  return next;
 }
 
 /** A note read from a file in the notes folder, kept as a new one. */
@@ -165,8 +166,9 @@ export async function madeFolders(): Promise<string[]> {
   return (await done((await store('readonly', FOLDERS)).getAllKeys())) as string[];
 }
 
-/** The folders made, as they are in the notes folder. */
+/** The folders made, as they are in the notes folder (which is looked at every little while: nothing written if they're the same). */
 export async function setMadeFolders(paths: string[]) {
+  if ([...paths].sort().join('\n') === (await madeFolders()).sort().join('\n')) return;
   const s = await store('readwrite', FOLDERS);
   await done(s.clear());
   for (const path of paths) await done(s.put({ path }));
@@ -266,9 +268,20 @@ export const parentOf = (path: string) => path.slice(0, Math.max(0, path.lastInd
 export const folderName = (path: string) => path.slice(path.lastIndexOf('/') + 1);
 /** Whether `path` is `folder` or in it, however deep. */
 export const within = (path: string, folder: string) => !folder || path === folder || path.startsWith(folder + '/');
-/** A folder's path, with `name` in `parent` (its slashes and spaces at the ends taken out). */
+/**
+ * A name as a file's or a folder's on any system ('' if nothing's left of it): none of the
+ * characters it can't have, no dot or space at its ends (Windows drops those after it, and one
+ * starting with a dot is hidden), not one of Windows' own (con, nul…), and not too long.
+ */
+export function diskName(s: string): string {
+  const ends = (t: string) => t.replace(/^[\s.]+|[\s.]+$/g, '');
+  const n = ends([...ends(s.replace(/[\x00-\x1f]+/g, ' ').replace(/[\\/:*?"<>|]+/g, '-'))].slice(0, 80).join(''));
+  return /^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(n) ? `_${n}` : n;
+}
+
+/** A folder's path, with `name` in `parent` (as a disk can have it). */
 export const folderPath = (parent: string, name: string) => {
-  const n = name.replace(/\//g, '-').replace(/[\x00-\x1f]+/g, '').trim();
+  const n = diskName(name);
   return n ? (parent ? `${parent}/${n}` : n) : '';
 };
 
@@ -360,8 +373,8 @@ export async function keptForGood(): Promise<boolean | null> {
   }
 }
 
-/** A name as a file's: no characters a file name can't have, and not too long. */
-export const fileName = (s: string) => s.replace(/[\/:*?"<>|\x00-\x1f]+/g, '-').replace(/^[\s.]+|[\s.]+$/g, '').slice(0, 80) || 'untitled';
+/** A note's name as a file's (see diskName). */
+export const fileName = (s: string) => diskName(s) || 'untitled';
 
 /**
  * Notes as the files of an export: each in its folder, named as the list shows it, no two in a
@@ -372,7 +385,7 @@ export function exportNames(rows: Pick<NoteRow, 'name' | 'title' | 'folder' | 'u
   return [...rows]
     .sort((a, b) => b.updated - a.updated)
     .map((r) => {
-      const dir = r.folder ? `${r.folder}/` : '';
+      const folder = cleanPath(r.folder ?? ''), dir = folder ? `${folder}/` : '';
       const base = fileName(shownName(r));
       let name = `${dir}${base}.ntx`;
       for (let k = 2; taken.has(name.toLowerCase()); k++) name = `${dir}${base} (${k}).ntx`;

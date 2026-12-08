@@ -16,15 +16,15 @@ const lines = (d: Doc) => d.blocks.map(line);
 const MIN = 60_000, DAY = 24 * 60 * MIN;
 
 describe('review: files and names', () => {
-  it.fails('a note’s file name has no backslash (on Windows, a folder)', () => {
+  it('a note’s file name has no backslash (on Windows, a folder)', () => {
     expect(fileName('a\\b')).not.toContain('\\');
   });
 
-  it.fails('a path read from a zip stays in the notes folder', () => {
+  it('a path read from a zip stays in the notes folder', () => {
     expect(cleanPath('a/../../evil').split('/')).not.toContain('..');
   });
 
-  it.fails('a folder’s name is one Windows can make: no : or ? in it, no dot at its end', () => {
+  it('a folder’s name is one Windows can make: no : or ? in it, no dot at its end', () => {
     expect([folderPath('', 'Week 1.'), folderPath('', 'Q: why?')].join()).not.toMatch(/[:?]|\.$|\.,/);
   });
 

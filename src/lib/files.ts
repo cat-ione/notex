@@ -111,7 +111,7 @@ export async function writeText(path: string, contents: string) {
 
 /** When a file last changed, in ms (null: it isn't there). */
 export async function noteTime(path: string): Promise<number | null> {
-  return (await core()).invoke<number | null>('vault_time', { path });
+  return (await core()).invoke<number | null>('note_time', { path });
 }
 
 /** The Windows app writes PDFs itself; elsewhere a PDF comes from the print dialog. */

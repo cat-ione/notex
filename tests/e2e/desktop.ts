@@ -10,6 +10,8 @@ export class Disk {
   dirs = new Map<string, string>();
   /** Writing fails, with this said (a full disk, a file another program holds). */
   full = '';
+  /** How many more files can be written before that (the disk filling up). */
+  room = 0;
   /** The folder the next folder dialog picks, and the file the next file dialog does. */
   pick = 'C:/notes';
   private clock = 1_700_000_000_000;
@@ -23,7 +25,7 @@ export class Disk {
     return out.join('/');
   }
   private key = (path: string) => this.norm(path).toLowerCase();
-  private makeDirs(path: string) {
+  makeDirs(path: string) {
     const ps = this.norm(path).split('/');
     for (let k = 1; k <= ps.length; k++) {
       const d = ps.slice(0, k).join('/');
@@ -47,19 +49,37 @@ export class Disk {
   }
 
   invoke(cmd: string, a: Args): unknown {
+    // (in the notes folder: it has to be there, and the path stay in it, as src-tauri checks)
+    if (cmd.startsWith('vault_') && cmd !== 'vault_list') {
+      if (!this.dirs.has(this.key(a.root))) throw new Error(`the folder ${a.root} isn't there`);
+      const at = (p: string) => {
+        if (!p || /^[\\/]/.test(p) || p.split(/[\\/]/).includes('..')) throw new Error(`${p} isn't a place in the notes folder`);
+        return `${a.root}/${p}`;
+      };
+      a = cmd === 'vault_rename' ? { from: at(a.from), to: at(a.to) } : { ...a, path: at(a.path) };
+    }
     switch (cmd) {
-      case 'read_note': {
+      case 'read_note':
+      case 'vault_read': {
         const t = this.text(a.path);
         if (t === undefined) throw new Error(`could not read ${a.path}`);
         return t;
       }
       case 'write_note':
       case 'vault_write':
-        if (this.full) throw new Error(this.full);
+        if (this.full && this.room-- <= 0) throw new Error(this.full);
         this.put(a.path, a.contents);
         return cmd === 'vault_write' ? this.files.get(this.key(a.path))!.time : null;
+      case 'note_time':
       case 'vault_time':
         return this.files.get(this.key(a.path))?.time ?? null;
+      case 'vault_rename': {
+        const f = this.files.get(this.key(a.from));
+        if (!f) return this.moveDir(a.from, a.to);
+        this.files.delete(this.key(a.from));
+        this.files.set(this.key(a.to), { ...f, path: this.norm(a.to) });
+        return null;
+      }
       case 'vault_remove':
         this.files.delete(this.key(a.path));
         return null;
@@ -79,6 +99,8 @@ export class Disk {
         return { files: [...this.files.values()].filter((f) => inside(f.path) && /\.ntx$/i.test(f.path)).map((f) => [rel(f.path), f.time]), dirs: [...this.dirs.values()].filter(inside).map(rel) };
       }
       case 'plugin:dialog|open':
+        this.makeDirs(this.pick);
+        return this.pick;
       case 'plugin:dialog|save':
         return this.pick;
       case 'plugin:dialog|ask':
@@ -115,7 +137,7 @@ export async function openDesktop(page: Page, disk: Disk, root?: string) {
     localStorage.setItem('notex.onboarded', '1');
     if (root && !localStorage.getItem('notex.root')) localStorage.setItem('notex.root', root);
   }, root);
-  if (root) disk.invoke('vault_make_dir', { path: root });
+  if (root) disk.makeDirs(root);
   await page.goto('/?lab&blank');
   await ready(page);
 }

@@ -13,8 +13,14 @@ describe('the notes folder', () => {
     expect(notePath({ name: 'untitled', title: 'Week 3, groups', folder: 'algebra', disk: 'Week 3.ntx' })).toBe('algebra/Week 3.ntx');
   });
 
-  it('a file already there (in any case) gets a number after its name', () => {
-    expect(freePath('a/Limits.ntx', new Set())).toBe('a/Limits.ntx');
-    expect(freePath('a/Limits.ntx', new Set(['a/limits.ntx', 'a/limits 2.ntx']))).toBe('a/Limits 3.ntx');
+  it('a file or folder already there by a name notex wouldn’t give it stays where it is', () => {
+    expect(notePath({ name: 'Why?', title: '', folder: 'Q: A', disk: 'Q: A/Why?.ntx' })).toBe('Q: A/Why?.ntx');
+    expect(notePath({ name: 'Why?', title: '', folder: 'Q: A' })).toBe('Q- A/Why-.ntx');
+  });
+
+  it('a file already there gets a number after its name', async () => {
+    expect(await freePath('a/v1.2.ntx', () => true)).toBe('a/v1.2.ntx');
+    const there = ['a/Limits.ntx', 'a/Limits 2.ntx'];
+    expect(await freePath('a/Limits.ntx', (p) => !there.includes(p))).toBe('a/Limits 3.ntx');
   });
 });

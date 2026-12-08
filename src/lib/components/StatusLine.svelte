@@ -2,6 +2,7 @@
   import { fade, fly } from 'svelte/transition';
   import type { Editor } from '$lib/editor.svelte';
   import { isPlot3d } from '$lib/sketch/plot';
+  import { vault } from '$lib/vault.svelte';
   import { LABEL, HINTS, SKETCH_SEL, TURN, PAN, MOUSE, pointerHint, forPointer } from '$lib/hints';
 
   let { ed }: { ed: Editor } = $props();
@@ -55,6 +56,8 @@
   {/key}
   {#if ed.message}
     <span class="msg" in:fly={{ x: -8, duration: 160 }}>{ed.message}</span>
+  {:else if vault.trouble}
+    <span class="msg trouble" title={vault.trouble}>{ed.keysSaid(vault.trouble, 'all')}</span>
   {:else if ed.tipText}
     <span class="tip" in:fade={{ duration: 300 }}><span class="tag">tip</span>{ed.tipText}</span>
   {:else}
@@ -106,6 +109,7 @@
   .m-pick, .m-style, .m-hint, .m-label, .m-sketch { background: var(--mode-arrow); }
   .keys { overflow: hidden; text-overflow: ellipsis; }
   .msg { color: var(--fg); }
+  .trouble { color: var(--danger); overflow: hidden; text-overflow: ellipsis; }
   .tip { color: var(--muted); }
   .tip .tag { margin-right: 8px; padding: 0 5px; border: 1px solid var(--border); border-radius: 3px; font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em; }
   .spacer { flex: 1; }

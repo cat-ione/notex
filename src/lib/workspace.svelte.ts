@@ -8,7 +8,7 @@ import * as F from './files';
 import { usesLibrary, vault } from './vault.svelte';
 import type { UpdateOffer } from './updates';
 import { forgetPdf, keepPdf, loadPdf } from './pdfstore';
-import { loadNote, titleOf } from './library';
+import { getRow, loadNote, titleOf } from './library';
 import { Editor } from './editor.svelte';
 import type { Page } from './slides';
 
@@ -271,8 +271,12 @@ export class Workspace {
    * Notes changed in the notes folder by another program: where they're open (and not being
    * edited), shown as they are now, the caret near where it was (one undo step back).
    */
-  async reloadChanged(ids: string[], texts = new Map<string, string>()) {
+  async reloadChanged(ids: string[], texts = new Map<string, string>(), moved: string[] = []) {
     const done = new Set<object>();
+    for (const e of this.editors) {
+      const row = e.file.id && moved.includes(e.file.id) ? await getRow(e.file.id) : null;
+      if (row) (e.file.name = row.name), (e.file.folder = row.folder);
+    }
     for (const e of this.editors) {
       if (!e.file.id || !ids.includes(e.file.id) || done.has(e.note) || e.note.waiting) continue;
       done.add(e.note);
@@ -289,6 +293,9 @@ export class Workspace {
         e.flash(`“${e.file.name}” was deleted outside notex: it's under recently deleted, and editing it here keeps it`);
         continue;
       }
+      // (as it was here, among its versions)
+      await e.history.keep(false);
+      if (e.dirty) continue;
       const { b, o } = e;
       e.replaceDoc(row.doc);
       e.b = Math.min(b, e.doc.blocks.length - 1);

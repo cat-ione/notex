@@ -33,7 +33,14 @@ export interface Dir {
   makeDir(path: string): Promise<void>;
   /** A folder taken away if nothing's left in it; whether it was. */
   removeDir(path: string): Promise<boolean>;
+  /** A file or a folder renamed where it is (in the browser, only a file). */
+  rename(from: string, to: string): Promise<void>;
 }
+
+/** A path to tell files apart by as Windows and most Macs do: capitals don't count, nor how an accent is written. */
+const low = (path: string) => path.normalize('NFC').toLowerCase();
+/** A note file's name, without its folders and .ntx. */
+const stemOf = (path: string) => path.replace(/^.*\//, '').replace(/\.ntx$/i, '');
 
 const parts = (path: string) => path.split('/').filter(Boolean);
 const isNote = (name: string) => /\.ntx$/i.test(name);
@@ -131,56 +138,70 @@ export class BrowserDir implements Dir {
       return false;
     }
   }
+  async rename(from: string, to: string) {
+    await this.write(to, await this.read(from));
+    await this.remove(from);
+  }
 }
 
-/** The notes folder on the desktop: a path, written through the app's commands. */
+/** The notes folder on the desktop: a path, written through the app's commands (which keep to the folder, and don't make it if it's gone). */
 export class DesktopDir implements Dir {
   constructor(readonly root: string) {}
   get name() {
     return this.root.split(/[\\/]/).filter(Boolean).pop() ?? this.root;
   }
-  private at = (path: string) => `${this.root.replace(/[\\/]+$/, '')}/${path}`;
-  private async invoke<T>(cmd: string, args: Record<string, unknown>) {
-    return (await import('@tauri-apps/api/core')).invoke<T>(cmd, args);
+  private async invoke<T>(cmd: string, args: Record<string, unknown> = {}) {
+    return (await import('@tauri-apps/api/core')).invoke<T>(cmd, { root: this.root, ...args });
   }
   async allowed() {
     return true;
   }
   async list() {
-    const r = await this.invoke<{ files: [string, number][]; dirs: string[] }>('vault_list', { root: this.root });
+    const r = await this.invoke<{ files: [string, number][]; dirs: string[] }>('vault_list');
     return { files: new Map(r.files), dirs: r.dirs };
   }
   read(path: string) {
-    return this.invoke<string>('read_note', { path: this.at(path) });
+    return this.invoke<string>('vault_read', { path });
   }
   write(path: string, text: string) {
-    return this.invoke<number>('vault_write', { path: this.at(path), contents: text });
+    return this.invoke<number>('vault_write', { path, contents: text });
   }
   time(path: string) {
-    return this.invoke<number | null>('vault_time', { path: this.at(path) });
+    return this.invoke<number | null>('vault_time', { path });
   }
   remove(path: string) {
-    return this.invoke<void>('vault_remove', { path: this.at(path) });
+    return this.invoke<void>('vault_remove', { path });
   }
   makeDir(path: string) {
-    return this.invoke<void>('vault_make_dir', { path: this.at(path) });
+    return this.invoke<void>('vault_make_dir', { path });
   }
   removeDir(path: string) {
-    return this.invoke<boolean>('vault_remove_dir', { path: this.at(path) });
+    return this.invoke<boolean>('vault_remove_dir', { path });
+  }
+  rename(from: string, to: string) {
+    return this.invoke<void>('vault_rename', { from, to });
   }
 }
 
-/** Where a note's file goes: in its folder, named as the note is (an untitled one keeps the name its file was given). */
+/**
+ * Where a note's file goes: in its folder, named as the note is (an untitled one keeps the name
+ * its file was given). One already there by that very name stays, though notex itself wouldn't
+ * give a file that name (Why?.ntx, on a Mac).
+ */
 export function notePath(row: Pick<L.NoteRow, 'name' | 'title' | 'folder' | 'disk'>): string {
-  const stem = row.name !== 'untitled' ? L.fileName(row.name) : row.disk ? row.disk.replace(/^.*\//, '').replace(/\.ntx$/i, '') : L.fileName(row.title || 'untitled');
-  return `${row.folder ? `${row.folder}/` : ''}${stem}.ntx`;
+  const was = row.disk ? stemOf(row.disk) : null;
+  const stem = row.name === 'untitled' ? (was ?? L.fileName(row.title || 'untitled')) : row.name === was ? was : L.fileName(row.name);
+  const folder = row.disk && L.parentOf(row.disk) === row.folder ? row.folder : L.cleanPath(row.folder ?? '');
+  return `${folder ? `${folder}/` : ''}${stem}.ntx`;
 }
 
-/** `want`, or with a number after its name (“limits 2.ntx”) if another file has it (`taken`, in lower case). */
-export function freePath(want: string, taken: Set<string>): string {
-  if (!taken.has(want.toLowerCase())) return want;
-  const stem = want.replace(/\.ntx$/i, '');
-  for (let k = 2; ; k++) if (!taken.has(`${stem} ${k}.ntx`.toLowerCase())) return `${stem} ${k}.ntx`;
+/** `want`, or with a number after its name (“limits 2.ntx”) till it's `free`. */
+export async function freePath(want: string, free: (path: string) => boolean | Promise<boolean>): Promise<string> {
+  const [, stem, ext] = /^(.*?)(\.\w+)?$/.exec(want)!;
+  for (let k = 1; ; k++) {
+    const path = k > 1 ? `${stem} ${k}${ext ?? ''}` : want;
+    if (await free(path)) return path;
+  }
 }
 
 const DESKTOP_KEY = 'notex.root';
@@ -192,11 +213,19 @@ export class Vault {
   needsAllow = $state(false);
   /** What went wrong last, writing to the folder (cleared when it works again). */
   error = $state('');
+  /** The notes that couldn't be written there yet. */
+  private failed = new Set<string>();
+  /** Most of the notes gone from the folder at once (its drive not here, say): asked about, not taken as deleted (see putBack, letGo). */
+  missing = $state.raw<string[]>([]);
+  /** Files in the folder that can't be read as notes (damaged, or still being synced). */
+  unreadable = $state.raw<string[]>([]);
+  /** When each of those last changed: not read again till it does. */
+  private unread = new Map<string, number>();
   /** Folders made while the folder couldn't be reached, to be made there next. */
   private pendingDirs = new Set<string>();
   /** One thing at a time: a write, a look at what's there… */
   private queue: Promise<unknown> = Promise.resolve();
-  private outside = new Set<(ids: string[], texts: Map<string, string>) => void>();
+  private outside = new Set<(ids: string[], texts: Map<string, string>, moved: string[]) => void>();
   private conflicts = new Set<(name: string, copy: string) => void>();
 
   constructor() {
@@ -213,6 +242,11 @@ export class Vault {
   get name() {
     return this.dir?.name ?? '';
   }
+  /** What's wrong with the folder now, for the status bar ('': nothing). */
+  get trouble() {
+    const n = this.missing.length;
+    return this.error || (n ? `${n} notes are gone from “${this.name}”: ctrl+shift+e to put them back` : '');
+  }
   /** Writes reach the folder now. */
   private get ready() {
     return !!this.dir && !this.needsAllow;
@@ -222,8 +256,11 @@ export class Vault {
     return F.isDesktop() || browserFolder();
   }
 
-  /** `f` told the notes changed in the folder by another program (by id, with the text each has now; none: deleted): open ones are shown again. */
-  onOutside(f: (ids: string[], texts: Map<string, string>) => void) {
+  /**
+   * `f` told the notes changed in the folder by another program (by id, with the text each has
+   * now; none: deleted), and those renamed or moved there: open ones are shown again.
+   */
+  onOutside(f: (ids: string[], texts: Map<string, string>, moved: string[]) => void) {
     this.outside.add(f);
     return () => this.outside.delete(f);
   }
@@ -246,13 +283,30 @@ export class Vault {
     });
   }
 
-  private async keepOther(r: L.NoteRow, text: string, time: number) {
-    // (named after its file, which an untitled note keeps whatever its first line says now)
-    const name = r.disk ? r.disk.replace(/^.*\//, '').replace(/\.ntx$/i, '') : L.shownName(r), copy = `${name} (changed elsewhere)`;
+  /** (named after its file, which an untitled note keeps whatever its first line says now) */
+  private nameOf = (r: L.NoteRow) => (r.disk ? stemOf(r.disk) : L.shownName(r));
+
+  /** Another version of a note kept as a note of its own (see keepCopy). False: it can't be read as one. */
+  private async keepOther(r: L.NoteRow, text: string, time: number): Promise<boolean> {
+    const name = this.nameOf(r), copy = `${name} (changed elsewhere)`;
     const id = uid();
-    await L.addRow({ id, name: copy, title: L.titleOf(deserialize(text)), updated: time, doc: text, folder: r.folder ?? '' });
+    let title: string;
+    try {
+      title = L.titleOf(deserialize(text));
+    } catch {
+      return false;
+    }
+    await L.addRow({ id, name: copy, title, updated: time, doc: text, folder: r.folder ?? '' });
     await this.placeNow(id);
     this.conflicts.forEach((f) => f(name, copy));
+    return true;
+  }
+
+  /** A note's file as another program left it, cut short or not a note at all: kept beside the note under another name, out of its way. */
+  private async setAside(d: Dir, r: L.NoteRow) {
+    const path = await freePath(`${r.disk!.replace(/\.ntx$/i, '')} (damaged).txt`, async (p) => (await d.time(p)) === null);
+    await d.rename(r.disk!, path);
+    this.conflicts.forEach((f) => f(this.nameOf(r), path.replace(/^.*\//, '')));
   }
 
   private run<T>(f: () => Promise<T>): Promise<T> {
@@ -317,13 +371,16 @@ export class Vault {
     if (!next) return false;
     if (!(await next.allowed(true))) return false;
     const was = this.dir;
-    if (was && was.name === next.name && was instanceof DesktopDir && next instanceof DesktopDir && was.root === next.root) return true;
-    if (was) {
+    // (the same folder, perhaps by another path: nothing to move)
+    if (was && !(await this.sameFolder(was, next))) {
       const n = (await L.listNotes()).length;
       if (!(await confirm(`Move your ${n} note${n === 1 ? '' : 's'} from “${was.name}” to “${next.name}”? They are taken out of “${was.name}” (anything else in it stays).`))) return false;
+      // (what another program changed there since, read in first)
+      await this.scan();
       await this.run(() => this.moveAll(was, next));
     }
     await this.keep(next);
+    this.missing = [];
     await this.run(async () => {
       for (const f of await L.madeFolders()) await next.makeDir(f);
     });
@@ -332,21 +389,83 @@ export class Vault {
     return true;
   }
 
-  /** Every note (and folder) written to `to`, then taken out of `from`. */
-  private async moveAll(from: Dir, to: Dir) {
-    const taken = new Set<string>();
-    const fromOk = await from.allowed(false);
-    for (const r of await L.allNoteRows()) {
-      if (r.deleted) continue;
-      const path = freePath(notePath({ ...r, disk: r.disk }), taken);
-      taken.add(path.toLowerCase());
-      const time = await to.write(path, r.doc);
-      if (fromOk && r.disk) await from.remove(r.disk).catch(() => {});
-      await L.patchRow(r.id, { disk: path, diskTime: time }, ['diskDirty']);
+  /** Whether two folders are one, however each was come by (other capitals, a mapped drive, a link): a file put in one is in the other. */
+  private async sameFolder(a: Dir, b: Dir): Promise<boolean> {
+    const probe = `notex-${uid()}${Math.random().toString(36).slice(2)}.check`;
+    await b.write(probe, '');
+    try {
+      return (await a.time(probe).catch(() => null)) !== null;
+    } finally {
+      await b.remove(probe).catch(() => {});
     }
-    for (const f of await L.madeFolders()) await to.makeDir(f);
+  }
+
+  /**
+   * Every note (and folder) written to `to`, and only then taken out of `from`. If not all of
+   * them can be, what was written there is taken away again, and `from` is as it was.
+   */
+  private async moveAll(from: Dir, to: Dir) {
+    const owners = new Map<string, string>();
+    const moved: { r: L.NoteRow; path: string; time: number; made: boolean }[] = [];
+    try {
+      for (const r of await L.allNoteRows()) {
+        if (r.deleted) continue;
+        const path = await this.freeIn(to, notePath(r), r, owners);
+        owners.set(low(path), r.id);
+        const made = (await to.time(path)) === null;
+        moved.push({ r, path, made, time: await to.write(path, r.doc) });
+      }
+      for (const f of await L.madeFolders()) await to.makeDir(f);
+    } catch (e) {
+      for (const m of moved) if (m.made) await to.remove(m.path).catch(() => {});
+      throw e;
+    }
+    for (const m of moved) await this.wrote(m.r, m.path, m.time);
+    await this.keep(to);
+    if (!(await from.allowed(false))) return;
+    for (const { r } of moved) if (r.disk) await this.removeFile(from, r).catch(() => {});
     // (the folders left empty in the old one: taken away too, the deepest first)
-    if (fromOk) for (const d of (await from.list()).dirs.sort((a, b) => b.length - a.length)) await from.removeDir(d);
+    for (const d of ((await from.list().catch(() => null))?.dirs ?? []).sort((a, b) => b.length - a.length)) await from.removeDir(d).catch(() => {});
+    // (one folder inside the other: none of those just written went with the old ones)
+    for (const { r, path } of moved) if ((await to.time(path)) === null) await to.write(path, r.doc);
+  }
+
+  /** A note's file taken away, unless another program changed it since notex wrote or read it. */
+  private async removeFile(d: Dir, r: L.NoteRow) {
+    const now = await d.time(r.disk!);
+    if (now !== null && (now === r.diskTime || (await d.read(r.disk!).catch(() => null)) === r.doc)) await d.remove(r.disk!);
+  }
+
+  /** Which note each file in the folder is, as far as notex knows (by its path: see low). */
+  private async owners(): Promise<Map<string, string>> {
+    return new Map((await L.allNoteRows()).flatMap((x) => (!x.deleted && x.disk ? [[low(x.disk), x.id] as const] : [])));
+  }
+
+  /**
+   * Where note `r` can go: at `want`, or with a number after it if another note's file is there,
+   * or any file notex hasn't read (just synced, or not a note). Its own file there is fine: the
+   * very same text, or the file it had, unchanged (the folder moved by hand).
+   */
+  private freeIn(d: Dir, want: string, r: L.NoteRow, owners: Map<string, string>): Promise<string> {
+    return freePath(want, async (path) => {
+      if ((owners.get(low(path)) ?? r.id) !== r.id) return false;
+      const time = await d.time(path);
+      if (time === null || (r.disk && low(r.disk) === low(path) && time === r.diskTime)) return true;
+      return (await d.read(path).catch(() => null)) === r.doc;
+    });
+  }
+
+  /** How many files there are by this name, whatever their capitals: two, where Limits and limits are two files. */
+  private async namedLike(d: Dir, path: string): Promise<number> {
+    return [...(await d.list()).files.keys()].filter((p) => low(p) === low(path)).length;
+  }
+
+  /** A note's file written, as it was in `r`: kept track of (edited since, it's still to be written). */
+  private wrote(r: L.NoteRow, path: string, time: number) {
+    return L.patchRow(r.id, (now) => {
+      const { diskDirty: _, ...rest } = now;
+      return { ...rest, disk: path, diskTime: time, ...(now.doc !== r.doc ? { diskDirty: true as const } : {}) };
+    });
   }
 
   /** Every note not in the folder yet written there (notes imported, say). */
@@ -357,7 +476,10 @@ export class Vault {
   /** Every note not in the folder yet (or not written there since it last changed) written there. */
   private async placeAll() {
     if (!this.ready) return;
-    for (const r of await L.allNoteRows()) if (!r.deleted && (!r.disk || r.diskDirty)) await this.placeNow(r.id);
+    const rows = (await L.allNoteRows()).filter((r) => !r.deleted && (!r.disk || r.diskDirty));
+    if (!rows.length) return;
+    const owners = await this.owners();
+    for (const r of rows) await this.placeNow(r.id, owners);
   }
 
   /** A note's file made as it's kept: written (where its name and folder say), the old one taken away if it moved. */
@@ -365,38 +487,53 @@ export class Vault {
     return this.run(() => this.placeNow(id));
   }
 
-  private async placeNow(id: string) {
+  private async placeNow(id: string, owners?: Map<string, string>) {
     const r = await L.getRow(id);
     if (!r || r.deleted || !this.dir) return;
     if (!this.ready) return L.patchRow(id, { diskDirty: true });
     const d = this.dir;
-    let path = notePath(r);
-    // (somewhere new: not over another note's file)
-    if (path !== r.disk) {
-      const taken = new Set((await L.allNoteRows()).filter((x) => x.id !== id && !x.deleted && x.disk).map((x) => x.disk!.toLowerCase()));
-      path = r.disk && r.disk.toLowerCase() === path.toLowerCase() ? path : freePath(path, taken);
-    }
     try {
+      let path = notePath(r);
+      // (renamed in its capitals only: mostly the same file, so it isn't in its own way, nor taken away after)
+      const caps = !!r.disk && r.disk !== path && low(r.disk) === low(path);
+      // (somewhere new: not over another file)
+      if (path !== r.disk && !(caps && (await this.namedLike(d, path)) < 2)) {
+        owners ??= await this.owners();
+        path = await this.freeIn(d, path, r, owners);
+        owners.set(low(path), id);
+      }
+      // (a folder's name a disk can't have: the name its folder has there)
+      const folder = L.parentOf(path);
+      if (folder !== (r.folder ?? '')) await L.patchRow(id, { folder });
       // (its file written by another program since notex last wrote or read it: that version
       // kept beside this one rather than written over)
       if (r.disk && r.diskTime !== undefined) {
         const now = await d.time(r.disk);
         if (now !== null && now !== r.diskTime) {
           const other = await d.read(r.disk);
-          if (other !== r.doc) await this.keepOther(r, other, now);
+          if (other !== r.doc && other.trim() && !(await this.keepOther(r, other, now))) await this.setAside(d, r);
+          // (kept: if this note can't be written now, the next try doesn't keep it again)
+          await L.patchRow(id, { diskTime: now });
         }
       }
       const time = await d.write(path, r.doc);
-      if (r.disk && r.disk !== path) {
+      if (r.disk && r.disk !== path && (!caps || (await this.namedLike(d, path)) > 1)) {
         await d.remove(r.disk);
         await this.removeEmpty(r.disk);
       }
-      await L.patchRow(id, { disk: path, diskTime: time }, ['diskDirty']);
-      this.error = '';
+      await this.wrote(r, path, time);
+      this.worked(id);
     } catch (e) {
+      this.failed.add(id);
       this.error = `couldn't save to “${d.name}”: ${e}`;
       await L.patchRow(id, { diskDirty: true });
     }
+  }
+
+  /** A note written (or not to be any more): no error left, if no other note has one. */
+  private worked(id: string) {
+    this.failed.delete(id);
+    if (!this.failed.size) this.error = '';
   }
 
   /** The folders a file was in, taken away if it left them empty (not the notes' own folders, made in notex). */
@@ -409,13 +546,38 @@ export class Vault {
   unplace(id: string) {
     return this.run(async () => {
       const r = await L.getRow(id);
-      if (!r?.disk || !this.ready) return;
-      try {
-        await this.dir!.remove(r.disk);
-        await this.removeEmpty(r.disk);
-      } catch {}
-      await L.patchRow(id, {}, ['disk', 'diskTime', 'diskDirty']);
+      if (r?.disk && this.ready) await this.takeAway(r);
     });
+  }
+
+  /** A deleted note's file taken away (one another program changed since is left, and read in as a note of its own). It can't be now: the next look tries again. */
+  private async takeAway(r: L.NoteRow) {
+    try {
+      await this.removeFile(this.dir!, r);
+      await this.removeEmpty(r.disk!);
+    } catch {
+      return;
+    }
+    await L.patchRow(r.id, {}, ['disk', 'diskTime', 'diskDirty']);
+    this.worked(r.id);
+  }
+
+  /** The notes gone from the folder (see missing) written there again. */
+  async putBack() {
+    const ids = this.missing;
+    this.missing = [];
+    for (const id of ids) await L.patchRow(id, { diskDirty: true }, ['diskTime']);
+    await this.scan();
+  }
+
+  /** The notes gone from the folder deleted in notex too (to recently deleted). */
+  async letGo() {
+    const ids = this.missing;
+    this.missing = [];
+    await this.run(async () => {
+      for (const id of ids) await L.patchRow(id, (r) => (r.diskDirty ? r : goneRow(r)));
+    });
+    this.outside.forEach((f) => f(ids, new Map(), []));
   }
 
   /** A folder made in notex: made in the notes folder too. */
@@ -431,7 +593,10 @@ export class Vault {
   folderMoved(from: string, to: string) {
     return this.run(async () => {
       if (!this.ready) return;
-      for (const r of await L.allNoteRows()) if (!r.deleted && r.folder && L.within(r.folder, to)) await this.placeNow(r.id);
+      // (only its capitals changed: to most disks that's the same folder, so it's renamed itself)
+      if (low(from) === low(to)) await this.dir!.rename(from, to).catch(() => {});
+      const owners = await this.owners();
+      for (const r of await L.allNoteRows()) if (!r.deleted && r.folder && L.within(r.folder, to)) await this.placeNow(r.id, owners);
       await this.dir!.makeDir(to).catch(() => {});
       await this.clearDirs(from);
     });
@@ -451,7 +616,8 @@ export class Vault {
   /**
    * What's in the folder read: a note file changed there since notex wrote or read it is read
    * again, one that's gone is deleted (to recently deleted), one notex hasn't seen is a new
-   * note, and the folders are the folders there. What waited to be written is written first.
+   * note, or one that's gone by another name, and the folders are the folders there. What waited
+   * to be written is written first; what still couldn't be is left as it is here.
    */
   scan() {
     return this.run(async () => {
@@ -459,7 +625,7 @@ export class Vault {
       const d = this.dir!;
       for (const p of this.pendingDirs) await d.makeDir(p).catch(() => {});
       this.pendingDirs.clear();
-      for (const r of await L.allNoteRows()) if (!r.deleted && r.diskDirty) await this.placeNow(r.id);
+      await this.placeAll();
       let seen: { files: Map<string, number>; dirs: string[] };
       try {
         seen = await d.list();
@@ -467,43 +633,82 @@ export class Vault {
         this.error = `couldn't read “${d.name}”: ${e}`;
         return;
       }
-      const files = new Map([...seen.files].map(([p, t]) => [p.toLowerCase(), { path: p, time: t }]));
+      const files = new Map([...seen.files].map(([p, t]) => [low(p), { path: p, time: t }]));
       const known = new Set<string>();
-      const changed: string[] = [];
-      const texts = new Map<string, string>();
-      for (const r of await L.allNoteRows()) {
-        if (r.deleted || !r.disk) continue;
-        const f = files.get(r.disk.toLowerCase());
-        known.add(r.disk.toLowerCase());
-        if (!f) {
-          // (deleted outside: kept among the recently deleted)
-          await L.patchRow(r.id, { deleted: Date.now() }, ['disk', 'diskTime']);
-          changed.push(r.id);
-        } else if (f.time !== r.diskTime) {
+      const changed: string[] = [], moved: string[] = [];
+      const texts = new Map<string, string>(), bad = new Map<string, number>();
+      /** A file's text, with its title as a note; null: it can't be read as one (and isn't tried again till it changes). */
+      const read = async (f: { path: string; time: number }) => {
+        if (this.unread.get(f.path) !== f.time) {
           try {
             const text = await d.read(f.path);
-            if (text !== r.doc) {
-              const title = L.titleOf(deserialize(text));
-              await L.patchRow(r.id, { doc: text, title, updated: f.time, diskTime: f.time });
-              changed.push(r.id);
-              texts.set(r.id, text);
-            } else await L.patchRow(r.id, { diskTime: f.time });
+            return { text, title: L.titleOf(deserialize(text)) };
           } catch {}
         }
+        bad.set(f.path, f.time);
+        return null;
+      };
+      const rows = await L.allNoteRows(), live = rows.filter((r) => !r.deleted && r.disk);
+      let gone: L.NoteRow[] = [];
+      for (const r of live) {
+        const f = files.get(low(r.disk!));
+        known.add(low(r.disk!));
+        // (waiting to be written: what's typed here isn't replaced by what's there)
+        if (r.diskDirty) continue;
+        if (!f) gone.push(r);
+        else if (f.time !== r.diskTime) {
+          const got = await read(f);
+          if (!got) continue;
+          const same = got.text === r.doc;
+          // (nor is what was typed while it was read)
+          const now = await L.patchRow(r.id, (x) => (x.doc !== r.doc || x.diskDirty ? x : { ...x, diskTime: f.time, ...(same ? {} : { doc: got.text, title: got.title, updated: f.time }) }));
+          if (!same && now?.doc === got.text) {
+            changed.push(r.id);
+            texts.set(r.id, got.text);
+          }
+        }
       }
-      for (const [low, f] of files) {
-        if (known.has(low)) continue;
-        try {
-          const text = await d.read(f.path);
-          const name = f.path.replace(/^.*\//, '').replace(/\.ntx$/i, '');
-          await L.addRow({ id: uid(), name, title: L.titleOf(deserialize(text)), updated: f.time, doc: text, folder: L.parentOf(f.path), disk: f.path, diskTime: f.time });
-        } catch {}
+      // (deleted in notex, its file still there as it couldn't be taken away then)
+      for (const r of rows) {
+        if (!r.deleted || !r.disk) continue;
+        if (known.has(low(r.disk))) await L.patchRow(r.id, {}, ['disk', 'diskTime', 'diskDirty']);
+        else {
+          if (files.get(low(r.disk))?.time === r.diskTime) known.add(low(r.disk));
+          await this.takeAway(r);
+        }
       }
-      await L.setMadeFolders(seen.dirs);
-      this.error = '';
-      if (changed.length) this.outside.forEach((f) => f(changed, texts));
+      for (const [key, f] of files) {
+        if (known.has(key)) continue;
+        const got = await read(f);
+        if (!got) continue;
+        const name = stemOf(f.path), folder = L.parentOf(f.path);
+        // (one that's gone, with the same text: renamed or moved there, still the same note)
+        const like = gone.filter((r) => r.doc === got.text), was = like.find((r) => stemOf(r.disk!) === name) ?? like[0];
+        if (was) {
+          gone = gone.filter((r) => r !== was);
+          await L.patchRow(was.id, { disk: f.path, diskTime: f.time, folder, ...(stemOf(was.disk!) === name ? {} : { name }) });
+          moved.push(was.id);
+        } else await L.addRow({ id: uid(), name, title: got.title, updated: f.time, doc: got.text, folder, disk: f.path, diskTime: f.time });
+      }
+      // (most of them gone at once: more likely the disk isn't here, or a sync went wrong)
+      this.missing = gone.length > 2 && gone.length > live.length / 2 ? gone.map((r) => r.id) : [];
+      if (!this.missing.length) {
+        // (deleted outside: kept among the recently deleted)
+        for (const r of gone) if ((await L.patchRow(r.id, (x) => (x.diskDirty ? x : goneRow(x))))?.deleted) changed.push(r.id);
+        await L.setMadeFolders(seen.dirs);
+      }
+      this.unread = bad;
+      if (bad.size || this.unreadable.length) this.unreadable = [...bad.keys()];
+      if (!this.failed.size) this.error = '';
+      if (changed.length || moved.length) this.outside.forEach((f) => f(changed, texts, moved));
     });
   }
+}
+
+/** A note whose file is gone: among the recently deleted. */
+function goneRow(r: L.NoteRow): L.NoteRow {
+  const { disk: _, diskTime: __, diskDirty: ___, ...rest } = r;
+  return { ...rest, deleted: Date.now() };
 }
 
 /** The notes folder (one for the window). */

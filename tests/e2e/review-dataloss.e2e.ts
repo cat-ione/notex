@@ -38,7 +38,7 @@ async function looked(page: Page) {
   await page.waitForTimeout(400);
 }
 
-test.fail('1 a note renamed only in its capitals stays in the notes folder', async ({ page }) => {
+test('1 a note renamed only in its capitals stays in the notes folder', async ({ page }) => {
   const disk = new Disk();
   await openDesktop(page, disk, 'C:/notes');
   await note(page, disk, 'limits');
@@ -48,7 +48,7 @@ test.fail('1 a note renamed only in its capitals stays in the notes folder', asy
   expect(await kept(page)).toContain('Limits');
 });
 
-test.fail('2 a folder renamed only in its capitals keeps its notes', async ({ page }) => {
+test('2 a folder renamed only in its capitals keeps its notes', async ({ page }) => {
   const disk = new Disk();
   await openDesktop(page, disk, 'C:/notes');
   await note(page, disk, 'limits');
@@ -59,7 +59,7 @@ test.fail('2 a folder renamed only in its capitals keeps its notes', async ({ pa
   expect(await kept(page)).toContain('limits');
 });
 
-test.fail('3 a new note does not write over a file of that name another program just put in the folder', async ({ page }) => {
+test('3 a new note does not write over a file of that name another program just put in the folder', async ({ page }) => {
   const disk = new Disk();
   await openDesktop(page, disk, 'C:/notes');
   await fresh(page);
@@ -71,7 +71,7 @@ test.fail('3 a new note does not write over a file of that name another program 
   expect(disk.names().map((n) => disk.text(n)).join()).toContain('from the other computer');
 });
 
-test.fail('4 picking another notes folder does not write over the notes already there', async ({ page }) => {
+test('4 picking another notes folder does not write over the notes already there', async ({ page }) => {
   const disk = new Disk();
   await openDesktop(page, disk, 'C:/notes');
   await note(page, disk, 'Groups');
@@ -82,7 +82,7 @@ test.fail('4 picking another notes folder does not write over the notes already 
   expect(disk.names().map((n) => disk.text(n)).join()).toContain('a different note called Groups');
 });
 
-test.fail('5 picking the same notes folder by another path keeps the notes', async ({ page }) => {
+test('5 picking the same notes folder by another path keeps the notes', async ({ page }) => {
   const disk = new Disk();
   await openDesktop(page, disk, 'C:/notes');
   await note(page, disk, 'Groups');
@@ -94,7 +94,7 @@ test.fail('5 picking the same notes folder by another path keeps the notes', asy
   expect(await kept(page)).toContain('Groups');
 });
 
-test.fail('6 the notes folder moved in the file manager: editing a note does not delete the others', async ({ page }) => {
+test('6 the notes folder moved in the file manager: editing a note does not delete the others', async ({ page }) => {
   const disk = new Disk();
   await openDesktop(page, disk, 'C:/notes');
   await note(page, disk, 'Groups');
@@ -107,7 +107,60 @@ test.fail('6 the notes folder moved in the file manager: editing a note does not
   expect(await kept(page, true)).toEqual([]);
 });
 
-test.fail('7 a folder whose name ends in a dot keeps its notes', async ({ page }) => {
+test('6b most of the notes gone from the folder at once: asked about, and put back', async ({ page }) => {
+  const disk = new Disk();
+  await openDesktop(page, disk, 'C:/notes');
+  for (const t of ['Groups', 'Rings', 'Fields']) await note(page, disk, t);
+  // (an empty folder where the notes were: a drive that isn't there, a sync gone wrong)
+  for (const n of disk.names()) disk.files.delete(n.toLowerCase());
+  await looked(page);
+  expect(await kept(page, true)).toEqual([]);
+  await expect(page.locator('.status')).toContainText('3 notes are gone');
+  await page.keyboard.press('Control+Shift+e');
+  await page.getByRole('button', { name: 'put them back' }).click();
+  await expect.poll(() => disk.names()).toEqual(['C:/notes/Fields.ntx', 'C:/notes/Groups.ntx', 'C:/notes/Rings.ntx']);
+  await expect(page.locator('.status')).not.toContainText('are gone');
+  // one deleted there by hand is deleted here
+  disk.files.delete('c:/notes/rings.ntx');
+  await looked(page);
+  expect(await kept(page, true)).toEqual(['Rings']);
+});
+
+test('6c a note renamed, or its folder moved, in the file manager is the same note', async ({ page }) => {
+  const disk = new Disk();
+  await openDesktop(page, disk, 'C:/notes');
+  for (const t of ['Groups', 'Rings', 'Fields']) await note(page, disk, t);
+  const id = await ed(page, (e) => e.file.id);
+  disk.invoke('vault_rename', { root: 'C:/notes', from: 'Fields.ntx', to: 'Galois.ntx' });
+  disk.makeDirs('C:/notes/algebra');
+  for (const t of ['Groups', 'Rings']) disk.invoke('vault_rename', { root: 'C:/notes', from: `${t}.ntx`, to: `algebra/${t}.ntx` });
+  await looked(page);
+  expect(await kept(page, true)).toEqual([]);
+  expect(await kept(page)).toEqual(['Galois', 'Groups', 'Rings']);
+  expect(await ed(page, (e) => [e.file.id, e.file.name])).toEqual([id, 'Galois']);
+  await type(page, '!');
+  await saved(page);
+  await expect.poll(() => disk.text('C:/notes/Galois.ntx')).toContain('Fields!');
+  expect(disk.names()).toHaveLength(3);
+});
+
+test('6d moving to another notes folder that fills up halfway leaves the notes where they were', async ({ page }) => {
+  const disk = new Disk();
+  await openDesktop(page, disk, 'C:/notes');
+  for (const t of ['Groups', 'Rings', 'Fields']) await note(page, disk, t);
+  disk.pick = 'D:/stick';
+  disk.full = 'the disk is full';
+  // (the check that it isn't the same folder, and one note)
+  disk.room = 2;
+  await ed(page, (e) => void e.files.chooseFolder());
+  await expect.poll(() => ed(page, (e) => e.message)).toContain('the disk is full');
+  disk.full = '';
+  await looked(page);
+  expect(disk.names()).toEqual(['C:/notes/Fields.ntx', 'C:/notes/Groups.ntx', 'C:/notes/Rings.ntx']);
+  expect(await kept(page, true)).toEqual([]);
+});
+
+test('7 a folder whose name ends in a dot keeps its notes', async ({ page }) => {
   const disk = new Disk();
   await openDesktop(page, disk, 'C:/notes');
   await note(page, disk, 'limits');
@@ -118,7 +171,7 @@ test.fail('7 a folder whose name ends in a dot keeps its notes', async ({ page }
   expect(await ed(page, (e) => e.file.id)).toBe(id);
 });
 
-test.fail('8 a folder whose name starts with a dot keeps its notes', async ({ page }) => {
+test('8 a folder whose name starts with a dot keeps its notes', async ({ page }) => {
   const disk = new Disk();
   await openDesktop(page, disk, 'C:/notes');
   await note(page, disk, 'limits');
@@ -127,7 +180,7 @@ test.fail('8 a folder whose name starts with a dot keeps its notes', async ({ pa
   expect(await kept(page, true)).toEqual([]);
 });
 
-test.fail('9 a note with a backslash in its name stays the same note', async ({ page }) => {
+test('9 a note with a backslash in its name stays the same note', async ({ page }) => {
   const disk = new Disk();
   await openDesktop(page, disk, 'C:/notes');
   await note(page, disk, 'limits');
@@ -339,7 +392,7 @@ test.fail('17 a pane with an unsaved note keeps it when a notes folder is picked
   expect(disk.names().map((n) => disk.text(n)).join()).toContain('first pane');
 });
 
-test.fail('18 the folder written to by a sync tool that still holds the file: what was typed here is not replaced', async ({ page }) => {
+test('18 the folder written to by a sync tool that still holds the file: what was typed here is not replaced', async ({ page }) => {
   const disk = new Disk();
   await openDesktop(page, disk, 'C:/notes');
   await note(page, disk, 'Limits');
@@ -354,7 +407,7 @@ test.fail('18 the folder written to by a sync tool that still holds the file: wh
   expect([await text(page), ...disk.names().map((n) => disk.text(n))].join()).toContain('Limits of sequences');
 });
 
-test.fail('19 a damaged file in the folder does not stop its note from being saved there', async ({ page }) => {
+test('19 a damaged file in the folder does not stop its note from being saved there', async ({ page }) => {
   const disk = new Disk();
   await openDesktop(page, disk, 'C:/notes');
   await note(page, disk, 'Limits');
@@ -367,7 +420,7 @@ test.fail('19 a damaged file in the folder does not stop its note from being sav
   expect(disk.names().map((n) => disk.text(n)).join()).toContain('Limits of sequences');
 });
 
-test.fail('20 a note that could not be written to the notes folder says so, with the explorer closed', async ({ page }) => {
+test('20 a note that could not be written to the notes folder says so, with the explorer closed', async ({ page }) => {
   const disk = new Disk();
   await openDesktop(page, disk, 'C:/notes');
   await note(page, disk, 'Limits');
@@ -392,7 +445,7 @@ test.fail('21 a note renamed from another pane keeps its new name when it is edi
   expect(await kept(page)).toContain('Renamed');
 });
 
-test.fail('22 a note saved to the browser but not yet to the folder when notex closed is written there on the next start', async ({ page }) => {
+test('22 a note saved to the browser but not yet to the folder when notex closed is written there on the next start', async ({ page }) => {
   const disk = new Disk();
   await openDesktop(page, disk, 'C:/notes');
   await note(page, disk, 'Limits');
