@@ -3,6 +3,7 @@
   import type { Editor } from '$lib/editor.svelte';
   import { arrowGeo, defaultBend } from '$lib/arrows';
   import { INKS, inkVar } from '$lib/marks';
+  import { press } from './press';
 
   let { ed }: { ed: Editor } = $props();
 
@@ -60,6 +61,7 @@
           class="hit"
           d={g.d}
           onmousedown={(e) => { if (e.button > 1) return; e.stopPropagation(); e.preventDefault(); ed.mouse.drawingDown(a.id, e); }}
+          onpointerdown={(e) => e.pointerType === 'pen' && !ed.sketch.active && press(ed, e, () => ed.mouse.drawingDown(a.id, e))}
           oncontextmenu={(e) => { e.preventDefault(); e.stopPropagation(); ed.menus.openDrawingMenu(a.id, e.clientX, e.clientY); }}
             ondblclick={(e) => { e.stopPropagation(); ed.mouse.editNoteOf(a.id); }}
             onpointerenter={() => ed.mouse.hover(a.id, true)}
@@ -74,6 +76,7 @@
               cy={p.y}
               r={part === 'bend' ? 4 : 5}
               onmousedown={(e) => { if (e.button) return; e.stopPropagation(); e.preventDefault(); ed.mouse.beginHandleDrag(a.id, part); }}
+              onpointerdown={(e) => press(ed, e, () => ed.mouse.beginHandleDrag(a.id, part))}
               data-tip={part === 'bend' ? 'drag to reshape' : `drag to move the ${part === 'from' ? 'start' : 'end'}`}
               data-tip-key={part === 'bend' ? '↑ ↓ ← →' : part === 'from' ? 's / shift+s' : 'e / shift+e'}
               data-tip-more={part === 'bend' ? '' : 'drop on a side to anchor it there'}

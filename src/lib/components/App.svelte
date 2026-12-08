@@ -48,9 +48,10 @@
       ws.resize(k, m.clientX - x0 - last, total);
       last = m.clientX - x0;
     };
-    const up = () => (bar.removeEventListener('pointermove', move), bar.removeEventListener('pointerup', up));
+    // (let go, or taken away: either way the bar has lost the pointer)
+    const up = () => (bar.removeEventListener('pointermove', move), bar.removeEventListener('lostpointercapture', up));
     bar.addEventListener('pointermove', move);
-    bar.addEventListener('pointerup', up);
+    bar.addEventListener('lostpointercapture', up);
   }
 
   /**

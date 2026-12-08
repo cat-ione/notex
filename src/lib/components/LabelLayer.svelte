@@ -4,6 +4,7 @@
   import { inkVar } from '$lib/marks';
   import { renderLabel as render } from '$lib/labels';
   import MathView from './MathView.svelte';
+  import { press } from './press';
 
   // Labels on arrows and notes on shapes. HTML rather than SVG text so they can
   // contain $math$.
@@ -57,6 +58,7 @@
     class:live
     class:hover={ed.hovered === l.id}
     onmousedown={(e) => { if (e.button > 1) return; e.stopPropagation(); e.preventDefault(); ed.mouse.noteDown(l.id, e); }}
+    onpointerdown={(e) => e.pointerType === 'pen' && !ed.sketch.active && press(ed, e, () => ed.mouse.noteDown(l.id, e))}
     ondblclick={(e) => { e.stopPropagation(); ed.mouse.noteDblClick(l.id, e); }}
     oncontextmenu={(e) => { e.preventDefault(); e.stopPropagation(); ed.menus.openDrawingMenu(l.id, e.clientX, e.clientY); }}
     onpointerenter={() => ed.mouse.hover(l.id, true)}

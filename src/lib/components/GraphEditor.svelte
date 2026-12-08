@@ -127,30 +127,32 @@
   }
 
   /** A drag on the graph: turning a 3D one (`view`), panning a 3D one (`floor`) or a 2D one (its ranges and area). */
-  let drag: { x: number; y: number; xr?: [number, number]; yr?: [number, number]; w?: number; h?: number; view?: [number, number]; floor?: { frame: Frame3d; view: [number, number] } } | null = null;
+  let drag: { id: number; x: number; y: number; xr?: [number, number]; yr?: [number, number]; w?: number; h?: number; view?: [number, number]; floor?: { frame: Frame3d; view: [number, number] } } | null = null;
   let frame = 0;
   /**
    * A press on the graph, with any button: a 2D graph pans; a 3D one turns, or with the right
    * button pans across its floor (as other graphing and 3D programs have it).
    */
   function paneDown(e: PointerEvent) {
-    if (!spec || !shape || e.button > 2) return;
+    // (a second finger: the first goes on)
+    if (!spec || !shape || e.button > 2 || drag) return;
     // (no browser autoscroll for the middle button)
     e.preventDefault();
     pressed = { x: e.clientX, y: e.clientY, button: e.button };
     hover = null;
     (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
     const view = shape.view ?? VIEW;
-    if (spec.three && e.button !== 2) drag = { x: e.clientX, y: e.clientY, view };
-    else if (spec.three) drag = { x: e.clientX, y: e.clientY, floor: { frame: plot3dGeometry(spec, box, view, 8, true).frame, view } };
+    if (spec.three && e.button !== 2) drag = { id: e.pointerId, x: e.clientX, y: e.clientY, view };
+    else if (spec.three) drag = { id: e.pointerId, x: e.clientX, y: e.clientY, floor: { frame: plot3dGeometry(spec, box, view, 8, true).frame, view } };
     else {
       const v = laid();
-      if (v) drag = { x: e.clientX, y: e.clientY, xr: v.ranges.x, yr: v.ranges.y, w: v.area.w, h: v.area.h };
+      if (v) drag = { id: e.pointerId, x: e.clientX, y: e.clientY, xr: v.ranges.x, yr: v.ranges.y, w: v.area.w, h: v.area.h };
     }
   }
   function paneMove(e: PointerEvent) {
     const d = drag;
     if (!d) return void traceMove(e);
+    if (e.pointerId !== d.id) return;
     const dx = e.clientX - d.x, dy = e.clientY - d.y;
     if (d.view) {
       // (as a graph is turned in the note: across round its upright axis, up and down tipping it)
@@ -167,6 +169,7 @@
     }
   }
   function paneUp(e: PointerEvent) {
+    if (drag && e.pointerId !== drag.id) return;
     // (a click, not a drag: on a marked point, its coordinates kept showing, or no longer)
     const p = pressed;
     pressed = null;

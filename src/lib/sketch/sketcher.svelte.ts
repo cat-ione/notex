@@ -589,14 +589,23 @@ export class Sketcher {
     const ed = this.ed;
     const type = e.pointerType;
     this.eraserButton(e);
-    if (type === 'pen') this.sawPen();
+    if (type === 'pen') {
+      this.sawPen();
+      // (a lift that never came, or a finger still down: the pen goes first)
+      const g = this.g;
+      if (g && g.id !== e.pointerId) {
+        if (g.id === this.penId) this.pointerUp(new PointerEvent('pointerup', { pointerId: g.id, pointerType: 'pen', clientX: e.clientX, clientY: e.clientY }));
+        else this.cancelGesture();
+      }
+      this.penId = e.pointerId;
+    }
     // (drawing off in this note: a pen or finger works as a mouse, but for in a diagram)
     if (!this.on && !ed.config.allow.drawing && !canvas) return false;
     // a palm while the pen is near or drawing
-    if (type === 'touch' && (this.penNear || performance.now() - this.lastPen < 600 || this.g?.k === 'draw' && this.g.pen)) return !!this.on || this.penSeen;
+    if (type === 'touch' && (this.penNear || performance.now() - this.lastPen < 600 || (this.g && this.g.id === this.penId))) return !!this.on || this.penSeen;
     if (this.g && e.pointerId !== this.g.id) {
       // a second finger: whatever the first was doing stops; the two of them zoom the page
-      if (type === 'touch' && this.g.k === 'draw' && !this.g.pen) this.draft = null;
+      if (type === 'touch') this.dropDrafts();
       const first = this.fingers.get(this.g.id);
       if (type === 'touch' && first && this.g.k !== 'pinch' && this.g.k !== 'gpinch') {
         this.fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -727,6 +736,8 @@ export class Sketcher {
     if (g?.k === 'gpinch' && (e.pointerId === g.id || e.pointerId === g.other)) return this.pinchGraph(g);
     if (!g && this.on && e.pointerType !== 'touch') return void (this.cursor = this.cursorAt(this.toSurface(e), e.pointerType));
     if (!g || e.pointerId !== g.id) return;
+    // (the pen in the air again, its lift never said: it lifted)
+    if (e.pointerType === 'pen' && !e.buttons && !(e.pressure > 0) && g.k !== 'air' && g.k !== 'airErase') return this.pointerUp(e);
     if (g.k === 'airErase') {
       // (the tip down, the eraser button still held: erasing from there)
       if (e.pressure > 0) (this.g = null), this.pointerDown(e, this.canvasAt(e));
@@ -874,15 +885,21 @@ export class Sketcher {
   /** What a pointer was doing, dropped (a long press became the ring menu). */
   cancelGesture() {
     clearTimeout(this.holdTimer);
+    this.dropDrafts();
+    this.g = null;
+  }
+  /** What's shown of a gesture that isn't finished (a stroke, a shape, a loop round what to select), gone. */
+  private dropDrafts() {
     cancelAnimationFrame(this.turnFrame);
     this.turning = null;
     if (this.g?.k === 'draw') clearTimeout(this.g.still);
-    this.g = null;
     this.draft = null;
     this.marquee = null;
     this.lasso = null;
     this.snapAt = null;
   }
+  /** The pen last pressed on the page: while it's down, fingers are a palm. */
+  private penId: number | null = null;
 
   /** When the pen's eraser button went down with the pen in the air (null: it isn't down). */
   private eraserFrom: number | null = null;
@@ -1062,10 +1079,7 @@ export class Sketcher {
       return;
     }
     if (!this.g || e.pointerId !== this.g.id) return;
-    this.g = null;
-    this.draft = null;
-    this.marquee = null;
-    this.snapAt = null;
+    this.cancelGesture();
     this.ed.touch();
   }
 

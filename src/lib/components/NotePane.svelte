@@ -454,7 +454,10 @@
     }
     if (t.closest?.('.dbar, .lbl-edit, .palette, .selmore, .pslider')) return;
     // (a drawing on the text, or its handle, takes a pen or finger itself: see MarkLayer)
-    if (!ed.sketch.active && t.closest?.('.marks .hit, .marks .handle')) return;
+    if (!ed.sketch.active && t.closest?.('.marks .hit, .marks .handle, .arrows .handle')) return;
+    if (!ed.sketch.active && e.pointerType === 'pen' && t.closest?.('.arrows .hit, .dlabel')) return;
+    // (an image's corner too: see resizeImage)
+    if (t.closest?.('.grip')) return;
     const svg = t.closest?.('svg.canvas');
     const canvas = svg ? ((svg.closest('[data-diagram]') as HTMLElement | null)?.dataset.diagram ?? null) : null;
     if (ed.sketch.pointerDown(e, canvas)) {
@@ -474,10 +477,14 @@
       sc.scrollTop -= m.clientY - y;
       (x = m.clientX), (y = m.clientY);
     };
-    const up = () => (removeEventListener('pointermove', move), removeEventListener('pointerup', up), (sc.style.cursor = ''));
+    const up = () => {
+      removeEventListener('pointermove', move);
+      for (const end of ['pointerup', 'pointercancel']) removeEventListener(end, up);
+      sc.style.cursor = '';
+    };
     sc.style.cursor = 'grabbing';
     addEventListener('pointermove', move);
-    addEventListener('pointerup', up);
+    for (const end of ['pointerup', 'pointercancel']) addEventListener(end, up);
   }
 
   // An endless canvas growing to the left or upwards: the view moved as much, so what's shown
@@ -496,7 +503,7 @@
   });
 
   /** Dragging an image's corner: it grows on both sides (it's centred), one undo step. */
-  function resizeImage(e: MouseEvent, b: number) {
+  function resizeImage(e: PointerEvent, b: number) {
     if (e.button !== 0) return;
     e.preventDefault();
     e.stopPropagation();
@@ -504,13 +511,15 @@
     const x0 = e.clientX, w0 = img.getBoundingClientRect().width;
     ed.clipboard.beginImageResize(b);
     // (its width kept as at no zoom)
-    const move = (m: MouseEvent) => ed.clipboard.setImageWidth(b, (w0 + (m.clientX - x0) * 2) / ed.zoom);
-    const up = () => {
-      window.removeEventListener('mousemove', move);
-      window.removeEventListener('mouseup', up);
+    const id = e.pointerId;
+    const move = (m: PointerEvent) => m.pointerId === id && ed.clipboard.setImageWidth(b, (w0 + (m.clientX - x0) * 2) / ed.zoom);
+    const up = (u: Event) => {
+      if ((u as PointerEvent).pointerId !== id) return;
+      window.removeEventListener('pointermove', move);
+      for (const end of ['pointerup', 'pointercancel']) window.removeEventListener(end, up);
     };
-    window.addEventListener('mousemove', move);
-    window.addEventListener('mouseup', up);
+    window.addEventListener('pointermove', move);
+    for (const end of ['pointerup', 'pointercancel']) window.addEventListener(end, up);
   }
   /** Where in the palette's query a point is: before the first letter whose middle is past it. */
   function queryAt(el: HTMLElement, x: number): number {
@@ -661,7 +670,7 @@
       <!-- (an image's id is on the picture: drawings on it are on the picture, not its caption) -->
       <img src={blk.src} alt="" draggable="false" data-nx={blk.id} onload={() => blk.float && ed.pageLayout.relayoutAll()} style:width={blk.w ? `calc(${blk.w}px * var(--zoom, 1))` : undefined} />
       <!-- svelte-ignore a11y_no_static_element_interactions -->
-      <span class="grip" onmousedown={(e) => resizeImage(e, b)} data-tip="drag to resize" data-tip-key="alt+← →"></span>
+      <span class="grip" onpointerdown={(e) => resizeImage(e, b)} data-tip="drag to resize" data-tip-key="alt+← →"></span>
     </div>{:else if blk.kind === 'diagram'}{@const on = ed.sketch.isOn(blk.id)}<div class="figure diagram" class:on data-diagram={blk.id}>
       <!-- (its own coordinates, scaled down to fit a narrower page; a drawing on it is on the diagram) -->
       <svg class="canvas" class:tool-select={on && ed.sketch.tool === 'select'} style:cursor={on ? ed.sketch.cursor : null} viewBox="0 0 {blk.w ?? 720} {blk.h ?? 280}" style:width="min(100%, calc({blk.w ?? 720}px * var(--zoom, 1)))" data-nx={blk.id} role="img" aria-label={diagramWords(blk)}>
@@ -1532,6 +1541,7 @@
     outline-color: color-mix(in srgb, var(--accent) 70%, transparent);
   }
   .grip {
+    touch-action: none;
     position: absolute;
     right: -7px;
     bottom: -7px;

@@ -1,7 +1,7 @@
 // A tablet's way: the ring menu round the pen or finger (the pen's side button tapped, a
 // finger held, a long press), the ⋯ beside a selection, fingers tapped together for undo and
 // redo.
-import { test, expect, open, fresh, type, ed, text } from './helpers';
+import { test, expect, open, fresh, type, ed, text, rectOfText, drag } from './helpers';
 import type { Page } from '@playwright/test';
 
 const B = String.fromCharCode(92);
@@ -489,4 +489,90 @@ test('a touch screen’s narrow toolbar shows each button’s word small under i
   await open(page);
   await page.setViewportSize({ width: 800, height: 700 });
   await expect(bar).not.toHaveClass(/stacked/);
+});
+
+/** One pointer event, as a pen or a finger sends it (`lifted`: a pen's move in the air). */
+const event = (page: Page, what: string, kind: 'pen' | 'touch', id: number, x: number, y: number, lifted = false) =>
+  page.evaluate(([what, kind, id, x, y, lifted]) => {
+    const up = lifted || /up|cancel/.test(what as string);
+    (document.elementFromPoint(x as number, y as number) ?? document.body).dispatchEvent(new PointerEvent(what as string, { pointerType: kind as string, pointerId: id as number, isPrimary: true, clientX: x as number, clientY: y as number, pressure: up ? 0 : 0.5, buttons: up ? 0 : 1, button: what === 'pointermove' ? -1 : 0, bubbles: true, cancelable: true, composed: true }));
+  }, [what, kind, id, x, y, lifted] as const);
+
+test('a palm put down during a long stroke of the highlighter doesn’t end it', async ({ page }) => {
+  const c = await diagram(page);
+  await ed(page, (e) => void (e.sketch.tool = 'marker'));
+  await event(page, 'pointerdown', 'pen', 7, c.x + 60, c.y + 60);
+  await event(page, 'pointermove', 'pen', 7, c.x + 100, c.y + 60);
+  // (longer than a pen is taken to be near after it was last seen hovering)
+  await page.waitForTimeout(2300);
+  await event(page, 'pointerdown', 'touch', 31, c.x + 200, c.y + 150);
+  await event(page, 'pointermove', 'touch', 31, c.x + 200, c.y + 110);
+  await event(page, 'pointermove', 'pen', 7, c.x + 200, c.y + 90);
+  await event(page, 'pointerup', 'pen', 7, c.x + 200, c.y + 90);
+  await event(page, 'pointerup', 'touch', 31, c.x + 200, c.y + 110);
+  expect(await shapes(page)).toMatchObject([{ k: 'ink', hl: true }]);
+});
+
+test('a pen’s lift the browser never told of: the stroke is kept, and the pen goes on drawing', async ({ page }) => {
+  const c = await diagram(page);
+  await ed(page, (e) => void (e.sketch.tool = 'pen'));
+  const line = async (id: number, y: number) => {
+    await event(page, 'pointerdown', 'pen', id, c.x + 60, c.y + y);
+    for (let k = 1; k <= 5; k++) await event(page, 'pointermove', 'pen', id, c.x + 60 + k * 20, c.y + y);
+  };
+  await line(7, 40);
+  // (pressed again as another pointer, as a pen that went out of reach comes back)
+  await line(8, 80);
+  expect(await shapes(page)).toHaveLength(1);
+  // (or seen in the air)
+  await event(page, 'pointermove', 'pen', 8, c.x + 300, c.y + 160, true);
+  const got = await shapes(page);
+  expect(got).toHaveLength(2);
+  expect(Math.max(...got[1].pts.filter((_: number, i: number) => i % 3 === 0))).toBeLessThan(200);
+  await line(8, 120);
+  await event(page, 'pointerup', 'pen', 8, c.x + 160, c.y + 120);
+  expect(await shapes(page)).toHaveLength(3);
+});
+
+test('a second finger, or the browser taking a pointer away, leaves nothing half drawn', async ({ page }) => {
+  const c = await diagram(page);
+  await ed(page, (e) => void ((e.sketch.penSeen = false), (e.sketch.tool = 'rect')));
+  const left = () => ed(page, (e) => [e.sketch.draft, e.sketch.marquee, e.sketch.lasso].filter(Boolean).length);
+  await event(page, 'pointerdown', 'touch', 31, c.x + 60, c.y + 60);
+  await event(page, 'pointermove', 'touch', 31, c.x + 160, c.y + 120);
+  expect(await left()).toBe(1);
+  await event(page, 'pointerdown', 'touch', 32, c.x + 260, c.y + 120);
+  expect(await left()).toBe(0);
+  await event(page, 'pointerup', 'touch', 31, c.x + 160, c.y + 120);
+  await event(page, 'pointerup', 'touch', 32, c.x + 260, c.y + 120);
+  await ed(page, (e) => void (e.sketch.tool = 'select'));
+  await event(page, 'pointerdown', 'pen', 7, c.x + 60, c.y + 60);
+  for (let k = 1; k < 5; k++) await event(page, 'pointermove', 'pen', 7, c.x + 60 + k * 20, c.y + 60 + k * 10);
+  expect(await left()).toBe(1);
+  await event(page, 'pointercancel', 'pen', 7, c.x + 140, c.y + 100);
+  expect(await left()).toBe(0);
+  expect(await shapes(page)).toEqual([]);
+});
+
+test('the pen pressed on an arrow or on its note selects it', async ({ page }) => {
+  await type(page, 'the start leads to the end');
+  const a = await rectOfText(page, 'start'), b = await rectOfText(page, 'end');
+  await drag(page, { x: a.cx, y: a.cy }, { x: b.cx, y: b.cy }, ['Alt']);
+  await page.keyboard.press('l');
+  await type(page, 'why');
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(300);
+  expect(await ed(page, (e) => e.mode)).toBe('text');
+  const note = (await page.locator('.dlabel').first().boundingBox())!;
+  await pointer(page, 'pen', [[note.x + note.width / 2, note.y + note.height / 2]]);
+  expect(await ed(page, (e) => [e.mode, !!e.styling, e.sketch.active])).toEqual(['style', true, false]);
+  await page.keyboard.press('Escape');
+  const at = await page.locator('.arrows path.hit').first().evaluate((p: SVGPathElement) => {
+    const q = p.getPointAtLength(p.getTotalLength() * 0.3), m = p.getScreenCTM()!;
+    return [q.x * m.a + m.e, q.y * m.d + m.f] as [number, number];
+  });
+  await pointer(page, 'pen', [at]);
+  expect(await ed(page, (e) => [e.mode, !!e.styling, e.sketch.active])).toEqual(['style', true, false]);
+  expect(await ed(page, (e) => e.doc.ink?.length ?? 0)).toBe(0);
 });

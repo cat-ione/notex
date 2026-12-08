@@ -2,34 +2,13 @@
   import { draw, fade } from 'svelte/transition';
   import type { Editor } from '$lib/editor.svelte';
   import { inkVar } from '$lib/marks';
+  import { press } from './press';
 
   // `under` holds highlights (painted behind the text); the other layer holds
   // outlines, which can be clicked to select them.
   let { ed, under = false }: { ed: Editor; under?: boolean } = $props();
 
   const clickable = $derived(ed.mode === 'text' || ed.mode === 'style' || ed.mode === 'math');
-
-  // A pen or finger on a shape or its handle: what a mouse press does there, its moves and
-  // lift followed till it lifts (the page doesn't draw or scroll with it). A mouse has its
-  // own mouse events.
-  function press(e: PointerEvent, start: () => void) {
-    if (e.pointerType === 'mouse') return;
-    e.preventDefault();
-    e.stopPropagation();
-    start();
-    const id = e.pointerId;
-    const move = (m: PointerEvent) => m.pointerId === id && ed.mouse.mouseMove(m);
-    const up = (u: PointerEvent) => {
-      if (u.pointerId !== id) return;
-      ed.mouse.mouseUp();
-      window.removeEventListener('pointermove', move, true);
-      window.removeEventListener('pointerup', up, true);
-      window.removeEventListener('pointercancel', up, true);
-    };
-    window.addEventListener('pointermove', move, true);
-    window.addEventListener('pointerup', up, true);
-    window.addEventListener('pointercancel', up, true);
-  }
 </script>
 
 <svg class="marks" class:under class:clickable aria-hidden="true">
@@ -50,7 +29,7 @@
             class="hit"
             d={g.d}
             onmousedown={(e) => { if (e.button > 1) return; e.stopPropagation(); e.preventDefault(); ed.mouse.drawingDown(m.id, e); }}
-            onpointerdown={(e) => press(e, () => ed.mouse.drawingDown(m.id, e))}
+            onpointerdown={(e) => press(ed, e, () => ed.mouse.drawingDown(m.id, e))}
             oncontextmenu={(e) => { e.preventDefault(); e.stopPropagation(); ed.menus.openDrawingMenu(m.id, e.clientX, e.clientY); }}
             ondblclick={(e) => { e.stopPropagation(); ed.mouse.editNoteOf(m.id); }}
             onpointerenter={() => ed.mouse.hover(m.id, true)}
@@ -74,7 +53,7 @@
           class="hit edge"
           d={g.d}
           onmousedown={(e) => { if (e.button > 1) return; e.stopPropagation(); e.preventDefault(); ed.mouse.drawingDown(m.id, e); }}
-          onpointerdown={(e) => press(e, () => ed.mouse.drawingDown(m.id, e))}
+          onpointerdown={(e) => press(ed, e, () => ed.mouse.drawingDown(m.id, e))}
           oncontextmenu={(e) => { e.preventDefault(); e.stopPropagation(); ed.menus.openDrawingMenu(m.id, e.clientX, e.clientY); }}
           ondblclick={(e) => { e.stopPropagation(); ed.mouse.editNoteOf(m.id); }}
           onpointerenter={() => ed.mouse.hover(m.id, true)}
@@ -98,7 +77,7 @@
         height="12"
         rx="2"
         onmousedown={(e) => { if (e.button) return; e.stopPropagation(); e.preventDefault(); ed.mouse.beginMarkResize(me.id, part); }}
-        onpointerdown={(e) => press(e, () => ed.mouse.beginMarkResize(me.id, part))}
+        onpointerdown={(e) => press(ed, e, () => ed.mouse.beginMarkResize(me.id, part))}
         data-tip="drag to resize"
         data-tip-key="{part === 'end' ? 'shift' : 'ctrl+shift'}+← →"
         in:fade={{ duration: 120 }}
