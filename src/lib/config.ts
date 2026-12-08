@@ -380,7 +380,6 @@ export async function openConfigExternally(): Promise<string | null> {
   return invoke<string>('open_config');
 }
 
-/** Apply the visual parts of a config to the document. */
 /** A theme's built-in base (a custom one's own), and the variables these settings set. */
 export function themeVars(c: Config): { base: string; vars: [string, string][] } {
   const custom = c.themes[c.theme];
@@ -408,12 +407,12 @@ export function applyPaneConfig(el: HTMLElement, c: Config | null) {
   for (const [k, v] of vars) el.style.setProperty(k, v);
 }
 
+/** Apply the visual parts of a config to the document. */
 export function applyConfig(c: Config, extraCss = '') {
   const root = document.documentElement;
   const { base, vars: pairs } = themeVars(c);
   root.dataset.theme = base;
   stillPage(!c.ui.motion);
-  const vars = pairs.map(([k, v]) => `${k}: ${v};`);
 
   let el = document.getElementById('nx-user-style') as HTMLStyleElement | null;
   if (!el) {
@@ -422,7 +421,11 @@ export function applyConfig(c: Config, extraCss = '') {
     document.head.appendChild(el);
   }
   // `html:root[data-theme]` outranks the built-in `[data-theme=…]` rules.
-  el.textContent = `html:root[data-theme] { ${vars.join(' ')} }\n${c.css}\n${extraCss}`;
+  el.textContent = `html:root[data-theme] {}\n${c.css}\n${extraCss}`;
+  // (each set as a value, not written into the rule: a note's own font could otherwise end the
+  // rule and go on with rules of its own)
+  const rule = el.sheet?.cssRules[0] as CSSStyleRule | undefined;
+  for (const [k, v] of pairs) rule?.style.setProperty(k, v);
 }
 
 /**

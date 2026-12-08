@@ -9,6 +9,7 @@
 import type { DrawingAction, Editor } from '../editor.svelte';
 import { block, type Block, type Id } from '../model';
 import { INKS } from '../marks';
+import { mendShapes } from '../mend';
 import { getPath } from '../config';
 import { renderLabel } from '../labels';
 import { outline, recognize, scratchPasses } from './recognize';
@@ -1910,7 +1911,7 @@ export class Sketcher {
     let shapes: Shape[] | null = null;
     try {
       const j = JSON.parse(text);
-      if (j?.notex === 'shapes' && Array.isArray(j.shapes)) shapes = j.shapes;
+      if (j?.notex === 'shapes' && Array.isArray(j.shapes)) shapes = mendShapes(j.shapes);
     } catch {}
     if (!shapes) return false;
     this.ed.checkpoint();

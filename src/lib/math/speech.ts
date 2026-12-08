@@ -34,7 +34,7 @@ export function speak(tex: string): string {
       return tex.slice(from + 1, i++);
     }
     if (tex[i] === '\\') {
-      const m = /^\\([a-zA-Z]+|.)/.exec(tex.slice(i))!;
+      const m = /^\\([a-zA-Z]+|[^]?)/.exec(tex.slice(i))!;
       i += m[0].length;
       return m[0];
     }
@@ -86,7 +86,7 @@ export function speak(tex: string): string {
       out.push(long(a) || long(b) ? `the fraction ${a}, over ${b}, end of fraction` : `${a} over ${b}`);
     } else if (name === 'sqrt') {
       if (tex[i] === '[') {
-        const j = tex.indexOf(']', i);
+        const end = tex.indexOf(']', i), j = end < 0 ? tex.length : end;
         const n = tex.slice(i + 1, j);
         i = j + 1;
         out.push(`the root ${speak(n)} of`, speak(group()));

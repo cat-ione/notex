@@ -1,0 +1,91 @@
+// A note as it's read in (a file, a backup) put right, so whatever is in it can be drawn: a file
+// can be merged by git, edited by hand, or made by someone to do harm. What's wrong is taken out or
+// given its default, the rest is left as it is.
+
+import { CMDS } from './math/defs';
+import { isImageSrc } from './images';
+import { INKS } from './marks';
+import { block, uid, type Arrow, type Block, type BlockKind, type Doc, type Id, type Item, type Mark, type MRow } from './model';
+import type { BoxShape, Shape } from './sketch/shapes';
+
+const KINDS: BlockKind[] = ['p', 'h1', 'h2', 'h3', 'li', 'ol', 'code', 'fence', 'img', 'tr', 'diagram'];
+const BOXES = ['rect', 'ellipse', 'diamond', 'text', 'plot'];
+const isInk = (c: unknown) => (INKS as readonly unknown[]).includes(c);
+const isNum = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n);
+const isPt = (p: unknown) => !!p && typeof p === 'object' && isNum((p as { x: unknown }).x) && isNum((p as { y: unknown }).y);
+
+/** A colour that isn't one of the inks: none (it's written into styles as it is). */
+function mendInk(s: { color?: string }) {
+  if (s.color !== undefined && !isInk(s.color)) delete s.color;
+}
+
+/** A formula's row: its symbols and commands, each command's slots too (deeper than any formula: cut off). */
+function mendRow(row: unknown, depth = 0): MRow {
+  if (!Array.isArray(row) || depth > 200) return [];
+  const out: MRow = [];
+  for (const n of row as MRow) {
+    if (!n || typeof n !== 'object') continue;
+    if (typeof n.id !== 'string') n.id = uid();
+    if (n.k === 'sym') {
+      if (typeof n.v === 'string') out.push(n);
+    } else if (n.k === 'cmd' && Array.isArray(n.slots)) {
+      n.slots = n.slots.map((s) => mendRow(s, depth + 1));
+      if (n.cols !== undefined && !(Number.isInteger(n.cols) && n.cols > 0)) n.cols = 1;
+      // (a command this notex doesn't have: what's in it)
+      if (Object.hasOwn(CMDS, n.name)) out.push(n);
+      else out.push(...n.slots.flat());
+    }
+  }
+  return out.length === row.length && out.every((n, i) => n === row[i]) ? (row as MRow) : out;
+}
+
+/** Shapes that can be drawn, each with an id of its own. */
+export function mendShapes<S extends Shape>(list: unknown, seen = new Set<Id>()): S[] {
+  if (!Array.isArray(list)) return [];
+  return (list as S[]).filter((s) => {
+    if (!s || typeof s !== 'object') return false;
+    if (s.k === 'ink' ? !Array.isArray(s.pts) || !s.pts.every(isNum) : s.k === 'line' ? !isPt(s.a) || !isPt(s.b) : !BOXES.includes(s.k) || ![s.x, s.y, s.w, s.h].every(isNum)) return false;
+    if (typeof s.id !== 'string' || seen.has(s.id)) s.id = uid();
+    seen.add(s.id);
+    mendInk(s);
+    const b = s as Partial<BoxShape>;
+    if (b.label !== undefined && typeof b.label !== 'string') delete b.label;
+    if (b.opacity !== undefined && !isNum(b.opacity)) delete b.opacity;
+    if (b.colors !== undefined) b.colors = Array.isArray(b.colors) ? b.colors.map((c) => (isInk(c) ? c : null)) : undefined;
+    return true;
+  });
+}
+
+/** A note put right (see above), in place. */
+export function mendDoc(doc: Doc): Doc {
+  const seen = new Set<Id>(), shapes = new Set<Id>();
+  const own = (x: { id: Id }) => {
+    if (typeof x.id !== 'string' || seen.has(x.id)) x.id = uid();
+    seen.add(x.id);
+  };
+  const good = (i: Item) => !!i && typeof i === 'object' && (i.t === 'c' ? typeof i.ch === 'string' : i.t === 'm');
+  doc.blocks = (doc.blocks as Block[]).filter((b) => b && typeof b === 'object');
+  for (const b of doc.blocks) {
+    own(b);
+    if (!KINDS.includes(b.kind)) b.kind = 'p';
+    if (!Array.isArray(b.items)) b.items = [];
+    if (!b.items.every(good)) b.items = b.items.filter(good);
+    for (const i of b.items) {
+      own(i);
+      if (i.t === 'm') i.root = mendRow(i.root);
+    }
+    if (b.src !== undefined && !isImageSrc(b.src)) delete b.src;
+    if (b.shapes) b.shapes = mendShapes(b.shapes, shapes);
+  }
+  if (!doc.blocks.length) doc.blocks.push(block());
+  const ids = (l: unknown) => Array.isArray(l) && l.every((x) => typeof x === 'string');
+  doc.arrows = (Array.isArray(doc.arrows) ? doc.arrows : []).filter((a: Arrow) => a && ids(a.from) && ids(a.to));
+  doc.marks = (Array.isArray(doc.marks) ? doc.marks : []).filter((m: Mark) => m && ids(m.at));
+  for (const d of [...doc.arrows, ...doc.marks]) {
+    own(d);
+    mendInk(d);
+    if (typeof d.label !== 'string') d.label = '';
+  }
+  if (doc.ink) doc.ink = mendShapes(doc.ink, shapes);
+  return doc;
+}

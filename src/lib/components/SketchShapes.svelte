@@ -382,10 +382,11 @@
             <!-- (drawn by the graphics card, in the theme's colours: drawn again if the theme changes) -->
             <image class="p3d" href={g.picture} x={g.area.x} y={g.area.y} width={g.area.w} height={g.area.h} preserveAspectRatio="none" />
           {:else}
+          {@const opacity = Number(s.opacity ?? OPACITY)}
           <g clip-path="url(#plot-{s.id})">
             <!-- (a traced surface's patches are small triangles: their edges in their own colour, so no seams show) -->
             <!-- (thousands of them: written out at once, much faster than each as its own element) -->
-            {@html g.patches.map((q) => { if (q.dot) { const [x, y] = q.d.slice(1).split(',').map(Number); return `<circle class="pdot" cx="${x}" cy="${y}" r="3.5" fill="${curveColor(q.i, s.color, s.colors)}"/>`; } if (q.line) return `<path class="pline" d="${q.d}" stroke="${curveColor(q.i, s.color, s.colors)}"/>`; const fill = patchFill(q.i, s.color, q.lit, s.colors); return `<path class="psurf${q.mesh ? ' mesh' : ''}" d="${q.d}" fill="${fill}" fill-opacity="${s.opacity ?? OPACITY}"${q.mesh ? '' : ` stroke="${fill}" stroke-opacity="${s.opacity ?? OPACITY}"`}/>`; }).join('')}
+            {@html g.patches.map((q) => { if (q.dot) { const [x, y] = q.d.slice(1).split(',').map(Number); return `<circle class="pdot" cx="${x}" cy="${y}" r="3.5" fill="${curveColor(q.i, s.color, s.colors)}"/>`; } if (q.line) return `<path class="pline" d="${q.d}" stroke="${curveColor(q.i, s.color, s.colors)}"/>`; const fill = patchFill(q.i, s.color, q.lit, s.colors); return `<path class="psurf${q.mesh ? ' mesh' : ''}" d="${q.d}" fill="${fill}" fill-opacity="${opacity}"${q.mesh ? '' : ` stroke="${fill}" stroke-opacity="${opacity}"`}/>`; }).join('')}
           </g>
           {/if}
           {#each g.ticks as t, i (i)}<text class="ptick" x={t.x} y={t.y} text-anchor={t.anchor}>{t.label}</text>{/each}

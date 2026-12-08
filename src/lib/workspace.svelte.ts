@@ -94,7 +94,10 @@ export class Workspace {
    * PDF read again from where it's kept; the first time, one pane with the note there was.
    */
   constructor() {
-    const layout = readLayout();
+    // (starts that never got going, the note open last hanging or crashing the page: the third
+    // try starts with an empty note. What was open is where it's saved, and its backup stays)
+    const stuck = startTries(1) > 2;
+    const layout = stuck ? null : readLayout();
     if (layout) {
       for (const p of layout.panes) {
         if (p.kind === 'note') {
@@ -113,7 +116,8 @@ export class Workspace {
       return;
     }
     const id = paneId();
-    const ed = new Editor(this, id, { restore: 'old' });
+    const ed = new Editor(this, id, stuck ? {} : { restore: 'old' });
+    if (stuck) setTimeout(() => ed.flash('notex couldn’t open what was open last time, so it started with an empty note. Your saved notes are still there (ctrl+o)'), 500);
     this.panes = [{ id, width: 1, kind: 'note', ed }];
     this.activeId = this.noteId = id;
     // (kept the new way from now on: the old backup isn't written any more)
@@ -426,6 +430,20 @@ export class Workspace {
     this.globalConfig = config;
     for (const ed of this.editors) ed.configChanged();
     if (error) this.ed.flash(error);
+  }
+}
+
+/** (localStorage) How many starts in a row haven't got going yet. */
+const STARTING = 'notex.starting';
+/** One more start (1), or this one is going, or left in good order (0): how many there were in a row. */
+export function startTries(more: 0 | 1): number {
+  try {
+    if (!more) return localStorage.removeItem(STARTING), 0;
+    const n = (Number(localStorage.getItem(STARTING)) || 0) + 1;
+    localStorage.setItem(STARTING, String(n));
+    return n;
+  } catch {
+    return 0;
   }
 }
 

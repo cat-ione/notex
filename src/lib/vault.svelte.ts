@@ -13,7 +13,7 @@
 
 import * as L from './library';
 import * as F from './files';
-import { deserialize } from './format';
+import { deserialize, NewerFile } from './format';
 import { uid } from './model';
 import { CHANNEL } from './channel';
 
@@ -294,7 +294,9 @@ export class Vault {
     let title: string;
     try {
       title = L.titleOf(deserialize(text));
-    } catch {
+    } catch (e) {
+      // (from a newer notex: a good note, left as it is)
+      if (e instanceof NewerFile) throw e;
       return false;
     }
     await L.addRow({ id, name: copy, title, updated: time, doc: text, folder: r.folder ?? '' });

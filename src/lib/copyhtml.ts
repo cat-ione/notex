@@ -3,10 +3,9 @@
 // OneNote paste as equations of their own. (Plain-text apps get the text with $LaTeX$, as before.)
 
 import katex from 'katex';
+import { escapeHtml as esc } from './escape';
 import { toLatex } from './math/latex';
 import type { BlockKind, Item, MRow } from './model';
-
-const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 /**
  * A formula as MathML. (The LaTeX it's made from, which MathML can carry beside it, is left

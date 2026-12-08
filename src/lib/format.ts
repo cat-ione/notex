@@ -19,6 +19,7 @@ import { moved, type Placed, type Shape } from './sketch/shapes';
 import { headingOf } from './markdown';
 import { isImageSrc } from './images';
 import { structureTables } from './tables';
+import { mendDoc } from './mend';
 
 /** Plain text, styled text (bold / italic / inline code), or a formula. */
 /** (`k`: coloured text, its colour; `img`: an image in the line, its address) */
@@ -37,6 +38,7 @@ type FileInk = Placed;
  * Version 3: what's drawn on the note is placed across the page from the text's left edge;
  * before, from the page's (see OLD_INK_SHIFT).
  */
+export const VERSION = 3;
 export type NoteFile = { format: 'notex'; version: 1 | 2 | 3; blocks: FileBlock[]; arrows: FileArrow[]; marks?: FileMark[]; ink?: FileInk[]; settings?: NoteSettings; kind?: string };
 
 /**
@@ -72,7 +74,7 @@ export function encode(doc: Doc, parts?: FileParts): NoteFile {
   const mapIds = (ids: Id[]) => ids.map((id) => where.get(id) ?? id);
   const arrows = doc.arrows.map(({ id: _id, ...a }) => ({ ...a, from: mapIds(a.from), to: mapIds(a.to) }));
   const marks = doc.marks.map(({ id: _id, ...m }) => ({ ...m, at: mapIds(m.at) }));
-  const file: NoteFile = { format: 'notex', version: 3, blocks, arrows };
+  const file: NoteFile = { format: 'notex', version: VERSION, blocks, arrows };
   if (marks.length) file.marks = marks;
   // (a shape on a block that's gone goes too)
   const ink = (doc.ink ?? []).filter((s) => where.has(s.at)).map((s) => ({ ...s, at: where.get(s.at)! }) as FileInk);
@@ -130,7 +132,7 @@ function encodeBlock(b: Block): FileBlock {
 export function decode(file: NoteFile): Doc {
   const blocks: Block[] = file.blocks.map((fb) => {
     const items: Item[] = [];
-    for (const c of fb.content) {
+    for (const c of fb.content ?? []) {
       if (typeof c === 'string') for (const s of c) items.push(ch(s));
       else if ('s' in c)
         for (const s of c.s) {
@@ -175,9 +177,9 @@ export function decode(file: NoteFile): Doc {
     return ref;
   };
   let n = 0;
-  const arrows: Arrow[] = file.arrows.map((a) => ({ ...a, id: `a${Date.now().toString(36)}${n++}`, from: a.from.map(resolve), to: a.to.map(resolve) }));
+  const arrows: Arrow[] = (file.arrows ?? []).map((a) => ({ ...a, id: `a${Date.now().toString(36)}${n++}`, from: a.from.map(resolve), to: a.to.map(resolve) }));
   const marks: Mark[] = (file.marks ?? []).map((m) => ({ ...m, id: `k${Date.now().toString(36)}${n++}`, at: m.at.map(resolve) }));
-  let ink: Placed[] = (file.ink ?? []).map((s) => ({ ...s, at: resolve(s.at) }) as Placed).filter((s) => blocks.some((b) => b.id === s.at));
+  let ink: Placed[] = (file.ink ?? []).map((s) => ({ ...s, at: resolve(String(s?.at)) }) as Placed).filter((s) => blocks.some((b) => b.id === s.at));
   if (file.version < 3) ink = fromText(ink);
   return withMarkdown({ blocks, arrows, marks, ...(ink.length ? { ink } : {}), ...settingsOf(file.settings), ...kindOf(file.kind) });
 }
@@ -196,6 +198,7 @@ export const settingsOf = (s: NoteSettings | undefined): { settings?: NoteSettin
  * (the characters keep their ids). What's in markdown already is left as it is.
  */
 export function withMarkdown(doc: Doc): Doc {
+  mendDoc(doc);
   const blocks = doc.blocks, out: Block[] = [];
   const plain = (b: Block) => b.items.map((i) => (i.t === 'c' ? i.ch : '\uFFFC')).join('');
   for (let bi = 0; bi < blocks.length; bi++) {
@@ -256,8 +259,18 @@ export function serialize(doc: Doc, parts?: FileParts): string {
   return JSON.stringify(encode(doc, parts));
 }
 
+/** A note saved by a newer notex than this one: not opened, as saving it here would drop what this one doesn't know. */
+export class NewerFile extends Error {
+  constructor() {
+    super('it was saved by a newer version of notex, so update notex to open it');
+    this.name = 'Error';
+  }
+}
+
 export function deserialize(text: string): Doc {
-  const data = JSON.parse(text);
+  // (some editors put a byte order mark at a file's start)
+  const data = JSON.parse(text.replace(/^\uFEFF/, ''));
+  if (data?.format === 'notex' && data.version > VERSION) throw new NewerFile();
   if (data?.format === 'notex' && Array.isArray(data.blocks)) return decode(data);
   // Raw in-memory documents (older saves, clipboard JSON).
   const doc = data?.doc ?? data;

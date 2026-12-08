@@ -168,7 +168,7 @@ export function besideBrace(
 /** Colours a drawing can take; '' is the theme's arrow colour. */
 export const INKS = ['', 'red', 'green', 'blue', 'purple'] as const;
 export type Ink = (typeof INKS)[number];
-export const inkVar = (c: string | undefined) => (c ? `var(--ink-${c})` : 'var(--arrow)');
+export const inkVar = (c: string | undefined) => (c && (INKS as readonly string[]).includes(c) ? `var(--ink-${c})` : 'var(--arrow)');
 
 /**
  * A whole line as a brace beside it keeps it: its block, so what's typed on it is braced too,

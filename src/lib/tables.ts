@@ -5,7 +5,7 @@
 // tables are markdown: | a | b |, a separator line under the header, \| for a typed |.
 
 import { block, ch, type Block, type Char, type Item } from './model';
-import { itemsText } from './markdown';
+import { closesFence, fenceOf, itemsText } from './markdown';
 
 export type Align = 'left' | 'center' | 'right' | null;
 export type TableRow = {
@@ -128,7 +128,15 @@ export function markdownCells(items: Item[]): Item[][] {
 export function structureTables(blocks: Block[]): Block[] {
   const out: Block[] = [];
   const row = (b: number) => blocks[b]?.kind === 'p' && rowLike(itemsText(blocks[b].items));
+  let code = false;
   for (let b = 0; b < blocks.length; b++) {
+    // (between code fences: code, whatever it looks like)
+    const first = blocks[b].items[0], text = first?.t === 'c' && first.ch === '`' ? itemsText(blocks[b].items) : '';
+    if (code ? closesFence(text) : fenceOf(text) !== null) code = !code;
+    if (code) {
+      out.push(blocks[b]);
+      continue;
+    }
     if (!(row(b) && row(b + 1) && isSeparator(itemsText(blocks[b + 1].items)))) {
       out.push(blocks[b]);
       continue;

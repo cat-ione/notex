@@ -32,14 +32,15 @@ const delim = (l: string, r: string, close: string): CmdDef => ({
   close,
 });
 const wrap1 = (c: string): CmdDef => ({ slots: 1, latex: ([a]) => `${c}{${a}}` });
+/** A grid's cells row by row, each row written by `write` (a column at least: none would go on for ever). */
+const gridRows = (cells: string[], cols: number, write: (row: string[], i: number) => string) =>
+  Array.from({ length: Math.ceil(cells.length / Math.max(1, cols)) }, (_, i) => write(cells.slice(i * Math.max(1, cols), (i + 1) * Math.max(1, cols)), i)).join(' \\\\ ');
 const env = (name: string): CmdDef => ({
   slots: 0,
   grid: true,
   linear: true,
   latex: (s, cols = 1) => {
-    const rows: string[] = [];
-    for (let i = 0; i < s.length; i += cols) rows.push(s.slice(i, i + cols).join(' & '));
-    return `\\begin{${name}}${rows.join(' \\\\ ')}\\end{${name}}`;
+    return `\\begin{${name}}${gridRows(s, cols, (r) => r.join(' & '))}\\end{${name}}`;
   },
 });
 
@@ -97,9 +98,8 @@ export const CMDS: Record<string, CmdDef> = {
     grid: true,
     linear: true,
     latex: (s, cols = 1, _t, n) => {
-      const rows: string[] = [];
-      for (let i = 0; i < s.length; i += cols) rows.push(s.slice(i, i + cols).map((x, k) => cdCell(x, Math.floor(i / cols), k, n?.slots[i + k])).join(' & '));
-      return `\\begin{array}{${'c'.repeat(cols)}}${rows.join(' \\\\ ')}\\end{array}`;
+      const rows = gridRows(s, cols, (r, i) => r.map((x, k) => cdCell(x, i, k, n?.slots[i * cols + k])).join(' & '));
+      return `\\begin{array}{${'c'.repeat(cols)}}${rows}\\end{array}`;
     },
   },
   // (columns lined up each as chosen: left to start with)
@@ -108,9 +108,7 @@ export const CMDS: Record<string, CmdDef> = {
     grid: true,
     linear: true,
     latex: (s, cols = 1, _t, n) => {
-      const rows: string[] = [];
-      for (let i = 0; i < s.length; i += cols) rows.push(s.slice(i, i + cols).join(' & '));
-      return `\\begin{array}{${columnAlign(n?.align, cols)}}${rows.join(' \\\\ ')}\\end{array}`;
+      return `\\begin{array}{${columnAlign(n?.align, cols)}}${gridRows(s, cols, (r) => r.join(' & '))}\\end{array}`;
     },
   },
 };

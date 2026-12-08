@@ -4,6 +4,7 @@
   import { toLatex, type MCursor, type MSelRange } from '$lib/math/latex';
   import { speak } from '$lib/math/speech';
   import { trust } from '$lib/math/preview';
+  import { escapeHtml } from '$lib/escape';
 
   let {
     item,
@@ -27,7 +28,7 @@
         output: 'html',
       });
     } catch (e) {
-      return `<span class="nx-err">${String(e)}</span>`;
+      return `<span class="nx-err">${escapeHtml(String(e))}</span>`;
     }
   });
   // (for a screen reader: the formula in words, as KaTeX's boxes say nothing)

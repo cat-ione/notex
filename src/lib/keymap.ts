@@ -4,6 +4,8 @@
 // have given it another, does nothing. What the app shows of its keys (the help, hints,
 // tooltips, menus, the palette) is said again with yours (`label`, `relabel`).
 
+import { escapeRegex } from './escape';
+
 /**
  * Where an action works: anywhere in a note, in its text, in a formula, while drawing, or on a
  * selected arrow or shape drawn on the text. (`other`: the palette, choosing an arrow's ends…,
@@ -255,8 +257,6 @@ function changed(ctx: KeyCtx | 'all', bound: Bound): Map<string, string> {
   return out;
 }
 
-const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-
 /** How text names keys: in sentences, as a hint (`c colour · w width`), or as a list of keys only. */
 export type Said = 'prose' | 'hint' | 'list';
 
@@ -273,7 +273,7 @@ export function relabel(text: string, ctx: KeyCtx | 'all', bound: Bound, drag: D
   if (!map.size) return s;
   // (a key with ctrl, alt or shift, or a named one, whatever its case: Ctrl+K, F1)
   const long = new Map([...map].filter(([k]) => k.length > 1).map(([k, v]) => [k.toLowerCase(), v]));
-  if (long.size) s = s.replace(new RegExp(`(?<![\\w+])(${[...long.keys()].sort((x, y) => y.length - x.length).map(escape).join('|')})(?![\\w+])`, 'gi'), (m) => long.get(m.toLowerCase()) ?? m);
+  if (long.size) s = s.replace(new RegExp(`(?<![\\w+])(${[...long.keys()].sort((x, y) => y.length - x.length).map(escapeRegex).join('|')})(?![\\w+])`, 'gi'), (m) => long.get(m.toLowerCase()) ?? m);
   // a plain key (its case is the key: s, shift+s is S): every word of a list of keys, or the first of each part of a hint
   const one = (w: string) => (w.length === 1 && map.has(w) ? map.get(w)! : w);
   if (as === 'list') return s.split(/(\s+)/).map(one).join('');

@@ -28,7 +28,7 @@ describe('review: files and names', () => {
     expect([folderPath('', 'Week 1.'), folderPath('', 'Q: why?')].join()).not.toMatch(/[:?]|\.$|\.,/);
   });
 
-  it.fails('a file from a newer notex isn’t opened as if it were this one’s (what it adds would be lost on the next save)', () => {
+  it('a file from a newer notex isn’t opened as if it were this one’s (what it adds would be lost on the next save)', () => {
     const file = JSON.stringify({ format: 'notex', version: 9, blocks: [{ kind: 'timeline', content: ['x'], events: [1, 2] }], arrows: [], later: { a: 1 } });
     let out = '';
     try {
@@ -39,7 +39,7 @@ describe('review: files and names', () => {
     expect(out).toContain('events');
   });
 
-  it.fails('a markdown table in a code block is still code when the note is opened again', () => {
+  it('a markdown table in a code block is still code when the note is opened again', () => {
     const was = ['```', '| a | b |', '| - | - |', '| 1 | 2 |', '```'];
     const back = deserialize(serialize({ blocks: was.map((l) => block(chars(l))), arrows: [], marks: [] }));
     expect(lines(back)).toEqual(was);
@@ -47,7 +47,7 @@ describe('review: files and names', () => {
 });
 
 describe('review: past versions', () => {
-  it.fails('a long day of edits, a version a minute, doesn’t throw away yesterday’s and last week’s', () => {
+  it('a long day of edits, a version a minute, doesn’t throw away yesterday’s and last week’s', () => {
     const now = 1_800_000_000_000;
     const today = Array.from({ length: 260 }, (_, k) => now - k * MIN);
     const before = [2, 3, 5, 9, 20].map((d) => now - d * DAY);
@@ -57,21 +57,21 @@ describe('review: past versions', () => {
 });
 
 describe('review: reading other files', () => {
-  it.fails('text after a $$ that closes a formula doesn’t take the paragraphs after it into a formula', () => {
+  it('text after a $$ that closes a formula doesn’t take the paragraphs after it into a formula', () => {
     expect(lines(markdownToDoc('$$\nx=1\n$$ where x is real.\n\nImportant.\n\n$$\ny\n$$'))).toContain('Important.');
   });
 
-  it.fails('a LaTeX title with $’ in it is only the title', () => {
+  it('a LaTeX title with $’ in it is only the title', () => {
     const d = latexToDoc(String.raw`\title{The $p$'th root}\begin{document}\maketitle Body.\end{document}`);
     expect(line(d.blocks[0])).toMatch(/^# The \$.th root$/);
   });
 
-  it.fails('an unclosed brace in one BibTeX entry doesn’t swallow the next', () => {
+  it('an unclosed brace in one BibTeX entry doesn’t swallow the next', () => {
     const r = JSON.stringify(parseBib('@book{b, title = {Broken, year = 2001}\n@book{c, title = {Fine}, year = 2002}'));
     expect(r).toMatch(/"key":"c"/);
   });
 
-  it.fails('a formula ending in a lone backslash can be read aloud', () => {
+  it('a formula ending in a lone backslash can be read aloud', () => {
     expect(() => speak('a\\')).not.toThrow();
   });
 });

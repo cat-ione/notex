@@ -5,7 +5,7 @@
   // it's pressed in.
   import { onMount } from 'svelte';
   import { fade } from 'svelte/transition';
-  import { NOTE_DRAG, Workspace } from '$lib/workspace.svelte';
+  import { NOTE_DRAG, startTries, Workspace } from '$lib/workspace.svelte';
   import { keyName } from '$lib/editor.svelte';
   import { resolve } from '$lib/keymap';
   import * as C from '$lib/config';
@@ -150,6 +150,11 @@
     offs.push(() => document.removeEventListener('visibilitychange', away));
     // (the first start, of the desktop app or on the site: its setup, once the settings are in, see onboarding.ts)
     void ws.loadConfig().then(() => (ws.onboarding = needsOnboarding(isDesktop()) ? 'first' : null));
+    // (started, and still answering a moment later: see startTries)
+    const going = () => startTries(0);
+    setTimeout(going, 3000);
+    window.addEventListener('pagehide', going);
+    offs.push(() => window.removeEventListener('pagehide', going));
     // the notes open last time, looked up where they're saved; then the notes folder: read back, and
     // looked at every little while (a note changed there by another program shows)
     void ws.readBack().finally(() => vault.load());
@@ -241,7 +246,17 @@
           </div>
         {/if}
         {#if p.kind === 'note'}
-          <NotePane ed={p.ed} />
+          <!-- (a note that can't be drawn: said in its pane, and the rest of notex goes on) -->
+          <svelte:boundary onerror={(e) => console.error(e)}>
+            <NotePane ed={p.ed} />
+            {#snippet failed(error, again)}
+              <div class="failed" role="alert">
+                <p>“{p.ed.shownName}” can’t be shown: {error instanceof Error ? error.message : String(error)}</p>
+                <p>It’s still saved where it was.</p>
+                <button onclick={() => (p.ed.files.startOver(), again())}>start an empty note here</button>
+              </div>
+            {/snippet}
+          </svelte:boundary>
         {:else}
           <PdfPane {ws} id={p.id} pages={p.pages} />
         {/if}
@@ -356,6 +371,23 @@
     background: color-mix(in srgb, var(--accent) 40%, transparent);
   }
   /* a pane's name over it, when there's more than one: the active one's in the accent */
+  .failed {
+    margin: auto;
+    max-width: 32rem;
+    padding: 24px;
+    font-family: var(--mono);
+    font-size: 13px;
+    line-height: 1.5;
+  }
+  .failed button {
+    padding: 4px 10px;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    background: var(--panel);
+    color: var(--fg);
+    font: inherit;
+    cursor: pointer;
+  }
   .phead {
     flex: none;
     display: flex;

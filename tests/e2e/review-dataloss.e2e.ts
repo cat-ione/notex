@@ -520,7 +520,7 @@ test('22 a note saved to the browser but not yet to the folder when notex closed
   expect(disk.text('C:/notes/Limits.ntx')).toContain('Limits of sequences');
 });
 
-test.fail('23 a note that cannot be drawn does not stop notex from opening again', async ({ page }) => {
+test('23 a note that cannot be drawn does not stop notex from opening again', async ({ page }) => {
   await open(page);
   // (two formulas with one id, as a merged or hand-edited file can have)
   await page.evaluate(() => {
@@ -537,6 +537,43 @@ test.fail('23 a note that cannot be drawn does not stop notex from opening again
   await page.waitForTimeout(900);
   await page.reload();
   await expect(page.locator('.pane')).toHaveCount(1, { timeout: 4000 });
+});
+
+test('23b a note that fails as it is drawn: said in its pane, and an empty one can be started there', async ({ page, errors }) => {
+  await open(page);
+  await fresh(page);
+  await type(page, 'fine');
+  await saved(page);
+  // (something in it no check knows of)
+  await page.evaluate(() => {
+    const d = (window as any).__nx.ed.doc;
+    d.blocks.push({ ...d.blocks[0], id: 'bad', kind: 'diagram', items: [], w: 300, h: 200, shapes: [{ id: 'z', k: 'ink', pts: null }] });
+  });
+  await expect(page.locator('.failed')).toContainText('can’t be shown');
+  await page.getByRole('button', { name: 'start an empty note here' }).click();
+  await expect(page.locator('.pane .page')).toHaveCount(1);
+  errors.length = 0;
+});
+
+test('23c two starts that never got going: the third starts with an empty note, and the next is as usual', async ({ page }) => {
+  await open(page);
+  await fresh(page);
+  await type(page, 'the note that hangs');
+  await saved(page);
+  await page.goto('about:blank');
+  await page.addInitScript(() => {
+    if (location.protocol.startsWith('http') && !sessionStorage.getItem('once')) sessionStorage.setItem('once', '1'), localStorage.setItem('notex.starting', '2');
+  });
+  await page.goto('/?lab&blank&library');
+  await ready(page);
+  expect(await text(page)).toBe('');
+  await expect.poll(() => ed(page, (e) => e.message)).toContain('started with an empty note');
+  expect(await kept(page)).toContain('the note that hangs');
+  await type(page, 'on we go');
+  await saved(page);
+  await page.reload();
+  await ready(page);
+  expect(await text(page)).toBe('on we go');
 });
 
 test('24 a save the browser could not finish says so', async ({ page }) => {

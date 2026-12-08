@@ -29,7 +29,7 @@ const reopened = async (page: Page) => {
 
 // ── notes from other people ──
 
-test.fail('S1 a note someone sent cannot run script through a 3D graph, with no WebGL', async ({ page }) => {
+test('S1 a note someone sent cannot run script through a 3D graph, with no WebGL', async ({ page }) => {
   await page.addInitScript(() => {
     const get = HTMLCanvasElement.prototype.getContext;
     HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, k: string, ...a: any[]) {
@@ -44,14 +44,14 @@ test.fail('S1 a note someone sent cannot run script through a 3D graph, with no 
   expect(await page.evaluate(() => (window as any).__ran)).toBeUndefined();
 });
 
-test.fail('S2 a note someone sent cannot restyle the app', async ({ page }) => {
+test('S2 a note someone sent cannot restyle the app', async ({ page }) => {
   await open(page);
   await openFile(page, { format: 'notex', version: 3, arrows: [], blocks: [{ kind: 'p', content: ['hello'] }], settings: { fonts: { prose: 'x; } body { display: none } html:root[data-theme] { --q: 1' } } });
   await page.waitForTimeout(500);
   expect(await page.evaluate(() => getComputedStyle(document.body).display)).not.toBe('none');
 });
 
-test.fail('S3 a formula KaTeX cannot read shows as text, not as HTML', async ({ page }) => {
+test('S3 a formula KaTeX cannot read shows as text, not as HTML', async ({ page }) => {
   await open(page);
   await openFile(page, { format: 'notex', version: 3, arrows: [], blocks: [{ kind: 'p', content: [{ m: [{ k: 'sym', id: 'x1', v: B + 'htmlData{<u>ran</u>=1}{x}' }], id: 'm1' }] }] });
   await page.waitForTimeout(500);

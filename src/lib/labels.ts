@@ -10,6 +10,7 @@
 //  - nothing leaves the text column, leaders never cross.
 // Candidate layouts are scored and the cheapest wins (see `cost`).
 
+import { escapeHtml as esc } from './escape';
 import katex from 'katex';
 import { spread } from './marks';
 import type { Rect } from './geom';
@@ -141,8 +142,6 @@ export function shapeText(items: Item[]): string {
   }
   return lines.map(noteText).join('\n').replace(/^\n+|\n+$/g, '');
 }
-
-const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 
 const htmlCache = new Map<string, string>();
 const katexHtml = (tex: string) => katex.renderToString(tex, { throwOnError: false, strict: 'ignore', output: 'html' });
