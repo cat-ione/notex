@@ -31,7 +31,7 @@ type Content = string | { s: string; b?: 1; i?: 1; c?: 1; k?: string; img?: stri
 type FileBlock = { kind: BlockKind; content: Content[]; indent?: number; lang?: string; src?: string; w?: number; h?: number; shapes?: Shape[]; head?: 1; aligns?: Block['aligns']; lit?: number[]; check?: boolean; box?: Box; fold?: 1; marker?: ListMarker; more?: 1; align?: Align; before?: number; after?: number; float?: 'left' | 'right' };
 type FileArrow = Omit<Arrow, 'id'>;
 type FileMark = Omit<Mark, 'id'>;
-/** What's drawn on the note: each shape's block (`at`) as `b<index>`. */
+/** What's drawn on the note: what each shape is pinned to (`at`), a block or a character of its text, as an anchor. */
 type FileInk = Placed;
 /**
  * Version 2: the markdown is in the text (** ` # ```); version 1 had styles and kinds for it.
@@ -63,6 +63,7 @@ export function encode(doc: Doc, parts?: FileParts): NoteFile {
   const anchored = new Set<Id>();
   for (const a of doc.arrows) for (const id of [...a.from, ...a.to]) anchored.add(id);
   for (const m of doc.marks) for (const id of m.at) anchored.add(id);
+  for (const s of doc.ink ?? []) anchored.add(s.at);
   const where = new Map<Id, string>();
   const blocks = doc.blocks.map((b, bi): FileBlock => {
     where.set(b.id, `b${bi}`);
@@ -179,7 +180,12 @@ export function decode(file: NoteFile): Doc {
   let n = 0;
   const arrows: Arrow[] = (file.arrows ?? []).map((a) => ({ ...a, id: `a${Date.now().toString(36)}${n++}`, from: a.from.map(resolve), to: a.to.map(resolve) }));
   const marks: Mark[] = (file.marks ?? []).map((m) => ({ ...m, id: `k${Date.now().toString(36)}${n++}`, at: m.at.map(resolve) }));
-  let ink: Placed[] = (file.ink ?? []).map((s) => ({ ...s, at: resolve(String(s?.at)) }) as Placed).filter((s) => blocks.some((b) => b.id === s.at));
+  // (a place that isn't in the note, as after a merge: its first line)
+  const place = (ref: string): Id => {
+    const id = resolve(ref);
+    return id === ref && blocks.length ? blocks[0].id : id;
+  };
+  let ink: Placed[] = (Array.isArray(file.ink) ? file.ink : []).filter(Boolean).map((s) => ({ ...s, at: place(String(s.at)) }) as Placed);
   if (file.version < 3) ink = fromText(ink);
   return withMarkdown({ blocks, arrows, marks, ...(ink.length ? { ink } : {}), ...settingsOf(file.settings), ...kindOf(file.kind) });
 }

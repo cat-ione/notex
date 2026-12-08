@@ -593,3 +593,27 @@ test('24 a save the browser could not finish says so', async ({ page }) => {
   await type(page, ' and more');
   await expect.poll(() => ed(page, (e) => e.message), { timeout: 2500 }).toContain("couldn't save");
 });
+
+test('25 handwriting beside text is still there when the note is opened again', async ({ page }) => {
+  await open(page);
+  await fresh(page);
+  await type(page, 'some text to write beside');
+  await page.keyboard.press('Control+Shift+D');
+  await page.evaluate(() => ((window as any).__nx.ed.sketch.tool = 'pen'));
+  const at = (await page.locator('.page').first().boundingBox())!, line = (await page.locator('.block').first().boundingBox())!;
+  await page.mouse.move(at.x + 300, line.y + 4);
+  await page.mouse.down();
+  for (let k = 1; k <= 12; k++) await page.mouse.move(at.x + 300 + k * 10, line.y + 4 + (k % 2 ? 12 : 0));
+  await page.mouse.up();
+  await expect.poll(() => ed(page, (e) => e.doc.ink?.length ?? 0)).toBe(1);
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await saved(page);
+  const id = await ed(page, (e) => e.file.id);
+  await fresh(page);
+  await type(page, 'another note');
+  await saved(page);
+  await page.evaluate((id) => (window as any).__nx.ed.files.openKept(id), id);
+  await expect.poll(() => text(page)).toBe('some text to write beside');
+  expect(await ed(page, (e) => e.doc.ink?.length ?? 0)).toBe(1);
+});

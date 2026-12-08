@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { deserialize } from './format';
+import { deserialize, serialize } from './format';
+import { block, chars } from './model';
 
 const open = (blocks: unknown, more: object = {}) => deserialize(JSON.stringify({ format: 'notex', version: 3, blocks, arrows: [], ...more }));
 
@@ -36,5 +37,16 @@ describe('a note file put right as it’s read', () => {
 
   it('an image is only ever an image', () => {
     expect(open([{ kind: 'img', content: [], src: 'javascript:alert(1)' }]).blocks[0].src).toBeUndefined();
+  });
+});
+
+describe('what’s drawn on the note, in its file', () => {
+  it('is kept on a character of the text and on a line; a place the file doesn’t have is its first line', () => {
+    const b = block(chars('hello')), c = block(chars('there'));
+    const pts = [1, 2, 0.5, 3, 4, 0.5];
+    const ink = [b.items[2].id, c.id, b.id].map((at, k) => ({ id: `s${k}`, k: 'ink' as const, at, pts }));
+    const back = deserialize(serialize({ blocks: [b, c], arrows: [], marks: [], ink }).replace(/"b0"/, '"b9"'));
+    expect(back.ink?.map((s) => s.at)).toEqual([back.blocks[0].items[2].id, back.blocks[1].id, back.blocks[0].id]);
+    expect(back.ink?.map((s) => (s as { pts: number[] }).pts)).toEqual([pts, pts, pts]);
   });
 });
