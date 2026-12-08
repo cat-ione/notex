@@ -2,7 +2,8 @@
 // small text, and a backup should open anywhere), reading takes stored and deflated files (a
 // backup unzipped and zipped again by another program).
 
-export type ZipEntry = { name: string; data: Uint8Array };
+/** (`bad`: one that couldn't be read) */
+export type ZipEntry = { name: string; data: Uint8Array; bad?: true };
 
 const CRC = (() => {
   const t = new Uint32Array(256);
@@ -84,7 +85,7 @@ async function inflate(b: Uint8Array): Promise<Uint8Array> {
   return new Uint8Array(await new Response(s).arrayBuffer());
 }
 
-/** The files in a zip (folders left out). Throws if it isn't one. */
+/** The files in a zip (folders left out); one that's damaged, or compressed in a way notex can't read, is `bad`. Throws if it isn't a zip. */
 export async function unzip(b: Uint8Array): Promise<ZipEntry[]> {
   const v = new DataView(b.buffer, b.byteOffset, b.byteLength);
   // the end record: the last thing in the file, but for a comment of up to 64k after it
@@ -103,7 +104,7 @@ export async function unzip(b: Uint8Array): Promise<ZipEntry[]> {
   for (let k = 0; k < count; k++) {
     if (v.getUint32(p, true) !== 0x02014b50) throw new Error('a broken zip file');
     const flags = v.getUint16(p + 8, true), method = v.getUint16(p + 10, true);
-    const size = v.getUint32(p + 20, true), nameLen = v.getUint16(p + 28, true);
+    const sum = v.getUint32(p + 16, true), size = v.getUint32(p + 20, true), nameLen = v.getUint16(p + 28, true);
     const extra = v.getUint16(p + 30, true), comment = v.getUint16(p + 32, true), at = v.getUint32(p + 42, true);
     const raw = b.subarray(p + 46, p + 46 + nameLen);
     const name = (flags & 0x0800 ? utf8 : latin).decode(raw);
@@ -112,9 +113,8 @@ export async function unzip(b: Uint8Array): Promise<ZipEntry[]> {
     // (the local header's own name and extra may differ in length from the directory's)
     const start = at + 30 + v.getUint16(at + 26, true) + v.getUint16(at + 28, true);
     const data = b.subarray(start, start + size);
-    if (method === 0) out.push({ name, data });
-    else if (method === 8) out.push({ name, data: await inflate(data) });
-    else throw new Error(`${name}: compressed in a way notex can't read`);
+    const got = method === 0 ? data : method === 8 ? await inflate(data).catch(() => null) : null;
+    out.push(got && crc32(got) === sum ? { name, data: got } : { name, data: new Uint8Array(), bad: true });
   }
   return out;
 }

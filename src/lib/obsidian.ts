@@ -150,13 +150,14 @@ export function obsidianToMarkdown(text: string, from: string, ctx: VaultContext
 const PIC = /\u0001([^\u0002\u0001]*)\u0002([^\u0001]*)\u0001/g;
 
 function convertProse(s: string, from: string, ctx: VaultContext): string {
-  // (inline code left as it is: kept aside while the rest is converted)
+  // (inline code and formulas left as they are: kept aside while the rest is converted)
   const code: string[] = [];
-  s = s.replace(/(`+)[^`\n]*?\1/g, (c) => `\u0003${code.push(c) - 1}\u0003`);
+  s = s.replace(/(`+)[^`\n]*?\1|\$\$(?:[^$]|\\\$)*\$\$|(?<![\\$])\$(?![\s$])[^$\n]*\$/g, (c) => `\u0003${code.push(c) - 1}\u0003`);
   s = s
-    .replace(/%%[\s\S]*?(?:%%|$)/g, '')
-    // ^block ids, at a line's end or on their own line
-    .replace(/[ \t]+\^[\w-]+[ \t]*$/gm, '')
+    // (a %% never closed is text)
+    .replace(/%%[\s\S]*?%%/g, '')
+    // ^block ids, at a line's end or on their own line (x ^2 isn't one)
+    .replace(/[ \t]+\^(?!\d{1,2}[ \t]*$)[\w-]+[ \t]*$/gm, '')
     .replace(/^[ \t]*\^[\w-]+[ \t]*$/gm, '');
   // [[links]] (not embeds)
   s = s.replace(/(?<!!)\[\[([^\]\n]+?)\]\]/g, (all, inner: string) => wikiLink(inner, from, ctx) ?? all);

@@ -7,6 +7,7 @@ import { plainMath } from './math/plain';
 import { deserialize, serialize, type FileParts } from './format';
 import { done, opener, written } from './idb';
 import { CHANNEL } from './channel';
+import { escapeRegex } from './escape';
 
 export type NoteMeta = {
   id: string;
@@ -288,8 +289,7 @@ export async function searchNotes(q: string): Promise<Map<string, string>> {
 
 /** The notes that link to a note by any of these names ([[name]], [[name|…]], [[name#…]]). */
 export async function linksTo(names: string[]): Promise<string[]> {
-  const esc = (n: string) => n.trim().toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const want = names.filter((n) => n.trim()).map(esc);
+  const want = names.filter((n) => n.trim()).map((n) => escapeRegex(n.trim().toLowerCase()));
   if (!want.length) return [];
   const re = new RegExp(String.raw`\[\[\s*(?:${want.join('|')})\s*(?:[|#][^\]]*)?\]\]`);
   const rows = await liveRows();
@@ -445,6 +445,7 @@ export async function restoreFiles(files: { name: string; text: string }[], read
   const have = new Set(rows.map((r) => `${fileName(shownName(r))}\n${r.doc}`));
   const out = { added: 0, same: 0, bad: [] as string[] };
   const now = Date.now();
+  const plain = (name: string) => name.replace(/\.(ntx|md|markdown)$/i, '').toLowerCase(), names = new Set(files.map((f) => plain(f.name)));
   for (const [i, f] of files.entries()) {
     let doc: Doc;
     try {
@@ -453,7 +454,7 @@ export async function restoreFiles(files: { name: string; text: string }[], read
       out.bad.push(f.name);
       continue;
     }
-    const name = f.name.replace(/^.*[\\/]/, '').replace(/\.(ntx|md|markdown)$/i, '').replace(/ \(\d+\)$/, '');
+    const name = f.name.replace(/^.*[\\/]/, '').replace(/\.(ntx|md|markdown)$/i, '').replace(/ \(\d+\)$/, (n) => (names.has(plain(f.name).slice(0, -n.length)) ? '' : n));
     // (a note file is kept as it is, so a second restore finds it the same)
     const text = /\.ntx$/i.test(f.name) ? f.text : serialize(doc);
     if (have.has(`${name}\n${text}`)) {

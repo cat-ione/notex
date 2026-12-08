@@ -151,7 +151,7 @@ export class Clipboard {
   private async openDropped(f: File) {
     let doc: Doc;
     try {
-      doc = await F.readDoc(f.name, await f.text());
+      doc = await F.readDoc(f.name, await F.textOf(f));
     } catch (e) {
       return this.ed.flash(`couldn't open ${f.name}: ${e}`);
     }

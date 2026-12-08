@@ -5,6 +5,7 @@
 // What a note has no place for (pictures, tikz, layout commands) is left out; a command it
 // doesn't know keeps its text.
 
+import { escapeRegex } from './escape';
 import { headingOf } from './markdown';
 import { markdownToDoc } from './mdfile';
 import { BOX_KINDS, BOX_NAME, NUMBERED_BOX, ch, math, uid, type BoxKind, type Doc, type Id, type Item, type NoteSettings } from './model';
@@ -90,7 +91,7 @@ export function latexToDoc(src: string): Doc & { dropped?: string[] } {
   // the title, where \maketitle puts it (or at the top)
   if (title) {
     const t = `\\section*{${braced(src, title.index + title[0].length - 1)[0]}}\n\n`;
-    body = /\\maketitle/.test(body) ? body.replace(/\\maketitle/, t) : t + body;
+    body = /\\maketitle/.test(body) ? body.replace(/\\maketitle/, () => t) : t + body;
   }
   st.numbered = /\\(?:chapter|section|subsection|subsubsection)(?![a-zA-Z*])\s*[[{]/.test(body);
   const lines = blocks(body, st, 0, false);
@@ -115,7 +116,8 @@ function stripComments(s: string): string {
         if (/\\end\{(verbatim|lstlisting|minted|Verbatim)\*?\}/.test(l)) verb = false;
         return l;
       }
-      const m = /(^|[^\\])((?:\\\\)*)%/.exec(l);
+      // (a % in a web address is part of it)
+      const m = /(^|[^\\])((?:\\\\)*)%/.exec(l.replace(/\\(?:url|href|path|nolinkurl)\s*\{[^{}]*\}/g, (u) => u.replace(/%/g, ' ')));
       // (a line ending in a comment joins the next, as in LaTeX: none of its space)
       return m ? l.slice(0, m.index + m[1].length + m[2].length) + '' : l;
     })
@@ -144,8 +146,7 @@ function braced(s: string, i: number, open = '{', close = '}'): [string, number]
 
 /** An environment's body from `i` (just after its \begin{name}): the body and the index after its \end. */
 function envBody(s: string, i: number, name: string): [string, number] {
-  const esc = name.replace(/[*]/g, '\\*');
-  const re = new RegExp(`\\\\(begin|end)\\s*\\{${esc}\\}`, 'g');
+  const re = new RegExp(`\\\\(begin|end)\\s*\\{${escapeRegex(name)}\\}`, 'g');
   re.lastIndex = i;
   let depth = 1, m: RegExpExecArray | null;
   while ((m = re.exec(s))) {

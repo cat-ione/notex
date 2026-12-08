@@ -29,9 +29,17 @@ describe('zip', () => {
     v.setUint16(8, 8, true); // (local header: deflated)
     const dir = z.length - 22 - (46 + 5);
     v.setUint16(dir + 10, 8, true);
+    v.setUint32(dir + 16, crc32(enc.encode(text)), true);
     v.setUint32(dir + 24, text.length, true);
     const [f] = await unzip(z);
     expect(dec.decode(f.data)).toBe(text);
+  });
+
+  it('a damaged file is said to be, and the others are read', async () => {
+    const z = zip([{ name: 'a.ntx', data: enc.encode('one') }, { name: 'b.ntx', data: enc.encode('two') }]);
+    z[30 + 5] ^= 1; // (the first file's first letter)
+    const got = await unzip(z);
+    expect(got.map((f) => [f.name, dec.decode(f.data), !!f.bad])).toEqual([['a.ntx', '', true], ['b.ntx', 'two', false]]);
   });
 
   it('says when a file is not a zip', async () => {

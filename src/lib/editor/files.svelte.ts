@@ -218,16 +218,20 @@ export class NoteFiles {
     if (!picked.length) return;
     await this.persist();
     try {
-      const files: { name: string; text: string }[] = [];
+      const files: { name: string; text: string }[] = [], bad: string[] = [];
       const dec = new TextDecoder();
       for (const f of picked) {
         if (/\.zip$/i.test(f.name)) {
           for (const e of await unzip(new Uint8Array(await f.arrayBuffer())))
-            if (/\.(ntx|md|markdown)$/i.test(e.name) && !/(^|\/)(__MACOSX|\.)/.test(e.name)) files.push({ name: e.name, text: dec.decode(e.data) });
+            if (/\.(ntx|md|markdown)$/i.test(e.name) && !/(^|\/)(__MACOSX|\.)/.test(e.name)) {
+              if (e.bad) bad.push(e.name);
+              else files.push({ name: e.name, text: dec.decode(e.data) });
+            }
         } else files.push({ name: f.name, text: await f.text() });
       }
-      if (!files.length) return this.ed.flash('no notes in that file');
+      if (!files.length && !bad.length) return this.ed.flash('no notes in that file');
       const r = await L.restoreFiles(files, F.readDoc);
+      r.bad.push(...bad);
       const said = [`${r.added} note${r.added === 1 ? '' : 's'} imported`];
       if (r.same) said.push(`${r.same} already here`);
       if (r.bad.length) said.push(`couldn't read ${r.bad.join(', ')}`);
@@ -395,6 +399,12 @@ export class NoteFiles {
     } catch {}
   }
 
+  /** An empty note in place of one that can't be shown (which stays as it's saved). */
+  startOver() {
+    this.ed.load({ blocks: [block()], arrows: [], marks: [] }, { path: null, name: 'untitled', ...(usesLibrary() ? { id: uid() } : {}) });
+    this.ed.writeBackup();
+  }
+
   /** Nothing written in the note: a line, empty. */
   isEmpty() {
     const bs = this.ed.doc.blocks;
@@ -430,7 +440,7 @@ export class NoteFiles {
         const pages = await this.readSlides(file);
         if (!pages) return;
         this.ed.load(slidesDoc(pages), { path: null, name: F.baseName(file.name), id: uid(), folder });
-      } else this.ed.load(await F.readDoc(file.name, await file.text()), { path: null, name: F.baseName(file.name), id: uid(), folder });
+      } else this.ed.load(await F.readDoc(file.name, await F.textOf(file)), { path: null, name: F.baseName(file.name), id: uid(), folder });
       this.ed.showNotes = false;
       await this.keepInBrowser();
     } catch (e) {

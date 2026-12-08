@@ -16,6 +16,8 @@ export function parseBib(text: string): Source[] {
   const space = () => {
     while (i < text.length && /\s/.test(text[i])) i++;
   };
+  /** Whether an entry starts at `i` (on a line of its own): one before it that was never closed ends there. */
+  const entryAt = (i: number) => text[i] === '@' && /(^|\n)[ \t]*$/.test(text.slice(Math.max(0, i - 40), i)) && /^@[a-zA-Z]+\s*[{(]/.test(text.slice(i, i + 40));
   /** A braced or quoted value, or a bare word (a number, an @string's name), raw. */
   const value = (): string => {
     space();
@@ -23,6 +25,7 @@ export function parseBib(text: string): Source[] {
       let depth = 0;
       const from = i + 1;
       for (; i < text.length; i++) {
+        if (entryAt(i)) return text.slice(from, i);
         if (text[i] === '\\') i++;
         else if (text[i] === '{') depth++;
         else if (text[i] === '}' && !--depth) break;
@@ -33,6 +36,7 @@ export function parseBib(text: string): Source[] {
       const from = ++i;
       let depth = 0;
       for (; i < text.length; i++) {
+        if (entryAt(i)) return text.slice(from, i);
         if (text[i] === '\\') i++;
         else if (text[i] === '{') depth++;
         else if (text[i] === '}') depth--;
@@ -85,6 +89,7 @@ export function parseBib(text: string): Source[] {
       space();
       if (text[i] === ',') i++;
       space();
+      if (entryAt(i)) break;
       if (i >= text.length || text[i] === close) {
         i++;
         break;

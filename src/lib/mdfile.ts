@@ -120,24 +120,29 @@ function readLines(lines: string[]): Block[] {
     // a display formula, on its line or over several ($$ … $$); \tag numbers it
     const dm = /^\s*\$\$(.*)$/.exec(line);
     if (dm) {
-      let src = dm[1], j = i;
-      if (!/\$\$\s*$/.test(src) || src.trim() === '') {
-        const rest: string[] = [src];
-        for (j = i + 1; j < lines.length && !/\$\$\s*$/.test(lines[j]); j++) rest.push(lines[j]);
-        rest.push((lines[j] ?? '').replace(/\$\$\s*$/, ''));
-        src = rest.join(' ');
-      } else src = src.replace(/\$\$\s*$/, '');
-      // (text after the closing $$ on its line: not a display formula of its own then)
-      if (j === i && /\$\$\s*\S/.test(dm[1].replace(/\$\$\s*$/, ''))) {
+      // (its closing $$: on this line, or a later one. Past an empty line only with each $$ on a
+      // line of its own, so one never closed doesn't take in the text after it)
+      let j = i, at = dm[1].indexOf('$$');
+      if (at < 0) {
+        const alone = !dm[1].trim();
+        for (j = i + 1; j < lines.length && at < 0; j++) if ((at = lines[j].indexOf('$$')) < 0 && !lines[j].trim() && !alone) break;
+        if (at >= 0) j--;
+      }
+      const last = j === i ? dm[1] : (lines[j] ?? ''), after = at < 0 ? '' : last.slice(at + 2).trim();
+      // (never closed, or with text after it on its line: not a display formula of its own then)
+      if (at < 0 || (j === i && after)) {
         chunk.push(line);
         continue;
       }
+      const src = j === i ? last.slice(0, at) : [dm[1], ...lines.slice(i + 1, j), last.slice(0, at)].join(' ');
       flush();
       const tagged = /\\tag\*?\{[^}]*\}/.test(src);
       const m = math(parseLatex(src.replace(/\\tag\*?\{[^}]*\}/g, '').trim()).row, true);
       if (tagged) m.num = true;
       out.push(block([m]));
       i = j;
+      // (text after a closing $$ lines below: a line of its own)
+      if (after) lines[i--] = after;
       continue;
     }
     // a quote or a callout: its lines read as a note's, in a box
@@ -170,7 +175,7 @@ function readLines(lines: string[]): Block[] {
       continue;
     }
     // a note's comment for a diagram it couldn't write: nothing
-    if (/^\s*<!--.*-->\s*$/.test(line)) continue;
+    if (/^\s*<!-- a diagram: not in markdown.*-->\s*$/.test(line)) continue;
     chunk.push(line);
   }
   flush();

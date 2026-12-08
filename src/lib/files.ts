@@ -20,6 +20,16 @@ export async function readDoc(name: string, text: string): Promise<Doc> {
   return deserialize(text);
 }
 
+/** A file's text: UTF-8, or for a file that isn't (an old LaTeX file) as Windows wrote it. */
+export async function textOf(file: File): Promise<string> {
+  const bytes = await file.arrayBuffer();
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  } catch {
+    return new TextDecoder(isForeign(file.name) ? 'windows-1252' : 'utf-8').decode(bytes);
+  }
+}
+
 export const isDesktop = () => typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 
 /**
@@ -57,7 +67,7 @@ export async function openNote(): Promise<{ doc: Doc; file: { path: string | nul
   }
   const file = await pickBrowserFile();
   if (!file) return null;
-  return { file: { path: null, name: baseName(file.name) }, doc: await readDoc(file.name, await file.text()) };
+  return { file: { path: null, name: baseName(file.name) }, doc: await readDoc(file.name, await textOf(file)) };
 }
 
 /** Save `text` as a markdown file named after the note (where the user says; the browser downloads it). */

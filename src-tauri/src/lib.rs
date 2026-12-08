@@ -10,10 +10,16 @@ fn write_bytes(path: String, contents: Vec<u8>) -> Result<(), String> {
     fs::write(&path, contents).map_err(|e| format!("could not write {path}: {e}"))
 }
 
-/// Read a note file chosen by the user through a native dialog.
+/// Read a note file chosen by the user through a native dialog. (A LaTeX or markdown file that
+/// isn't UTF-8 is an old one: each of its bytes a letter, as Latin-1 has them.)
 #[tauri::command]
 fn read_note(path: String) -> Result<String, String> {
-    fs::read_to_string(&path).map_err(|e| format!("could not read {path}: {e}"))
+    let bytes = fs::read(&path).map_err(|e| format!("could not read {path}: {e}"))?;
+    match String::from_utf8(bytes) {
+        Ok(s) => Ok(s),
+        Err(e) if !path.to_lowercase().ends_with(".ntx") => Ok(e.into_bytes().iter().map(|&b| b as char).collect()),
+        Err(e) => Err(format!("could not read {path}: {e}")),
+    }
 }
 
 /// Write a note atomically: write a sibling temp file, then rename over the target,
