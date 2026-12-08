@@ -92,10 +92,13 @@ if ($p) { [void](New-Object -ComObject WScript.Shell).AppActivate($p.Id); 'open'
   return spawnSync('powershell', ['-NoProfile', '-Command', script], { encoding: 'utf8' }).stdout?.includes('open');
 }
 
-/** "notex local" in the Start menu: this script, run by node. */
+/**
+ * "notex local" in the Start menu: this script, run by node in the plain Windows console. (Started
+ * by itself, node would wait for Windows Terminal to open first, which can take many seconds.)
+ */
 function addShortcut() {
   const script = `$s = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path ([Environment]::GetFolderPath('Programs')) '${NAME}.lnk'))
-$s.TargetPath = $env:NX_NODE; $s.Arguments = '"' + $env:NX_SCRIPT + '" --shortcut'; $s.WorkingDirectory = $env:NX_ROOT
+$s.TargetPath = "$env:SystemRoot\\System32\\conhost.exe"; $s.Arguments = '"' + $env:NX_NODE + '" "' + $env:NX_SCRIPT + '" --shortcut'; $s.WorkingDirectory = $env:NX_ROOT
 $s.IconLocation = $env:NX_EXE + ',0'; $s.Description = 'notex, built from its source folder'; $s.Save()`;
   execFileSync('powershell', ['-NoProfile', '-Command', script], {
     stdio: 'inherit',
