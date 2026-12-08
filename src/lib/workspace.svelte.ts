@@ -13,7 +13,7 @@ import { Editor } from './editor.svelte';
 import type { Page } from './slides';
 
 /** A pane: a note's editor, or a PDF's pages (`pdf`: where they're kept, see pdfstore.ts). */
-export type Pane = { id: string; width: number } & ({ kind: 'note'; ed: Editor } | { kind: 'pdf'; name: string; pages: Page[]; pdf?: string });
+export type Pane = { id: string; width: number } & ({ kind: 'note'; ed: Editor } | { kind: 'pdf'; name: string; pages: Page[]; pdf?: string; failed?: string });
 
 let n = 0;
 export const paneId = () => `p${Date.now().toString(36)}${(n++).toString(36)}`;
@@ -148,13 +148,16 @@ export class Workspace {
     if (p?.kind !== 'pdf' || !p.pdf) return void this.close(id);
     try {
       const kept = await loadPdf(p.pdf);
+      // (not there any more)
       if (!kept) return void this.close(id);
       const { pdfPages } = await import('./slides');
       const pages = await pdfPages(kept.bytes);
       const now = this.panes.find((q) => q.id === id);
       if (now?.kind === 'pdf') now.pages = pages;
-    } catch {
-      void this.close(id);
+    } catch (e) {
+      // (kept still, so it may open next time)
+      const now = this.panes.find((q) => q.id === id);
+      if (now?.kind === 'pdf') now.failed = String(e);
     }
   }
 
@@ -198,11 +201,16 @@ export class Workspace {
     await ed.openWelcome({ ask: false });
   }
 
-  /** Every open note saved now, in the notes folder too (before the app closes, or restarts into an update). False: one couldn't be. */
+  /**
+   * Every open note saved now, in the notes folder too (before the app closes, or restarts into an
+   * update). False: one couldn't be. (One that couldn't be put in the folder is kept by notex, and
+   * goes there once it can.)
+   */
   async saveAll(): Promise<boolean> {
+    for (const e of this.editors) if (e.noteEd.note) e.noteEd.commitNote(), e.touch();
     const ok = await Promise.all(this.editors.map((e) => e.files.persist()));
     await vault.settled();
-    return ok.every(Boolean) && !vault.error;
+    return ok.every(Boolean);
   }
 
   /** The pane an editor is in. */
@@ -365,8 +373,8 @@ export class Workspace {
     if (file) await this.openPdfFile(file);
   }
 
-  /** A PDF file (picked, or dropped) read, and its pages put in a pane beside the note. */
-  async openPdfFile(file: File) {
+  /** A PDF file (picked, or dropped) read, and its pages put in a pane beside the note. False: it couldn't be read. */
+  async openPdfFile(file: File): Promise<boolean> {
     const ed = this.ed;
     try {
       const { pdfPages } = await import('./slides');
@@ -376,8 +384,10 @@ export class Workspace {
       const pdf = await keepPdf(file.name, bytes).catch(() => undefined);
       this.openPdfPane(file.name.replace(/\.pdf$/i, ''), pages, pdf);
       ed.flash(`opened ${file.name}`);
+      return true;
     } catch (e) {
       ed.flash(`couldn't read that PDF: ${e}`);
+      return false;
     }
   }
 

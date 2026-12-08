@@ -193,6 +193,26 @@ export async function setWindowTitle(title: string) {
   } catch {}
 }
 
+/**
+ * The desktop's window closing: `save` first, and if it couldn't (or takes too long), asked about.
+ * Returns what stops listening.
+ */
+export async function onWindowClose(save: () => Promise<boolean>): Promise<() => void> {
+  if (!isDesktop()) return () => {};
+  try {
+    const { getCurrentWindow } = await import('@tauri-apps/api/window');
+    return await getCurrentWindow().onCloseRequested(async (e) => {
+      const slow = new Promise<boolean>((r) => setTimeout(() => r(false), 5000));
+      if (await Promise.race([save().catch(() => false), slow])) return;
+      const { ask } = await import('@tauri-apps/plugin-dialog');
+      const close = await ask("A note couldn't be saved. Close notex anyway? What you changed since it was last saved is lost.", { title: 'notex', kind: 'warning', okLabel: 'Close', cancelLabel: 'Cancel' }).catch(() => true);
+      if (!close) e.preventDefault();
+    });
+  } catch {
+    return () => {};
+  }
+}
+
 /** Open a web address: in the system's browser (desktop), else in a new tab. */
 export async function openUrl(url: string) {
   if (!/^https?:\/\//i.test(url) && !/^mailto:/i.test(url)) url = 'https://' + url;

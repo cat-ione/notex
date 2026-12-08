@@ -9,7 +9,7 @@
   import { keyName } from '$lib/editor.svelte';
   import { resolve } from '$lib/keymap';
   import * as C from '$lib/config';
-  import { isDesktop, setWindowTitle } from '$lib/files';
+  import { isDesktop, onWindowClose, setWindowTitle } from '$lib/files';
   import { keepsNotes, vault } from '$lib/vault.svelte';
   import { onSavedElsewhere } from '$lib/library';
   import { watchForUpdates } from '$lib/updates';
@@ -151,6 +151,10 @@
     offs.push(() => document.removeEventListener('visibilitychange', away));
     // (the first start, of the desktop app or on the site: its setup, once the settings are in, see onboarding.ts)
     void ws.loadConfig().then(() => (ws.onboarding = needsOnboarding(isDesktop()) ? 'first' : null));
+    // the desktop's window closed: every note saved first
+    let closed = false, unlisten = () => {};
+    void onWindowClose(() => ws.saveAll()).then((off) => (closed ? off() : (unlisten = off)));
+    offs.push(() => ((closed = true), unlisten()));
     // (started, and still answering a moment later: see startTries)
     const going = () => startTries(0);
     setTimeout(going, 3000);
@@ -240,7 +244,7 @@
             <span class="name">{p.kind === 'note' ? p.ed.shownName : p.name}</span>
             {#if p.kind === 'note' && p.ed.dirty}<span class="dot">●</span>{/if}
             {#if p.kind === 'note' && ws.panes.findIndex((q) => q.kind === 'note' && q.ed.note === p.ed.note) < k}<span class="twin">· another view</span>{/if}
-            <span class="what">{p.kind === 'pdf' ? (p.pages.length ? `· ${p.pages.length} page${p.pages.length === 1 ? '' : 's'}` : '· reading…') : ''}</span>
+            <span class="what">{p.kind === 'pdf' ? (p.pages.length ? `· ${p.pages.length} page${p.pages.length === 1 ? '' : 's'}` : p.failed ? '' : '· reading…') : ''}</span>
             {#if p.kind === 'pdf' || ws.editors.length > 1}
               <button class="close" data-tip="close this pane" aria-label="close this pane" onclick={() => ws.close(p.id)}>✕</button>
             {/if}
@@ -259,7 +263,7 @@
             {/snippet}
           </svelte:boundary>
         {:else}
-          <PdfPane {ws} id={p.id} pages={p.pages} />
+          <PdfPane {ws} id={p.id} pages={p.pages} failed={p.failed} />
         {/if}
       </section>
     {/each}

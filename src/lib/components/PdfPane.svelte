@@ -4,19 +4,20 @@
   import type { Page } from '$lib/slides';
   import type { Workspace } from '$lib/workspace.svelte';
 
-  let { ws, id, pages }: { ws: Workspace; id: string; pages: Page[] } = $props();
+  let { ws, id, pages, failed }: { ws: Workspace; id: string; pages: Page[]; failed?: string } = $props();
 
   function drop(e: DragEvent) {
     const f = [...(e.dataTransfer?.files ?? [])].find((f) => /\.pdf$/i.test(f.name) || f.type === 'application/pdf');
     if (!f) return;
     e.preventDefault();
     e.stopPropagation();
-    void ws.openPdfFile(f).then(() => ws.close(id));
+    void ws.openPdfFile(f).then((ok) => ok && ws.close(id));
   }
 </script>
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div class="pdf" ondragover={(e) => e.dataTransfer?.types.includes('Files') && e.preventDefault()} ondrop={drop}>
+  {#if failed}<p>Couldn’t open this PDF: {failed}. Reload notex to try again, or close this pane and open the file again.</p>{/if}
   {#each pages as p, k (k)}<img src={p.src} alt="page {k + 1}" style:aspect-ratio="{p.w} / {p.h}" draggable="false" />{/each}
 </div>
 
@@ -30,6 +31,13 @@
     flex-direction: column;
     gap: 12px;
     background: var(--bg);
+  }
+  p {
+    margin: auto;
+    max-width: 28rem;
+    font-family: var(--mono);
+    font-size: 13px;
+    line-height: 1.5;
   }
   img {
     width: 100%;

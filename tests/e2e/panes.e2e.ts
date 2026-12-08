@@ -159,7 +159,8 @@ test('shift+ctrl+click on a [[link]] opens that note in a pane beside', async ({
   await page.keyboard.up('Shift');
   await page.keyboard.up('Control');
   await expect(page.locator('.pane')).toHaveCount(2);
-  expect((await panes(page))[1]).toEqual({ kind: 'note', text: 'Groups', active: true });
+  // (the pane opens, then the note is read into it)
+  await expect.poll(async () => (await panes(page))[1]).toEqual({ kind: 'note', text: 'Groups', active: true });
 });
 
 test('each pane takes its own note’s look: one note in the paper theme, the other as all notes are', async ({ page }) => {
@@ -251,6 +252,51 @@ test('a PDF pane closed: its file is no longer kept', async ({ page }) => {
   await page.locator('.pane').nth(1).locator('.phead .close').click();
   await expect(page.locator('.pane')).toHaveCount(1);
   await expect.poll(kept).toBe(0);
+});
+
+test('a file that isn’t a PDF dropped on a PDF pane: the PDF there stays', async ({ page }) => {
+  await fresh(page);
+  await willPick(page, 'problem set 3.pdf', problemSet());
+  await type(page, B + 'pdfpane');
+  await page.keyboard.press('Enter');
+  const pdf = page.locator('.pane').nth(1).locator('.pdf');
+  await expect(pdf.locator('img')).toHaveCount(2);
+  await pdf.evaluate((el) => {
+    const data = new DataTransfer();
+    data.items.add(new File(['not a PDF at all'], 'broken.pdf', { type: 'application/pdf' }));
+    el.dispatchEvent(new DragEvent('drop', { dataTransfer: data, bubbles: true, cancelable: true }));
+  });
+  await expect(page.locator('.status')).toContainText("couldn't read that PDF");
+  await expect(page.locator('.pane')).toHaveCount(2);
+  await expect(pdf.locator('img')).toHaveCount(2);
+});
+
+test('a kept PDF that can’t be opened after a reload: its pane says so, and the file is still kept', async ({ page }) => {
+  await fresh(page);
+  await willPick(page, 'problem set 3.pdf', problemSet());
+  await type(page, B + 'pdfpane');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.pane').nth(1).locator('.pdf img')).toHaveCount(2);
+  /** How many PDFs are kept (`damage`: each one's file spoilt). */
+  const kept = (damage: boolean) =>
+    page.evaluate(
+      (damage) =>
+        new Promise<number>((ok) => {
+          const r = indexedDB.open('notex-pdfs', 1);
+          r.onsuccess = () => {
+            const t = r.result.transaction('pdfs', 'readwrite'), s = t.objectStore('pdfs'), all = s.getAll();
+            all.onsuccess = () => damage && all.result.forEach((p) => s.put({ ...p, bytes: new TextEncoder().encode('gone bad').buffer }));
+            t.oncomplete = () => (ok(all.result.length), r.result.close());
+          };
+        }),
+      damage,
+    );
+  await kept(true);
+  await page.waitForTimeout(800);
+  await page.reload();
+  await page.waitForFunction(() => (window as any).__nx);
+  await expect(page.locator('.pane').nth(1)).toContainText('Couldn’t open this PDF');
+  expect(await kept(false)).toBe(1);
 });
 
 test.describe('another view of the same note', () => {

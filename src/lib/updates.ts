@@ -17,7 +17,7 @@ const asked = new Set<string>();
 export type UpdateOffer = { version: string; current: string; install(progress: (done: number) => void): Promise<void> };
 
 /** What it needs of the app: to say things, the settings, every open note saved (before restarting), and the offer shown. */
-type Host = { flash(msg: string): void; globalConfig: { files: { updates: boolean } }; saveAll(): Promise<unknown>; offerUpdate(o: UpdateOffer): void };
+type Host = { flash(msg: string): void; globalConfig: { files: { updates: boolean } }; saveAll(): Promise<boolean>; offerUpdate(o: UpdateOffer): void };
 
 export const canUpdate = () => isDesktop() && CHANNEL !== '';
 
@@ -38,7 +38,7 @@ export async function checkForUpdate(ed: Host, quiet = true) {
       version: update.version,
       current: update.currentVersion,
       async install(progress) {
-        await ed.saveAll();
+        if (!(await ed.saveAll())) throw new Error('a note couldn’t be saved');
         let size = 0, got = 0;
         await update.downloadAndInstall((ev) => {
           if (ev.event === 'Started') size = ev.data.contentLength ?? 0;

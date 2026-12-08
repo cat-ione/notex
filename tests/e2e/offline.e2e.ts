@@ -35,6 +35,18 @@ test('a new version shows on a plain reload (the page is asked of the network fi
   await page.waitForFunction(() => (window as any).__nx);
   expect(await page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true);
   await expect(page.locator('meta[name="nx-old"]')).toHaveCount(0);
+  // (the copy kept to open offline is still the one kept with its own files)
+  expect(await page.evaluate(async () => (await (await (await caches.open((await caches.keys()).find((k) => k.startsWith('notex-'))!)).match('/'))!.text()).includes('nx-old'))).toBe(true);
+});
+
+test('a tab still open on the version before loads the rest of it from the copy kept', async ({ page }) => {
+  await installed(page);
+  await page.evaluate(async () => {
+    const now = (await caches.keys()).find((k) => k.startsWith('notex-'))!;
+    const was = await caches.open(`${now}-before`);
+    await was.put('/_app/immutable/chunks/gone.js', new Response('export default 1', { headers: { 'content-type': 'text/javascript' } }));
+  });
+  expect(await page.evaluate(async () => (await fetch('/_app/immutable/chunks/gone.js')).text())).toBe('export default 1');
 });
 
 test('offline, math renders in its own fonts', async ({ page, context }) => {

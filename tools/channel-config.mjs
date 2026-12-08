@@ -5,7 +5,7 @@
 //
 // A rolling build is numbered (0.1.0-57: the version and the workflow's run), so the updater
 // finds each newer one; it's signed for updates when the signing key is there
-// (TAURI_SIGNING_PRIVATE_KEY). The nightly is an app of its own ("notex nightly", its own id and
+// (SIGNED, set by the workflow). The nightly is an app of its own ("notex nightly", its own id and
 // so its own notes and settings) that looks for updates in the nightly release.
 import { readFileSync } from 'node:fs';
 
@@ -15,7 +15,7 @@ const out = {};
 if (channel === 'nightly' || channel === 'release') {
   // (MSI wants a number after the dash, at most 65535)
   out.version = `${base.version.replace(/-.*$/, '')}-${Number(run) % 65536}`;
-  if (process.env.TAURI_SIGNING_PRIVATE_KEY) out.bundle = { createUpdaterArtifacts: true };
+  if (process.env.SIGNED === 'true') out.bundle = { createUpdaterArtifacts: true };
 }
 if (channel === 'nightly') {
   out.productName = 'notex nightly';
