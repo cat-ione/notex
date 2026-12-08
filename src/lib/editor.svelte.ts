@@ -644,7 +644,12 @@ export class Editor {
       this.b = at >= 0 ? at : Math.min(this.b, this.doc.blocks.length - 1);
       this.o = Math.min(this.o, this.doc.blocks[this.b].items.length);
     }
-    if (this.mode === 'math' && !this.mathItem) this.setMode('text');
+    if (this.mode === 'math') {
+      // (in a fraction that went: in what it was in)
+      const mc = this.caretIn(this.blk.items[this.o], this.mc);
+      if (!mc) this.setMode('text');
+      else if (mc.path.length < this.mc.path.length || mc.off < this.mc.off) (this.msel = null), (this.mc = mc);
+    }
     // (what changed is derived already, by the view it was edited in)
     this.touchedEdits = this.edits;
     this.touch();
@@ -950,6 +955,7 @@ export class Editor {
 
   /** The note replaced by another version of it (one restored from its history): one undo step. */
   replaceDoc(doc: Doc, kind = 'restore') {
+    if (this.noteEd.note) this.noteEd.commitNote();
     // (followed from another window as it's typed there: one step for all of it)
     if (kind === 'restore' || this.lastKind !== kind) this.checkpoint(kind);
     this.showDoc(doc);
@@ -977,6 +983,8 @@ export class Editor {
       this.ws.activate(there.id);
       return false;
     }
+    // (a drawing's note still being typed: kept with the note being left, see NoteFiles.leave)
+    if (this.noteEd.note) this.noteEd.commitNote();
     // (a note shared with another view: that one keeps it, this one gets one of its own)
     if (this.ws.twinsOf(this).length) this.note = new NoteDoc();
     // (the note being left: a version of it kept, as it is)
@@ -1087,7 +1095,8 @@ export class Editor {
     // (while drawing, undo keeps drawing; what's selected may be gone; typing in a formula, the
     // caret back where it was in it)
     const mc = s.mc && this.mode !== 'sketch' ? this.caretIn(this.blk.items[this.o], s.mc) : null;
-    if (this.mode === 'sketch') this.sketch.sel = this.sketch.sel.filter((id) => this.sketch.shapes().some((x) => x.id === id));
+    if (this.mode === 'sketch' && this.sketch.gone) this.sketch.exit();
+    else if (this.mode === 'sketch') this.sketch.sel = this.sketch.sel.filter((id) => this.sketch.shapes().some((x) => x.id === id));
     else if (mc) {
       this.msel = null;
       this.mc = mc;
@@ -1383,6 +1392,13 @@ export class Editor {
       out.push(items.slice(b === r.s.b ? r.s.o : 0, b === r.e.b ? r.e.o : items.length));
     }
     return out;
+  }
+
+  /** The selection deleted to put something in its place, as an undo step of its own (none selected: none). */
+  private replaceSelection() {
+    if (!this.selection) return;
+    this.checkpoint();
+    this.deleteSelection();
   }
 
   /** Delete the selection (if any). Returns whether something was deleted. */
@@ -1866,7 +1882,7 @@ export class Editor {
       case 'C-z': this.undo(); return true;
       case 'C-y': case 'C-S-z': this.redo(); return true;
       case 'C-k': this.commands.openPalette('text'); return true;
-      case 'C-m': this.deleteSelection(); this.insertMath(false); return true;
+      case 'C-m': this.replaceSelection(); this.insertMath(false); return true;
       case 'C-b': this.toggleStyle('b'); return true;
       case 'C-i': this.toggleStyle('i'); return true;
       case 'C-e': if (!this.noteEd.note) this.toggleStyle('c'); return true;
@@ -2010,7 +2026,7 @@ export class Editor {
       // (in code, `$` and `\` are themselves)
       case '$':
         if (this.literal) break;
-        this.deleteSelection();
+        this.replaceSelection();
         {
           const back = this.lineNow('$');
           this.insertMath(false);
@@ -2289,6 +2305,11 @@ export class Editor {
   /** A block changed outside the text (a diagram's shapes): its cached copies are stale. */
   forgetBlock(blk: Block) {
     this.forget(blk);
+    this.changed();
+  }
+
+  /** The note changed with no undo step of its own (a drag going on after the step it began with): it's to be saved again. */
+  changed() {
     this.dirty = true;
     this.edits++;
   }
@@ -2583,7 +2604,7 @@ export class Editor {
     this.takeBack = null;
     if (!t || t.edits !== this.edits || this.keys - t.key > 1 || t.at !== this.caretKey()) return false;
     if (step) this.checkpoint();
-    else (this.dirty = true), this.edits++, this.markDirty();
+    else this.changed(), this.markDirty();
     t.put();
     this.touch();
     return true;

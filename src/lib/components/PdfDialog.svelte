@@ -6,6 +6,7 @@
   import { untrack } from 'svelte';
   import type { Editor } from '$lib/editor.svelte';
   import { allThemes, PAPER_NAMES, PAPERS, showMargin, type Paper } from '$lib/config';
+  import { pressesFocused } from './keys';
 
   let { ed }: { ed: Editor } = $props();
 
@@ -38,7 +39,7 @@
 
   function key(e: KeyboardEvent) {
     // (closed, fading out: the keys are the page's again)
-    if (!ed.paper.asking) return;
+    if (!ed.paper.asking || pressesFocused(e)) return;
     if (e.key === 'Escape') ed.paper.asking = false;
     else if (e.key === 'Enter') save();
     else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') row = (row + (e.key === 'ArrowDown' ? 1 : rows.length - 1)) % rows.length;

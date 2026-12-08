@@ -182,6 +182,7 @@ export class Clipboard {
     const max = (this.ed.page?.clientWidth ?? 2000) / this.ed.zoom;
     this.ed.withFrame(() => {
       if (step) this.ed.checkpoint('style');
+      else this.ed.changed();
       blk.w = Math.round(Math.max(40, Math.min(max, w)));
       this.ed.touch();
     });
@@ -244,6 +245,8 @@ export class Clipboard {
       this.ed.o = last.items.length;
       last.items.push(...tail);
       this.ed.doc.blocks.splice(this.ed.b + 1, 0, ...rest);
+      // (the caret ends up in the last line pasted, away from this one)
+      this.ed.forgetBlock(blk);
       this.ed.b += rest.length;
     }
     this.ed.derive(this.ed.b - blocks.length, this.ed.b + 1);

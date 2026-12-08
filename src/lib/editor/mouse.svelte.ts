@@ -835,6 +835,8 @@ export class PointerInput {
 
   mouseUp() {
     if (this.altDraw) this.endAltDraw();
+    // (a pause in the drag may have saved it partway)
+    if (this.noteDrag?.moved || this.bodyDrag?.moved || (this.ed.handleDrag && !this.ed.pick)) this.ed.changed(), this.ed.touch();
     if (this.ed.anchor && this.ed.anchor.b === this.ed.b && this.ed.anchor.o === this.ed.o) this.ed.anchor = null;
     this.ed.dragging = false;
     this.mathDrag = null;

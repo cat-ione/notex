@@ -12,6 +12,7 @@
   import { resolve } from '$lib/keymap';
   import { deletedNotes, keptForGood, listNotes, searchNotes, shownName, titleOf, type NoteMeta } from '$lib/library';
   import { readRecent } from '$lib/recent';
+  import { pressesFocused } from './keys';
   import { vault } from '$lib/vault.svelte';
 
   let { ed }: { ed: Editor } = $props();
@@ -118,6 +119,7 @@
   }
 
   function onKey(e: KeyboardEvent) {
+    if (pressesFocused(e)) return;
     const r = rows[sel];
     if (renaming) {
       if (e.key === 'Enter') finishRename();

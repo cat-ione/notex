@@ -296,6 +296,12 @@
     requestAnimationFrame(() => ((relayout = false), ed.pageLayout.relayoutAll()));
   });
 
+  // formulas numbered another way (a setting for all notes changed): references follow
+  $effect(() => {
+    void ed.config.numbering;
+    untrack(() => ed.refs.relabelRefs());
+  });
+
   // the note edited in another view of it: this one follows
   $effect(() => {
     void ed.note.changed;

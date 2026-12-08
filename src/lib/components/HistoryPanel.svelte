@@ -6,12 +6,14 @@
   import type { Editor } from '$lib/editor.svelte';
   import { when } from '$lib/editor/history.svelte';
   import { renderLabel } from '$lib/labels';
+  import { pressesFocused } from './keys';
 
   let { ed }: { ed: Editor } = $props();
   const h = $derived(ed.history);
   let listEl = $state<HTMLElement>();
 
   function key(e: KeyboardEvent) {
+    if (pressesFocused(e)) return;
     if (e.key === 'Escape') h.close();
     else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') void h.choose(h.sel + (e.key === 'ArrowDown' ? 1 : -1));
     else if (e.key === 'Enter') void h.restore();

@@ -350,6 +350,7 @@ export class Tables {
     const al = [...(head.aligns ?? [])];
     al[c] = what;
     head.aligns = al;
+    this.ed.forgetBlock(head);
   }
 
   /**

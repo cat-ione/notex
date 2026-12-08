@@ -61,7 +61,7 @@ test('S3 a formula KaTeX cannot read shows as text, not as HTML', async ({ page 
 
 // ── undo and what's saved ──
 
-test.fail('U1 $ over selected text can be undone', async ({ page }) => {
+test('U1 $ over selected text can be undone', async ({ page }) => {
   await open(page);
   await fresh(page);
   await type(page, 'hello world');
@@ -74,7 +74,7 @@ test.fail('U1 $ over selected text can be undone', async ({ page }) => {
   expect(await text(page)).toBe('hello world');
 });
 
-test.fail('U2 a table column aligned from its second row or lower: undone, and kept after a reload', async ({ page }) => {
+test('U2 a table column aligned from its second row or lower: undone, and kept after a reload', async ({ page }) => {
   await open(page);
   await fresh(page);
   await paste(page, '| a | b |\n| - | - |\n| 1 | 2 |\n| 3 | 4 |');
@@ -90,7 +90,7 @@ test.fail('U2 a table column aligned from its second row or lower: undone, and k
   expect(await aligns()).toContain('center');
 });
 
-test.fail('U3 lines pasted in the middle of a line are saved as they show', async ({ page }) => {
+test('U3 lines pasted in the middle of a line are saved as they show', async ({ page }) => {
   await open(page);
   await fresh(page);
   await type(page, 'abcdef');
@@ -122,7 +122,7 @@ test.fail('U4 list items cut and pasted are still list items', async ({ page }) 
   expect((await kinds(page)).filter((k) => k === 'li')).toHaveLength(3);
 });
 
-test.fail('U5 undoing a new diagram gives the keys back to the text', async ({ page }) => {
+test('U5 undoing a new diagram gives the keys back to the text', async ({ page }) => {
   await open(page);
   await fresh(page);
   await type(page, B + 'diagram');
@@ -133,7 +133,7 @@ test.fail('U5 undoing a new diagram gives the keys back to the text', async ({ p
   expect(await text(page)).toContain('hello');
 });
 
-test.fail('U6 erasing a drawing on the note is saved, however long the eraser is held', async ({ page }) => {
+test('U6 erasing a drawing on the note is saved, however long the eraser is held', async ({ page }) => {
   await open(page);
   await fresh(page);
   await type(page, 'text');
@@ -164,7 +164,7 @@ test.fail('U6 erasing a drawing on the note is saved, however long the eraser is
   expect(await ed(page, (e) => e.doc.ink?.length ?? 0)).toBe(0);
 });
 
-test.fail('U7 another note opened while a drawing’s note is being typed: what’s typed next is saved', async ({ page }) => {
+test('U7 another note opened while a drawing’s note is being typed: what’s typed next is saved', async ({ page }) => {
   await open(page);
   await fresh(page);
   await type(page, 'other');
@@ -186,7 +186,7 @@ test.fail('U7 another note opened while a drawing’s note is being typed: what�
   expect(await text(page)).toBe(shown);
 });
 
-test.fail('U8 a duplicate’s caret in a fraction the other pane deleted: typing goes on', async ({ page }) => {
+test('U8 a duplicate’s caret in a fraction the other pane deleted: typing goes on', async ({ page }) => {
   await open(page);
   await fresh(page);
   await type(page, '$a/b');
@@ -206,7 +206,7 @@ test.fail('U8 a duplicate’s caret in a fraction the other pane deleted: typing
   expect(await ed(page, (e) => e.doc.blocks[0].items[0].root.length)).toBeGreaterThan(0);
 });
 
-test.fail('U9 references follow when the numbering for all notes changes', async ({ page }) => {
+test('U9 references follow when the numbering for all notes changes', async ({ page }) => {
   await open(page);
   await fresh(page);
   await type(page, '# One');
@@ -231,7 +231,7 @@ test.fail('U9 references follow when the numbering for all notes changes', async
 
 // ── the rest ──
 
-test.fail('P1 the status bar stops counting words while nothing changes', async ({ page }) => {
+test('P1 the status bar stops counting words while nothing changes', async ({ page }) => {
   await open(page);
   await fresh(page);
   await page.waitForTimeout(500);
@@ -246,7 +246,7 @@ test.fail('P1 the status bar stops counting words while nothing changes', async 
   expect(n).toBeLessThan(20);
 });
 
-test.fail('P2 the explorer opened with the toolbar’s button leaves the keys in the note', async ({ page }) => {
+test('P2 the explorer opened with the toolbar’s button leaves the keys in the note', async ({ page }) => {
   await open(page);
   await fresh(page);
   await type(page, 'a');
@@ -260,7 +260,7 @@ test.fail('P2 the explorer opened with the toolbar’s button leaves the keys in
   expect(await text(page)).toBe('ab');
 });
 
-test.fail('A1 Enter on a dialog’s close button closes it (the note’s history: it doesn’t restore a version)', async ({ page }) => {
+test('A1 Enter on a dialog’s close button closes it (the note’s history: it doesn’t restore a version)', async ({ page }) => {
   await open(page);
   await fresh(page);
   await type(page, 'first');

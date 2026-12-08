@@ -74,6 +74,8 @@ export class NoteFiles {
    * same. False: it stays.
    */
   async leave(): Promise<boolean> {
+    // (a drawing's note still being typed: kept, and saved with the rest)
+    if (this.ed.noteEd.note) this.ed.noteEd.commitNote(), this.ed.touch();
     return (await this.persist()) || (await this.ask(`“${this.ed.shownName}” couldn't be saved. Leave it anyway? What you changed since it was last saved is lost.`, 'Leave'));
   }
 

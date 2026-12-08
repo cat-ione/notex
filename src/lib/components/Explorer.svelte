@@ -14,6 +14,7 @@
   import { newNoteKeys } from '$lib/files';
   import { keyLabel, keyName } from '$lib/editor.svelte';
   import { resolve } from '$lib/keymap';
+  import { pressesFocused } from './keys';
   import { NOTE_DRAG } from '$lib/workspace.svelte';
 
   let { ws }: { ws: Workspace } = $props();
@@ -127,6 +128,8 @@
   // ctrl+shift+e: the keys in the explorer, on the open note
   $effect(() => {
     if (!ws.explorerFocus) return;
+    // (asked for once: opened later by its button, the keys stay in the note)
+    ws.explorerFocus = 0;
     void tick().then(() => nav?.focus());
   });
 
@@ -282,6 +285,7 @@
   const dropTarget = (r: Row) => (r.kind === 'folder' ? r.path : r.kind === 'note' ? r.note.folder : null);
 
   function onKey(e: KeyboardEvent) {
+    if (pressesFocused(e)) return;
     if (renaming) return;
     const at = rows.findIndex((r) => keyOf(r) === sel), r = rows[at];
     const k = e.key;

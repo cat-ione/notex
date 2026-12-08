@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import { fade, fly } from 'svelte/transition';
   import type { Editor } from '$lib/editor.svelte';
   import { isPlot3d } from '$lib/sketch/plot';
@@ -45,7 +46,9 @@
   $effect(() => {
     ed.version;
     clearTimeout(countTimer);
-    countTimer = setTimeout(() => (counts = ed.counts()), counts.words || counts.maths ? 300 : 0);
+    // (read without following it: the count it sets would start another)
+    const some = untrack(() => counts.words || counts.maths);
+    countTimer = setTimeout(() => (counts = ed.counts()), some ? 300 : 0);
     return () => clearTimeout(countTimer);
   });
 </script>
