@@ -29,8 +29,8 @@ export const BUILTIN_PRESETS: BuiltinPreset[] = [
     name: 'math',
     label: 'math notes',
     group: 'notes',
-    desc: 'Numbered headings, equations and theorems numbered by section, and display equations aligned left.',
-    settings: { numbering: 'heading', headings: true, formulas: { align: 'left' } },
+    desc: 'Numbered headings, with equations and theorems numbered by section.',
+    settings: { numbering: 'heading', headings: true },
     text: '# {{cursor}}\n\n',
   },
   {
