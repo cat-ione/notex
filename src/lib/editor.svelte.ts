@@ -577,7 +577,10 @@ export class Editor {
       if (j) {
         // (a file whose time wasn't kept, by an older version: 0, so it's looked at again)
         this.file = { path: j.path ?? null, name: j.name ?? 'untitled', ...(j.id ? { id: j.id } : {}), ...(j.folder ? { folder: j.folder } : {}), ...(j.path ? { time: j.time ?? 0 } : j.time !== undefined ? { time: j.time } : {}) };
-        this.dirty = !!j.dirty;
+        // (from a version that didn't save what's drawn beside text with the note: here is the only
+        // copy of it, so it's saved)
+        const lines = new Set(this.doc.blocks.map((b) => b.id));
+        this.dirty = !!j.dirty || (!!saved && j.time === undefined && !!this.doc.ink?.some((s) => !lines.has(s.at)));
         if (saved && (j.path || j.id)) this.note.waiting = 'check';
       }
     } catch {
