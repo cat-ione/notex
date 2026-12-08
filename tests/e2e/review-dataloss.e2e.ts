@@ -1,0 +1,410 @@
+// Ways to lose a note found in the review of 8 December 2026 (docs/review-2026-12-08.md): each
+// test says what should happen, and fails till it's fixed. `test.fail` keeps the run green, and
+// turns it red once the bug is gone: make it a plain `test` then.
+import { test, expect, open, fresh, type, text, ed, saved } from './helpers';
+import { Disk, noteFile, openDesktop, ready } from './desktop';
+import type { Page } from '@playwright/test';
+
+const B = String.fromCharCode(92);
+const look = (page: Page) => page.evaluate(() => window.dispatchEvent(new Event('focus')));
+
+/** The notes kept (not those deleted): each one's name as it's listed. */
+const kept = (page: Page, deleted = false): Promise<string[]> =>
+  page.evaluate(
+    (deleted) =>
+      new Promise<string[]>((ok) => {
+        const r = indexedDB.open('notex');
+        r.onsuccess = () => {
+          const all = r.result.transaction('notes', 'readonly').objectStore('notes').getAll();
+          all.onsuccess = () => {
+            r.result.close();
+            ok((all.result as any[]).filter((n) => !!n.deleted === deleted).map((n) => (n.name === 'untitled' ? n.title : n.name)).sort());
+          };
+        };
+      }),
+    deleted,
+  );
+
+/** A note typed and saved to the notes folder. */
+async function note(page: Page, disk: Disk, t: string) {
+  await fresh(page);
+  await type(page, t);
+  await saved(page);
+  await expect.poll(() => disk.names().some((n) => n.endsWith(`/${t}.ntx`))).toBe(true);
+}
+/** notex has looked at the folder since (what it looks at is done one at a time). */
+async function looked(page: Page) {
+  await look(page);
+  await page.waitForTimeout(400);
+}
+
+test.fail('1 a note renamed only in its capitals stays in the notes folder', async ({ page }) => {
+  const disk = new Disk();
+  await openDesktop(page, disk, 'C:/notes');
+  await note(page, disk, 'limits');
+  await ed(page, (e) => e.files.renameKept(e.file.id, 'Limits'));
+  await looked(page);
+  expect(disk.names()).toEqual(['C:/notes/Limits.ntx']);
+  expect(await kept(page)).toContain('Limits');
+});
+
+test.fail('2 a folder renamed only in its capitals keeps its notes', async ({ page }) => {
+  const disk = new Disk();
+  await openDesktop(page, disk, 'C:/notes');
+  await note(page, disk, 'limits');
+  await ed(page, (e) => e.files.moveKept(e.file.id, 'math'));
+  await ed(page, (e) => e.files.moveFolder('math', 'Math'));
+  await looked(page);
+  expect(disk.names().map((n) => n.toLowerCase())).toEqual(['c:/notes/math/limits.ntx']);
+  expect(await kept(page)).toContain('limits');
+});
+
+test.fail('3 a new note does not write over a file of that name another program just put in the folder', async ({ page }) => {
+  const disk = new Disk();
+  await openDesktop(page, disk, 'C:/notes');
+  await fresh(page);
+  // (a sync tool brings it; notex hasn't looked yet)
+  disk.put('C:/notes/Lecture 5.ntx', noteFile('from the other computer'));
+  await type(page, 'Lecture 5');
+  await saved(page);
+  await page.waitForTimeout(400);
+  expect(disk.names().map((n) => disk.text(n)).join()).toContain('from the other computer');
+});
+
+test.fail('4 picking another notes folder does not write over the notes already there', async ({ page }) => {
+  const disk = new Disk();
+  await openDesktop(page, disk, 'C:/notes');
+  await note(page, disk, 'Groups');
+  disk.put('C:/other/Groups.ntx', noteFile('a different note called Groups'));
+  disk.pick = 'C:/other';
+  await ed(page, (e) => void e.files.chooseFolder());
+  await expect.poll(() => ed(page, (e) => e.message)).toContain('your notes are in');
+  expect(disk.names().map((n) => disk.text(n)).join()).toContain('a different note called Groups');
+});
+
+test.fail('5 picking the same notes folder by another path keeps the notes', async ({ page }) => {
+  const disk = new Disk();
+  await openDesktop(page, disk, 'C:/notes');
+  await note(page, disk, 'Groups');
+  await note(page, disk, 'Rings');
+  disk.pick = 'C:/Notes/';
+  await ed(page, (e) => void e.files.chooseFolder());
+  await expect.poll(() => ed(page, (e) => e.message)).toMatch(/your notes are in|couldn/);
+  expect(disk.names()).toHaveLength(2);
+  expect(await kept(page)).toContain('Groups');
+});
+
+test.fail('6 the notes folder moved in the file manager: editing a note does not delete the others', async ({ page }) => {
+  const disk = new Disk();
+  await openDesktop(page, disk, 'C:/notes');
+  await note(page, disk, 'Groups');
+  await note(page, disk, 'Rings');
+  disk.moveDir('C:/notes', 'D:/notes');
+  await type(page, ' and ideals');
+  await saved(page);
+  await page.waitForTimeout(300);
+  await looked(page);
+  expect(await kept(page, true)).toEqual([]);
+});
+
+test.fail('7 a folder whose name ends in a dot keeps its notes', async ({ page }) => {
+  const disk = new Disk();
+  await openDesktop(page, disk, 'C:/notes');
+  await note(page, disk, 'limits');
+  const id = await ed(page, (e) => e.file.id);
+  await ed(page, (e) => e.files.moveKept(e.file.id, 'Calc III.'));
+  await looked(page);
+  expect(await kept(page, true)).toEqual([]);
+  expect(await ed(page, (e) => e.file.id)).toBe(id);
+});
+
+test.fail('8 a folder whose name starts with a dot keeps its notes', async ({ page }) => {
+  const disk = new Disk();
+  await openDesktop(page, disk, 'C:/notes');
+  await note(page, disk, 'limits');
+  await ed(page, (e) => e.files.moveKept(e.file.id, '.drafts'));
+  await looked(page);
+  expect(await kept(page, true)).toEqual([]);
+});
+
+test.fail('9 a note with a backslash in its name stays the same note', async ({ page }) => {
+  const disk = new Disk();
+  await openDesktop(page, disk, 'C:/notes');
+  await note(page, disk, 'limits');
+  await page.evaluate((name) => ((e) => e.files.renameKept(e.file.id, name))((window as any).__nx.ed), `A ${B} B`);
+  await looked(page);
+  expect(await kept(page, true)).toEqual([]);
+});
+
+test.fail('10 starting notex does not write over a file changed elsewhere while it was closed', async ({ page }) => {
+  const disk = new Disk();
+  disk.put('C:/docs/essay.ntx', noteFile('draft one'));
+  await openDesktop(page, disk);
+  await ed(page, (e) => e.files.openPath('C:/docs/essay.ntx'));
+  await page.keyboard.press('Control+End');
+  await type(page, '!');
+  await saved(page);
+  expect(disk.text('C:/docs/essay.ntx')).toContain('draft one!');
+  // (edited on another computer, and synced back)
+  await page.goto('about:blank');
+  disk.put('C:/docs/essay.ntx', noteFile('draft two, from the laptop'));
+  await page.goto('/?lab&blank');
+  await ready(page);
+  await page.waitForTimeout(1500);
+  expect(disk.text('C:/docs/essay.ntx')).toContain('draft two, from the laptop');
+});
+
+test.fail('11 a file too big for the session backup is not replaced by the welcome note on the next start', async ({ page }) => {
+  const disk = new Disk();
+  disk.put('C:/docs/slides.ntx', noteFile('my lecture'));
+  await openDesktop(page, disk);
+  // (the backup as the browser refuses it when it's out of room: a note with big pictures)
+  await page.addInitScript(() => {
+    const set = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (k: string, v: string) {
+      if (k.endsWith('.doc')) throw new DOMException('full', 'QuotaExceededError');
+      set.call(this, k, v);
+    };
+  });
+  await page.goto('/?lab&blank');
+  await ready(page);
+  await ed(page, (e) => e.files.openPath('C:/docs/slides.ntx'));
+  await page.keyboard.press('Control+End');
+  await type(page, '!');
+  await saved(page);
+  // (as the app starts: without ?blank)
+  await page.goto('/?lab');
+  await ready(page);
+  await page.waitForTimeout(1500);
+  expect(disk.text('C:/docs/slides.ntx')).toContain('my lecture!');
+});
+
+test.fail('12 a big note in a pane that is not the active one comes back after a reload', async ({ page }) => {
+  await page.addInitScript(() => {
+    const set = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (k: string, v: string) {
+      if (k.endsWith('.doc') && v.includes('"ch":"Z"')) throw new DOMException('full', 'QuotaExceededError');
+      set.call(this, k, v);
+    };
+  });
+  await open(page);
+  await fresh(page);
+  await type(page, 'Z is a big note');
+  await saved(page);
+  await page.evaluate(() => (window as any).__nx.ws.newNotePane());
+  await type(page, 'small');
+  await saved(page);
+  await page.reload();
+  await ready(page);
+  await page.waitForTimeout(1000);
+  const first = await page.evaluate(() => (window as any).__nx.ws.panes[0].ed.doc.blocks[0].items.map((i: any) => i.ch).join(''));
+  expect(first).toBe('Z is a big note');
+});
+
+test.fail('13 the same note open in two windows: typing in one keeps what was typed in the other', async ({ page, context }) => {
+  await open(page, '', { oneNote: true });
+  await type(page, 'start.');
+  await saved(page);
+  const other = await context.newPage();
+  await open(other, '', { oneNote: true });
+  await expect.poll(() => text(other)).toBe('start.');
+  await other.keyboard.press('Control+End');
+  await type(other, ' An hour of notes.');
+  await saved(other);
+  // (back to the first window)
+  await page.bringToFront();
+  await page.keyboard.press('Control+End');
+  await type(page, '!');
+  await saved(page);
+  await page.reload();
+  await ready(page);
+  expect(await text(page)).toContain('An hour of notes.');
+});
+
+test.fail('14 the web version: a note with writing in it but no title yet is kept under recently deleted when it is replaced', async ({ page }) => {
+  await open(page, '', { oneNote: true });
+  // (lecture notes, as the preset starts them; the title left for later)
+  await ed(page, (e) => e.files.createNote({ text: ['# {{cursor}}', '{{date}} · #lecture', '## Summary', ''].join(String.fromCharCode(10, 10)), kind: 'lecture notes' }));
+  await page.keyboard.press('Control+End');
+  await page.keyboard.press('Enter');
+  await type(page, 'a page of writing');
+  await saved(page);
+  page.once('dialog', (d) => void d.accept());
+  await ed(page, (e) => void e.files.createNote({}));
+  await expect.poll(() => text(page)).toBe('');
+  await page.waitForTimeout(400);
+  expect(await kept(page, true)).toHaveLength(1);
+});
+
+test.fail('15 the web version: a note that is only drawn on is kept under recently deleted when it is replaced', async ({ page }) => {
+  await open(page, '', { oneNote: true });
+  await type(page, B + 'diagram');
+  await page.keyboard.press('Enter');
+  await expect.poll(() => ed(page, (e) => e.doc.blocks.some((b: any) => b.kind === 'diagram'))).toBe(true);
+  const at = (await page.locator('[data-sketch], .diagram').first().boundingBox())!;
+  await page.keyboard.press('r');
+  await page.mouse.move(at.x + 60, at.y + 40);
+  await page.mouse.down();
+  await page.mouse.move(at.x + 160, at.y + 110, { steps: 6 });
+  await page.mouse.up();
+  await expect.poll(() => ed(page, (e) => e.doc.blocks.some((b: any) => b.shapes?.length))).toBe(true);
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await saved(page);
+  page.once('dialog', (d) => void d.accept());
+  await ed(page, (e) => void e.files.createNote({}));
+  await expect.poll(() => ed(page, (e) => e.doc.blocks.length)).toBe(1);
+  await page.waitForTimeout(400);
+  expect(await kept(page, true)).toHaveLength(1);
+});
+
+test.fail('16 a note whose save failed is saved, or asked about, before another takes its place', async ({ page }) => {
+  await open(page);
+  await fresh(page);
+  await type(page, 'other');
+  await saved(page);
+  const other = await ed(page, (e) => e.file.id);
+  await fresh(page);
+  await type(page, 'mine');
+  await saved(page);
+  const mine = await ed(page, (e) => e.file.id);
+  // (one save fails, as when the browser is out of room for a moment)
+  await page.evaluate(() => {
+    const put = IDBObjectStore.prototype.put;
+    (window as any).__mend = () => (IDBObjectStore.prototype.put = put);
+    IDBObjectStore.prototype.put = function () {
+      throw new DOMException('no room', 'QuotaExceededError');
+    };
+  });
+  await type(page, ' and more');
+  await expect.poll(() => ed(page, (e) => e.message)).toContain("couldn't save");
+  await page.evaluate(() => (window as any).__mend());
+  await page.evaluate((id) => (window as any).__nx.ed.files.openKept(id), other);
+  await page.evaluate((id) => (window as any).__nx.ed.files.openKept(id), mine);
+  expect(await text(page)).toBe('mine and more');
+});
+
+test.fail('17 a pane with an unsaved note keeps it when a notes folder is picked from the other pane', async ({ page }) => {
+  const disk = new Disk();
+  await openDesktop(page, disk);
+  await type(page, 'first pane');
+  await page.waitForTimeout(900);
+  await page.evaluate(() => (window as any).__nx.ws.newNotePane());
+  await type(page, 'second pane');
+  await page.waitForTimeout(900);
+  await page.keyboard.press('Control+s');
+  await expect.poll(() => ed(page, (e) => e.message)).toContain('your notes are saved in');
+  // the first pane closed: its note was never in a file
+  await page.evaluate(() => (window as any).__nx.ws.close((window as any).__nx.ws.panes[0].id));
+  await page.waitForTimeout(300);
+  expect(disk.names().map((n) => disk.text(n)).join()).toContain('first pane');
+});
+
+test.fail('18 the folder written to by a sync tool that still holds the file: what was typed here is not replaced', async ({ page }) => {
+  const disk = new Disk();
+  await openDesktop(page, disk, 'C:/notes');
+  await note(page, disk, 'Limits');
+  disk.put('C:/notes/Limits.ntx', noteFile('from the other computer'));
+  disk.full = 'the file is used by another process';
+  await type(page, ' of sequences');
+  await saved(page);
+  await page.waitForTimeout(300);
+  await looked(page);
+  disk.full = '';
+  await looked(page);
+  expect([await text(page), ...disk.names().map((n) => disk.text(n))].join()).toContain('Limits of sequences');
+});
+
+test.fail('19 a damaged file in the folder does not stop its note from being saved there', async ({ page }) => {
+  const disk = new Disk();
+  await openDesktop(page, disk, 'C:/notes');
+  await note(page, disk, 'Limits');
+  // (cut short by a sync tool or a power cut)
+  disk.put('C:/notes/Limits.ntx', '{"format":"notex","ver');
+  await type(page, ' of sequences');
+  await saved(page);
+  await page.waitForTimeout(300);
+  await looked(page);
+  expect(disk.names().map((n) => disk.text(n)).join()).toContain('Limits of sequences');
+});
+
+test.fail('20 a note that could not be written to the notes folder says so, with the explorer closed', async ({ page }) => {
+  const disk = new Disk();
+  await openDesktop(page, disk, 'C:/notes');
+  await note(page, disk, 'Limits');
+  disk.full = 'the disk is full';
+  await type(page, ' of sequences');
+  await saved(page);
+  await page.waitForTimeout(500);
+  await expect(page.locator('body')).toContainText('the disk is full', { timeout: 2000 });
+});
+
+test.fail('21 a note renamed from another pane keeps its new name when it is edited', async ({ page }) => {
+  await open(page);
+  await fresh(page);
+  await type(page, 'one');
+  await saved(page);
+  const id = await ed(page, (e) => e.file.id);
+  await page.evaluate(() => (window as any).__nx.ws.newNotePane());
+  await page.evaluate((id) => (window as any).__nx.ed.files.renameKept(id, 'Renamed'), id);
+  await page.evaluate(() => (window as any).__nx.ws.activate((window as any).__nx.ws.panes[0].id));
+  await type(page, '!');
+  await saved(page);
+  expect(await kept(page)).toContain('Renamed');
+});
+
+test.fail('22 a note saved to the browser but not yet to the folder when notex closed is written there on the next start', async ({ page }) => {
+  const disk = new Disk();
+  await openDesktop(page, disk, 'C:/notes');
+  await note(page, disk, 'Limits');
+  // (closed between the two: the write to the folder never comes back)
+  await page.evaluate(() => {
+    const t = (window as any).__TAURI_INTERNALS__, invoke = t.invoke;
+    t.invoke = (cmd: string, args: unknown) => (cmd === 'vault_write' ? new Promise(() => {}) : invoke(cmd, args));
+  });
+  await type(page, ' of sequences');
+  await saved(page);
+  await page.waitForTimeout(200);
+  await page.goto('/?lab&blank');
+  await ready(page);
+  await page.waitForTimeout(1500);
+  await looked(page);
+  expect(disk.text('C:/notes/Limits.ntx')).toContain('Limits of sequences');
+});
+
+test.fail('23 a note that cannot be drawn does not stop notex from opening again', async ({ page }) => {
+  await open(page);
+  // (two formulas with one id, as a merged or hand-edited file can have)
+  await page.evaluate(() => {
+    const click = HTMLInputElement.prototype.click;
+    HTMLInputElement.prototype.click = function (this: HTMLInputElement) {
+      HTMLInputElement.prototype.click = click;
+      const dt = new DataTransfer();
+      dt.items.add(new File([JSON.stringify({ format: 'notex', version: 3, arrows: [], blocks: [{ kind: 'p', content: ['a', { m: [], id: 'm1' }, { m: [], id: 'm1' }] }] })], 'sent.ntx'));
+      this.files = dt.files;
+      this.dispatchEvent(new Event('change'));
+    };
+    return (window as any).__nx.ed.files.openFromDisk();
+  });
+  await page.waitForTimeout(900);
+  await page.reload();
+  await expect(page.locator('.pane')).toHaveCount(1, { timeout: 4000 });
+});
+
+test.fail('24 a save the browser could not finish says so', async ({ page }) => {
+  await open(page);
+  await fresh(page);
+  await type(page, 'mine');
+  await saved(page);
+  // (the write asked for goes through, and the browser then drops the lot, as when it's out of room)
+  await page.evaluate(() => {
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (this: IDBObjectStore, ...a: any[]) {
+      const r = (put as any).apply(this, a) as IDBRequest, tx = this.transaction;
+      r.addEventListener('success', () => tx.abort());
+      return r;
+    } as any;
+  });
+  await type(page, ' and more');
+  await expect.poll(() => ed(page, (e) => e.message), { timeout: 2500 }).toContain("couldn't save");
+});
