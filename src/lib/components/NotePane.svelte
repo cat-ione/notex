@@ -1039,6 +1039,10 @@
   .block.ol {
     padding-left: calc(var(--bx, 0px) + 1.4em + var(--indent, 0) * 1.4em);
   }
+  /* (a display formula in an item: as much room at its right as the marker takes, so it's centred on the page) */
+  .block:is(.li, .ol) :global(.math.display) {
+    padding-right: calc(2px + 1.4em + var(--indent, 0) * 1.4em);
+  }
   /* markers: the text's own size and line height (so they sit on its line), drawn smaller */
   .block.li::after {
     content: '▸';
@@ -1114,8 +1118,9 @@
   .block.boxed {
     --bx: 14px;
     --box-c: var(--accent);
+    /* (the same at both sides: a display formula in it is in the middle of the page) */
     padding-left: var(--bx);
-    padding-right: 10px;
+    padding-right: var(--bx);
     background: color-mix(in srgb, var(--box-c) 6%, transparent);
     box-shadow: inset 2px 0 0 var(--box-c);
   }

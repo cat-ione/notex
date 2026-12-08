@@ -2883,7 +2883,10 @@ export class Editor {
       const blk = this.blk;
       if (blk.items.length) {
         const rest = blk.items.splice(this.o);
-        this.doc.blocks.splice(this.b + 1, 0, block([m]), ...(rest.length ? [block(rest)] : []));
+        const made = [block([m]), ...(rest.length ? [block(rest)] : [])];
+        // (in a box, still in it)
+        if (blk.box) for (const x of made) x.box = { ...blk.box };
+        this.doc.blocks.splice(this.b + 1, 0, ...made);
         this.b++;
       } else blk.items.push(m);
       this.o = 0;

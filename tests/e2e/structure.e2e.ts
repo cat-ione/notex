@@ -255,6 +255,36 @@ test.describe('boxes: theorems, proofs, quotes', () => {
   });
 });
 
+test('a display formula is in the middle of the page in a box and in a list; typed after text in a box, it stays in the box', async ({ page }) => {
+  const formula = async () => (await type(page, '$$x=1'), await page.keyboard.press('Escape'));
+  await formula();
+  await page.keyboard.press('Enter');
+  await command(page, 'theorem');
+  await type(page, 'so ');
+  await formula();
+  await page.keyboard.press('Enter');
+  await type(page, '- item');
+  await page.keyboard.press('Shift+Enter');
+  await formula();
+  expect((await blocks(page)).map((b) => b.box)).toEqual([null, 'theorem', 'theorem', 'theorem', 'theorem']);
+  // (how far the middle of what's drawn, its glyphs, is from the middle of the page)
+  const off = () =>
+    page.locator('.math.display').evaluateAll((els) => els.map((x) => {
+      const walk = document.createTreeWalker(x, NodeFilter.SHOW_TEXT), range = document.createRange();
+      let left = Infinity, right = -Infinity;
+      while (walk.nextNode()) {
+        if (!walk.currentNode.textContent!.trim() || walk.currentNode.parentElement!.closest('.katex-mathml')) continue;
+        range.selectNodeContents(walk.currentNode);
+        const r = range.getBoundingClientRect();
+        if (r.width) (left = Math.min(left, r.left)), (right = Math.max(right, r.right));
+      }
+      const p = x.closest('.block')!.getBoundingClientRect();
+      return Math.abs((left + right) / 2 - (p.left + p.right) / 2);
+    }));
+  expect(await off()).toHaveLength(3);
+  for (const d of await off()) expect(d).toBeLessThan(1);
+});
+
 test.describe('numbered formulas and references', () => {
   /** A display formula of `keys`, then back to a new line of text. */
   async function display(page: Page, keys: string) {
