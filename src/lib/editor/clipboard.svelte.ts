@@ -8,7 +8,7 @@ import { pickImageFiles } from '../images';
 import * as M from '../math/edit';
 import { toLatex } from '../math/latex';
 import { parseLatex } from '../math/parse';
-import { block, chars, cloneRow, isFigure, uid, type Doc, type Item } from '../model';
+import { block, chars, cloneRow, isFigure, itemAt, uid, type Doc, type Item } from '../model';
 import { parsePaste, type PastedBlock } from '../paste';
 import { blocksHtml, itemsHtml, mathML } from '../copyhtml';
 import { cellSpans, rowMarkdown, separatorLine } from '../tables';
@@ -80,7 +80,7 @@ export class Clipboard {
     e.clipboardData?.setData('text/plain', text);
     // (for Word, OneNote, an email: formatted, formulas as equations; part of a line, as it is in the line)
     if (this.ed.config.copyEquations && !cs) {
-      const lines = blocks.map((items, i) => ({ kind: this.ed.doc.blocks[r.s.b + i]?.kind ?? 'p', items }));
+      const lines = blocks.map((items, i) => ({ kind: this.ed.doc.blocks[r.s.b + i]?.kind ?? 'p', items, more: itemAt(this.ed.doc.blocks, r.s.b + i) !== r.s.b + i }));
       e.clipboardData?.setData('text/html', lines.length === 1 ? itemsHtml(lines[0].items) : blocksHtml(lines));
     }
     e.preventDefault();
@@ -229,6 +229,7 @@ export class Clipboard {
     // pasted onto an empty line: it takes the first pasted line's kind (a heading, a list item)
     if (!blk.items.length && blocks.length > 1 && this.ed.b !== NOTE_B) {
       blk.kind = blocks[0].kind;
+      delete blk.more;
       if (blocks[0].indent) blk.indent = blocks[0].indent;
       if (blocks[0].marker) blk.marker = blocks[0].marker;
     }
@@ -238,7 +239,7 @@ export class Clipboard {
       this.ed.o += blocks[0].items.length;
       blk.items.push(...tail);
     } else {
-      const rest = blocks.slice(1).map((p) => Object.assign(block(p.items, p.kind), p.indent ? { indent: p.indent } : {}, p.marker ? { marker: p.marker } : {}));
+      const rest = blocks.slice(1).map((p) => Object.assign(block(p.items, p.kind), p.indent ? { indent: p.indent } : {}, p.marker ? { marker: p.marker } : {}, p.more ? { more: true as const } : {}));
       const last = rest[rest.length - 1];
       this.ed.o = last.items.length;
       last.items.push(...tail);

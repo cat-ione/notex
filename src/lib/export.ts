@@ -5,7 +5,7 @@
 // between places (arrows, circles, notes) wraps its targets in
 // \tikzmarknode{...}{...} and is drawn in a tikz overlay after the paragraph.
 
-import { BOX_NAME, NUMBERED_BOX, OWN_COUNT, isRefItem, type Arrow, type Block, type Align, type Box, type BoxKind, type Doc, type Id, type Item, type ListMarker, type Mark, type MRow, type MSym } from './model';
+import { BOX_NAME, NUMBERED_BOX, OWN_COUNT, isRefItem, itemAt, type Arrow, type Block, type Align, type Box, type BoxKind, type Doc, type Id, type Item, type ListMarker, type Mark, type MRow, type MSym } from './model';
 import { OBJ, itemsText, citationNumbers, contentsBlock, pageBreakBlock, parseInline, ruleBlock, type Cite, type Link, type Ref } from './markdown';
 import { cellSpans, findTables } from './tables';
 import { GIVEN, givenNumber, numberingOf, unnumbered, type Numbering } from './numbering';
@@ -526,10 +526,12 @@ export function docToLatex(doc: Doc, num: Numbering = numberingOf(doc.settings),
     }
     const list = blk.kind === 'li' || blk.kind === 'ol';
     const depth = list ? (blk.indent ?? 0) + 1 : 0;
+    // (a line going on in an item: in the list that's open at its depth, whatever its kind)
+    const goesOn = list && lists.length >= depth && itemAt(doc.blocks, b) !== b;
     // (a numbered list in another style, a) or (ii): enumitem's label; a new style, a new list)
     const env = blk.kind === 'ol' ? `enumerate${blk.marker ? `[label=${ENUM_LABEL[blk.marker]}]` : ''}` : 'itemize';
-    if (blk.kind === 'ol' && blk.marker) need.add('enumitem');
-    while (lists.length > depth || (depth && lists.length === depth && lists[depth - 1] !== env)) closeList();
+    if (blk.kind === 'ol' && blk.marker && !goesOn) need.add('enumitem');
+    while (lists.length > depth || (depth && !goesOn && lists.length === depth && lists[depth - 1] !== env)) closeList();
     while (lists.length < depth) {
       const e = lists.length === depth - 1 ? env : 'itemize';
       out.push(`${pad(lists.length)}\\begin{${e.replace(/\[.*/, '')}}${/\[.*/.exec(e)?.[0] ?? ''}`);
@@ -568,6 +570,7 @@ export function docToLatex(doc: Doc, num: Numbering = numberingOf(doc.settings),
       const env = blk.align && ALIGN_ENV[blk.align];
       out.push(...(env ? [`\\begin{${env}}`] : []), `\\${level}${star}{${body}}${step}`, ...(env ? [`\\end{${env}}`] : []));
     }
+    else if (goesOn) out.push(`${pad(depth)}\\par ${body}`);
     else if (list && blk.kind === 'li' && blk.check !== undefined) (need.add('amssymb'), out.push(`${pad(depth)}\\item[$${blk.check ? '\\boxtimes' : '\\square'}$] ${body}`));
     else if (list) out.push(`${pad(depth)}\\item ${body}`);
     // (an indented paragraph: its left edge moved in, a step 2em as on the page)

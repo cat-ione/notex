@@ -48,6 +48,7 @@ export type BlockKind = 'p' | 'h1' | 'h2' | 'h3' | 'li' | 'ol' | 'code' | 'fence
  * `check`: a list item with a box to tick (true: ticked). `box`: the block is in a box — a
  * theorem, a definition, a proof, a quote… — with the blocks next to it that share its `id`.
  * `fold`: a heading whose section is folded away. `marker`: a numbered list item's style, a) or (i).
+ * `more`: a line going on in the list item above it (Shift+Enter), with no marker of its own (see itemAt).
  * `float`: an image with the text after it wrapping round it, at the left or the right.
  * `indent` on a paragraph: how far it's indented from the left, a step at a time. `before`
  * and `after`: room above and below it, in lines (none: the usual room for its kind).
@@ -70,6 +71,7 @@ export type Block = {
   box?: Box;
   fold?: true;
   marker?: ListMarker;
+  more?: true;
   align?: Align;
   before?: number;
   after?: number;
@@ -101,6 +103,32 @@ export const isRefItem = (it: Item | undefined): it is MathItem & { root: [MSym]
 /** Blocks shown as a figure with a caption under it: an image, a diagram. */
 export const isFigure = (k: BlockKind) => k === 'img' || k === 'diagram';
 export const isListKind = (k: BlockKind) => k === 'li' || k === 'ol';
+/**
+ * The list item line `b` is in: the line itself, or for one going on in an item (`more`) the
+ * item's first line, above it at its depth. (With no item left there, it's an item itself.)
+ */
+export function itemAt(blocks: Block[], b: number): number {
+  const blk = blocks[b];
+  if (!blk?.more || !isListKind(blk.kind)) return b;
+  const d = blk.indent ?? 0;
+  for (let k = b - 1; k >= 0; k--) {
+    const x = blocks[k], xd = x.indent ?? 0;
+    if (!isListKind(x.kind) || xd < d || x.box?.id !== blk.box?.id) break;
+    if (xd === d && !x.more) return k;
+  }
+  return b;
+}
+/** Line `b` and the lines after it going on in the same list item (nested items between them left out). */
+export function itemLines(blocks: Block[], b: number): number[] {
+  const out = [b], d = blocks[b].indent ?? 0;
+  if (!isListKind(blocks[b].kind)) return out;
+  for (let k = b + 1; k < blocks.length; k++) {
+    const x = blocks[k], xd = x.indent ?? 0;
+    if (!isListKind(x.kind) || xd < d || x.box?.id !== blocks[b].box?.id || (xd === d && !x.more)) break;
+    if (xd === d) out.push(k);
+  }
+  return out;
+}
 /** Deepest a list item can be nested. */
 export const MAX_INDENT = 4;
 

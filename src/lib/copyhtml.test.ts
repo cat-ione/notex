@@ -21,6 +21,9 @@ describe('copying as HTML', () => {
     expect(itemsHtml(items)).toMatch(/^so <b>big<\/b> and <code>x&lt;y<\/code> <math.*<\/math>$/);
   });
 
+  it('puts a line going on in a list item in that item', () => {
+    expect(blocksHtml([{ kind: 'li', items: chars('one') }, { kind: 'li', items: chars('more'), more: true }, { kind: 'li', items: chars('two') }])).toBe('<ul><li>one<br>more</li><li>two</li></ul>');
+  });
   it('puts list items next to each other in one list, and headings and paragraphs round them', () => {
     const html = blocksHtml([
       { kind: 'h2', items: chars('Limits') },

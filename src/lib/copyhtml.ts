@@ -44,12 +44,16 @@ export function itemsHtml(items: Item[]): string {
 
 /**
  * Lines copied as an HTML fragment: each a paragraph, a heading or a list item (items next to
- * each other in one list), a code line in <pre>.
+ * each other in one list, a line going on in one after a <br>), a code line in <pre>.
  */
-export function blocksHtml(lines: { kind: BlockKind; items: Item[] }[]): string {
+export function blocksHtml(lines: { kind: BlockKind; items: Item[]; more?: boolean }[]): string {
   const out: string[] = [];
   let list: 'ul' | 'ol' | null = null;
-  for (const { kind, items } of lines) {
+  for (const { kind, items, more } of lines) {
+    if (more && list) {
+      out.push(out.pop()!.replace(/<\/li>$/, () => `<br>${itemsHtml(items)}</li>`));
+      continue;
+    }
     const want = kind === 'li' ? 'ul' : kind === 'ol' ? 'ol' : null;
     if (list && want !== list) out.push(`</${list}>`), (list = null);
     if (want && !list) out.push(`<${want}>`), (list = want);

@@ -35,6 +35,15 @@ describe('a note as markdown', () => {
     expect(text).toBe('1. one\n  a) part\n  b) part\n    (i) sub\n    (ii) sub\n2. two\n');
     expect(markdownToDoc(text).blocks.map((b) => b.marker ?? '')).toEqual(['', 'a)', 'a)', '(i)', '(i)', '']);
   });
+  it('a line going on in a list item goes under its text, and is read back in the same item', () => {
+    const l = (t: string, kind: 'li' | 'ol', o: object = {}) => Object.assign(block(chars(t), kind), o);
+    const d = doc([l('one', 'ol'), l('still one', 'ol', { more: true }), l('sub', 'li', { indent: 1 }), l('still sub', 'li', { indent: 1, more: true }), l('one again', 'ol', { more: true }), l('two', 'ol'), block(chars('after'))]);
+    const text = md(d);
+    expect(text).toBe('1. one\n   still one\n  - sub\n    still sub\n   one again\n2. two\n\nafter\n');
+    const back = markdownToDoc(text);
+    expect(shape(back)).toEqual(shape(d));
+    expect(back.blocks.map((b) => !!b.more)).toEqual([false, true, false, true, true, false, false]);
+  });
   it('boxes to tick as - [ ] and - [x]', () => {
     const d = doc([Object.assign(block(chars('milk'), 'li'), { check: false }), Object.assign(block(chars('eggs'), 'li'), { check: true })]);
     expect(md(d)).toBe('- [ ] milk\n- [x] eggs\n');

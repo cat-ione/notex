@@ -6,7 +6,7 @@
 // (see editor.svelte.ts); App.svelte puts `said` in a live region.
 
 import type { Editor } from '../editor.svelte';
-import { BOX_NAME, type Block, type Id, type Item, type MNode, type MRow } from '../model';
+import { BOX_NAME, itemAt, type Block, type Id, type Item, type MNode, type MRow } from '../model';
 import { isWall } from '../tables';
 import * as M from '../math/edit';
 import { toLatex } from '../math/latex';
@@ -152,7 +152,8 @@ export class ScreenReader {
     const parts: string[] = [];
     const prev = this.ed.doc.blocks[b - 1];
     if (blk.box && prev?.box?.id !== blk.box.id) parts.push(BOX_NAME[blk.box.k] || 'quote');
-    if (blk.kind === 'li') parts.push(blk.check === undefined ? 'bullet' : blk.check ? 'ticked' : 'not ticked');
+    if (itemAt(this.ed.doc.blocks, b) !== b) parts.push('same item');
+    else if (blk.kind === 'li') parts.push(blk.check === undefined ? 'bullet' : blk.check ? 'ticked' : 'not ticked');
     else if (blk.kind === 'ol') parts.push('item');
     else if (blk.kind === 'tr') parts.push(blk.head ? 'table header' : 'table row');
     else if (KIND_NAMES[blk.kind]) parts.push(KIND_NAMES[blk.kind]!);

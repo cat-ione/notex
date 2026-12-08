@@ -22,6 +22,10 @@ function sample(): Doc {
 const text = (doc: Doc) => doc.blocks.map((b) => b.items.map((i) => (i.t === 'c' ? i.ch : `[${i.id}]`)).join(''));
 
 describe('note format', () => {
+  it('keeps a line going on in a list item', () => {
+    const d: Doc = { blocks: [block(chars('a'), 'li'), Object.assign(block(chars('b'), 'li'), { more: true as const })], arrows: [], marks: [] };
+    expect(decode(encode(d)).blocks.map((b) => b.more)).toEqual([undefined, true]);
+  });
   it('stores text as plain strings', () => {
     const f = encode(sample());
     expect(f.blocks[0].content[0]).toBe('see ');

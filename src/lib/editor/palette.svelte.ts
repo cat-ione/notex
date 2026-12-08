@@ -19,7 +19,7 @@ import * as C from '../config';
 import * as M from '../math/edit';
 import { MATH_PALETTE, MATH_WORDS, sizedMatrix } from '../math/defs';
 import { parseLatex } from '../math/parse';
-import { block, BOX_KINDS, ch, chars, cmd, isFigure, math, sym, TEXT_COLOURS, type BlockKind, type Doc, type MRow } from '../model';
+import { block, BOX_KINDS, ch, chars, cmd, isFigure, itemAt, itemLines, math, sym, TEXT_COLOURS, type BlockKind, type Doc, type MRow } from '../model';
 import type { Editor, PaletteEntry, PaletteCtx, PaletteItem } from '../editor.svelte';
 import { MATH_COMMON, MATH_WRAP, TABLE_ACTIONS, gridActions, SIZED, plainText, keyLabel, describeInserter, inserterTex, TAGS, BOX_DESC, BOX_SHORT, MARK_DESC } from '../editor.svelte';
 
@@ -607,7 +607,13 @@ export class Palette {
         this.ed.derive(first, last + 2);
         return;
       }
-      for (let b = first; b <= last; b++) {
+      const list = kind === 'li' || kind === 'ol';
+      const lines = new Set<number>();
+      // (an item out of its list takes the lines going on in it along)
+      for (let b = first; b <= last; b++) for (const l of kind === 'p' ? itemLines(this.ed.doc.blocks, b) : [b]) lines.add(l);
+      // (in a list still, a line goes on in its item if that's among them too)
+      const goOn = new Set([...lines].filter((b) => list && itemAt(this.ed.doc.blocks, b) !== b && itemAt(this.ed.doc.blocks, b) >= first));
+      for (const b of lines) {
         const blk = this.ed.doc.blocks[b];
         if (isFigure(blk.kind) || blk.kind === 'code' || blk.kind === 'fence') continue;
         const had = headingOf(plainText(blk.items))?.prefix ?? 0;
@@ -617,9 +623,10 @@ export class Palette {
         if (this.ed.anchor?.b === b) this.ed.anchor = { b, o: Math.max(0, this.ed.anchor.o - had + want.length) };
         blk.kind = kind === 'li' || kind === 'ol' ? kind : 'p';
         if (blk.kind !== 'li') delete blk.check;
+        if (!goOn.has(b)) delete blk.more;
         this.ed.forget(blk);
       }
-      this.ed.derive(first, last);
+      this.ed.derive(first, Math.max(...lines));
     };
     return [
       ...this.drawCommands(),

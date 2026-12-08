@@ -81,6 +81,72 @@ test.describe('boxes to tick', () => {
   });
 });
 
+test.describe('shift+enter stays in the list item or box', () => {
+  const lines = (page: Page) => ed(page, (e) => e.doc.blocks.map((b: any) => `${b.kind}${b.indent ?? ''}${b.more ? '+' : ''} ${b.items.map((i: any) => i.ch).join('')}`.trim()));
+  test('in a box, an empty line too: only Enter leaves it', async ({ page }) => {
+    await command(page, 'theorem');
+    await type(page, 'one');
+    for (let i = 0; i < 3; i++) await page.keyboard.press('Shift+Enter');
+    await type(page, 'two');
+    expect((await blocks(page)).map((b) => b.box)).toEqual(['theorem', 'theorem', 'theorem', 'theorem']);
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Enter');
+    expect((await blocks(page)).at(-1)!.box).toBeNull();
+  });
+  test('in a numbered list, a line without a number; Enter goes on with the next one', async ({ page }) => {
+    await type(page, '1. one');
+    await page.keyboard.press('Shift+Enter');
+    await type(page, 'more');
+    await page.keyboard.press('Enter');
+    await type(page, 'two');
+    expect(await lines(page)).toEqual(['ol one', 'ol+ more', 'ol two']);
+    expect(await page.locator('.block.ol').evaluateAll((els) => els.map((x) => (x as HTMLElement).dataset.n ?? ''))).toEqual(['1.', '', '2.']);
+    const tex = await page.evaluate(() => (window as any).__nx.tex());
+    expect(tex.match(/begin.enumerate/g)).toHaveLength(1);
+    expect(tex.match(/.item /g)).toHaveLength(2);
+    // alt+up takes an item past the whole one above
+    await page.keyboard.press('Alt+ArrowUp');
+    expect(await lines(page)).toEqual(['ol two', 'ol one', 'ol+ more']);
+  });
+  test('an empty bullet too; Enter on an empty line is the next bullet, then out of the list', async ({ page }) => {
+    await type(page, '- ');
+    await page.keyboard.press('Shift+Enter');
+    await page.keyboard.press('Shift+Enter');
+    expect(await lines(page)).toEqual(['li', 'li+', 'li+']);
+    await expect(page.locator('.block.li.more')).toHaveCount(2);
+    expect(await page.locator('.block.li.more').first().evaluate((x) => getComputedStyle(x, '::after').content)).toBe('none');
+    await page.keyboard.press('Enter');
+    expect(await lines(page)).toEqual(['li', 'li+', 'li']);
+    await page.keyboard.press('Enter');
+    expect(await lines(page)).toEqual(['li', 'li+', 'p']);
+  });
+  test('Tab nests the whole item, Backspace at the line’s start joins it to the one above, undo brings it back', async ({ page }) => {
+    await type(page, '- a\n');
+    await type(page, 'b');
+    await page.keyboard.press('Shift+Enter');
+    await type(page, 'c');
+    await page.keyboard.press('Tab');
+    expect(await lines(page)).toEqual(['li a', 'li1 b', 'li1+ c']);
+    await page.keyboard.press('Control+z');
+    expect(await lines(page)).toEqual(['li a', 'li b', 'li+ c']);
+    await page.keyboard.press('End');
+    await page.keyboard.press('ArrowLeft');
+    await page.keyboard.press('Backspace');
+    expect(await lines(page)).toEqual(['li a', 'li bc']);
+  });
+  test('with a box to tick, ctrl+enter on any of its lines ticks the item', async ({ page }) => {
+    await type(page, '[ ] a');
+    await page.keyboard.press('Shift+Enter');
+    await type(page, 'b');
+    await page.keyboard.press('Control+Enter');
+    expect((await blocks(page)).map((b) => b.check)).toEqual([true, undefined]);
+    await expect(page.locator('.tick')).toHaveCount(1);
+    await expect(page.locator('.block.done')).toHaveCount(2);
+    await page.keyboard.press('Enter');
+    expect((await blocks(page)).map((b) => b.check)).toEqual([true, undefined, false]);
+  });
+});
+
 test.describe('boxes: theorems, proofs, quotes', () => {
   test('\\theorem makes the line a numbered box; Enter goes on in it; Enter on an empty line leaves it', async ({ page }) => {
     await command(page, 'theorem');

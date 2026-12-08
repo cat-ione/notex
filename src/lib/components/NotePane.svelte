@@ -25,7 +25,7 @@
   import LabelEditor from './LabelEditor.svelte';
   import RadialMenu from './RadialMenu.svelte';
   import GraphDial from './GraphDial.svelte';
-  import { BOX_NAME, isFigure, type Block, type Char, type Item } from '$lib/model';
+  import { BOX_NAME, isFigure, itemAt, type Block, type Char, type Item } from '$lib/model';
   import { listLabels } from '$lib/numbering';
   import { highlight, preload, whenReady, type Tk } from '$lib/highlight';
   import { cellSpans, findTables } from '$lib/tables';
@@ -562,6 +562,7 @@
   });
 
   // numbered list items: 3., b), (ii)… (see listLabels)
+  const ticked = (blk: Block) => blk.kind === 'li' && blk.check === true;
   const listNums = $derived(listLabels(ed.doc.blocks));
 
   // on paper: the sheet's sizes, and the page laid out on it (see Sheets)
@@ -646,7 +647,7 @@
 {#snippet cellWall(w: Item)}<span class="ch wall" data-nx={w.id}>|</span>{/snippet}
 
 <!-- What comes before a block's text: an image, a box to tick, a box's name, a heading's fold. -->
-{#snippet blockHead(blk: Block, b: number)}{#if blk.kind === 'li' && blk.check !== undefined}<span class="tick" class:on={blk.check} data-tick={b} role="checkbox" aria-checked={blk.check} tabindex="-1" onmousedown={(e) => tick(e, b)}></span>{/if}{#if level(blk) && (blk.fold || ed.sections.sectionEnd(b) > b + 1)}<span class="foldbtn" class:folded={blk.fold} data-fold={b} role="button" tabindex="-1" data-tip={blk.fold ? 'unfold' : 'fold'} data-tip-key="ctrl+." onmousedown={(e) => fold(e, b)}></span>{/if}{#if blk.box && blk.box.k !== 'quote' && ed.boxStarts(b)}<span class="boxhead">{ed.labels.get(blk.box.id) ?? BOX_NAME[blk.box.k]}.</span>{/if}{#if blk.kind === 'img'}<div class="figure">
+{#snippet blockHead(blk: Block, b: number)}{#if blk.kind === 'li' && blk.check !== undefined && itemAt(ed.doc.blocks, b) === b}<span class="tick" class:on={blk.check} data-tick={b} role="checkbox" aria-checked={blk.check} tabindex="-1" onmousedown={(e) => tick(e, b)}></span>{/if}{#if level(blk) && (blk.fold || ed.sections.sectionEnd(b) > b + 1)}<span class="foldbtn" class:folded={blk.fold} data-fold={b} role="button" tabindex="-1" data-tip={blk.fold ? 'unfold' : 'fold'} data-tip-key="ctrl+." onmousedown={(e) => fold(e, b)}></span>{/if}{#if blk.box && blk.box.k !== 'quote' && ed.boxStarts(b)}<span class="boxhead">{ed.labels.get(blk.box.id) ?? BOX_NAME[blk.box.k]}.</span>{/if}{#if blk.kind === 'img'}<div class="figure">
       <!-- (an image's id is on the picture: drawings on it are on the picture, not its caption) -->
       <img src={blk.src} alt="" draggable="false" data-nx={blk.id} style:width={blk.w ? `calc(${blk.w}px * var(--zoom, 1))` : undefined} />
       <!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -819,7 +820,8 @@
           class:pagebreak={pageBreakBlock(blk)}
           class:refdef={refDefBlock(blk)}
           class:task={blk.kind === 'li' && blk.check !== undefined}
-          class:done={blk.kind === 'li' && blk.check === true}
+          class:more={itemAt(ed.doc.blocks, b) !== b}
+          class:done={blk.more ? ticked(ed.doc.blocks[itemAt(ed.doc.blocks, b)]) : ticked(blk)}
           class:boxed={!!blk.box}
           class:bfirst={ed.boxStarts(b)}
           class:blast={ed.boxEnds(b)}
@@ -1068,7 +1070,9 @@
     transform-origin: right center;
   }
   /* a list item with a box to tick: the box where the bullet would be; ticked, the text done */
-  .block.li.task::after {
+  .block.li.task::after,
+  /* (a line going on in the item above: no marker) */
+  .block.li.more::after {
     content: none;
   }
   .tick {

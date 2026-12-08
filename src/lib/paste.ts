@@ -7,7 +7,7 @@ import { chars, math, type BlockKind, type Item, type ListMarker } from './model
 import { parseMarker } from './numbering';
 import { parseLatex } from './math/parse';
 
-export type PastedBlock = { kind: BlockKind; indent?: number; marker?: ListMarker; items: Item[] };
+export type PastedBlock = { kind: BlockKind; indent?: number; marker?: ListMarker; more?: true; items: Item[] };
 
 /**
  * One line of text as items: formulas from $…$ / $$…$$ (not prices: `$5 and $10` stays
@@ -64,10 +64,13 @@ export function parsePaste(text: string): PastedBlock[] {
   const out: PastedBlock[] = [];
   // each depth's numbering style so far (an item's v) is Roman after iv), a letter after u))
   const styles: (ListMarker | '1.' | undefined)[] = [];
+  // the list items so far that a line can go on in, by depth: where each one's text starts
+  const open: { col: number; blk: PastedBlock }[] = [];
   for (const raw of lines) {
     const fence = /^\u0000(\d+)$/.exec(raw);
     if (fence) {
       out.push(...fences[+fence[1]]);
+      open.length = 0;
       continue;
     }
     if (!raw.trim()) continue;
@@ -82,8 +85,21 @@ export function parsePaste(text: string): PastedBlock[] {
       out.push({ kind: mk ? 'ol' : 'li', ...(indent ? { indent } : {}), ...(mk?.marker ? { marker: mk.marker } : {}), items: inlineItems(item[3]) });
       styles.length = indent + 1;
       styles[indent] = mk ? (mk.marker ?? '1.') : undefined;
+      while (open.length && (open[open.length - 1].blk.indent ?? 0) >= indent) open.pop();
+      open.push({ col: item[1].length + item[2].length + 1, blk: out[out.length - 1] });
       continue;
-    } else out.push({ kind: 'p', items: inlineItems(line.trim()) });
+    }
+    // under an item's text, with no marker: a line going on in that item
+    const lead = /^ */.exec(line)![0].length;
+    while (open.length && open[open.length - 1].col > lead) open.pop();
+    const on = open[open.length - 1]?.blk;
+    if (on && !m) {
+      out.push({ kind: on.kind, ...(on.indent ? { indent: on.indent } : {}), ...(on.marker ? { marker: on.marker } : {}), more: true, items: inlineItems(line.trim()) });
+      styles.length = (on.indent ?? 0) + 1;
+      continue;
+    }
+    open.length = 0;
+    if (!m) out.push({ kind: 'p', items: inlineItems(line.trim()) });
     styles.length = 0;
   }
   return out.length ? out : [{ kind: 'p', items: [] }];

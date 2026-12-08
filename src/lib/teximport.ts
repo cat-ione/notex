@@ -366,14 +366,25 @@ function environment(env: string, body: string, st: State, depth: number, inBox:
         else if (l) item = `\\textbf{${l}} ${item}`;
       }
       const lines = blocks(item, st, depth + 1, inBox);
-      // (the item's first line takes the marker; any after it are its own paragraphs)
+      // (the item's first line takes the marker; text after it goes on in the item, under its text)
       const first = lines.findIndex((l) => l.trim());
       if (first < 0) {
         out.push(pad + mark.trim());
         continue;
       }
       lines[first] = pad + mark + lines[first].trim();
-      out.push(...lines.map((l, k) => (k === first || /^\s*([-*+]|\d+[.)]|\(?[a-z]{1,5}[.)])\s/.test(l) ? l : l.trim())));
+      const under = pad + ' '.repeat(numbered ? mark.length : 2);
+      let code = false;
+      out.push(
+        ...lines.map((l, k) => {
+          if (k === first || /^\s*([-*+]|\d+[.)]|\(?[a-z]{1,5}[.)])\s/.test(l)) return l;
+          const t = l.trim();
+          if (t.startsWith('```')) return (code = !code), t;
+          if (code || !t || /^(\$\$|[>|#\\])/.test(t)) return t;
+          // (a nested item's is under that one already)
+          return l.startsWith(under) ? l : under + t;
+        }),
+      );
     }
     return out;
   }

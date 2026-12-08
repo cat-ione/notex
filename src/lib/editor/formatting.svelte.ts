@@ -2,7 +2,7 @@
 // place across the page), and the format menu (the toolbar's, and the right-click menu's)
 // that lists it with the text's styles. Part of the Editor (see editor.svelte.ts).
 
-import { MAX_INDENT, SPACINGS, TEXT_COLOURS, isFigure, isListKind, type Align, type Block, type Id } from '../model';
+import { MAX_INDENT, SPACINGS, TEXT_COLOURS, isFigure, isListKind, itemAt, itemLines, type Align, type Block, type Id } from '../model';
 import { findTables } from '../tables';
 import { parseInline } from '../markdown';
 import { plainText, type Editor, type DrawingAction } from '../editor.svelte';
@@ -66,8 +66,10 @@ export class Formatting {
    * item nested deeper or less deep, as Tab does.
    */
   indent(d: 1 | -1) {
-    const bs = this.targets().filter((b) => {
-      const k = this.ed.doc.blocks[b].kind;
+    // (a list item as a whole: every line going on in it)
+    const blocks = this.ed.doc.blocks;
+    const bs = [...new Set(this.targets().flatMap((b) => itemLines(blocks, itemAt(blocks, b))))].sort((x, y) => x - y).filter((b) => {
+      const k = blocks[b].kind;
       return k === 'p' || isListKind(k);
     });
     const moved = bs.filter((b) => {

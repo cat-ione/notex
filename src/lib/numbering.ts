@@ -3,7 +3,7 @@
 // page, the outline, the exports and the LaTeX import all count here, so they agree.
 
 import { itemsText, unnumberedOf } from './markdown';
-import { BOX_NAME, NUMBERED_BOX, OWN_COUNT, type Block, type Id, type ListMarker, type NoteSettings } from './model';
+import { BOX_NAME, NUMBERED_BOX, OWN_COUNT, itemAt, type Block, type Id, type ListMarker, type NoteSettings } from './model';
 import { roman } from './page';
 
 const textOf = (blk: Block) => itemsText(blk.items);
@@ -88,9 +88,16 @@ export function listLabel(n: number, marker?: ListMarker): string {
 export function listLabels(blocks: Block[]): (string | undefined)[] {
   const out: (string | undefined)[] = [];
   const count: number[] = [], style: (ListMarker | '1.' | '')[] = [];
-  for (const blk of blocks) {
+  for (let b = 0; b < blocks.length; b++) {
+    const blk = blocks[b];
     if (blk.kind !== 'li' && blk.kind !== 'ol') {
       count.length = style.length = 0;
+      out.push(undefined);
+      continue;
+    }
+    // (a line going on in an item: no number, and the count goes on after it)
+    if (itemAt(blocks, b) !== b) {
+      count.length = style.length = (blk.indent ?? 0) + 1;
       out.push(undefined);
       continue;
     }

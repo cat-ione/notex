@@ -167,6 +167,13 @@ See \ref{t}, \eqref{a} and \eqref{b}.`;
     expect(lines(doc('so $A = \\begin{pmatrix} 1 & 0 \\\\ 0 & 1 \\end{pmatrix}$ here'))).toEqual(['so $A=\\begin{pmatrix}1 & 0 \\\\ 0 & 1\\end{pmatrix}$ here']);
   });
 
+  it('reads a second paragraph of an item as a line going on in it, as the export writes one', () => {
+    const first = doc('\\begin{enumerate}\n\\item one\n\n still one\n\\begin{itemize}\\item sub\n\n still sub\\end{itemize}\n\\item two\n\\end{enumerate}');
+    const seen = (d: typeof first) => d.blocks.map((b) => `${b.kind}${b.indent ?? ''}${b.more ? '+' : ''}`);
+    expect(seen(first)).toEqual(['ol', 'ol+', 'li1', 'li1+', 'ol']);
+    expect(seen(latexToDoc(docToLatex(first)))).toEqual(seen(first));
+  });
+
   it("reads back notex's own LaTeX export", () => {
     const first = doc('\\section*{Notes}\n\\begin{theorem}[Fermat]\\label{t} $a^p \\equiv a$ \\end{theorem}\n\\begin{equation}\\label{e} x = 1 \\end{equation}\nSee Theorem~\\ref{t} and \\eqref{e}.');
     const again = latexToDoc(docToLatex(first));

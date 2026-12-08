@@ -7,7 +7,7 @@
 // as >, images inline. Drawings (arrows, marks, diagrams, what's drawn on the note) have no
 // markdown: they're counted, to say so.
 
-import { block, chars, isRefItem, math, uid, type Block, type BoxKind, type Doc, type Item, type MSym } from './model';
+import { block, chars, isRefItem, itemAt, math, uid, type Block, type BoxKind, type Doc, type Item, type MSym } from './model';
 import { listLabels, numberLabels, numberingOf, type Numbering } from './numbering';
 import { toLatex } from './math/latex';
 import { parseLatex } from './math/parse';
@@ -58,8 +58,11 @@ export function docToMarkdown(doc: Doc, num: Numbering = numberingOf(doc.setting
       out.push('$$', toLatex(m.root).trim() + (m.num ? ` \\tag{${nums.get(m.id)?.slice(1, -1) ?? ''}}` : ''), '$$');
     } else if (blk.kind === 'li' || blk.kind === 'ol') {
       const d = blk.indent ?? 0;
+      // (a line going on in an item: under the item's text)
+      const item = itemAt(blocks, b);
+      if (item !== b) out.push(blk.items.length ? ' '.repeat(d * 2 + (listNums[item] ?? '-').length + 1) + lineText(blk.items) : '');
       const tick = blk.kind === 'li' && blk.check !== undefined ? (blk.check ? '[x] ' : '[ ] ') : '';
-      out.push(`${'  '.repeat(d)}${listNums[b] ?? '-'} ${tick}${lineText(blk.items)}`);
+      if (item === b) out.push(`${'  '.repeat(d)}${listNums[b] ?? '-'} ${tick}${lineText(blk.items)}`);
     } else out.push(lineText(blk.items));
     lines.push(...out.map((l) => quote + l));
   });
@@ -94,6 +97,7 @@ function readLines(lines: string[]): Block[] {
       const blk = block(p.items, p.kind);
       if (p.indent) blk.indent = p.indent;
       if (p.marker) blk.marker = p.marker;
+      if (p.more) blk.more = true;
       // - [ ] / - [x]: a box to tick
       const head = p.items.slice(0, 4).map((i) => (i.t === 'c' ? i.ch : '')).join('');
       if (p.kind === 'li' && /^\[( |x|X)\] $/.test(head)) (blk.check = head[1] !== ' '), blk.items.splice(0, 4);
