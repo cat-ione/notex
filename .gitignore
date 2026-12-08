@@ -10,8 +10,8 @@ vite.config.js.timestamp-*
 vite.config.ts.timestamp-*
 /notes
 
-# demo videos
-/demos
+# demo videos (kept outside the project)
+notex-demo*.mp4
 
 # browser tests
 /test-results
