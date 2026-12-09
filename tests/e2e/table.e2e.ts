@@ -267,19 +267,20 @@ test('a selection within one cell is ordinary text', async ({ page }) => {
   expect(await selected(page)).toBe('cd');
 });
 
-test('copied cells paste as a markdown table', async ({ page }) => {
+test('copied cells paste as a markdown table, and into Word as a table', async ({ page }) => {
   await table(page);
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Shift+ArrowDown');
   await page.keyboard.press('Shift+ArrowRight');
   await page.keyboard.press('Shift+ArrowRight');
   const copied = await page.evaluate(() => {
-    let out = '';
-    const ev = { clipboardData: { setData: (_: string, t: string) => (out = t) }, preventDefault() {} };
+    const out: Record<string, string> = {};
+    const ev = { clipboardData: { setData: (k: string, t: string) => (out[k] = t) }, preventDefault() {} };
     (window as any).__nx.ed.clipboard.copy(ev, false);
     return out;
   });
-  expect(copied).toBe('| 1 | 2 |\n| --- | --- |\n| 3 | 4 |');
+  expect(copied['text/plain']).toBe('| 1 | 2 |\n| --- | --- |\n| 3 | 4 |');
+  expect(copied['text/html']).toContain('<tr><td>1</td><td>2</td></tr><tr><td>3</td><td>4</td></tr></table>');
 });
 
 // ── around a table ──
