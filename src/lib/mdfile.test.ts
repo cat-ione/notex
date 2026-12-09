@@ -13,6 +13,14 @@ const shape = (d: Doc) =>
     return `${b.kind}${b.indent ? ':' + b.indent : ''}${b.check !== undefined ? (b.check ? '[x]' : '[ ]') : ''}${b.box ? '{' + b.box.k + '}' : ''} ${t}`.trim();
   });
 
+describe('markdown from elsewhere', () => {
+  it('keeps a comment of your own, and the text round a $$ closed early or never', () => {
+    expect(shape(markdownToDoc('one\n\n<!-- my own comment -->\n\ntwo')).join('\n')).toContain('my own comment');
+    const got = shape(markdownToDoc('$$x$$ after\n\nnext\n\n$$y\n\nthen')).join('\n');
+    for (const t of ['after', 'p next', 'p then']) expect(got).toContain(t);
+  });
+});
+
 describe('a note as markdown', () => {
   it('its text as it is (markdown already), paragraphs apart, list items together', () => {
     const d = doc([block(chars('# Title')), block(chars('some **bold** text')), block(chars('one'), 'li'), Object.assign(block(chars('two'), 'li'), { indent: 1 }), block(chars('first'), 'ol'), block(chars('second'), 'ol')]);

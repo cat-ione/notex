@@ -15,6 +15,9 @@ describe('an Obsidian note as markdown notex reads', () => {
   it('comments and block ids taken out', () => {
     expect(conv('a %%hidden%% b\n%%\nmany\nlines\n%%\nc ^abc123\n^quote-1')).toBe('a  b\n\nc\n');
   });
+  it('a power at a line’s end isn’t a block id', () => {
+    expect(conv('the square $x ^2$\n\nso x ^2')).toBe('the square $x ^2$\n\nso x ^2');
+  });
   it('[[links]] find the note by its name, with its folders when two notes share it', () => {
     expect(conv('see [[Home]] and [[Series|this]]')).toBe('see [[Home]] and [[Series|this]]');
     expect(conv('[[Limits]] here')).toBe('[[Vault/math/Limits]] here');

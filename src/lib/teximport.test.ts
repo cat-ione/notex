@@ -142,6 +142,15 @@ See \ref{t}, \eqref{a} and \eqref{b}.`;
     expect(lines(doc('kept % not kept\n50\\% kept'))).toEqual(['kept 50% kept']);
   });
 
+  it('keeps a % in a web address, and what comes after it', () => {
+    expect(lines(doc('see \\url{https://a.b/c%20d} and more')).join()).toMatch(/a\.b\/c%20d.* and more$/);
+    expect(lines(doc('see \\href{https://a.b/c%20d}{the page} and more')).join()).toMatch(/the page.* and more$/);
+  });
+
+  it('reads on past an environment with a bracket in its name', () => {
+    expect(lines(doc('before \\begin{foo(}inside\\end{foo(} after')).join(' ')).toMatch(/before.*after/);
+  });
+
   it('reads a tabular as a table', () => {
     const d = doc('\\begin{tabular}{l|c}\n\\hline\na & $b$ \\\\ \\hline\nc & d \\\\\n\\end{tabular}');
     expect(lines(d)).toEqual(['tr |a|$b$|', 'tr |c|d|']);
