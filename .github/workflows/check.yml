@@ -23,6 +23,20 @@ jobs:
       - run: pnpm test
       - run: pnpm check
 
+  # the desktop app's own tests (Rust): which files the window may use, the notes folder, images
+  # from links. (The page isn't built for them: the folder it goes in only has to be there.)
+  desktop:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+      - uses: swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: src-tauri
+      - run: mkdir -p build
+        shell: bash
+      - run: cargo test --manifest-path src-tauri/Cargo.toml
+
   # the browser tests, a quarter on each of four machines at once (on one, they took a quarter
   # of an hour)
   browser:
