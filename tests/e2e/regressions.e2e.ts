@@ -188,6 +188,26 @@ test('U7 another note opened while a drawing’s note is being typed: what’s t
   expect(await text(page)).toBe(shown);
 });
 
+test('U7b the note being typed on a drawing is kept, with the note, when another note is opened', async ({ page }) => {
+  await open(page);
+  await fresh(page);
+  await type(page, 'other');
+  await saved(page);
+  const other = await ed(page, (e) => e.file.id);
+  await fresh(page);
+  await type(page, 'the start leads to the end');
+  const first = await ed(page, (e) => e.file.id);
+  const a = await rectOfText(page, 'start'), b = await rectOfText(page, 'end');
+  await drag(page, { x: a.cx, y: a.cy }, { x: b.cx, y: b.cy }, ['Alt']);
+  await page.keyboard.press('l');
+  await type(page, 'why');
+  await page.evaluate((id) => (window as any).__nx.ed.files.openKept(id), other);
+  await expect.poll(() => text(page)).toBe('other');
+  await page.evaluate((id) => (window as any).__nx.ed.files.openKept(id), first);
+  await expect.poll(() => text(page)).toBe('the start leads to the end');
+  expect(await ed(page, (e) => e.doc.arrows.map((x: any) => x.label))).toEqual(['why']);
+});
+
 test('U8 a duplicate’s caret in a fraction the other pane deleted: typing goes on', async ({ page }) => {
   await open(page);
   await fresh(page);
@@ -277,4 +297,39 @@ test('A1 Enter on a dialog’s close button closes it (the note’s history: it 
   await page.keyboard.press('Enter');
   await expect(page.locator('[role=dialog]')).toHaveCount(0);
   expect(await text(page)).toBe('first second');
+});
+
+test('A2 Enter on the PDF dialog’s cancel button cancels it, instead of saving the PDF', async ({ page }) => {
+  await open(page);
+  await fresh(page);
+  await type(page, 'some text');
+  await page.evaluate(() => (window as any).__nx.ed.paper.askPdf());
+  const dialog = page.locator('[role=dialog][aria-label="save as PDF"]');
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press('Shift');
+  await dialog.locator('button', { hasText: 'cancel' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(dialog).toHaveCount(0);
+  await page.waitForTimeout(300);
+  expect(await page.evaluate(() => { const p = (window as any).__nx.ed.paper; return [p.printing, !!p.pdfMaking]; })).toEqual([false, false]);
+});
+
+test('A3 Enter on a note’s rename button in the list of notes renames it, instead of opening the note picked', async ({ page }) => {
+  await open(page);
+  await fresh(page);
+  await type(page, 'note A');
+  await saved(page);
+  await ed(page, (e) => e.files.newNote(undefined, false));
+  await type(page, 'note B');
+  await saved(page);
+  const here = await ed(page, (e) => e.file.id);
+  await page.keyboard.press('Control+o');
+  const dialog = page.locator('[role=dialog][aria-label="recent notes"]');
+  await expect(dialog).toBeVisible();
+  // (the other note picked, then the keys on a rename button)
+  await page.keyboard.press('ArrowDown');
+  await dialog.locator('button[aria-label=rename]').first().focus();
+  await page.keyboard.press('Enter');
+  await expect(dialog.locator('input').nth(1)).toBeVisible();
+  expect(await ed(page, (e) => e.file.id)).toBe(here);
 });
