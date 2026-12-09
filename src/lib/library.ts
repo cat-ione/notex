@@ -125,6 +125,11 @@ async function allInfos(): Promise<NoteInfo[]> {
 function heard(wrote: Map<string, NoteInfo | null>) {
   // (being read: perhaps from before it was written, so read again)
   if (!infos && filling) forgetInfos();
+  // (a save heard after a later one of the same note here: not taken)
+  for (const [id, info] of wrote) {
+    const have = infos?.get(id);
+    if (info && have && info.updated < have.updated) wrote.delete(id);
+  }
   noted(wrote);
 }
 
@@ -310,6 +315,7 @@ export async function setMadeFolders(paths: string[]) {
   const s = await store('readwrite', FOLDERS);
   await done(s.clear());
   for (const path of paths) await done(s.put({ path }));
+  await written(s);
 }
 
 export async function getMeta<T>(key: string): Promise<T | undefined> {
@@ -320,12 +326,14 @@ export async function setMeta(key: string, value: unknown) {
   const s = await store('readwrite', META);
   if (value === undefined) await done(s.delete(key));
   else await done(s.put(value, key));
+  await written(s);
 }
 
 export async function renameNote(id: string, name: string) {
   const s = await store('readwrite');
   const r = (await done(s.get(id))) as Row | undefined;
   if (r) await done(s.put({ ...r, name }));
+  await written(s);
 }
 
 /** Whether there's nothing in a note: no words (a heading's # alone isn't one), formulas, pictures or drawings. */
@@ -337,6 +345,7 @@ export async function deleteNote(id: string, now = Date.now()) {
   const s = await store('readwrite');
   const r = (await done(s.get(id))) as Row | undefined;
   if (r) await done(s.put({ ...r, deleted: now }));
+  await written(s);
 }
 
 /** The notes deleted lately, the latest first, with when; those deleted longer ago than `keep` (ms) are gone for good. */
@@ -360,11 +369,14 @@ export async function restoreNote(id: string) {
     delete r.deleted;
     await done(s.put(r));
   }
+  await written(s);
 }
 
 /** A note gone for good. */
 export async function forgetNote(id: string) {
-  await done((await store('readwrite')).delete(id));
+  const s = await store('readwrite');
+  await done(s.delete(id));
+  await written(s);
 }
 
 /**
@@ -447,7 +459,10 @@ export async function listFolders(): Promise<string[]> {
 
 /** A new folder (none made if it's there already). */
 export async function makeFolder(path: string) {
-  if (path) await done((await store('readwrite', FOLDERS)).put({ path }));
+  if (!path) return;
+  const s = await store('readwrite', FOLDERS);
+  await done(s.put({ path }));
+  await written(s);
 }
 
 /** A note put in another folder. */
@@ -455,6 +470,7 @@ export async function moveNote(id: string, folder: string) {
   const s = await store('readwrite');
   const r = (await done(s.get(id))) as Row | undefined;
   if (r) await done(s.put({ ...r, folder }));
+  await written(s);
 }
 
 /**
@@ -466,12 +482,14 @@ export async function moveFolder(from: string, to: string) {
   const moved = (p: string) => to + p.slice(from.length);
   const s = await store('readwrite');
   for (const r of (await done(s.getAll())) as Row[]) if (r.folder && within(r.folder, from)) await done(s.put({ ...r, folder: moved(r.folder) }));
+  await written(s);
   const fs = await store('readwrite', FOLDERS);
   for (const f of (await done(fs.getAllKeys())) as string[])
     if (within(f, from)) {
       await done(fs.delete(f));
       await done(fs.put({ path: moved(f) }));
     }
+  await written(fs);
   await makeFolder(to);
 }
 
@@ -485,8 +503,10 @@ export async function deleteFolder(path: string, now = Date.now()): Promise<stri
       await done(s.put({ ...r, deleted: now }));
       gone.push(r.id);
     }
+  await written(s);
   const fs = await store('readwrite', FOLDERS);
   for (const f of (await done(fs.getAllKeys())) as string[]) if (within(f, path)) await done(fs.delete(f));
+  await written(fs);
   return gone;
 }
 

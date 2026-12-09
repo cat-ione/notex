@@ -714,8 +714,9 @@ export class Vault {
       // (most of them gone at once: more likely the disk isn't here, or a sync went wrong)
       this.missing = gone.length > 2 && gone.length > live.length / 2 ? gone.map((r) => r.id) : [];
       if (!this.missing.length) {
-        // (deleted outside: kept among the recently deleted)
-        for (const r of gone) if ((await L.patchRow(r.id, (x) => (x.diskDirty ? x : goneRow(x))))?.deleted) changed.push(r.id);
+        // (deleted outside: kept among the recently deleted; not one written since to another
+        // file, or not yet to one, which the list here may not know of yet: see library.ts)
+        for (const r of gone) if ((await L.patchRow(r.id, (x) => (x.diskDirty || x.disk !== r.disk ? x : goneRow(x))))?.deleted) changed.push(r.id);
         await L.setMadeFolders(seen.dirs);
       }
       this.unread = bad;
