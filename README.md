@@ -208,10 +208,11 @@ for Windows, macOS and Linux into a draft GitHub release, ready to review and pu
 
 ### Performance tools
 
-`node tools/perf/perf.mjs` measures editing speed on large notes, and
+`node tools/perf/perf.mjs` measures editing speed on large notes,
+`node tools/perf/memory.mjs` the memory a long note takes per character, and
 `node tools/label-lab/lab.mjs` checks how annotation labels are laid out. For realistic numbers,
 run them against a production build (`pnpm build && pnpm preview`, then
-`URL=http://127.0.0.1:4173/?lab`).
+`URL=http://127.0.0.1:4173/?lab`; the memory tool uses that address unless told otherwise).
 
 ## License
 
