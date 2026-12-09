@@ -9,7 +9,7 @@ import { usesLibrary, vault } from './vault.svelte';
 import type { UpdateOffer } from './updates';
 import { forgetPdf, keepPdf, loadPdf } from './pdfstore';
 import { getRow, loadNote, titleOf } from './library';
-import { Editor } from './editor.svelte';
+import { Editor, dropBackupOf } from './editor.svelte';
 import type { Page } from './slides';
 
 /** A pane: a note's editor, or a PDF's pages (`pdf`: where they're kept, see pdfstore.ts). */
@@ -95,34 +95,76 @@ export class Workspace {
    */
   constructor() {
     // (starts that never got going, the note open last hanging or crashing the page: the third
-    // try starts with an empty note. What was open is where it's saved, and its backup stays)
+    // try starts with an empty note. The panes that were open are kept aside, their backups too,
+    // to be opened again when asked: see reopenBefore)
     const stuck = startTries(1) > 2;
+    if (stuck) keepBefore(readLayout());
+    this.before = notesIn(readBefore());
     const layout = stuck ? null : readLayout();
     if (layout) {
-      for (const p of layout.panes) {
-        if (p.kind === 'note') {
-          // (a duplicate: the note of the pane it shares it with, which comes before it)
-          const of = p.twin ? this.panes.find((q) => q.id === p.twin) : undefined;
-          const ed = new Editor(this, p.id, of?.kind === 'note' ? {} : { restore: 'pane' });
-          if (of?.kind === 'note') (ed.note = of.ed.note), ed.touch();
-          this.panes.push({ id: p.id, width: p.width, kind: 'note', ed });
-        }
-        else this.panes.push({ id: p.id, width: p.width, kind: 'pdf', name: p.name, pages: [], pdf: p.pdf });
-      }
+      this.addPanes(layout);
       const active = this.panes[layout.active] ?? this.panes[0];
       this.noteId = (this.panes.find((p) => p.id === active.id && p.kind === 'note') ?? this.panes.find((p) => p.kind === 'note'))!.id;
       this.activeId = active.id;
-      for (const p of this.panes) if (p.kind === 'pdf') void this.readPdf(p.id);
       return;
     }
     const id = paneId();
     const ed = new Editor(this, id, stuck ? {} : { restore: 'old' });
-    if (stuck) setTimeout(() => ed.flash('notex couldn’t open what was open last time, so it started with an empty note. Your saved notes are still there (ctrl+o)'), 500);
     this.panes = [{ id, width: 1, kind: 'note', ed }];
     this.activeId = this.noteId = id;
     // (kept the new way from now on: the old backup isn't written any more)
     ed.writeBackup();
     this.saveLayout();
+  }
+
+  /** The panes of a layout put in after those there are (each note from its pane's backup, each PDF read again): those put in. */
+  private addPanes(layout: Layout): Pane[] {
+    const from = this.panes.length;
+    for (const p of layout.panes) {
+      if (p.kind === 'note') {
+        // (a duplicate: the note of the pane it shares it with, which comes before it)
+        const of = p.twin ? this.panes.find((q) => q.id === p.twin) : undefined;
+        const ed = new Editor(this, p.id, of?.kind === 'note' ? {} : { restore: 'pane' });
+        if (of?.kind === 'note') (ed.note = of.ed.note), ed.touch();
+        this.panes.push({ id: p.id, width: p.width, kind: 'note', ed });
+      } else this.panes.push({ id: p.id, width: p.width, kind: 'pdf', name: p.name, pages: [], pdf: p.pdf });
+    }
+    const added = this.panes.slice(from);
+    for (const p of added) if (p.kind === 'pdf') void this.readPdf(p.id);
+    return added;
+  }
+
+  /** How many notes were open before a start that gave up (see the constructor), kept to be opened again. */
+  before = $state(0);
+
+  /** The panes open before a start that gave up, opened again: in place of the empty note it started with, if nothing's been written in it. */
+  async reopenBefore() {
+    const layout = takeBefore();
+    this.before = 0;
+    if (!layout) return;
+    const only = this.panes.length === 1 ? this.panes[0] : undefined;
+    if (only?.kind === 'note' && only.ed.files.isEmpty() && !only.ed.dirty && !only.ed.file.path) {
+      this.panes = [];
+      dropBackupOf(only.id);
+    } else for (const p of [...this.panes, ...layout.panes]) p.width = 1;
+    const added = this.addPanes(layout);
+    const first = added.find((p) => p.kind === 'note') ?? added[0];
+    if (first) this.activate(first.id);
+    this.saveLayout();
+    // (each looked up where it's saved, as at a start: see NoteFiles.readBack)
+    const eds = added.flatMap((p) => (p.kind === 'note' ? [p.ed] : []));
+    await Promise.all(eds.filter((e, k) => eds.findIndex((x) => x.note === e.note) === k).map((e) => e.files.readBack()));
+  }
+
+  /** The panes open before a start that gave up, let go of (asked first: a note saved nowhere is lost). */
+  async forgetBefore() {
+    if (!(await this.ed.files.ask(`Forget the ${this.before === 1 ? 'note' : 'notes'} open before? One that isn’t saved anywhere is lost.`, 'Forget'))) return;
+    const layout = takeBefore();
+    this.before = 0;
+    for (const p of layout?.panes ?? []) {
+      if (p.kind === 'note') dropBackupOf(p.id);
+      else if (p.pdf) void forgetPdf(p.pdf).catch(() => {});
+    }
   }
 
   /**
@@ -280,7 +322,6 @@ export class Workspace {
     from.flash('opened this note in a second pane');
   }
 
-  /** The note called `name` in a pane of its own beside this one (one made if there's none: see Links.openNoteNamed). */
   /**
    * Notes changed in the notes folder by another program: where they're open (and not being
    * edited), shown as they are now, the caret near where it was (one undo step back).
@@ -327,6 +368,7 @@ export class Workspace {
     }
   }
 
+  /** The note called `name` in a pane of its own beside this one (one made if there's none: see Links.openNoteNamed). */
   async openNoteInPane(name: string) {
     // a note open already (by its name, as a link names it): the one being written, another view
     // of it beside; one in another pane, that pane (no pane made just to be closed again)
@@ -464,10 +506,31 @@ export const NOTE_DRAG = 'application/x-notex-note';
 const LAYOUT_KEY = 'notex.panes';
 type Layout = { active: number; panes: ({ id: string; width: number; kind: 'note'; twin?: string } | { id: string; width: number; kind: 'pdf'; name: string; pdf?: string })[] };
 
-/** The panes as they were left, if they were kept (and there's a note among them). */
-function readLayout(): Layout | null {
+/** The panes open before a start that gave up (see Workspace.reopenBefore). */
+const BEFORE_KEY = 'notex.panes.before';
+/** The panes open at a start that gave up kept aside, after any kept at one before it. */
+function keepBefore(layout: Layout | null) {
+  if (!layout) return;
+  const was = readBefore()?.panes ?? [];
   try {
-    const l = JSON.parse(localStorage.getItem(LAYOUT_KEY) ?? 'null') as Layout | null;
+    localStorage.setItem(BEFORE_KEY, JSON.stringify({ active: 0, panes: [...was, ...layout.panes.filter((p) => !was.some((q) => q.id === p.id))] }));
+  } catch {}
+}
+const readBefore = () => readLayout(BEFORE_KEY);
+/** The panes kept aside, no longer kept. */
+function takeBefore(): Layout | null {
+  const l = readBefore();
+  try {
+    localStorage.removeItem(BEFORE_KEY);
+  } catch {}
+  return l;
+}
+const notesIn = (l: Layout | null) => l?.panes.filter((p) => p.kind === 'note' && !p.twin).length ?? 0;
+
+/** The panes as they were left, if they were kept (and there's a note among them). */
+function readLayout(key = LAYOUT_KEY): Layout | null {
+  try {
+    const l = JSON.parse(localStorage.getItem(key) ?? 'null') as Layout | null;
     if (!l || !Array.isArray(l.panes) || !l.panes.some((p) => p.kind === 'note')) return null;
     return l;
   } catch {

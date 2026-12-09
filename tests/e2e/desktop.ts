@@ -21,6 +21,9 @@ export class Disk {
   web = new Map<string, { type: string; bytes: number[] }>();
   /** The addresses fetch_image was asked for. */
   fetched: string[] = [];
+  /** The questions asked (yes or no, in the system's dialog), and the answer to them. */
+  asked: string[] = [];
+  answer = true;
   /** The files and folders the page may use (see grants.rs), and whether none were handed over yet. */
   grantedFiles = new Set<string>();
   grantedDirs = new Set<string>();
@@ -162,9 +165,15 @@ export class Disk {
       }
       case 'plugin:dialog|ask':
       case 'plugin:dialog|confirm':
-        return true;
-      case 'plugin:dialog|message':
-        return a.buttons?.OkCancelCustom?.[0] ?? a.okLabel ?? 'Ok';
+        this.asked.push(a.message);
+        return this.answer;
+      case 'plugin:dialog|message': {
+        // (a question, as the dialog plugin asks one: its yes and no as the buttons)
+        const both = a.buttons?.OkCancelCustom;
+        if (!both) return a.okLabel ?? 'Ok';
+        this.asked.push(a.message);
+        return this.answer ? both[0] : both[1];
+      }
       default:
         return null;
     }

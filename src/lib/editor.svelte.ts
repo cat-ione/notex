@@ -556,11 +556,7 @@ export class Editor {
 
   /** The session backup gone (the pane closed). */
   dropBackup() {
-    if (F.isDesktop()) void L.setMeta(this.backupKey, undefined).catch(() => {});
-    try {
-      localStorage.removeItem(`${this.backupKey}.doc`);
-      localStorage.removeItem(`${this.backupKey}.file`);
-    } catch {}
+    dropBackupOf(this.paneId);
   }
 
   /** A plain snapshot of the document; unchanged blocks are shared with earlier snapshots. */
@@ -1934,4 +1930,14 @@ export class Editor {
     await tick();
     this.pageLayout.layout();
   }
+}
+
+/** Pane `paneId`'s session backup gone (see Editor.writeBackup). */
+export function dropBackupOf(paneId: string) {
+  const key = `notex.pane.${paneId}`;
+  if (F.isDesktop()) void L.setMeta(key, undefined).catch(() => {});
+  try {
+    localStorage.removeItem(`${key}.doc`);
+    localStorage.removeItem(`${key}.file`);
+  } catch {}
 }

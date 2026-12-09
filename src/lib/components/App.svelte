@@ -215,6 +215,14 @@
   {#if ed.config.ui.toolbar}
     <Toolbar {ed} />
   {/if}
+  {#if ws.before}
+    <!-- (the notes open before a start that gave up: see Workspace.reopenBefore) -->
+    <div class="before" role="status">
+      <span>notex didn’t get going the last two times it started, so it opened an empty note. The {ws.before === 1 ? 'note' : `${ws.before} notes`} open before {ws.before === 1 ? 'is' : 'are'} kept.</span>
+      <button onclick={() => ws.reopenBefore()}>open {ws.before === 1 ? 'it' : 'them'} again</button>
+      <button onclick={() => ws.forgetBefore()}>forget {ws.before === 1 ? 'it' : 'them'}</button>
+    </div>
+  {/if}
   <div class="work">
     <!-- (the notes explorer at the left: the notes kept in the browser) -->
     {#if ws.showExplorer && keepsNotes()}
@@ -259,8 +267,13 @@
             {#snippet failed(error, again)}
               <div class="failed" role="alert">
                 <p>“{p.ed.shownName}” can’t be shown: {error instanceof Error ? error.message : String(error)}</p>
-                <p>It’s still saved where it was.</p>
-                <button onclick={() => (p.ed.files.startOver(), again())}>start an empty note here</button>
+                {#if p.ed.files.savedNowhere}
+                  <p>It isn’t saved anywhere yet. Save it as a file to keep it.</p>
+                  <button onclick={() => p.ed.files.saveNoteAs()}>save it as a file</button>
+                {:else}
+                  <p>It’s still saved where it was.</p>
+                {/if}
+                <button onclick={async () => (await p.ed.files.startOver()) && again()}>start an empty note here</button>
               </div>
             {/snippet}
           </svelte:boundary>
@@ -386,7 +399,23 @@
     font-size: 13px;
     line-height: 1.5;
   }
-  .failed button {
+  .before {
+    flex: none;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 12px;
+    padding: 6px 12px;
+    border-bottom: 1px solid var(--border);
+    background: var(--panel);
+    font-family: var(--mono);
+    font-size: 12px;
+  }
+  .before span {
+    flex: 1 1 20rem;
+  }
+  .failed button,
+  .before button {
     padding: 4px 10px;
     border: 1px solid var(--border);
     border-radius: 4px;

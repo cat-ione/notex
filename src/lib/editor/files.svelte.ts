@@ -401,10 +401,21 @@ export class NoteFiles {
     } catch {}
   }
 
-  /** An empty note in place of one that can't be shown (which stays as it's saved). */
-  startOver() {
+  /** The note isn't saved anywhere but in its pane's backup: the desktop app with no notes folder, and no file. */
+  get savedNowhere(): boolean {
+    return F.isDesktop() && !usesLibrary() && !this.ed.file.path;
+  }
+
+  /**
+   * An empty note in place of one that can't be shown: that one saved first where it's saved
+   * (what was typed last too), or asked about if it can't be, or isn't saved anywhere. False: it stays.
+   */
+  async startOver(): Promise<boolean> {
+    const lost = !(await this.persist()) || (this.savedNowhere && !this.isEmpty());
+    if (lost && !(await this.ask(`“${this.ed.shownName}” isn’t saved anywhere. Start an empty note in its place anyway? It will be lost.`, 'Start empty'))) return false;
     this.ed.load({ blocks: [block()], arrows: [], marks: [] }, { path: null, name: 'untitled', ...(usesLibrary() ? { id: noteId() } : {}) });
     this.ed.writeBackup();
+    return true;
   }
 
   /** Nothing written in the note: a line, empty. */
@@ -666,7 +677,7 @@ export class NoteFiles {
   }
 
   /** A question, yes (`ok`) or no. */
-  private async ask(msg: string, ok: string): Promise<boolean> {
+  async ask(msg: string, ok: string): Promise<boolean> {
     if (F.isDesktop()) {
       const { ask } = await import('@tauri-apps/plugin-dialog');
       return ask(msg, { title: 'notex', kind: 'warning', okLabel: ok, cancelLabel: 'Cancel' });

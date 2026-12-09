@@ -570,13 +570,66 @@ test('23c two starts that never got going: the third starts with an empty note, 
   await page.goto('/?lab&blank&library');
   await ready(page);
   expect(await text(page)).toBe('');
-  await expect.poll(() => ed(page, (e) => e.message)).toContain('started with an empty note');
+  await expect(page.locator('.before')).toContainText('opened an empty note');
   expect(await kept(page)).toContain('the note that hangs');
   await type(page, 'on we go');
   await saved(page);
   await page.reload();
   await ready(page);
   expect(await text(page)).toBe('on we go');
+});
+
+test('23d a note saved nowhere yet comes back when asked, after a start that gave up (desktop, no notes folder)', async ({ page }) => {
+  const disk = new Disk();
+  // (the start after this is armed is the third in a row that "didn't get going")
+  await page.addInitScript(() => {
+    if (sessionStorage.getItem('nx-stuck') !== 'arm') return;
+    sessionStorage.setItem('nx-stuck', 'done');
+    localStorage.setItem('notex.starting', '2');
+  });
+  await openDesktop(page, disk);
+  await type(page, 'my unsaved lecture notes');
+  // (its session backup written: the only copy of it there is)
+  await page.waitForTimeout(1500);
+  await page.evaluate(() => sessionStorage.setItem('nx-stuck', 'arm'));
+  await page.reload();
+  await ready(page);
+  expect(await text(page)).toBe('');
+  // (kept through the starts after it, till it's asked for)
+  await page.waitForTimeout(3500);
+  await page.reload();
+  await ready(page);
+  await page.locator('.before').getByRole('button', { name: 'open it again' }).click();
+  await expect.poll(() => text(page)).toBe('my unsaved lecture notes');
+  await expect(page.locator('.before')).toHaveCount(0);
+  await expect(page.locator('.pane')).toHaveCount(1);
+  // (and it's the pane's for good: there after the next start, with nothing more to ask)
+  await page.waitForTimeout(3500);
+  await page.reload();
+  await ready(page);
+  expect(await text(page)).toBe('my unsaved lecture notes');
+  await expect(page.locator('.before')).toHaveCount(0);
+});
+
+test('23e a note saved nowhere that fails as it is drawn: saving it is offered, and starting an empty one asks first (desktop, no notes folder)', async ({ page, errors }) => {
+  const disk = new Disk();
+  await openDesktop(page, disk);
+  await type(page, 'only here');
+  await page.evaluate(() => {
+    const d = (window as any).__nx.ed.doc;
+    d.blocks.push({ ...d.blocks[0], id: 'bad', kind: 'diagram', items: [], w: 300, h: 200, shapes: [{ id: 'z', k: 'ink', pts: null }] });
+  });
+  await expect(page.locator('.failed')).toContainText('isn’t saved anywhere');
+  await expect(page.locator('.failed').getByRole('button', { name: 'save it as a file' })).toBeVisible();
+  disk.answer = false;
+  await page.getByRole('button', { name: 'start an empty note here' }).click();
+  await expect.poll(() => disk.asked.length).toBe(1);
+  expect(disk.asked[0]).toContain('isn’t saved anywhere');
+  // (said no: it stays, and so does its backup)
+  await expect(page.locator('.failed')).toBeVisible();
+  expect(await text(page)).toContain('only here');
+  expect(await page.evaluate(() => Object.keys(localStorage).some((k) => /^notex\.pane\..*\.doc$/.test(k)))).toBe(true);
+  errors.length = 0;
 });
 
 test('24 a save the browser could not finish says so', async ({ page }) => {
