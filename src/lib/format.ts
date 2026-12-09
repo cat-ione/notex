@@ -147,13 +147,14 @@ export function decode(file: NoteFile): Doc {
         }
       else items.push({ t: 'm', id: c.id, root: c.m, display: !!c.d, ...(c.n ? { num: true as const } : {}) });
     }
-    const blk = block(items, fb.kind);
+    // a row's | are cell walls, but those typed as text (marked before they're the block's, as
+    // block() makes its own copies of them)
     if (fb.kind === 'tr') {
-      // its | are cell walls, but those typed as text
       const lit = new Set(fb.lit ?? []);
       items.forEach((it, o) => it.t === 'c' && it.ch === '|' && !lit.has(o) && (it.cell = true));
-      if (fb.head) (blk.head = true), (blk.aligns = fb.aligns ?? []);
     }
+    const blk = block(items, fb.kind);
+    if (fb.kind === 'tr' && fb.head) (blk.head = true), (blk.aligns = fb.aligns ?? []);
     if (fb.indent) blk.indent = fb.indent;
     if (fb.lang) blk.lang = fb.lang;
     if (fb.src) blk.src = fb.src;

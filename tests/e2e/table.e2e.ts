@@ -371,6 +371,44 @@ test('kept and opened again, a table is the same table (with a typed |)', async 
   expect(await view(page)).toEqual(['Above', 'H a | x | b', '  1 | 2', '  3 | 4', 'Below']);
 });
 
+test('a note opened again from the notes kept has the same table, before and after an edit', async ({ page }) => {
+  await table(page);
+  await expect.poll(() => ed(page, (e) => e.dirty)).toBe(false);
+  const id = await ed(page, (e) => e.file.id);
+  const again = async () => {
+    await ed(page, (e) => e.files.newNote(undefined, false));
+    await expect.poll(() => ed(page, (e) => e.file.id)).not.toBe(id);
+    await page.evaluate((id) => (window as any).__nx.ed.files.openKept(id), id);
+    await expect.poll(() => ed(page, (e) => e.file.id)).toBe(id);
+  };
+  await again();
+  expect(await view(page)).toEqual(['Above', 'H a | b', '  1 | 2', '  3 | 4', 'Below']);
+  await expect(page.locator('.block.tr').first().locator('.td')).toHaveCount(2);
+  await page.keyboard.press('End');
+  await type(page, '!');
+  await expect.poll(() => ed(page, (e) => e.dirty)).toBe(false);
+  await again();
+  expect(await view(page)).toEqual(['Above!', 'H a | b', '  1 | 2', '  3 | 4', 'Below']);
+});
+
+test('a table read from a note file keeps its cells', async ({ page }) => {
+  const file = JSON.stringify({
+    format: 'notex',
+    version: 3,
+    blocks: [
+      { kind: 'p', content: ['before'] },
+      { kind: 'tr', content: ['|a|b|'], head: 1, aligns: [null, null] },
+      { kind: 'tr', content: ['|c|d|'] },
+      { kind: 'p', content: ['after'] },
+    ],
+    arrows: [],
+  });
+  await page.evaluate((t) => (window as any).__nx.loadText(t, 'table'), file);
+  await until(page, () => document.querySelectorAll('.block.tr').length === 2);
+  expect(await view(page)).toEqual(['before', 'H a | b', '  c | d', 'after']);
+  await expect(page.locator('.block.tr').first().locator('.td')).toHaveCount(2);
+});
+
 test('LaTeX export makes it a tabular', async ({ page }) => {
   await table(page);
   const tex: string = await page.evaluate(() => (window as any).__nx.tex());

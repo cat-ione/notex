@@ -504,9 +504,7 @@ describe('alignment', () => {
   it('underlined, raised, lowered and coloured text as LaTeX writes them', () => {
     const items = chars('a ++u++ x^2^ H~2~O red');
     for (const it of items.slice(-3)) it.k = 'red';
-    const doc = markdownToDoc('');
-    doc.blocks = [block(items)];
-    // (derived as the editor would: the flags from the markers)
+    // (derived as the editor would: the flags from the markers, before they're a block's)
     const { flags } = parseInline(items.map((i) => (i.t === 'c' ? i.ch : '')).join(''));
     items.forEach((it, o) => {
       if (it.t !== 'c') return;
@@ -515,6 +513,8 @@ describe('alignment', () => {
       if (flags[o] & SUP) it.sup = true;
       if (flags[o] & SUB) it.sub = true;
     });
+    const doc = markdownToDoc('');
+    doc.blocks = [block(items)];
     const tex = docToLatex(doc);
     expect(tex).toContain(String.raw`a \uline{u} x\textsuperscript{2} H\textsubscript{2}O \textcolor{red!80!black}{red}`);
     expect(tex).toContain(String.raw`\usepackage[normalem]{ulem}`);

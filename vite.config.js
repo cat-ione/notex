@@ -7,6 +7,8 @@ const host = process.env.TAURI_DEV_HOST;
 // https://vite.dev/config/
 export default defineConfig(() => ({
   plugins: [sveltekit()],
+  // the unit tests run the code as it's built for the browser (see tests/unit-env.ts)
+  test: { environment: "./tests/unit-env.ts" },
 
   // Vite options tailored for Tauri development and only applied in `tauri dev` or `tauri build`
   //
