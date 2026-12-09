@@ -23,11 +23,15 @@ const FILE = process.argv.find((a) => a.startsWith('--file='))?.slice(7);
 const PROFILE = (process.argv.find((a) => a.startsWith('--profile')) ?? '').replace(/^--profile=?/, '') || (process.argv.includes('--profile') ? 'type' : null);
 const browser = await chromium.launch(process.env.CHROME ? { executablePath: process.env.CHROME } : { channel: 'chrome' });
 const page = await browser.newPage();
+// (polled: the page's security policy blocks waitForFunction, which evaluates a string)
+const until = async (f) => {
+  while (!(await page.evaluate(f).catch(() => false))) await page.waitForTimeout(50);
+};
 await page.setViewportSize({ width: 1100, height: 900 });
 const errs = [];
 page.on('pageerror', (e) => errs.push(e.message));
 await page.goto(process.env.URL ?? 'http://127.0.0.1:1420/');
-await page.waitForFunction(() => window.__nx);
+await until(() => !!window.__nx);
 const cdp = await page.context().newCDPSession(page);
 
 // instrument once: layout counter and per-key latency

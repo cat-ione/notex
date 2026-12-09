@@ -47,7 +47,7 @@ export class NoteTyping {
     this.ed.o = at === undefined ? items.length : index(at);
     this.ed.anchor = null;
     this.ed.msel = null;
-    this.ed.island = null;
+    this.ed.typing.island = null;
     this.ed.tip('note-math', 'type $ in a note to add math');
     this.ed.setMode('text');
   }
@@ -67,7 +67,7 @@ export class NoteTyping {
     this.ed.b = NOTE_B;
     this.ed.anchor = null;
     this.ed.msel = null;
-    this.ed.island = null;
+    this.ed.typing.island = null;
     const last = items[items.length - 1];
     if (plot && last?.t === 'm') {
       this.ed.o = items.length - 1;
@@ -132,7 +132,7 @@ export class NoteTyping {
     this.ed.o = Math.min(n.from.o, this.ed.doc.blocks[this.ed.b].items.length);
     this.ed.anchor = null;
     this.ed.msel = null;
-    this.ed.island = null;
+    this.ed.typing.island = null;
     this.ed.mc = { path: [], off: 0 };
     this.ed.setMode(!n.shape ? 'style' : this.ed.sketch.active ? 'sketch' : 'text');
   }
@@ -152,8 +152,8 @@ export class NoteTyping {
     const end = n.blk.items.length;
     const bare = k.replace(/^(C-)?S-/, '$1');
     switch (bare) {
-      case 'Up': case 'PageUp': case 'C-Home': return this.ed.textKey(k.replace(bare, 'Home'));
-      case 'Down': case 'PageDown': case 'C-End': return this.ed.textKey(k.replace(bare, 'End'));
+      case 'Up': case 'PageUp': case 'C-Home': return this.ed.typing.textKey(k.replace(bare, 'Home'));
+      case 'Down': case 'PageDown': case 'C-End': return this.ed.typing.textKey(k.replace(bare, 'End'));
     }
     switch (k) {
       case 'Enter': case 'S-Enter': this.commitNote(); return true;
@@ -168,7 +168,7 @@ export class NoteTyping {
       case 'C-k': case 'C-d': case 'A-Up': case 'A-Down': return true;
       case '\\': this.ed.checkpoint('type'); this.ed.blk.items.splice(this.ed.o, 0, ch('\\')); this.ed.o++; return true;
     }
-    return this.ed.textKey(k);
+    return this.ed.typing.textKey(k);
   }
 
   /**
@@ -231,14 +231,14 @@ export class NoteTyping {
     const col = ed.o - start;
     let to: number;
     if (d < 0) {
-      if (start === 0) return ed.textKey('Home');
+      if (start === 0) return ed.typing.textKey('Home');
       let a = start - 1;
       while (a > 0 && !nl(a - 1)) a--;
       to = Math.min(a + col, start - 1);
     } else {
       let end = ed.o;
       while (end < items.length && !nl(end)) end++;
-      if (end >= items.length) return ed.textKey('End');
+      if (end >= items.length) return ed.typing.textKey('End');
       let z = end + 1;
       while (z < items.length && !nl(z)) z++;
       to = Math.min(end + 1 + col, z);

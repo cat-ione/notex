@@ -14,10 +14,14 @@ const dir = new URL(`./out/${tag}`, import.meta.url).pathname.replace(/^\/([A-Za
 mkdirSync(dir, { recursive: true });
 const browser = await chromium.launch(process.env.CHROME ? { executablePath: process.env.CHROME } : { channel: 'chrome' });
 const page = await browser.newPage({ deviceScaleFactor: Number(process.env.SCALE ?? 1) });
+// (polled: the page's security policy blocks waitForFunction, which evaluates a string)
+const until = async (f) => {
+  while (!(await page.evaluate(f).catch(() => false))) await page.waitForTimeout(50);
+};
 await page.setViewportSize({ width: 1000, height: 900 });
 const errs = []; page.on('pageerror', (e) => errs.push(e.message));
 await page.goto(process.env.URL ?? 'http://127.0.0.1:1420/');
-await page.waitForFunction(() => window.__nx);
+await until(() => !!window.__nx);
 // the scenarios are measured whole, not just what is on screen
 await page.evaluate(() => (window.__nx.ed.pageLayout.cullScreens = Infinity));
 await page.evaluate(() => document.fonts.ready);
@@ -53,7 +57,7 @@ for (let s = 0; (process.env.SCALE ?? '1') === '1' && s * 6 < files.length; s++)
 // typing check: every scenario in one note, then type; layouts must settle (one per keystroke)
 await page.setViewportSize({ width: 1000, height: 900 });
 await page.goto(process.env.URL ?? 'http://127.0.0.1:1420/');
-await page.waitForFunction(() => window.__nx);
+await until(() => !!window.__nx);
 await page.evaluate((scs) => window.__nx.load(scs), scenarios);
 await page.waitForTimeout(1200);
 await page.keyboard.press('Control+End');

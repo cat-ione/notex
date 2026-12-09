@@ -235,7 +235,7 @@ export class Menus {
   runKey(k: string): boolean {
     if (this.ed.noteEd.note && (this.ed.mode === 'text' || this.ed.mode === 'math')) return this.ed.noteEd.noteKey(k);
     switch (this.ed.mode) {
-      case 'text': return this.ed.textKey(k);
+      case 'text': return this.ed.typing.textKey(k);
       case 'math': return this.ed.mathEd.mathKey(k);
       case 'pick': return this.ed.drawings.pickKey(k);
       case 'style': return this.ed.drawings.styleKey(k);

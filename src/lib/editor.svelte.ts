@@ -18,17 +18,15 @@
 import { tick, untrack } from 'svelte';
 import type { ArrowGeo } from './arrows';
 import { lineIds, sideBrace, type MarkGeo } from './marks';
-import { BOLD, CITE, CODE, FOOT, HIGHLIGHT, ITALIC, LINK, MARK, OBJ, STRIKE, SUB, SUP, UNDER, closesFence, contentsBlock, fenceOf, headingOf, headingText, pageBreakBlock, parseInline, ruleBlock, unnumberedOf } from './markdown';
+import { BOLD, CITE, CODE, FOOT, HIGHLIGHT, ITALIC, LINK, MARK, STRIKE, SUB, SUP, UNDER, closesFence, contentsBlock, fenceOf, headingOf, headingText, pageBreakBlock, parseInline, ruleBlock, unnumberedOf } from './markdown';
 import { rawInk, serialize, settingsOf, withMarkdown, type FileParts } from './format';
 import { welcomeDoc } from './welcome';
 import * as F from './files';
 import { keepsNotes, usesLibrary } from './vault.svelte';
 import * as L from './library';
-import { findTables, isWall } from './tables';
 import * as C from './config';
 import { inkRects, measure, union, type Rect, byLine, fromDOM } from './geom';
 import * as M from './math/edit';
-import { MATH_OF, TEXT_OPS, mathStart } from './math/automath';
 import { label, relabel, resolve, type KeyCtx, type Said } from './keymap';
 import type { MCursor, MSelRange } from './math/latex';
 import { Sketcher } from './sketch/sketcher.svelte';
@@ -58,11 +56,12 @@ import { Sheets } from './editor/sheets.svelte';
 import { Tips } from './editor/tips.svelte';
 import { Ring } from './editor/ring.svelte';
 import { Lists } from './editor/lists.svelte';
+import { Typing } from './editor/typing.svelte';
 import { InkList, type Placed } from './sketch/shapes';
 import { rememberRecent } from './recent';
-import { block, ch, chars, cmd, isFigure, isListKind, isRefItem, itemAt, MAX_INDENT, math, plainCopy, OWN_COUNT, sym, noteId, type Attach, type Char, type Block, type Mark, type MarkKind, type BlockKind, type Doc, type Id, type Item, type MathItem, type MRow } from './model';
+import { block, chars, cmd, isFigure, math, plainCopy, OWN_COUNT, noteId, type Attach, type Char, type Block, type Mark, type MarkKind, type BlockKind, type Doc, type Id, type Item, type MathItem, type MRow } from './model';
 import { GIVEN, headingNumbers, numberLabels, type Numbering } from './numbering';
-import { CLOSERS, EXPLORER_LEAVES, EXPLORER_STAYS, KEEP_BROWSER, MD_PAIRS, NOTE_B, PAIRS, STORAGE_KEY, ZOOM_MAX, ZOOM_MIN, cmpPos, isSpace, keyName, plainText, readZoom, textWithMath, type Hint, type Loc, type Mode, type NoteFile, type PaletteCtx, type PaletteItem, type Pos, type Reveal, type Snap, type Spacer } from './editor/shared';
+import { EXPLORER_LEAVES, EXPLORER_STAYS, KEEP_BROWSER, MD_PAIRS, NOTE_B, PAIRS, STORAGE_KEY, ZOOM_MAX, ZOOM_MIN, cmpPos, keyName, plainText, readZoom, type Hint, type Loc, type Mode, type NoteFile, type PaletteCtx, type PaletteItem, type Pos, type Reveal, type Snap, type Spacer } from './editor/shared';
 
 export * from './editor/shared';
 
@@ -180,6 +179,7 @@ export class Editor {
   tips = new Tips(this);
   ring = new Ring(this);
   lists = new Lists(this);
+  typing = new Typing(this);
   mode = $state<Mode>('text');
   /** Block index and item offset of the text caret (0..items.length). */
   b = $state(0);
@@ -453,13 +453,12 @@ export class Editor {
 
   // ── snapshots (shared between undo states, autosave and lookups) ──
 
-
   /**
    * Forget the snapshots of the blocks around the caret and the selection anchor:
    * edits only ever happen there. Called before edits (checkpoint) and after every
    * action that edited (touch).
    */
-  private markDirty() {
+  markDirty() {
     const blocks = this.doc.blocks;
     for (const b of [this.b - 1, this.b, this.b + 1, this.anchor ? this.anchor.b : -1]) {
       const blk = blocks[b];
@@ -899,7 +898,7 @@ export class Editor {
       say(`a change ${rects[0].bottom <= view.top ? 'above' : 'below'}, out of view (line ${changed[0] + 1})`);
     });
   }
-  undo = () => this.takeBackNow(false) || (this.noteEd.note ? this.noteEd.noteUndo(-1) : this.restore(this.undoStack, this.redoStack, 'undo'));
+  undo = () => this.typing.takeBackNow(false) || (this.noteEd.note ? this.noteEd.noteUndo(-1) : this.restore(this.undoStack, this.redoStack, 'undo'));
   redo = () => (this.noteEd.note ? this.noteEd.noteUndo(1) : this.restore(this.redoStack, this.undoStack, 'redo'));
 
   setMode(m: Mode) {
@@ -1119,7 +1118,6 @@ export class Editor {
 
   // ───────────────────────── selection ─────────────────────────
 
-
   isSelected(b: number, o: number): boolean {
     const r = this.selection;
     if (!r) return false;
@@ -1147,7 +1145,7 @@ export class Editor {
   }
 
   /** The selection deleted to put something in its place, as an undo step of its own (none selected: none). */
-  private replaceSelection() {
+  replaceSelection() {
     if (!this.selection) return;
     this.checkpoint();
     this.deleteSelection();
@@ -1256,7 +1254,6 @@ export class Editor {
     this.anchor = null;
   }
 
-
   // ───────────────────────── mouse ─────────────────────────
 
   // ── notes and the mouse ──
@@ -1309,7 +1306,7 @@ export class Editor {
     // (a key you set for an action, as the key the action has here: see keymap.ts)
     const k = resolve(pressed, this.keyCtx, this.globalConfig.keys.bound);
     if (k === null) return e.preventDefault();
-    this.keys++;
+    this.typing.keys++;
     // Let the browser fire copy/cut/paste events; those are handled separately.
     if (/^C-[cxv]$/.test(k)) return;
     // (and the focus goes with them, or the next arrow or enter would be the slider's; an undo
@@ -1476,530 +1473,7 @@ export class Editor {
     return true;
   }
 
-  // ── text ──
-
-  wordPos(dir: 1 | -1): Pos {
-    let { b, o } = this;
-    const items = this.noteEd.blockAt(b).items;
-    // (a table cell's wall is no part of a word)
-    const word = (it: Item | undefined) => !!it && it.t === 'c' && !isSpace(it) && !isWall(it);
-    if (dir === 1) {
-      if (o >= items.length) return b !== NOTE_B && b < this.doc.blocks.length - 1 ? { b: b + 1, o: 0 } : { b, o };
-      if (items[o].t === 'm' || isWall(items[o])) o++;
-      else while (o < items.length && word(items[o])) o++;
-      while (o < items.length && isSpace(items[o])) o++;
-    } else {
-      if (o === 0) return b > 0 ? { b: b - 1, o: this.doc.blocks[b - 1].items.length } : { b, o };
-      while (o > 0 && isSpace(items[o - 1])) o--;
-      if (o > 0 && (items[o - 1].t === 'm' || isWall(items[o - 1]))) o--;
-      else while (o > 0 && word(items[o - 1])) o--;
-    }
-    return { b, o };
-  }
-
-  /**
-   * Home / End: the start or end of the line the caret is on, as the paragraph wraps on the
-   * page; pressed again there, the start or end of the whole paragraph.
-   */
-  private lineEdge(dir: 1 | -1): number {
-    const items = this.blk.items, n = items.length, o = Math.min(this.o, n);
-    const whole = dir === 1 ? n : 0;
-    if (!n) return 0;
-    // (the line: the character after the caret's, or at the paragraph's end the one before)
-    const here = this.stopRect(this.b, o < n ? o : o - 1);
-    if (!here) return whole;
-    const mid = (r: DOMRect) => r.top + r.height / 2;
-    // (one on the same line: either's middle within the other's height, so a tall formula counts;
-    // a hidden one, as markdown's ** away from the caret, goes with the line it's in)
-    const on = (k: number) => {
-      const r = this.stopRect(this.b, k);
-      return !r || (mid(r) > here.top && mid(r) < here.bottom) || (mid(here) > r.top && mid(here) < r.bottom);
-    };
-    let k = o;
-    if (dir === -1) {
-      while (k > 0 && on(k - 1)) k--;
-    } else {
-      while (k < n && on(k)) k++;
-      // (wrapped after a space: the caret before it, as after it would be the next line's start)
-      if (k < n && k > o && isSpace(items[k - 1])) k--;
-    }
-    return k === o ? whole : k;
-  }
-
-  /** Position one visual line up/down, keeping a goal column. */
-  private verticalPos(dir: 1 | -1): Pos {
-    const nb = this.doc.blocks.length;
-    const edge = dir === 1 ? { b: nb - 1, o: this.doc.blocks[nb - 1].items.length } : { b: 0, o: 0 };
-    const cur = this.stopRect(this.b, Math.min(this.o, this.blk.items.length));
-    if (!cur) return edge;
-    if (this.goalX === null) this.goalX = cur.left;
-    const gx = this.goalX;
-    let line: { top: number; bottom: number } | null = null;
-    let best: { b: number; o: number; d: number } | null = null;
-    outer: for (let b = this.b; b >= 0 && b < nb; b += dir) {
-      const n = this.doc.blocks[b].items.length + 1;
-      const order = dir === 1 ? [...Array(n).keys()] : [...Array(n).keys()].reverse();
-      for (const o of order) {
-        if (b === this.b && (dir === 1 ? o <= this.o : o >= this.o)) continue;
-        const r = this.stopRect(b, o);
-        if (!r) continue;
-        const mid = r.top + r.height / 2;
-        if (!line) {
-          if (dir === 1 ? mid > cur.bottom - 2 : mid < cur.top + 2) line = { top: r.top, bottom: r.bottom };
-          else continue;
-        }
-        if (mid < line.top - 1 || mid > line.bottom + 1) {
-          if (dir === 1 ? r.top > line.bottom : r.bottom < line.top) break outer;
-          continue;
-        }
-        const d = Math.abs(r.left - gx);
-        if (!best || d < best.d) best = { b, o, d };
-      }
-    }
-    if (!best) return edge;
-    // from a table's cell to the row above or below: the same column (the nearest place in
-    // that row could be the next cell's start, its text shorter than the padding between)
-    const from = this.tables.tableRow(this.b), to = this.tables.tableRow(best.b);
-    if (from && to && from.table === to.table && best.b !== this.b) {
-      const spans = this.tables.cellSpans(best.b)!;
-      const [s, e] = spans[Math.min(Math.max(0, this.tables.cellAt(this.b, this.o)), spans.length - 1)];
-      if (e === s) return { b: best.b, o: s };
-      // each place in the cell, by its own characters (the place at its end: after its last
-      // character, not the wall there); a cell over several lines: its line nearest where
-      // the caret came from
-      const stops: { o: number; r: { left: number; top: number; bottom: number } }[] = [];
-      for (let o = s; o <= e; o++) {
-        const r = this.stopRect(best.b, o < e ? o : e - 1);
-        if (r) stops.push({ o, r: { left: o < e ? r.left : r.right, top: r.top, bottom: r.bottom } });
-      }
-      const edgeY = dir === 1 ? Math.min(...stops.map((x) => x.r.top)) : Math.max(...stops.map((x) => x.r.bottom));
-      const onLine = stops.filter((x) => (dir === 1 ? x.r.top < edgeY + 2 : x.r.bottom > edgeY - 2));
-      let pick: { o: number; d: number } | null = null;
-      for (const { o, r } of onLine) {
-        const d = Math.abs(r.left - gx);
-        if (!pick || d < pick.d) pick = { o, d };
-      }
-      if (pick) return { b: best.b, o: pick.o };
-    }
-    return { b: best.b, o: best.o };
-  }
-
-  textKey(k: string): boolean {
-    const blk = this.blk;
-    const shift = k.startsWith('S-') || k.startsWith('C-S-');
-    const bare = k.replace(/^(C-)?S-/, '$1');
-    if (bare !== 'Up' && bare !== 'Down' && bare !== 'PageUp' && bare !== 'PageDown') this.goalX = null;
-
-    switch (bare) {
-      case 'Left': {
-        const sel = this.selection;
-        if (sel && !shift) return this.moveTo(sel.s, false), true;
-        if (!shift && this.o > 0 && blk.items[this.o - 1].t === 'm' && !isRefItem(blk.items[this.o - 1])) {
-          this.o--;
-          this.enterMath(true);
-          return true;
-        }
-        const p = this.o > 0 ? { b: this.b, o: this.o - 1 } : this.b > 0 ? { b: this.b - 1, o: this.doc.blocks[this.b - 1].items.length } : null;
-        if (p) this.moveTo(p, shift);
-        return true;
-      }
-      case 'Right': {
-        const sel = this.selection;
-        if (sel && !shift) return this.moveTo(sel.e, false), true;
-        if (!shift && blk.items[this.o]?.t === 'm' && !isRefItem(blk.items[this.o])) {
-          this.enterMath(false);
-          return true;
-        }
-        const p = this.o < blk.items.length ? { b: this.b, o: this.o + 1 } : this.b !== NOTE_B && this.b < this.doc.blocks.length - 1 ? { b: this.b + 1, o: 0 } : null;
-        if (p) this.moveTo(p, shift);
-        return true;
-      }
-      case 'C-Left': this.moveTo(this.wordPos(-1), shift); return true;
-      case 'C-Right': this.moveTo(this.wordPos(1), shift); return true;
-      case 'Up': this.moveTo(this.verticalPos(-1), shift); return true;
-      case 'Down': this.moveTo(this.verticalPos(1), shift); return true;
-      case 'PageUp': case 'PageDown': {
-        const start = { b: this.b, o: this.o };
-        for (let i = 0; i < 12; i++) {
-          const p = this.verticalPos(bare === 'PageUp' ? -1 : 1);
-          this.b = p.b;
-          this.o = p.o;
-        }
-        const end = { b: this.b, o: this.o };
-        this.b = start.b;
-        this.o = start.o;
-        this.moveTo(end, shift);
-        return true;
-      }
-      case 'Home': this.moveTo({ b: this.b, o: this.lineEdge(-1) }, shift); return true;
-      case 'End': this.moveTo({ b: this.b, o: this.lineEdge(1) }, shift); return true;
-      case 'C-Home': this.moveTo({ b: 0, o: 0 }, shift); return true;
-      case 'C-End': {
-        const l = this.doc.blocks.length - 1;
-        this.moveTo({ b: l, o: this.doc.blocks[l].items.length }, shift);
-        return true;
-      }
-    }
-
-    switch (k) {
-      case 'Escape': this.anchor = null; return true;
-      case 'A-Up': case 'A-Down': this.moveBlocks(k === 'A-Up' ? -1 : 1); return true;
-      case 'A-Left': case 'A-Right':
-        if (blk.kind === 'img') this.clipboard.setImageWidth(this.b, (blk.w ?? 400) * (k === 'A-Right' ? 1.1 : 1 / 1.1), true);
-        return true;
-      case 'C-a': this.selectAll(); return true;
-      case 'C-z': this.undo(); return true;
-      case 'C-y': case 'C-S-z': this.redo(); return true;
-      case 'C-k': this.commands.openPalette('text'); return true;
-      case 'C-m': this.replaceSelection(); this.insertMath(false); return true;
-      case 'C-b': this.formatting.toggleStyle('b'); return true;
-      case 'C-i': this.formatting.toggleStyle('i'); return true;
-      case 'C-e': if (!this.noteEd.note) this.formatting.toggleStyle('c'); return true;
-      case 'C-S-x': this.formatting.toggleStyle('s'); return true;
-      case 'C-u': this.formatting.toggleStyle('u'); return true;
-      case 'C-Enter': this.lists.tickLines(); return true;
-      case 'C-.': this.sections.toggleFold(); return true;
-      case 'A-Enter': this.links.openAtCaret(); return true;
-      case 'C-S-h': this.formatting.toggleStyle('h'); return true;
-      case 'Enter': case 'S-Enter': {
-        this.checkpoint();
-        this.deleteSelection();
-        const b = this.blk;
-        if (b.kind === 'code' || b.kind === 'fence') return this.codeEnter(), true;
-        if (this.tables.tableEnter() || this.tables.typedTable()) return true;
-        const list = isListKind(b.kind);
-        // Shift+Enter stays where it is: in a list, a line going on in the same item; in a box,
-        // the next line, after an empty one too
-        const stay = k === 'S-Enter';
-        const head = this.doc.blocks[itemAt(this.doc.blocks, this.b)];
-        // Enter on an empty line of an item: the next item
-        if (list && !stay && head !== b && !b.items.length) {
-          this.lists.likeItem(b, head);
-          return true;
-        }
-        // Enter on an empty item: out a level, then out of the list
-        if (list && !stay && !b.items.length) {
-          if (b.indent) this.lists.nestItem(this.b, -1, false);
-          else this.lists.leaveList(this.b);
-          return true;
-        }
-        // an empty line in a box: out of the box (what's after it in the box, a box of its own)
-        if (b.box && !stay && !b.items.length) {
-          delete b.box;
-          this.lists.splitBoxAfter(this.b);
-          return true;
-        }
-        // at the end of a folded heading: it unfolds, the new line the first of its section
-        if (b.fold && this.o === b.items.length) delete b.fold;
-        const at = this.b + 1;
-        const rest = b.items.splice(this.o);
-        const nb = block(rest);
-        if (list) this.lists.likeItem(nb, head);
-        if (list && stay) (nb.more = true), delete nb.check;
-        // (a box to tick goes on, unticked; ticked, it goes with its text)
-        else if (list && head === b && b.check !== undefined) {
-          const moved = !b.items.length && rest.length > 0;
-          nb.check = moved ? b.check : false;
-          if (moved) b.check = false;
-        }
-        if (b.box) nb.box = { ...b.box };
-        this.spliceBlocks(at, 0, nb);
-        this.b = at;
-        this.o = 0;
-        return true;
-      }
-      case 'Backspace': case 'C-Backspace': {
-        if (this.selection) {
-          this.checkpoint();
-          this.deleteSelection();
-          return true;
-        }
-        if (k === 'Backspace' && this.config.typing.takeBack && this.takeBackNow()) return true;
-        if (this.o === 0 && this.imageEdge(-1)) return true;
-        if (k === 'C-Backspace' && this.o > 0) {
-          const p = this.wordPos(-1);
-          this.checkpoint();
-          blk.items.splice(p.o, this.o - p.o);
-          this.o = p.o;
-          return true;
-        }
-        if (this.o > 0) {
-          const prev = blk.items[this.o - 1];
-          if (prev.t === 'm' && !isRefItem(prev)) {
-            this.o--;
-            this.enterMath(true);
-            return true;
-          }
-          this.checkpoint('type');
-          // between an empty pair, both go
-          const both = k === 'Backspace' && this.pairAround();
-          blk.items.splice(this.o - 1, both ? 2 : 1);
-          this.o--;
-        } else if (itemAt(this.doc.blocks, this.b) !== this.b) {
-          // a line going on in a list item: back onto the line above
-          this.checkpoint();
-          this.lists.joinAbove();
-        } else if (blk.kind === 'li' && blk.check !== undefined) {
-          // at the start of an item with a box to tick: the box goes first
-          this.checkpoint();
-          delete blk.check;
-        } else if (isListKind(blk.kind) && blk.indent) {
-          // at the start of a nested item: out a level first
-          this.checkpoint();
-          this.lists.nestItem(this.b, -1);
-        } else if (isListKind(blk.kind)) {
-          // (headings and code are their text: their line joins the one before, as any)
-          this.checkpoint();
-          this.lists.leaveList(this.b);
-        } else if (blk.box && this.boxStarts(this.b)) {
-          // a box's first line: out of the box
-          this.checkpoint();
-          delete blk.box;
-        } else if (this.b > 0) {
-          this.checkpoint();
-          this.lists.joinAbove();
-        }
-        return true;
-      }
-      case 'Delete': case 'C-Delete':
-        if (this.selection) {
-          this.checkpoint();
-          this.deleteSelection();
-          return true;
-        }
-        if (this.o < blk.items.length) {
-          this.checkpoint('type');
-          const end = k === 'C-Delete' ? this.wordPos(1).o : this.o + 1;
-          blk.items.splice(this.o, Math.max(1, end - this.o));
-        } else if (this.imageEdge(1)) {
-          // (an image's line isn't joined to the next)
-        } else if (this.b < this.doc.blocks.length - 1) {
-          this.checkpoint();
-          if (blk.fold) delete blk.fold;
-          blk.items.push(...this.doc.blocks[this.b + 1].items);
-          this.spliceBlocks(this.b + 1, 1);
-        }
-        return true;
-      // nest / un-nest a list item (anywhere in it); in code, indent
-      case 'Tab': case 'S-Tab':
-        if (this.tables.tableTab(k === 'Tab' ? 1 : -1)) return true;
-        if (blk.kind === 'code') this.codeIndent(k === 'Tab' ? 1 : -1);
-        // (a paragraph, or the paragraphs selected: indented as a whole)
-        else if (blk.kind === 'p') this.formatting.indent(k === 'Tab' ? 1 : -1);
-        else if (isListKind(blk.kind)) {
-          const d = Math.max(0, Math.min(MAX_INDENT, (blk.indent ?? 0) + (k === 'Tab' ? 1 : -1)));
-          if (d !== (blk.indent ?? 0)) {
-            this.checkpoint();
-            this.lists.nestItem(itemAt(this.doc.blocks, this.b), k === 'Tab' ? 1 : -1);
-          }
-        }
-        return true;
-      // (in code, `$` and `\` are themselves)
-      case '$':
-        if (this.literal) break;
-        this.replaceSelection();
-        {
-          const back = this.lineNow('$');
-          this.insertMath(false);
-          this.substituted(back);
-        }
-        return true;
-      case '\\':
-        if (this.literal) break;
-        this.commands.openPalette('text');
-        return true;
-    }
-    // [@: the sources to cite, listed (when there are any)
-    if (k === '@' && this.charAt(this.o - 1) === '[' && !this.selection && !this.literal && this.config.suggestSources && this.b !== NOTE_B && this.cites.listed().length) {
-      this.checkpoint('type');
-      this.blk.items.splice(this.o, 0, ch(k));
-      this.o++;
-      this.commands.openPalette('cite');
-      return true;
-    }
-    // [[: the notes to link to, listed
-    if (k === '[' && this.charAt(this.o - 1) === '[' && !this.selection && !this.literal && this.config.suggestNotes && this.config.allow.links && this.b !== NOTE_B) {
-      if (!this.pairKey(k)) {
-        this.checkpoint('type');
-        this.blk.items.splice(this.o, 0, ch(k));
-        this.o++;
-      }
-      this.commands.openNotes(false);
-      return true;
-    }
-    if (this.islandLeft && k.length === 1 && TEXT_OPS.test(k) && !this.selection && !this.literal && this.rejoinIsland(k)) return true;
-    if (k.length === 1 && this.pairKey(k)) return true;
-    if ((k === '^' || k === '_') && !this.selection && this.config.typing.autoMath && !this.literal && this.autoMath(k)) return true;
-    if (k.length === 1) {
-      const literal = this.literal;
-      this.checkpoint('type');
-      this.deleteSelection();
-      // (typed on from coloured text: in its colour, as a word processor does)
-      const c = ch(k), prev = this.blk.items[this.o - 1];
-      if (prev?.t === 'c' && prev.k && !literal) c.k = prev.k;
-      this.blk.items.splice(this.o, 0, c);
-      this.o++;
-      if (this.b !== NOTE_B) this.growAnchors(this.blk.items, this.o - 1);
-      // a word typed is an undo step (not the whole run of typing since the last pause)
-      if (k === ' ') this.lastKind = '';
-      if (literal) return true; // code is typed as it is
-      // (![caption](address) closed: an image)
-      if (k === ')' && this.images.markdownAt(this.b, this.o)) return true;
-      const back = this.lineNow();
-      let made = k === ' ' && (this.lists.markdownShortcut() || this.lists.boxShortcut());
-      made = this.textSnippet() || made;
-      if (made) this.substituted(back);
-      return true;
-    }
-    return false;
-  }
-
-  /**
-   * Backspace at a line's start (d = -1) / Delete at its end (1), where an image is
-   * involved: an image with no caption goes (Backspace in its caption); an empty line
-   * next to an image goes; otherwise the caret steps over rather than joining the lines.
-   * True when it was handled.
-   */
-  private imageEdge(d: -1 | 1): boolean {
-    const blocks = this.doc.blocks;
-    const blk = this.blk, other = blocks[this.b + d];
-    if (this.b === NOTE_B) return false;
-    if (isFigure(blk.kind)) {
-      if (d < 0 && !blk.items.length) {
-        this.checkpoint();
-        blocks.splice(this.b, 1);
-        if (!blocks.length) blocks.push(block());
-        if (this.b > 0) this.b--, (this.o = blocks[this.b].items.length);
-        else this.o = 0;
-        return true;
-      }
-      if (d > 0 || this.b === 0) return true;
-      this.b--;
-      this.o = blocks[this.b].items.length;
-      return true;
-    }
-    if (!other || !isFigure(other.kind) || blk.kind !== 'p') return false;
-    if (!blk.items.length) {
-      this.checkpoint();
-      blocks.splice(this.b, 1);
-      if (d < 0) this.b--, (this.o = blocks[this.b].items.length);
-      else this.o = 0;
-      return true;
-    }
-    this.b += d;
-    this.o = d < 0 ? blocks[this.b].items.length : 0;
-    return true;
-  }
-
-  /** The character at o in the caret's paragraph ('' past either end, OBJ for math). */
-  charAt(o: number): string {
-    const it = this.blk.items[o];
-    return !it ? '' : it.t === 'c' ? it.ch : OBJ;
-  }
-
-  /** The caret is between an empty pair it would have typed: `(|)`, `"|"`, `` `|` ``. */
-  private pairAround(): boolean {
-    const t = this.config.typing, a = this.charAt(this.o - 1), z = this.charAt(this.o);
-    return (t.pairBrackets && !!a && PAIRS[a] === z) || (t.pairMarkdown && a === '`' && z === '`');
-  }
-
-  /**
-   * Brackets, quotes and markdown typed in pairs (config typing.pairBrackets /
-   * pairMarkdown), as in Obsidian: an opening one types its closing one too when nothing
-   * follows the caret but space or punctuation; a closing one steps over the same one
-   * after the caret; typed over a selection within one paragraph, the pair goes around
-   * it (still selected). True when handled.
-   */
-  private pairKey(k: string): boolean {
-    const t = this.config.typing;
-    const close = t.pairBrackets ? PAIRS[k] : undefined;
-    const md = t.pairMarkdown && MD_PAIRS.includes(k);
-    if (!close && !md && !(t.pairBrackets && CLOSERS.includes(k))) return false;
-    const sel = this.selection;
-    if (sel) {
-      if ((!close && !md) || sel.s.b !== sel.e.b) return false;
-      const items = this.noteEd.blockAt(sel.s.b).items, back = this.anchor && cmpPos(this.anchor, { b: this.b, o: this.o }) > 0;
-      this.checkpoint();
-      items.splice(sel.e.o, 0, ch(close ?? k));
-      items.splice(sel.s.o, 0, ch(k));
-      this.anchor = { b: sel.s.b, o: back ? sel.e.o + 1 : sel.s.o + 1 };
-      this.o = back ? sel.s.o + 1 : sel.e.o + 1;
-      return true;
-    }
-    const prev = this.charAt(this.o - 1), next = this.charAt(this.o);
-    const steps = (t.pairBrackets && CLOSERS.includes(k)) || (t.pairMarkdown && k === '`');
-    if (steps && next === k) {
-      this.moveTo({ b: this.b, o: this.o + 1 }, false);
-      // (stepping over the ) that closes ![caption](address): an image)
-      if (k === ')') this.images.markdownAt(this.b, this.o);
-      return true;
-    }
-    // pairs only before space, the line's end, a closing bracket or punctuation; a quote
-    // or backtick not straight after a word (or another of itself: ``` is typed as it is)
-    const free = next === '' || /[\s)\]}.,;:!?]/.test(next);
-    const quote = k === '"' || k === '`';
-    const pair = close ?? (k === '`' ? '`' : undefined);
-    if (!pair || !free || (quote && (prev === k || /[\p{L}\p{N}]/u.test(prev)))) return false;
-    this.checkpoint('type');
-    this.blk.items.splice(this.o, 0, ch(k), ch(pair));
-    this.o++;
-    if (this.b !== NOTE_B) this.growAnchors(this.blk.items, this.o - 1);
-    return true;
-  }
-
-  /** Typing in code (a code block, or between `backticks`): keys are the characters themselves. */
-  private get literal(): boolean {
-    const blk = this.blk;
-    if (blk.kind === 'code' || blk.kind === 'fence') return true;
-    const o = this.o;
-    return parseInline(plainText(blk.items)).spans.some((s) => blk.items[s.start]?.t === 'c' && (blk.items[s.start] as Char).ch === '`' && s.start + s.open <= o && o <= s.end - s.close);
-  }
-
-  /**
-   * Enter in a code block: a new line, indented as this one. After an opening fence
-   * nothing closes yet, the closing one comes too (the caret between).
-   */
-  private codeEnter() {
-    const b = this.blk, at = this.b;
-    let lead = 0;
-    if (b.kind === 'code') while (lead < this.o && b.items[lead].t === 'c' && (b.items[lead] as Char).ch === ' ') lead++;
-    const rest = b.items.splice(this.o);
-    const blocks = this.doc.blocks;
-    blocks.splice(at + 1, 0, block([...chars(' '.repeat(lead)), ...rest]));
-    if (b.kind === 'fence' && b.lang !== undefined) {
-      let j = at + 2;
-      while (blocks[j]?.kind === 'code') j++;
-      const closed = blocks[j]?.kind === 'fence' && blocks[j].lang === undefined;
-      if (!closed && this.config.typing.pairMarkdown) blocks.splice(at + 2, 0, block(chars('```')));
-    }
-    this.b++;
-    this.o = lead;
-  }
-
-  /** Tab / Shift+Tab in a code block: two spaces in at the caret, or every selected line in / out. */
-  private codeIndent(d: 1 | -1) {
-    const sel = this.selection;
-    if (d > 0 && !sel) {
-      this.checkpoint('type');
-      this.blk.items.splice(this.o, 0, ...chars('  '));
-      this.o += 2;
-      return;
-    }
-    this.checkpoint();
-    const [first, last] = this.lineRange;
-    for (let b = first; b <= last; b++) {
-      const blk = this.doc.blocks[b];
-      if (blk.kind !== 'code') continue;
-      let n = 0;
-      if (d > 0) blk.items.unshift(...chars('  ')), (n = 2);
-      else {
-        while (n < 2 && blk.items[0]?.t === 'c' && (blk.items[0] as Char).ch === ' ') blk.items.shift(), n++;
-        n = -n;
-      }
-      if (this.b === b) this.o = Math.max(0, this.o + n);
-      if (this.anchor?.b === b) this.anchor = { b, o: Math.max(0, this.anchor.o + n) };
-    }
-  }
+  // ── text: what's read from it after an edit (see editor/typing.svelte.ts for the keys) ──
 
   /**
    * What the text means, as markdown: code blocks (the lines between ``` fences), headings
@@ -2099,89 +1573,6 @@ export class Editor {
     this.blockJSON.delete(blk);
   }
 
-  /** A formula made by auto-math: space (, ; :) at its end goes straight back to text. */
-  island: Id | null = null;
-  /** The formula auto-math made that a space just left, and at which key: an operator next goes back into it. */
-  private islandLeft: { id: Id; key: number } | null = null;
-
-  /** Leaving the auto-math formula by a space: an operator typed next carries it on (x^2 + 1). */
-  leftIsland(id: Id) {
-    this.islandLeft = { id, key: this.keys };
-  }
-
-  /**
-   * Auto-math: `^` / `_` typed right after a word in text (`x^2`, `a_n`, having forgotten
-   * the `$`) turns the word into a formula and carries on in it, with the math before it
-   * (`f(x) = x^2`, not `f(x) = ` left in the text font); after a bracket, the bracket's
-   * group (`(x+1)^2`). One undo step.
-   */
-  private autoMath(k: '^' | '_'): boolean {
-    const items = this.blk.items;
-    // (anything not a character, or not one UTF-16 unit, as a stand-in that's never math)
-    const text = items.map((i) => (i.t === 'c' && i.ch.length === 1 ? i.ch : '￼')).join('');
-    let s = this.o;
-    while (s > 0 && /[A-Za-z0-9]/.test(text[s - 1])) s--;
-    if (s === this.o) {
-      if (text[s - 1] !== ')') return false;
-      s = mathStart(text, s, M.isSubstitution, true);
-      if (s === this.o) return false;
-    } else {
-      // a word of its own (not the tail of something like `e.g` or a URL)...
-      const before = items[s - 1];
-      if (before && !(before.t === 'c' && /[\s([{"'“‘]/.test(before.ch))) return false;
-      // ...that looks like math: x, ab, 10, x1, pi, theta (not snake_case or a file_name)
-      const w = text.slice(s, this.o);
-      if (!(w.length <= 2 || /^\d+$/.test(w) || /^[A-Za-z]\d+$/.test(w) || /^[A-Za-z]+$/.test(w) && M.isSubstitution(w))) return false;
-      s = mathStart(text, s, M.isSubstitution);
-    }
-    this.checkpoint();
-    const back = this.lineNow(k);
-    const m = math([], false);
-    const cur: MCursor = { path: [], off: 0 };
-    for (const c of text.slice(s, this.o)) this.typeAsMath(m.root, cur, c);
-    M.typeChar(m.root, cur, k);
-    items.splice(s, this.o - s, m);
-    this.o = s;
-    this.anchor = null;
-    this.mc = cur;
-    this.setMode('math');
-    this.island = m.id;
-    this.substituted(back);
-    return true;
-  }
-
-  /** A character of text typed into a formula: a space as one, → ≤ ≠ as their symbols. */
-  private typeAsMath(root: MRow, cur: MCursor, c: string) {
-    if (c === ' ') M.space(root, cur);
-    else if (MATH_OF[c]) M.insertNode(root, cur, sym(MATH_OF[c]));
-    else M.typeChar(root, cur, c);
-  }
-
-  /**
-   * An operator typed after the formula auto-math made and the space that left it: back into
-   * the formula, so `x^2 + 1` is all math. Backspace right after leaves it in the text.
-   */
-  private rejoinIsland(k: string): boolean {
-    const left = this.islandLeft;
-    this.islandLeft = null;
-    const items = this.blk.items, f = items[this.o - 2], sp = items[this.o - 1];
-    if (!left || this.keys - left.key > 1 || f?.t !== 'm' || f.id !== left.id || sp?.t !== 'c' || sp.ch !== ' ') return false;
-    this.checkpoint();
-    const back = this.lineNow(k);
-    // (a copy carries on, the same formula to what's drawn on it: Backspace puts back the one before)
-    const g = structuredClone($state.snapshot(f)) as MathItem;
-    const cur: MCursor = { path: [], off: g.root.length };
-    this.typeAsMath(g.root, cur, k);
-    items.splice(this.o - 2, 2, g);
-    this.o -= 2;
-    this.anchor = null;
-    this.mc = cur;
-    this.setMode('math');
-    this.island = g.id;
-    this.substituted(back);
-    return true;
-  }
-
   /**
    * What shows of the markdown at the caret, as in Obsidian: the markers of the spans the
    * caret is in or at an edge of, a heading's #s while it's on the heading, and a code
@@ -2228,161 +1619,6 @@ export class Editor {
     }
     if (!shown.size && !code) return null;
     return { b: this.b, shown, hang, code };
-  }
-
-  /**
-   * A letter typed onto a word a drawing is on (before it, after it, or inside it, with no
-   * space between) joins it: the shape or arrow end covers the longer word, not the old
-   * edges. A space starts a new word, which drawings leave alone.
-   */
-  private growAnchors(items: Item[], o: number) {
-    const c = items[o];
-    if (c.t !== 'c' || isSpace(c)) return;
-    const word = (it?: Item) => it?.t === 'c' && !isSpace(it);
-    const prev = word(items[o - 1]) ? items[o - 1].id : null, next = word(items[o + 1]) ? items[o + 1].id : null;
-    if (!prev && !next) return;
-    const grow = (ids: Id[]): Id[] | null => {
-      const pi = prev ? ids.indexOf(prev) : -1;
-      if (pi >= 0) return [...ids.slice(0, pi + 1), c.id, ...ids.slice(pi + 1)];
-      const ni = next ? ids.indexOf(next) : -1;
-      return ni >= 0 ? [...ids.slice(0, ni), c.id, ...ids.slice(ni)] : null;
-    };
-    for (const m of this.doc.marks) {
-      const r = grow(m.at);
-      if (r) m.at = r;
-    }
-    for (const a of this.doc.arrows) {
-      const f = grow(a.from), t = grow(a.to);
-      if (f) a.from = f;
-      if (t) a.to = t;
-    }
-  }
-
-  /**
-   * Alt+↑ / Alt+↓: move the paragraph (or the ones the selection touches) up / down past
-   * its neighbour, the caret and selection with it; drawings on it come along (they're
-   * on its words, not on places).
-   */
-  private moveBlocks(d: -1 | 1) {
-    const s = this.selection;
-    let first = s ? s.s.b : this.b, last = s ? s.e.b : this.b;
-    const blocks = this.doc.blocks;
-    const rows = findTables(blocks);
-    // a table's extent [head, last row]
-    const extent = (t: number) => {
-      let e = t;
-      while (rows.get(e + 1)?.table === t) e++;
-      return [t, e] as const;
-    };
-    const inRange = [...Array(last - first + 1)].map((_, i) => rows.get(first + i)).filter((r) => !!r);
-    if (inRange.length) {
-      const t = inRange[0]!.table;
-      // body rows: within the body
-      if (inRange.length === last - first + 1 && inRange.every((r) => r!.role === 'body' && r!.table === t)) {
-        const to = rows.get(d < 0 ? first - 1 : last + 1);
-        if (to?.role !== 'body' || to.table !== t) return;
-      } else {
-        // the header or separator: the whole table (and what else is selected) moves
-        for (const r of inRange) {
-          const [a, z] = extent(r!.table);
-          first = Math.min(first, a);
-          last = Math.max(last, z);
-        }
-      }
-    }
-    // a list item moves with the lines going on in it
-    const itemRun = (b: number) => {
-      let a = b, z = b;
-      while (itemAt(blocks, a) !== a) a--;
-      while (itemAt(blocks, z + 1) !== z + 1) z++;
-      return [a, z] as const;
-    };
-    first = Math.min(first, itemRun(first)[0]);
-    last = Math.max(last, itemRun(last)[1]);
-    if (d < 0 ? first === 0 : last === blocks.length - 1) return;
-    // past the next line (a list item: all its lines), or past a whole table
-    const [from, to] = itemRun(d < 0 ? first - 1 : last + 1);
-    let span = to - from + 1;
-    const next = rows.get(d < 0 ? first - 1 : last + 1);
-    if (next && !(inRange.length && inRange.every((r) => r!.role === 'body'))) {
-      const [a, z] = extent(next.table);
-      span = z - a + 1;
-    }
-    this.checkpoint();
-    const moved = blocks.splice(first, last - first + 1);
-    blocks.splice(first + d * span, 0, ...moved);
-    this.b += d * span;
-    if (this.anchor) this.anchor = { b: this.anchor.b + d * span, o: this.anchor.o };
-  }
-
-  // ── taking back a substitution ──
-
-  /**
-   * A substitution just made (`xx` → ×, `a/` → a fraction, `->` → →, `- ` → a list item, `x^`
-   * in a sentence → a formula…): Backspace or Ctrl+Z puts back just what was typed, until
-   * something else is typed or the caret moves. `put` does that; `at` is where the caret was
-   * left, `edits` how many edits there had been.
-   */
-  private takeBack: { put: () => void; at: string; edits: number; key: number } | null = null;
-  /** Keys pressed so far: a take-back is for the key right after the substitution. */
-  private keys = 0;
-  private caretKey(): string {
-    return this.mode === 'math' ? `m${this.b}:${this.o}:${JSON.stringify($state.snapshot(this.mc.path))}:${this.mc.off}` : `${this.mode}${this.b}:${this.o}`;
-  }
-  /** A substitution was just made; `put` puts back what was typed. */
-  substituted(put: () => void) {
-    this.takeBack = { put, at: this.caretKey(), edits: this.edits, key: this.keys };
-  }
-  /**
-   * The substitution just made, taken back; false if there is none. (Backspace makes it an
-   * undo step, so Ctrl+Z brings the substitution back; Ctrl+Z itself is that step.)
-   */
-  takeBackNow(step = true): boolean {
-    const t = this.takeBack;
-    this.takeBack = null;
-    if (!t || t.edits !== this.edits || this.keys - t.key > 1 || t.at !== this.caretKey()) return false;
-    if (step) this.checkpoint();
-    else this.changed(), this.markDirty();
-    t.put();
-    this.touch();
-    return true;
-  }
-  /** What puts the caret's line back as it is now, the caret in it as text, `typed` typed at the caret. */
-  lineNow(typed = ''): () => void {
-    const blk = this.blk, b = this.b, o = this.o;
-    const was = { items: blk.items.slice(), kind: blk.kind, check: blk.check, box: blk.box, indent: blk.indent, marker: blk.marker, more: blk.more };
-    return () => {
-      blk.items.splice(0, blk.items.length, ...was.items);
-      blk.kind = was.kind;
-      for (const k of ['check', 'box', 'indent', 'marker', 'more'] as const) {
-        if (was[k] === undefined) delete blk[k];
-        else (blk as any)[k] = was[k];
-      }
-      this.b = b;
-      this.o = o;
-      this.anchor = null;
-      this.setMode('text');
-      if (typed) blk.items.splice(o, 0, ...chars(typed)), (this.o += typed.length);
-    };
-  }
-
-  /** A text snippet at the caret expanded (`->` → →); true if one was. */
-  private textSnippet(): boolean {
-    const items = this.blk.items;
-    let s = '';
-    let best: { k: number; rep: string } | null = null;
-    const snippets = this.config.snippets.text;
-    for (let k = 1; k <= this.o && k <= 16; k++) {
-      const it = items[this.o - k];
-      if (it.t !== 'c') break;
-      s = it.ch + s;
-      if (snippets[s] !== undefined) best = { k, rep: snippets[s] };
-    }
-    if (!best) return false;
-    const repl = textWithMath(best.rep);
-    items.splice(this.o - best.k, best.k, ...repl);
-    this.o += repl.length - best.k;
-    return true;
   }
 
   /** Does block `b` start / end its box? */
@@ -2455,13 +1691,12 @@ export class Editor {
 
   /** Type `s` at the caret, the caret `back` characters before its end ([[|]]). */
   typeText(s: string, back = 0) {
-    if (this.mode !== 'text' || this.literal) return;
+    if (this.mode !== 'text' || this.typing.literal) return;
     this.checkpoint();
     this.deleteSelection();
     this.blk.items.splice(this.o, 0, ...chars(s));
     this.o += s.length - back;
   }
-
 
   insertMath(display: boolean) {
     if (this.noteEd.note) display = false; // a note is one line
@@ -2487,7 +1722,7 @@ export class Editor {
     this.setMode('math');
   }
 
-  private enterMath(atEnd: boolean) {
+  enterMath(atEnd: boolean) {
     const m = this.mathItem;
     if (!m) return;
     this.anchor = null;
@@ -2498,7 +1733,7 @@ export class Editor {
   /** Leave math into text, before or after the item. */
   exitMath(after: boolean) {
     this.o += after ? 1 : 0;
-    this.island = null;
+    this.typing.island = null;
     this.setMode('text');
   }
 

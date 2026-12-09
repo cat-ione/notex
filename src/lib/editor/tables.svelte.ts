@@ -187,7 +187,7 @@ export class Tables {
           this.ed.moveTo({ b: this.ed.b, o: dir > 0 ? next[0] : next[1] }, false);
           return true;
         }
-        const p = this.ed.wordPos(dir);
+        const p = this.ed.typing.wordPos(dir);
         this.ed.moveTo({ b: this.ed.b, o: p.b !== this.ed.b ? edge : dir > 0 ? Math.min(e, p.o) : Math.max(s, p.o) }, shift);
         return true;
       }
@@ -196,7 +196,7 @@ export class Tables {
         if (sel) return false;
         if (this.ed.o > s) {
           if (k === 'Backspace') return false;
-          const p = this.ed.wordPos(-1);
+          const p = this.ed.typing.wordPos(-1);
           const to = p.b === this.ed.b ? Math.max(s, p.o) : s;
           this.ed.checkpoint();
           this.ed.blk.items.splice(to, this.ed.o - to);
@@ -217,7 +217,7 @@ export class Tables {
         if (sel) return false;
         if (this.ed.o < e) {
           if (k === 'Delete') return false;
-          const p = this.ed.wordPos(1);
+          const p = this.ed.typing.wordPos(1);
           const to = p.b === this.ed.b ? Math.min(e, p.o) : e;
           this.ed.checkpoint();
           this.ed.blk.items.splice(this.ed.o, to - this.ed.o);

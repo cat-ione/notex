@@ -260,7 +260,7 @@ export class Palette {
     ed.checkpoint('type');
     ed.blk.items.splice(ed.o, 0, ...chars(key));
     ed.o += key.length;
-    if (after === ']' && ed.charAt(ed.o) === ']') ed.o++;
+    if (after === ']' && ed.typing.charAt(ed.o) === ']') ed.o++;
     else if (after === ';') (ed.blk.items.splice(ed.o, 0, ...chars('; @')), (ed.o += 3));
     else (ed.blk.items.splice(ed.o, 0, ...chars(after)), ed.o++);
     if (key) ed.cites.writeOut([key]);
@@ -274,7 +274,7 @@ export class Palette {
     ed.blk.items.splice(ed.o, 0, ...chars(name));
     ed.o += name.length;
     // (closing brackets typed with the opening ones: already there, so stepped over)
-    const have = ed.charAt(ed.o) === ']' ? (ed.charAt(ed.o + 1) === ']' ? 2 : 1) : 0;
+    const have = ed.typing.charAt(ed.o) === ']' ? (ed.typing.charAt(ed.o + 1) === ']' ? 2 : 1) : 0;
     const want = typedClose ? 1 : 2;
     if (have < want) ed.blk.items.splice(ed.o + have, 0, ...chars(']'.repeat(want - have)));
     ed.o += want;

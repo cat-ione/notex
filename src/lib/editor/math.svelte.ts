@@ -59,18 +59,18 @@ export class MathTyping {
     const text = M.inTextSlot(root, cur);
 
     // the end of a formula made by auto-math: space (, ; :) carries on in the text
-    if (this.ed.island === item.id && /^[ ,;:.!?]$/.test(k) && !this.ed.mathSelRange) {
+    if (this.ed.typing.island === item.id && /^[ ,;:.!?]$/.test(k) && !this.ed.mathSelRange) {
       // (out of a script it doesn't continue first: `x^2.` but `x^1.5`)
       M.settleAuto(root, cur, k);
       // (a space after an operator is the formula's own: `x^2 + 1` goes on to the 1)
       if (!cur.path.length && !(k === ' ' && endsInOperator(root, cur.off))) {
         this.ed.exitMath(true);
         // (and an operator after the space carries the formula on: see rejoinIsland)
-        if (k === ' ') this.ed.leftIsland(item.id);
-        return this.ed.textKey(k);
+        if (k === ' ') this.ed.typing.leftIsland(item.id);
+        return this.ed.typing.textKey(k);
       }
     }
-    if (this.ed.island && this.ed.island !== item.id) this.ed.island = null;
+    if (this.ed.typing.island && this.ed.typing.island !== item.id) this.ed.typing.island = null;
 
     // Selection inside the formula.
     if (/^((C-)?S-(Left|Right)|S-(Up|Home|End)|C-a)$/.test(k)) {
@@ -115,7 +115,7 @@ export class MathTyping {
       case 'C-z': this.ed.undo(); return true;
       case 'C-y': case 'C-S-z': this.ed.redo(); return true;
       case 'Backspace':
-        if (this.ed.config.typing.takeBack && this.ed.takeBackNow()) return true;
+        if (this.ed.config.typing.takeBack && this.ed.typing.takeBackNow()) return true;
         this.ed.checkpoint('type');
         if (!M.backspace(root, cur)) {
           if (!root.length) { this.ed.blk.items.splice(this.ed.o, 1); this.ed.setMode('text'); }
@@ -147,9 +147,9 @@ export class MathTyping {
         if (!root.length && !item.display && !this.ed.noteEd.note) {
           // `$$` → display math
           this.ed.blk.items.splice(this.ed.o, 1);
-          const back = this.ed.lineNow('$$');
+          const back = this.ed.typing.lineNow('$$');
           this.ed.insertMath(true);
-          this.ed.substituted(back);
+          this.ed.typing.substituted(back);
         } else this.ed.exitMath(true);
         return true;
       case ' ':
@@ -168,7 +168,7 @@ export class MathTyping {
       const literal = asTyped?.(root);
       if (literal && toLatex(literal.root) !== toLatex(root)) {
         const { b, o } = this.ed;
-        this.ed.substituted(() => {
+        this.ed.typing.substituted(() => {
           item.root.splice(0, item.root.length, ...literal.root);
           this.ed.b = b;
           this.ed.o = o;
