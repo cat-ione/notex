@@ -4,7 +4,7 @@
 import * as F from '../files';
 import * as L from '../library';
 import { oneNote, usesLibrary } from '../vault.svelte';
-import { parseInline, type Link } from '../markdown';
+import { headingText, parseInline, type Link } from '../markdown';
 import { block, chars, isRefItem, noteId } from '../model';
 import type { Editor } from '../editor.svelte';
 import { type Pos, plainText } from './shared';
@@ -91,7 +91,7 @@ export class Links {
   /** Go to the heading called `name` (its words, without its #s), else say there's none. */
   goToHeading(name: string) {
     const want = name.trim().toLowerCase();
-    const b = this.ed.doc.blocks.findIndex((blk) => /^h[1-3]$/.test(blk.kind) && plainText(blk.items).replace(/^#+\s*/, '').replace(/\s*\{(?:-|\.unnumbered)\}\s*$/, '').trim().toLowerCase() === want);
+    const b = this.ed.doc.blocks.findIndex((blk) => /^h[1-3]$/.test(blk.kind) && headingText(blk.items).toLowerCase() === want);
     if (b < 0) return this.ed.flash(`no heading called “${name.trim()}” here`);
     this.ed.sections.goToBlock(b);
   }

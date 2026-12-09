@@ -6,7 +6,8 @@ const MAX_SIDE = 1600;
 /** Files bigger than this are recompressed even when they're small enough in pixels. */
 const MAX_BYTES = 700_000;
 
-const readAsDataURL = (blob: Blob) =>
+/** A file's bytes as a data URL (read by the browser, off the page's thread). */
+export const readAsDataURL = (blob: Blob) =>
   new Promise<string>((ok, fail) => {
     const r = new FileReader();
     r.onload = () => ok(r.result as string);

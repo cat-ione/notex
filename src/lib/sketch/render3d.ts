@@ -15,6 +15,7 @@ import { buildMesh, type Mesh } from './mesh3d';
 import { drawGraph, makeContext, type Ctx, type Look3d } from './gl3d';
 export type { Look3d } from './gl3d';
 import { definedFrom } from '../math/definitions';
+import { readAsDataURL } from '../images';
 import type { Box } from './shapes';
 
 /** Patches along each side of a surface drawn this way (the svg's 32, four times over; `QUICK_N` as it changes). */
@@ -197,11 +198,8 @@ export function makeFine(spec: PlotSpec, label: string, values: Record<string, n
       if (d.data && d.fns && !solidReady(spec, GL_N)) meshes.set(adoptSolid(spec, GL_N, { ranges: d.ranges, scale: d.scale }), { data: d.data, fns: new Map(d.fns) });
       else if (!solidReady(spec, GL_N)) here();
       if (!d.picture) return resolve(null);
-      // (read as a data URL, as a page's picture is kept: by the browser, off the page's thread)
-      const r = new FileReader();
-      r.onload = () => resolve(typeof r.result === 'string' ? r.result : null);
-      r.onerror = () => resolve(null);
-      r.readAsDataURL(d.picture);
+      // (a data URL, as a page's picture is kept)
+      readAsDataURL(d.picture).then(resolve, () => resolve(null));
     });
     // (plain copies: what's sent to a worker is copied, and the page's live state can't be)
     const job: FineJob = {

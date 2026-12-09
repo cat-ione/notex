@@ -1493,6 +1493,18 @@ export function pan3d({ ranges: [[x0, x1], [y0, y1]], scale: [sx, sy], k }: Fram
   return { xr: [x0 - mx, x1 - mx], yr: [y0 - my, y1 - my] };
 }
 
+/** How much a turn of the wheel zooms a graph (down: out, k > 1), the same however big a step the wheel reports. */
+export const wheelZoom = (e: { deltaY: number }) => Math.exp(Math.max(-60, Math.min(60, e.deltaY)) * 0.004);
+
+/** A range zoomed `k` times round `c` (its middle unless given), which stays where it is (k < 1 in, k > 1 out). */
+export const zoomRange = ([a, b]: [number, number], k: number, c = (a + b) / 2): [number, number] => [c + (a - c) * k, c + (b - c) * k];
+
+/** The values at a point (x, y) of a 2D graph drawn in `area`, showing `ranges`. */
+export const valueAt = (v: { area: { x: number; y: number; w: number; h: number }; ranges: { x: [number, number]; y: [number, number] } }, x: number, y: number) => ({
+  x: v.ranges.x[0] + ((x - v.area.x) / v.area.w) * (v.ranges.x[1] - v.ranges.x[0]),
+  y: v.ranges.y[1] - ((y - v.area.y) / v.area.h) * (v.ranges.y[1] - v.ranges.y[0]),
+});
+
 /** A 3D graph's ranges zoomed round their middles (k < 1 in, k > 1 out): x and y, and z if it's set (else it fits what's drawn). */
 export function zoom3d(spec: PlotSpec, k: number): { xr: [number, number]; yr: [number, number]; zr?: [number, number] } {
   const z = ([a, b]: [number, number]): [number, number] => [(a + b) / 2 - ((b - a) / 2) * k, (a + b) / 2 + ((b - a) / 2) * k];

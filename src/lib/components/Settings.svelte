@@ -5,7 +5,7 @@
   import { mouseMoved } from '$lib/geom';
   import { keyName, type Editor } from '$lib/editor.svelte';
   import { bindKey, cannotBind, DRAG_KEYS, KEY_ACTIONS, KEY_GROUPS, keyAction, keyLabel, keysOf, resetKey } from '$lib/keymap';
-  import { allThemes, configToText, DEFAULT_CONFIG, FONTS, getPath, LATEX_CLASSES, NOTE_LABEL, noteSubs, openConfigExternally, PAPER_NAMES, setPath, showSetting, type NoteKey, type NoteSubs, type SnippetKind } from '$lib/config';
+  import { allThemes, configToText, DEFAULT_CONFIG, FONTS, getPath, LATEX_CLASSES, NOTE_LABEL, noteSubs, openConfigExternally, PAPER_NAMES, showSetting, type NoteKey, type NoteSubs, type SnippetKind } from '$lib/config';
   import { describeSetup } from '$lib/presets';
   import { SUB_GROUPS } from '$lib/math/defs';
   import { isDesktop } from '$lib/files';
@@ -74,7 +74,7 @@
     cat,
     tip,
     value: () => (getPath(ed.globalConfig, path) ? words[0] : words[1]),
-    change: () => ed.updateConfig(setPath(ed.globalConfig, path, !getPath(ed.globalConfig, path))),
+    change: () => ed.setConfig(path, !getPath(ed.globalConfig, path)),
   });
   /** A number only for the app, one of `steps` (shown with its unit). */
   const count = (label: string, cat: Cat, tip: string, path: string, steps: number[], unit: (n: number) => string): Row => ({
@@ -86,7 +86,7 @@
       const v = getPath(ed.globalConfig, path) as number;
       // (one set in the config file between the steps: to the next one either way)
       const next = d > 0 ? (steps.find((s) => s > v) ?? steps.at(-1)!) : (steps.findLast((s) => s < v) ?? steps[0]);
-      ed.updateConfig(setPath(ed.globalConfig, path, next));
+      ed.setConfig(path, next);
     },
   });
   const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
@@ -164,7 +164,7 @@
       cat: 'drawing',
       tip: 'Auto: a finger draws until you use a pen, then it scrolls (and a resting palm is ignored). Draw and scroll always do that.',
       value: () => ed.globalConfig.sketch.touch,
-      change: (d) => ed.updateConfig({ sketch: { ...ed.globalConfig.sketch, touch: cycle(['auto', 'draw', 'scroll'] as const, ed.globalConfig.sketch.touch, d) } }),
+      change: (d) => ed.setConfig('sketch.touch', cycle(['auto', 'draw', 'scroll'] as const, ed.globalConfig.sketch.touch, d)),
     },
     flag('page edge guides', 'drawing', 'On: while you draw on the note, dashed lines show the left and right edges of the text, and ink past them is faded, since a PDF cuts it off there. Off: no lines and no fading.', 'sketch.guides'),
     flag('pen pressure', 'drawing', 'On: pressing harder with the pen draws a thicker line. Off: the pen draws an even line, as a mouse does.', 'sketch.pressure'),
@@ -199,7 +199,7 @@
       cat: 'keys',
       tip: 'Hold this and drag from one word or symbol to another to draw an arrow, with shift too for the shape you drew last. Many Linux desktops (Cinnamon, XFCE, MATE) move the window on alt+drag: choose ctrl+alt there.',
       value: () => `${ed.globalConfig.keys.drag}+drag`,
-      change: (d) => ed.updateConfig({ keys: { ...ed.globalConfig.keys, drag: cycle(DRAG_KEYS, ed.globalConfig.keys.drag, d) } }),
+      change: (d) => ed.setConfig('keys.drag', cycle(DRAG_KEYS, ed.globalConfig.keys.drag, d)),
     },
     {
       label: 'put back every key',
@@ -207,7 +207,7 @@
       tip: 'Every action back to its own keys, as notex came with them.',
       act: () => {
         if (!Object.keys(ed.globalConfig.keys.bound).length) return ed.flash('every key is already its own');
-        ed.updateConfig({ keys: { ...ed.globalConfig.keys, bound: {} } });
+        ed.setConfig('keys.bound', {});
         ed.flash('every key is back to its own');
       },
       hint: () => (Object.keys(ed.globalConfig.keys.bound).length ? `${Object.keys(ed.globalConfig.keys.bound).length} changed` : 'none changed'),
@@ -223,7 +223,7 @@
         act: () => startCapture(x.id),
         hint: () => (ed.ws.capturingKey === x.id ? captureError || 'press a key…' : keysOf(x.id, ed.globalConfig.keys.bound).map(keyLabel).join(' / ') || 'none'),
         own: () => !!ed.globalConfig.keys.bound[x.id],
-        reset: () => ed.globalConfig.keys.bound[x.id] && ed.updateConfig({ keys: { ...ed.globalConfig.keys, bound: resetKey(ed.globalConfig.keys.bound, x.id) } }),
+        reset: () => ed.globalConfig.keys.bound[x.id] && ed.setConfig('keys.bound', resetKey(ed.globalConfig.keys.bound, x.id)),
         resetTip: `back to ${own}`,
       };
     }),
@@ -239,7 +239,7 @@
             cat: 'files',
             tip: `On: notex looks for a newer ${CHANNEL} build now and then, and asks before installing it. Off: it never looks; \\checkupdates still looks when you ask.`,
             value: () => (ed.globalConfig.files.updates ? 'on' : 'off'),
-            change: () => ed.updateConfig({ files: { ...ed.globalConfig.files, updates: !ed.globalConfig.files.updates } }),
+            change: () => ed.setConfig('files.updates', !ed.globalConfig.files.updates),
           } as Row,
         ]
       : []),
@@ -259,7 +259,7 @@
           cat: e.note.cat,
           tip: `${e.note.tip} A note can set its own (the "this note" tab).`,
           value: () => showSetting(e.note.key, getPath(ed.globalConfig, e.note.key)),
-          change: (d) => ed.updateConfig(setPath(ed.globalConfig, e.note.key, e.note.step(getPath(ed.globalConfig, e.note.key), d))),
+          change: (d) => ed.setConfig(e.note.key, e.note.step(getPath(ed.globalConfig, e.note.key), d)),
         }
       : 'subs' in e
         ? subsRow(false)
@@ -353,7 +353,7 @@
 
   function toggleGroup(id: string) {
     const s = ed.globalConfig.typing.substitutions;
-    if (!forNoteOnly) return ed.updateConfig({ typing: { ...ed.globalConfig.typing, substitutions: { ...s, [id]: !s[id] } } });
+    if (!forNoteOnly) return ed.setConfig('typing.substitutions', { ...s, [id]: !s[id] });
     // (the note's own, unless it's what all notes have)
     const n = nsCopy(), on = !groupOn(id);
     if (on === !!s[id]) delete n.groups[id];
@@ -464,7 +464,7 @@
 
   function setRing(ids: RingId[]) {
     const all = Object.fromEntries(RING_CONTEXTS.map((c) => [c.id, ringOf(ed.globalConfig.sketch.ring, c.id)])) as Record<RingContext, string[]>;
-    ed.updateConfig({ sketch: { ...ed.globalConfig.sketch, ring: { ...all, [ringCtx]: ids } } });
+    ed.setConfig('sketch.ring', { ...all, [ringCtx]: ids });
   }
 
   /** Into the ring (at its end) or out of it; the selection stays on it, wherever it goes in the list. */
@@ -517,7 +517,7 @@
     const why = cannotBind(id, k);
     if (why) return void (captureError = why);
     const { bound, took } = bindKey(ed.globalConfig.keys.bound, id, k);
-    ed.updateConfig({ keys: { ...ed.globalConfig.keys, bound } });
+    ed.setConfig('keys.bound', bound);
     ed.ws.capturingKey = null;
     ed.flash(`${keyLabel(k)} is ${x.label} now${took.length ? ` (it was ${took.map((t) => t.label).join(', ')})` : ''}`);
   }

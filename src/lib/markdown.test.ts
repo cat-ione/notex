@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BOLD, CITE, CODE, FOOT, HIGHLIGHT, ITALIC, LINK, MARK, STRIKE, SUB, SUP, UNDER, citationNumbers, closesFence, refDefOf, fenceOf, headingOf, parseInline, isPageBreak } from './markdown';
+import { BOLD, CITE, CODE, FOOT, HIGHLIGHT, ITALIC, LINK, MARK, STRIKE, SUB, SUP, UNDER, citationNumbers, closesFence, refDefOf, fenceOf, headingOf, headingText, parseInline, isPageBreak } from './markdown';
 
 /** Each character as: m marker, B bold, I italic, # both, C code, . plain. */
 const show = (text: string) =>
@@ -135,5 +135,15 @@ describe('underline, superscript and subscript', () => {
     expect(f('about ~5 to ~10')).toBe('...............');
     expect(parseInline('a ++b++ `c`').spans.map((s) => !!s.style)).toEqual([true, true]);
     expect(parseInline('[[note]]').spans.map((s) => !!s.style)).toEqual([false]);
+  });
+});
+
+describe('a heading’s words', () => {
+  const chars = (s: string) => [...s].map((ch) => ({ t: 'c', ch }));
+  it('are without its #s and a {-} at its end, a formula as …', () => {
+    expect(headingText(chars('## Limits {-}'))).toBe('Limits');
+    expect(headingText(chars('# Aside {.unnumbered}'))).toBe('Aside');
+    expect(headingText([...chars('# Roots of '), { t: 'm' }])).toBe('Roots of …');
+    expect(headingText(chars('#'))).toBe('');
   });
 });

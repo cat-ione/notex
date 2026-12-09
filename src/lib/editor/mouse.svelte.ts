@@ -145,7 +145,7 @@ export class PointerInput {
     const a = document.activeElement;
     if (a instanceof HTMLInputElement && a.closest('.findbar')) a.blur();
     if (this.ed.menus.menu) {
-      this.ed.menus.menu = null;
+      this.ed.menus.closeMenu();
       e.preventDefault();
       return;
     }
@@ -332,7 +332,7 @@ export class PointerInput {
   noteDown(id: Id, e: MouseEvent) {
     if (e.button === 1) return this.deleteDrawing(id);
     this.ed.withFrame(() => {
-      this.ed.menus.menu = null;
+      this.ed.menus.closeMenu();
       if (this.ed.noteEd.note?.id === id) {
         // in the note being typed: as a click on the page's text would
         const h = this.ed.noteEd.noteHit(e.clientX, e.clientY);
@@ -384,7 +384,7 @@ export class PointerInput {
     if (e.button === 1) return this.deleteDrawing(id);
     if (e.button !== 0) return;
     this.ed.withFrame(() => {
-      this.ed.menus.menu = null;
+      this.ed.menus.closeMenu();
       if (this.ed.styling !== id || this.ed.mode !== 'style') this.ed.drawings.selectDrawing(id);
       // which of the shape's pieces was grabbed: it stays under the mouse
       const m = this.ed.doc.marks.find((x) => x.id === id);
@@ -475,7 +475,7 @@ export class PointerInput {
       this.ed.checkpoint();
       if (ai >= 0) this.ed.doc.arrows.splice(ai, 1);
       else this.ed.doc.marks.splice(mi, 1);
-      this.ed.menus.menu = null;
+      this.ed.menus.closeMenu();
       if (this.ed.styling === id) this.ed.drawings.endDrawing();
       this.ed.touch();
     });
@@ -693,7 +693,7 @@ export class PointerInput {
     if (this.ed.noteEd.note) this.ed.noteEd.commitNote();
     if (this.ed.mode === 'style') this.ed.setMode('text');
     this.ed.styling = null;
-    this.ed.menus.menu = null;
+    this.ed.menus.closeMenu();
     this.ed.drawings.noteDrawReturn();
     this.ed.anchor = null;
     this.ed.msel = null;

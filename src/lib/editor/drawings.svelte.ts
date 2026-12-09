@@ -193,7 +193,7 @@ export class Drawings {
     this.ed.anchor = null;
     this.ed.hints = null;
     this.ed.palette = null;
-    this.ed.menus.menu = null;
+    this.ed.menus.closeMenu();
     this.ed.message = '';
     this.ed.styling = id;
     this.ed.setMode('style');

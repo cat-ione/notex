@@ -114,11 +114,15 @@ export async function saveTextFile(name: string, text: string, kind: { ext: stri
     await writeText(path, text);
     return path;
   }
-  const url = URL.createObjectURL(new Blob([text], { type: mime }));
-  const a = Object.assign(document.createElement('a'), { href: url, download: `${name}.${ext}` });
-  a.click();
+  return download(new Blob([text], { type: mime }), `${name}.${ext}`);
+}
+
+/** Browser: `b` downloaded as `name`. Returns the name. */
+function download(b: Blob, name: string): string {
+  const url = URL.createObjectURL(b);
+  Object.assign(document.createElement('a'), { href: url, download: name }).click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
-  return `${name}.${ext}`;
+  return name;
 }
 
 export async function readNote(path: string): Promise<Doc> {
@@ -196,20 +200,12 @@ export function imageReply(b: Uint8Array<ArrayBuffer>): Blob {
 
 /** Where a file made in the browser goes: a download, named `name.ext`. */
 export async function browserSaveTarget(name: string, ext: string): Promise<((b: Blob) => Promise<string>) | null> {
-  return async (b) => {
-    const url = URL.createObjectURL(b);
-    Object.assign(document.createElement('a'), { href: url, download: `${name}.${ext}` }).click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-    return `${name}.${ext}`;
-  };
+  return async (b) => download(b, `${name}.${ext}`);
 }
 
 /** Browser: the note downloaded as a .ntx file. */
 export function downloadNote(name: string, doc: Doc, parts?: FileParts) {
-  const url = URL.createObjectURL(new Blob([serialize(doc, parts)], { type: 'application/json' }));
-  const a = Object.assign(document.createElement('a'), { href: url, download: `${name}.${EXT}` });
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  download(new Blob([serialize(doc, parts)], { type: 'application/json' }), `${name}.${EXT}`);
 }
 
 /** Files the user picks (`accept`: as an input's), or none if cancelled. */

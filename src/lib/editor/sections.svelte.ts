@@ -1,7 +1,7 @@
 // A note's sections: folding a heading's section out of sight, and the outline at the page's
 // side (headings and numbered boxes). Part of the Editor (see editor.svelte.ts).
 
-import { OBJ, unnumberedOf } from '../markdown';
+import { OBJ, headingText } from '../markdown';
 import { BOX_NAME, NUMBERED_BOX, type Block, type BoxKind } from '../model';
 import type { Editor } from '../editor.svelte';
 import { plainText } from './shared';
@@ -25,7 +25,7 @@ export class Sections {
     this.ed.doc.blocks.forEach((blk, b) => {
       const L = this.level(blk);
       if (L) {
-        const words = plainText(blk.items).slice(0, blk.items.length - unnumberedOf(plainText(blk.items))).replace(/^#{1,6}\s+/, '').replace(new RegExp(OBJ, 'g'), '…').trim();
+        const words = headingText(blk.items);
         const n = this.ed.headingNums.get(blk.id);
         out.push({ b, level: L, text: (n ? n + ' ' : '') + (words || '(empty heading)'), folded: !!blk.fold });
       }
@@ -43,7 +43,7 @@ export class Sections {
     this.unfoldTo(b);
     if (this.ed.mode !== 'text') {
       this.ed.palette = null;
-      this.ed.menus.menu = null;
+      this.ed.menus.closeMenu();
       if (this.ed.mode === 'sketch') this.ed.sketch.exit();
       this.ed.setMode('text');
     }

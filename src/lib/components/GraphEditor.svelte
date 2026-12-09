@@ -11,7 +11,7 @@
   import { rowsOf, shownEnd } from '$lib/editor/graph.svelte';
   import { INKS } from '$lib/marks';
   import { markAt, traceAt } from '$lib/sketch/trace';
-  import { compile, curveColor, niceRange, withHidden, pan3d, parsePlot, plot3dGeometry, plotGeometry, zoom3d, type Frame3d, SLIDER_ROW, sliderName, sliderValue, VIEW, type Slider } from '$lib/sketch/plot';
+  import { compile, curveColor, niceRange, valueAt, wheelZoom, zoomRange, withHidden, pan3d, parsePlot, plot3dGeometry, plotGeometry, zoom3d, type Frame3d, SLIDER_ROW, sliderName, sliderValue, VIEW, type Slider } from '$lib/sketch/plot';
   import { turned } from '$lib/sketch/sketcher.svelte';
   import { OPACITY } from '$lib/sketch/render3d';
   import type { Shape } from '$lib/sketch/shapes';
@@ -111,8 +111,7 @@
     }
     const v = view2d();
     if (!v) return;
-    const z = ([a, b]: [number, number]): [number, number] => [(a + b) / 2 - ((b - a) / 2) * k, (a + b) / 2 + ((b - a) / 2) * k];
-    g.showRanges(z(v.ranges.x), z(v.ranges.y));
+    g.showRanges(zoomRange(v.ranges.x, k), zoomRange(v.ranges.y, k));
   }
   /** The zoom slider moved: to that level. */
   const zoomTo = (to: number) => soon(() => zoomBy(2 ** (level - to)));
@@ -223,7 +222,7 @@
   let wheelK = 1;
   function paneWheel(e: WheelEvent) {
     e.preventDefault();
-    wheelK *= Math.exp(Math.max(-60, Math.min(60, e.deltaY)) * 0.004);
+    wheelK *= wheelZoom(e);
     const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
     const px = e.clientX - r.left, py = e.clientY - r.top;
     soon(() => {
@@ -232,10 +231,8 @@
       if (spec?.three) return zoomBy(k);
       const v = view2d();
       if (!v) return;
-      const cx = v.ranges.x[0] + ((px - v.area.x) / v.area.w) * (v.ranges.x[1] - v.ranges.x[0]);
-      const cy = v.ranges.y[1] - ((py - v.area.y) / v.area.h) * (v.ranges.y[1] - v.ranges.y[0]);
-      const z = ([a, b]: [number, number], c: number): [number, number] => [c + (a - c) * k, c + (b - c) * k];
-      g.showRanges(z(v.ranges.x, cx), z(v.ranges.y, cy));
+      const c = valueAt(v, px, py);
+      g.showRanges(zoomRange(v.ranges.x, k, c.x), zoomRange(v.ranges.y, k, c.y));
     });
   }
 

@@ -203,6 +203,16 @@ export function unnumberedOf(text: string): number {
   return /\s*\{(?:-|\.unnumbered)\}\s*$/.exec(text)?.[0].length ?? 0;
 }
 
+/** A heading's words, as the outline and links name it: without its #s or `{-}`, a formula as “…”. */
+export function headingText(items: readonly { t: string; ch?: string }[]): string {
+  const text = itemsText(items);
+  return text
+    .slice(0, text.length - unnumberedOf(text))
+    .replace(/^#{1,6}\s*/, '')
+    .replaceAll(OBJ, '…')
+    .trim();
+}
+
 /** A horizontal line: `---`, `***` or `___` (three or more) alone on a line. */
 export const isRule = (text: string) => /^ {0,3}(?:-{3,}|\*{3,}|_{3,}) *$/.test(text);
 

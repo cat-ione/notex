@@ -18,7 +18,7 @@
 import { tick, untrack } from 'svelte';
 import type { ArrowGeo } from './arrows';
 import { INKS, lineIds, sideBrace, type MarkGeo } from './marks';
-import { BOLD, CITE, CODE, FOOT, HIGHLIGHT, ITALIC, LINK, MARK, OBJ, STRIKE, SUB, SUP, UNDER, closesFence, contentsBlock, fenceOf, headingOf, pageBreakBlock, parseInline, ruleBlock, unnumberedOf } from './markdown';
+import { BOLD, CITE, CODE, FOOT, HIGHLIGHT, ITALIC, LINK, MARK, OBJ, STRIKE, SUB, SUP, UNDER, closesFence, contentsBlock, fenceOf, headingOf, headingText, pageBreakBlock, parseInline, ruleBlock, unnumberedOf } from './markdown';
 import { rawInk, serialize, settingsOf, withMarkdown, type FileParts } from './format';
 import { welcomeDoc } from './welcome';
 import * as F from './files';
@@ -245,7 +245,7 @@ export class Editor {
     const sk = this.sketch;
     this.graphDial = null;
     if (this.palette) this.commands.closePalette();
-    this.menus.menu = null;
+    this.menus.closeMenu();
     const el = document.elementFromPoint(x, y);
     this.radialCanvas = (el?.closest('[data-diagram]') as HTMLElement | null)?.dataset.diagram ?? null;
     const sel = sk.active ? sk.selected : [];
@@ -294,7 +294,7 @@ export class Editor {
         case 'fill': return it(() => sk.restyle({ fill: !fill }), fill);
         // (a pen or finger has no ctrl to hold: snapping to shapes is switched off here instead)
         case 'snap': return it(() => sk.toggleJoin(), sk.joining());
-        case 'grid': return it(() => this.updateConfig({ sketch: { ...this.globalConfig.sketch, snap: !this.globalConfig.sketch.snap } }), this.config.sketch.snap);
+        case 'grid': return it(() => this.setConfig('sketch.snap', !this.globalConfig.sketch.snap), this.config.sketch.snap);
         case 'undo': return it(() => this.undo());
         case 'redo': return it(() => this.redo());
         case 'done': return sk.active ? it(() => sk.exit()) : null;
@@ -1025,7 +1025,7 @@ export class Editor {
     if (changed.every((i) => this.sections.folded[i])) {
       let h = changed[0];
       while (h > 0 && (this.sections.folded[h] || !this.doc.blocks[h].fold)) h--;
-      const title = plainText(this.doc.blocks[h].items).replace(/^#+\s*/, '').trim();
+      const title = headingText(this.doc.blocks[h].items);
       return say(`a change in a folded section${title ? `: ${title}` : ''}`);
     }
     // out of view, once the page shows what it's undone to
@@ -2125,7 +2125,8 @@ export class Editor {
       return;
     }
     this.checkpoint();
-    for (let b = sel ? sel.s.b : this.b; b <= (sel ? sel.e.b : this.b); b++) {
+    const [first, last] = this.lineRange;
+    for (let b = first; b <= last; b++) {
       const blk = this.doc.blocks[b];
       if (blk.kind !== 'code') continue;
       let n = 0;
@@ -2166,6 +2167,12 @@ export class Editor {
       const edited = (bi >= from && bi <= to) || !this.blockSnaps.has(blk) || blk.kind !== was;
       if (edited && this.deriveBlock(blk, this.givenAt(bi)) || blk.kind !== was) this.forget(blk);
     }
+  }
+
+  /** The lines the selection touches, first and last (the caret's line without one). */
+  get lineRange(): [number, number] {
+    const sel = this.selection;
+    return sel ? [sel.s.b, sel.e.b] : [this.b, this.b];
   }
 
   /**
@@ -2722,8 +2729,7 @@ export class Editor {
   /** Lines `a`..`z` (or the caret's): each a list item with a box to tick, or not any more. */
   toggleTasks() {
     if (!this.allowed('checklists')) return;
-    const sel = this.selection;
-    const [a, z] = sel ? [sel.s.b, sel.e.b] : [this.b, this.b];
+    const [a, z] = this.lineRange;
     const blocks = this.tickable(a, z);
     if (!blocks.length) return this.flash('no lines here to tick');
     this.checkpoint();
@@ -2741,8 +2747,7 @@ export class Editor {
    */
   private tickLines() {
     if (!this.allowed('checklists')) return;
-    const sel = this.selection;
-    const [a, z] = sel ? [sel.s.b, sel.e.b] : [this.b, this.b];
+    const [a, z] = this.lineRange;
     const blocks = this.tickable(a, z);
     if (!blocks.length) return;
     this.checkpoint();
@@ -2763,8 +2768,7 @@ export class Editor {
    * a box of its own).
    */
   setBox(k: BoxKind) {
-    const sel = this.selection;
-    const [a, z] = sel ? [sel.s.b, sel.e.b] : [this.b, this.b];
+    const [a, z] = this.lineRange;
     const blocks = this.doc.blocks;
     if (blocks.slice(a, z + 1).some((x) => x.kind === 'tr')) return this.flash('a table can’t go in a box');
     this.checkpoint();
@@ -2953,6 +2957,11 @@ export class Editor {
     M.setSubstitutions(c.typing.substitutions);
   }
 
+  /** One setting for all notes changed, by its path ('sketch.snap'), applied right away and kept. */
+  setConfig(path: string, value: unknown) {
+    return this.updateConfig(C.setPath(this.globalConfig, path, value));
+  }
+
   /** Change some settings for all notes, apply them right away and persist. */
   async updateConfig(patch: Partial<C.Config>) {
     this.useConfig({ ...this.globalConfig, ...patch });
@@ -3042,7 +3051,7 @@ export class Editor {
   /** Close every menu and panel (a toolbar button was clicked: it acts instead). */
   closeMenus() {
     if (this.mode === 'palette') this.commands.closePalette();
-    this.menus.menu = null;
+    this.menus.closeMenu();
     this.showSettings = false;
     this.settingsEditing = false;
     this.showHelp = false;
@@ -3051,7 +3060,7 @@ export class Editor {
 
   /** Show or hide one of the bars around the page. */
   toggleBar(bar: 'toolbar' | 'statusBar') {
-    this.updateConfig({ ui: { ...this.globalConfig.ui, [bar]: !this.globalConfig.ui[bar] } });
+    this.setConfig(`ui.${bar}`, !this.globalConfig.ui[bar]);
   }
 
   /** Focus mode on or off (see focus). */
@@ -3063,7 +3072,7 @@ export class Editor {
   /** Screen reader support on or off (see ScreenReader). */
   toggleScreenReader() {
     const on = !this.globalConfig.ui.screenReader;
-    this.updateConfig({ ui: { ...this.globalConfig.ui, screenReader: on } });
+    this.setConfig('ui.screenReader', on);
     this.flash(on ? 'screen reader support on: the caret’s line, word or letter is read as you move' : 'screen reader support off');
   }
 

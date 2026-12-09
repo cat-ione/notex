@@ -7,8 +7,7 @@ import { tick } from 'svelte';
 import * as P from '../page';
 import * as C from '../config';
 import type { Editor } from '../editor.svelte';
-import { plainText } from './shared';
-import { pageBreakBlock } from '../markdown';
+import { headingText, pageBreakBlock } from '../markdown';
 import { boundsOf } from '../sketch/shapes';
 
 /** How much of the text an endless canvas keeps in view at the most it scrolls away (CSS px). */
@@ -138,7 +137,7 @@ export class Sheets {
         h,
         breakBefore: breakNext || (headingsBreak && kind === 'h1'),
         keep: heading,
-        ...(kind === 'h1' ? { heading: plainText(blk!.items).replace(/^#+\s*/, '').replace(/\s*\{(?:-|\.unnumbered)\}\s*$/, '') } : {}),
+        ...(kind === 'h1' ? { heading: headingText(blk!.items) } : {}),
       });
       breakNext = !!blk && pageBreakBlock(blk);
     }

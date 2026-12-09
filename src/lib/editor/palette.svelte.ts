@@ -599,8 +599,7 @@ export class Palette {
     // (every paragraph the selection touches; headings by their #s, code by fences around)
     const setKind = (kind: BlockKind) => () => {
       this.ed.checkpoint();
-      const sel = this.ed.selection;
-      const first = sel ? sel.s.b : this.ed.b, last = sel ? sel.e.b : this.ed.b;
+      const [first, last] = this.ed.lineRange;
       if (kind === 'code') {
         this.ed.doc.blocks.splice(last + 1, 0, block(chars('```')));
         this.ed.doc.blocks.splice(first, 0, block(chars('```')));

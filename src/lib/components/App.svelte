@@ -189,7 +189,7 @@
     const outside = (e: Event) => {
       const at = e.target as Element | null;
       if (at?.closest?.('.dmenu, .toolbar')) return;
-      for (const ed of ws.editors) if (ed.menus.menu && !at?.closest?.(`[data-pane="${ws.paneOf(ed)?.id}"]`)) ed.menus.menu = null;
+      for (const ed of ws.editors) if (ed.menus.menu && !at?.closest?.(`[data-pane="${ws.paneOf(ed)?.id}"]`)) ed.menus.closeMenu();
     };
     window.addEventListener('pointerdown', outside, true);
     offs.push(() => window.removeEventListener('pointerdown', outside, true));

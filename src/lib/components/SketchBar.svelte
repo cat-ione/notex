@@ -65,7 +65,7 @@
   {#if sk.penSeen || matchMedia('(pointer: coarse)').matches}
     <div class="group">
       <!-- (fingers: draw, or scroll and leave the drawing to the pen) -->
-      <button class:on={sk.touchDraws} aria-pressed={sk.touchDraws} data-tip={sk.touchDraws ? 'fingers draw (tap to make them scroll)' : 'fingers scroll (tap to make them draw)'} aria-label="fingers draw" onpointerdown={act(() => ed.updateConfig({ sketch: { ...ed.globalConfig.sketch, touch: sk.touchDraws ? 'scroll' : 'draw' } }))}>
+      <button class:on={sk.touchDraws} aria-pressed={sk.touchDraws} data-tip={sk.touchDraws ? 'fingers draw (tap to make them scroll)' : 'fingers scroll (tap to make them draw)'} aria-label="fingers draw" onpointerdown={act(() => ed.setConfig('sketch.touch', sk.touchDraws ? 'scroll' : 'draw'))}>
         ☝{#if fingers === 'auto'}<span class="auto">a</span>{/if}
       </button>
     </div>

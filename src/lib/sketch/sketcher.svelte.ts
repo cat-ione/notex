@@ -14,7 +14,7 @@ import { mendShapes } from '../mend';
 import { getPath } from '../config';
 import { renderLabel } from '../labels';
 import { outline, recognize, scratchPasses } from './recognize';
-import { defsKey, isPlot3d, parsePlot, plotGeometry, rangeLine, VIEW, withRanges, zoom3d } from './plot';
+import { defsKey, isPlot3d, parsePlot, plotGeometry, rangeLine, valueAt, VIEW, wheelZoom, withRanges, zoom3d, zoomRange } from './plot';
 import { followGraphs, type GraphView } from './ongraph';
 import {
   attachTarget, boundsOf, boxOf, boxShape, centre, cloneShapes, detach, erased, scratched, InkList, inkShape, isBox, labelled, lineShape, lookupIn,
@@ -459,7 +459,7 @@ export class Sketcher {
     const join = !this.ed.config.sketch.join;
     // (a note that sets it for itself: there)
     if (getPath(this.ed.doc.settings, 'sketch.join') !== undefined) this.ed.setNoteSetting('sketch.join', join);
-    else this.ed.updateConfig({ sketch: { ...this.ed.globalConfig.sketch, join } });
+    else this.ed.setConfig('sketch.join', join);
     this.ed.flash(join ? 'snapping to shapes on' : 'snapping to shapes off');
   }
   /**
@@ -1498,7 +1498,7 @@ export class Sketcher {
       const now = Date.now();
       if (this.zoomed?.id !== s.id || now - this.zoomed.t > 800) this.ed.checkpoint('style');
       this.zoomed = { id: s.id, t: now };
-      const r = zoom3d(spec, Math.exp(Math.max(-60, Math.min(60, e.deltaY)) * 0.004));
+      const r = zoom3d(spec, wheelZoom(e));
       if (r.xr[1] > r.xr[0] && r.yr[1] > r.yr[0]) this.write(this.shapes().map((x) => (x.id === s.id && x.k === 'plot' ? { ...x, label: withRanges(x.label ?? '', r.xr, r.yr, r.zr) } : x)), new Set([s.id]));
       this.ed.touch();
       return true;
@@ -1506,16 +1506,14 @@ export class Sketcher {
     const v = this.graphView(s), p = this.toSurface(e);
     if (!v || p.x < v.area.x || p.x > v.area.x + v.area.w || p.y < v.area.y || p.y > v.area.y + v.area.h) return false;
     e.preventDefault();
-    const k = Math.exp(Math.max(-60, Math.min(60, e.deltaY)) * 0.004);
+    const k = wheelZoom(e);
     // (the point under the pointer stays where it is)
-    const cx = v.ranges.x[0] + ((p.x - v.area.x) / v.area.w) * (v.ranges.x[1] - v.ranges.x[0]);
-    const cy = v.ranges.y[1] - ((p.y - v.area.y) / v.area.h) * (v.ranges.y[1] - v.ranges.y[0]);
-    const z = ([a, b]: [number, number], c: number): [number, number] => [c + (a - c) * k, c + (b - c) * k];
+    const c = valueAt(v, p.x, p.y);
     // (a turn of the wheel, notch after notch: one undo step)
     const now = Date.now();
     if (this.zoomed?.id !== s.id || now - this.zoomed.t > 800) this.ed.checkpoint('style');
     this.zoomed = { id: s.id, t: now };
-    this.showRanges(s.id, z(v.ranges.x, cx), z(v.ranges.y, cy));
+    this.showRanges(s.id, zoomRange(v.ranges.x, k, c.x), zoomRange(v.ranges.y, k, c.y));
     this.ed.touch();
     return true;
   }
