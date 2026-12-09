@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { block, chars, cmd, math, plainCopy, sym } from './model';
+import { appendItems, block, charWith, chars, cmd, math, plainCopy, setItem, spliceItems, sym, type Char } from './model';
 
 describe('plainCopy', () => {
   it('copies a block deeply, sharing nothing with it', () => {
@@ -19,5 +19,25 @@ describe('plainCopy', () => {
     expect(plainCopy({ a: undefined, b: [1, null, 'x'] })).toEqual({ a: undefined, b: [1, null, 'x'] });
     expect(plainCopy(null)).toBe(null);
     expect(plainCopy('s')).toBe('s');
+  });
+});
+
+describe('changing items', () => {
+  it("splices, appends and sets a block's items", () => {
+    const blk = block(chars('abc'));
+    expect(spliceItems(blk, 1, 1, chars('XY')).map((c) => (c as Char).ch)).toEqual(['b']);
+    appendItems(blk, chars('!'));
+    setItem(blk, 0, charWith(blk.items[0] as Char, { b: true }));
+    expect(blk.items.map((c) => (c as Char).ch).join('')).toBe('aXYc!');
+    expect((blk.items[0] as Char).b).toBe(true);
+    expect(spliceItems(blk, 3, Infinity).length).toBe(2);
+  });
+
+  it('copies a character with fields set and others taken out, keeping its id', () => {
+    const c: Char = { t: 'c', id: 'q', ch: 'x', b: true, k: 'red' };
+    const d = charWith(c, { b: undefined, i: true, k: undefined });
+    expect(d).toEqual({ t: 'c', id: 'q', ch: 'x', i: true });
+    expect('b' in d || 'k' in d).toBe(false);
+    expect(c).toEqual({ t: 'c', id: 'q', ch: 'x', b: true, k: 'red' });
   });
 });

@@ -52,6 +52,8 @@ web version as it is) and `?notesfolder` for the notes folder.
 Opening the app with `?lab` exposes the editor as `window.__nx` (`src/lib/dev.ts`): `__nx.ed`
 is the Editor, `__nx.tex()` the LaTeX export, `__nx.formulas()` each formula's LaTeX. The
 browser tests drive the app through real keys and pointer events and read the state there.
+They also open it with `?guard` (`src/lib/guard.ts`), which checks after each layout that the
+page shows the note as it is, and fails the test if it doesn't.
 
 ## Where things are
 
@@ -107,6 +109,9 @@ browser tests drive the app through real keys and pointer events and read the st
   `forgetBlock(blk)`, or undo restores a stale copy.
 - **A change with no undo step of its own** (a drag going on after the step it began with) calls
   `ed.changed()`, or it isn't saved.
+- **A block's items change only through `spliceItems`, `appendItems`, `setItem` and
+  `editItems`** (`model.ts`), never the list's own methods, and a changed character is a new
+  object with the same id (`charWith`), never changed in place. `items.test.ts` checks the first.
 - **Drawings anchor to ids**, never positions, so they follow the text as it's edited.
 - **What's drawn on a note is an `InkList`** (`sketch/shapes.ts`), which Svelte doesn't wrap, so
   thousands of strokes stay quick. Its shapes are never changed in place: put a new one in.

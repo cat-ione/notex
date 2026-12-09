@@ -6,7 +6,7 @@ import { untrack } from 'svelte';
 import type { Editor } from '../editor.svelte';
 import { CMDS, GREEK_LEADER, OPENERS, SUB_GROUPS } from '../math/defs';
 import * as M from '../math/edit';
-import { type Doc, type MathItem, type MCmd, type MRow, cmd, sym } from '../model';
+import { type Doc, type MathItem, type MCmd, type MRow, cmd, sym, spliceItems } from '../model';
 import { definitions } from '../math/definitions';
 import { endsInOperator } from '../math/automath';
 import type { Defs } from '../math/read';
@@ -118,7 +118,7 @@ export class MathTyping {
         if (this.ed.config.typing.takeBack && this.ed.typing.takeBackNow()) return true;
         this.ed.checkpoint('type');
         if (!M.backspace(root, cur)) {
-          if (!root.length) { this.ed.blk.items.splice(this.ed.o, 1); this.ed.setMode('text'); }
+          if (!root.length) { spliceItems(this.ed.blk, this.ed.o, 1); this.ed.setMode('text'); }
           else this.ed.exitMath(false);
         }
         return true;
@@ -146,7 +146,7 @@ export class MathTyping {
       case '$':
         if (!root.length && !item.display && !this.ed.noteEd.note) {
           // `$$` → display math
-          this.ed.blk.items.splice(this.ed.o, 1);
+          spliceItems(this.ed.blk, this.ed.o, 1);
           const back = this.ed.typing.lineNow('$$');
           this.ed.insertMath(true);
           this.ed.typing.substituted(back);

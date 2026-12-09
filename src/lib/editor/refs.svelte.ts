@@ -4,7 +4,7 @@
 
 import { OBJ } from '../markdown';
 import { toLatex } from '../math/latex';
-import { isRefItem, math, NUMBERED_BOX, uid, type Id, type MathItem, type MSym } from '../model';
+import { isRefItem, math, NUMBERED_BOX, uid, type Id, type MathItem, type MSym, spliceItems } from '../model';
 import type { Editor } from '../editor.svelte';
 import { plainText } from './shared';
 
@@ -84,7 +84,7 @@ export class References {
     }
     const label = this.ed.labels.get(id) ?? '?';
     this.ed.deleteSelection();
-    this.ed.blk.items.splice(this.ed.o, 0, math([{ k: 'sym', id: uid(), v: label, ref: id }]));
+    spliceItems(this.ed.blk, this.ed.o, 0, [math([{ k: 'sym', id: uid(), v: label, ref: id }])]);
     this.ed.o++;
   }
 

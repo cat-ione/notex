@@ -2,7 +2,7 @@
 // place across the page), and the format menu (the toolbar's, and the right-click menu's)
 // that lists it with the text's styles. Part of the Editor (see editor.svelte.ts).
 
-import { MAX_INDENT, SPACINGS, TEXT_COLOURS, chars, isFigure, isListKind, itemAt, itemLines, type Align, type Block, type Id } from '../model';
+import { MAX_INDENT, SPACINGS, TEXT_COLOURS, chars, isFigure, isListKind, itemAt, itemLines, type Align, type Block, type Id, spliceItems, setItem, charWith } from '../model';
 import { findTables } from '../tables';
 import { OBJ, parseInline } from '../markdown';
 import type { Editor } from '../editor.svelte';
@@ -128,10 +128,9 @@ export class Formatting {
     this.ed.checkpoint();
     for (const [b, from, to] of runs) {
       const blk = this.ed.doc.blocks[b];
-      for (const it of blk.items.slice(from, to)) {
-        if (it.t !== 'c') continue;
-        if (k) it.k = k;
-        else delete it.k;
+      for (let o = from; o < to; o++) {
+        const it = blk.items[o];
+        if (it.t === 'c' && it.k !== (k ?? undefined)) setItem(blk, o, charWith(it, { k: k ?? undefined }));
       }
       this.ed.forgetBlock(blk);
     }
@@ -154,7 +153,10 @@ export class Formatting {
         for (let k = 0; k < sp.open; k++) gone.push(sp.start + k);
         for (let k = 1; k <= sp.close; k++) gone.push(sp.end - k);
       }
-      for (const it of blk.items.slice(from, to)) if (it.t === 'c') delete it.k;
+      for (let o = from; o < to; o++) {
+        const it = blk.items[o];
+        if (it.t === 'c' && it.k) setItem(blk, o, charWith(it, { k: undefined }));
+      }
       const drop = new Set(gone);
       blk.items = blk.items.filter((_, o) => !drop.has(o));
       removed.set(b, [...drop]);
@@ -253,7 +255,7 @@ export class Formatting {
     const sel = this.ed.selection;
     this.ed.checkpoint();
     if (!sel) {
-      this.ed.blk.items.splice(this.ed.o, 0, ...chars(m + m));
+      spliceItems(this.ed.blk, this.ed.o, 0, chars(m + m));
       this.ed.o += L;
       if (s === 'c') this.ed.tipLater('md-code', 'you can also type `code`');
       else if (s === 's' || s === 'h') this.ed.tipLater('md-strike', 'you can also type ~~struck~~ or ==highlighted==');
@@ -262,21 +264,21 @@ export class Formatting {
     }
     if (sel.s.b !== sel.e.b) return this.ed.flash('select within one paragraph');
     this.ed.learned(s === 'c' ? 'md-code' : s === 's' || s === 'h' ? 'md-strike' : 'md-bold');
-    const items = this.ed.noteEd.blockAt(sel.s.b).items, a = sel.s.o, z = sel.e.o;
-    const at = (i: number) => (i >= 0 && i + L <= items.length ? items.slice(i, i + L).map((x) => (x.t === 'c' ? x.ch : OBJ)).join('') : '');
+    const blk = this.ed.noteEd.blockAt(sel.s.b), a = sel.s.o, z = sel.e.o;
+    const at = (i: number) => (i >= 0 && i + L <= blk.items.length ? blk.items.slice(i, i + L).map((x) => (x.t === 'c' ? x.ch : OBJ)).join('') : '');
     const back = this.ed.anchor && cmpPos(this.ed.anchor, { b: this.ed.b, o: this.ed.o }) > 0;
     let na = a, nz = z;
     if (at(a - L) === m && at(z) === m) {
-      items.splice(z, L);
-      items.splice(a - L, L);
+      spliceItems(blk, z, L);
+      spliceItems(blk, a - L, L);
       (na = a - L), (nz = z - L);
     } else if (z - a >= 2 * L && at(a) === m && at(z - L) === m) {
-      items.splice(z - L, L);
-      items.splice(a, L);
+      spliceItems(blk, z - L, L);
+      spliceItems(blk, a, L);
       nz = z - 2 * L;
     } else {
-      items.splice(z, 0, ...chars(m));
-      items.splice(a, 0, ...chars(m));
+      spliceItems(blk, z, 0, chars(m));
+      spliceItems(blk, a, 0, chars(m));
       (na = a + L), (nz = z + L);
     }
     // the same text selected, the caret at the same end

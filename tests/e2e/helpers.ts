@@ -35,7 +35,8 @@ export async function until(page: Page, f: () => unknown, timeout = 30_000) {
  */
 export async function open(page: Page, query = '', { welcome = false, oneNote = false } = {}) {
   // (many notes kept, as the desktop app keeps them; `oneNote`: the web version's one note)
-  await page.goto(`/?lab${welcome ? '' : '&blank'}${oneNote ? '' : '&library'}${query}`);
+  // (`guard`: the page checked against the note as the test goes, see src/lib/guard.ts)
+  await page.goto(`/?lab&guard${welcome ? '' : '&blank'}${oneNote ? '' : '&library'}${query}`);
   await until(page, () => (window as any).__nx);
   // (the text's fonts, which an empty note hasn't asked for yet: else they come in as a test
   // types, and what it typed moves)

@@ -171,6 +171,8 @@ export function bigDoc({ paras = 200, chars = 400, mathEvery = 3, displayEvery =
 const chars_ = chars;
 
 export function install(ws: Workspace) {
+  // (the browser tests: the page checked against the note, see guard.ts)
+  if (location.search.includes('guard')) void import('./guard').then((g) => g.guard());
   // (the active pane's editor, whichever that is when asked)
   const ed = new Proxy({} as Editor, {
     get: (_, k) => {

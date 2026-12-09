@@ -19,7 +19,7 @@ import * as C from '../config';
 import * as M from '../math/edit';
 import { MATH_PALETTE, MATH_WORDS, sizedMatrix } from '../math/defs';
 import { parseLatex } from '../math/parse';
-import { block, BOX_KINDS, ch, chars, cmd, isFigure, itemAt, itemLines, math, sym, TEXT_COLOURS, type BlockKind, type Doc, type MRow } from '../model';
+import { block, BOX_KINDS, ch, chars, cmd, isFigure, itemAt, itemLines, math, sym, TEXT_COLOURS, type BlockKind, type Doc, type MRow, spliceItems } from '../model';
 import type { Editor } from '../editor.svelte';
 import { type PaletteEntry, type PaletteCtx, type PaletteItem, MATH_COMMON, MATH_WRAP, TABLE_ACTIONS, gridActions, SIZED, plainText, keyLabel, describeInserter, inserterTex, TAGS, BOX_DESC, BOX_SHORT, MARK_DESC } from './shared';
 
@@ -258,11 +258,11 @@ export class Palette {
   private putCite(key: string, after: string) {
     const ed = this.ed;
     ed.checkpoint('type');
-    ed.blk.items.splice(ed.o, 0, ...chars(key));
+    spliceItems(ed.blk, ed.o, 0, chars(key));
     ed.o += key.length;
     if (after === ']' && ed.typing.charAt(ed.o) === ']') ed.o++;
-    else if (after === ';') (ed.blk.items.splice(ed.o, 0, ...chars('; @')), (ed.o += 3));
-    else (ed.blk.items.splice(ed.o, 0, ...chars(after)), ed.o++);
+    else if (after === ';') (spliceItems(ed.blk, ed.o, 0, chars('; @')), (ed.o += 3));
+    else (spliceItems(ed.blk, ed.o, 0, chars(after)), ed.o++);
     if (key) ed.cites.writeOut([key]);
     ed.touch();
   }
@@ -271,12 +271,12 @@ export class Palette {
   private putLink(name: string, typedClose: boolean) {
     const ed = this.ed;
     ed.checkpoint('type');
-    ed.blk.items.splice(ed.o, 0, ...chars(name));
+    spliceItems(ed.blk, ed.o, 0, chars(name));
     ed.o += name.length;
     // (closing brackets typed with the opening ones: already there, so stepped over)
     const have = ed.typing.charAt(ed.o) === ']' ? (ed.typing.charAt(ed.o + 1) === ']' ? 2 : 1) : 0;
     const want = typedClose ? 1 : 2;
-    if (have < want) ed.blk.items.splice(ed.o + have, 0, ...chars(']'.repeat(want - have)));
+    if (have < want) spliceItems(ed.blk, ed.o + have, 0, chars(']'.repeat(want - have)));
     ed.o += want;
   }
 
@@ -460,7 +460,7 @@ export class Palette {
       if (p.ctx === 'text' && !p.query && k === '\\') {
         this.closePalette();
         this.ed.checkpoint('type');
-        this.ed.blk.items.splice(this.ed.o, 0, ch('\\'));
+        spliceItems(this.ed.blk, this.ed.o, 0, [ch('\\')]);
         this.ed.o++;
         return true;
       }
@@ -619,7 +619,7 @@ export class Palette {
         if (isFigure(blk.kind) || blk.kind === 'code' || blk.kind === 'fence') continue;
         const had = headingOf(plainText(blk.items))?.prefix ?? 0;
         const want = /^h[1-3]$/.test(kind) ? '#'.repeat(+kind[1]) + ' ' : '';
-        blk.items.splice(0, had, ...chars(want));
+        spliceItems(blk, 0, had, chars(want));
         if (b === this.ed.b) this.ed.o = Math.max(0, this.ed.o - had + want.length);
         if (this.ed.anchor?.b === b) this.ed.anchor = { b, o: Math.max(0, this.ed.anchor.o - had + want.length) };
         blk.kind = kind === 'li' || kind === 'ol' ? kind : 'p';

@@ -3,7 +3,7 @@
 // editor.svelte.ts).
 
 import type { Editor } from '../editor.svelte';
-import { isFigure, isListKind, itemAt, itemLines, MAX_INDENT, uid, type Block, type BoxKind } from '../model';
+import { isFigure, isListKind, itemAt, itemLines, MAX_INDENT, uid, type Block, type BoxKind, spliceItems, appendItems } from '../model';
 import { parseMarker } from '../numbering';
 import { BOX_WORDS } from './shared';
 
@@ -64,7 +64,7 @@ export class Lists {
     this.ed.sections.unfoldTo(this.ed.b - 1);
     const prev = this.ed.doc.blocks[this.ed.b - 1];
     this.ed.o = prev.items.length;
-    prev.items.push(...this.ed.blk.items);
+    appendItems(prev, this.ed.blk.items);
     this.ed.spliceBlocks(this.ed.b, 1);
     this.ed.b--;
   }
@@ -87,7 +87,7 @@ export class Lists {
     };
     // (in a list item, `- ` / `1. ` switch its kind instead of being typed)
     if ((text === '- ' || text === '* ') && listable) {
-      blk.items.splice(0, this.ed.o);
+      spliceItems(blk, 0, this.ed.o);
       blk.kind = 'li';
       delete blk.more;
       delete blk.check;
@@ -102,7 +102,7 @@ export class Lists {
     const prev = item?.kind === 'ol' && (item.indent ?? 0) === depth ? (item.marker ?? '1.') : undefined;
     const mk = listable && /^\S{2,5} $/.test(text) ? parseMarker(text.trim(), prev) : null;
     if (mk && (mk.n === 1 || (prev && (mk.marker ?? '1.') === prev))) {
-      blk.items.splice(0, this.ed.o);
+      spliceItems(blk, 0, this.ed.o);
       blk.kind = 'ol';
       delete blk.more;
       delete blk.check;
@@ -116,7 +116,7 @@ export class Lists {
     // (not with checklists off in this note: typed as it is)
     const task = /^(?:[-*] )?\[( |x|X)?\] $/.exec(text);
     if (task && this.ed.config.allow.checklists && (blk.kind === 'p' || blk.kind === 'li')) {
-      blk.items.splice(0, this.ed.o);
+      spliceItems(blk, 0, this.ed.o);
       blk.kind = 'li';
       delete blk.more;
       blk.check = !!task[1]?.trim();
@@ -126,7 +126,7 @@ export class Lists {
     }
     // `> `: a quote (joining one just above)
     if (typed === '> ' && (blk.kind === 'p' || isListKind(blk.kind)) && !blk.box) {
-      blk.items.splice(0, this.ed.o);
+      spliceItems(blk, 0, this.ed.o);
       blk.box = above?.box?.k === 'quote' ? { ...above.box } : { k: 'quote', id: uid() };
       this.ed.o = 0;
       return true;
@@ -145,7 +145,7 @@ export class Lists {
     const typed = blk.items.slice(0, this.ed.o).map((i) => (i.t === 'c' ? i.ch : '\0')).join('');
     const k = BOX_WORDS[/^([A-Za-z]+)[.:] $/.exec(typed)?.[1].toLowerCase() ?? ''];
     if (!k) return false;
-    blk.items.splice(0, this.ed.o);
+    spliceItems(blk, 0, this.ed.o);
     this.ed.o = 0;
     // (a box of its own, even under another of its kind: Theorem. on the next line is the next theorem)
     blk.box = { k, id: uid() };

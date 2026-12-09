@@ -59,7 +59,7 @@ import { Lists } from './editor/lists.svelte';
 import { Typing } from './editor/typing.svelte';
 import { InkList, type Placed } from './sketch/shapes';
 import { rememberRecent } from './recent';
-import { block, chars, cmd, isFigure, math, plainCopy, OWN_COUNT, noteId, type Attach, type Char, type Block, type Mark, type MarkKind, type BlockKind, type Doc, type Id, type Item, type MathItem, type MRow } from './model';
+import { block, chars, cmd, isFigure, math, plainCopy, OWN_COUNT, noteId, type Attach, type Char, type Block, type Mark, type MarkKind, type BlockKind, type Doc, type Id, type Item, type MathItem, type MRow, spliceItems, appendItems, editItems, charWith } from './model';
 import { GIVEN, headingNumbers, numberLabels, type Numbering } from './numbering';
 import { EXPLORER_LEAVES, EXPLORER_STAYS, KEEP_BROWSER, MD_PAIRS, NOTE_B, PAIRS, STORAGE_KEY, ZOOM_MAX, ZOOM_MIN, cmpPos, keyName, plainText, readZoom, type Hint, type Loc, type Mode, type NoteFile, type PaletteCtx, type PaletteItem, type Pos, type Reveal, type Snap, type Spacer } from './editor/shared';
 
@@ -1168,7 +1168,7 @@ export class Editor {
       return true;
     }
     const tail = last.items.slice(r.e.o);
-    first.items.splice(r.s.o, Infinity, ...tail);
+    spliceItems(first, r.s.o, Infinity, tail);
     if (r.e.b > r.s.b) this.spliceBlocks(r.s.b + 1, r.e.b - r.s.b);
     this.b = r.s.b;
     this.o = r.s.o;
@@ -1236,7 +1236,7 @@ export class Editor {
         blocks.splice(e + 1, 0, fig, ...(blocks[e + 2] ? [] : [block()]));
         this.b = e + 1;
       } else {
-        const rest = blk.items.splice(this.o);
+        const rest = spliceItems(blk, this.o, Infinity);
         blocks.splice(this.b + 1, 0, fig, block(rest));
         this.b++;
       }
@@ -1537,18 +1537,21 @@ export class Editor {
     }
     const code = blk.kind === 'code' || blk.kind === 'fence';
     const flags = code ? null : parseInline(text).flags;
+    const keys = ['b', 'i', 'c', 'm', 's', 'h', 'l', 'fn', 'cn', 'u', 'sup', 'sub'] as const;
+    // (a character whose flags change is a new one, with the same id; all put in at once)
+    const flagged: [number, Char][] = [];
     for (let o = 0; o < items.length; o++) {
       const it = items[o];
       if (it.t !== 'c') continue;
       const f = !flags ? 0 : o < prefix || o >= suffix ? MARK : flags[o];
       const want = [!!(f & BOLD), !!(f & ITALIC), !!(f & CODE), !!(f & MARK), !!(f & STRIKE), !!(f & HIGHLIGHT), !!(f & LINK), !!(f & FOOT), !!(f & CITE), !!(f & UNDER), !!(f & SUP), !!(f & SUB)];
-      const keys = ['b', 'i', 'c', 'm', 's', 'h', 'l', 'fn', 'cn', 'u', 'sup', 'sub'] as const;
-      for (let k = 0; k < keys.length; k++)
-        if (!!it[keys[k]] !== want[k]) {
-          changed = true;
-          if (want[k]) it[keys[k]] = true;
-          else delete it[keys[k]];
-        }
+      let patch: Partial<Char> | null = null;
+      for (let k = 0; k < keys.length; k++) if (!!it[keys[k]] !== want[k]) (patch ??= {})[keys[k]] = want[k] ? true : undefined;
+      if (patch) flagged.push([o, charWith(it, patch)]);
+    }
+    if (flagged.length) {
+      changed = true;
+      editItems(blk, (list) => flagged.forEach(([o, c]) => (list[o] = c)));
     }
     return changed;
   }
@@ -1694,7 +1697,7 @@ export class Editor {
     if (this.mode !== 'text' || this.typing.literal) return;
     this.checkpoint();
     this.deleteSelection();
-    this.blk.items.splice(this.o, 0, ...chars(s));
+    spliceItems(this.blk, this.o, 0, chars(s));
     this.o += s.length - back;
   }
 
@@ -1707,16 +1710,16 @@ export class Editor {
       // Display math gets its own block.
       const blk = this.blk;
       if (blk.items.length) {
-        const rest = blk.items.splice(this.o);
+        const rest = spliceItems(blk, this.o, Infinity);
         const made = [block([m]), ...(rest.length ? [block(rest)] : [])];
         // (in a box, still in it)
         if (blk.box) for (const x of made) x.box = { ...blk.box };
         this.doc.blocks.splice(this.b + 1, 0, ...made);
         this.b++;
-      } else blk.items.push(m);
+      } else appendItems(blk, [m]);
       this.o = 0;
     } else {
-      this.blk.items.splice(this.o, 0, m);
+      spliceItems(this.blk, this.o, 0, [m]);
     }
     this.mc = { path: [], off: 0 };
     this.setMode('math');

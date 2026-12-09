@@ -7,7 +7,7 @@ import * as M from '../math/edit';
 import { labelled } from '../sketch/shapes';
 import * as C from '../config';
 import { type MCursor, type Step } from '../math/latex';
-import { block, ch, math, type Arrow, type Block, type Mark, type Id, type Item, type MathItem } from '../model';
+import { block, ch, math, type Arrow, type Block, type Mark, type Id, type Item, type MathItem, spliceItems } from '../model';
 import type { Editor } from '../editor.svelte';
 import { type Pos, type NoteSnap, NOTE_B } from './shared';
 
@@ -166,7 +166,7 @@ export class NoteTyping {
       case 'Delete': case 'C-Delete': if (this.ed.o === end && !this.ed.selection) return true; break;
       // (the page's command palette, draw menu and paragraph moves are for the page)
       case 'C-k': case 'C-d': case 'A-Up': case 'A-Down': return true;
-      case '\\': this.ed.checkpoint('type'); this.ed.blk.items.splice(this.ed.o, 0, ch('\\')); this.ed.o++; return true;
+      case '\\': this.ed.checkpoint('type'); spliceItems(this.ed.blk, this.ed.o, 0, [ch('\\')]); this.ed.o++; return true;
     }
     return this.ed.typing.textKey(k);
   }
@@ -198,12 +198,11 @@ export class NoteTyping {
         if (inMath) ed.exitMath(true);
         ed.checkpoint('type');
         ed.deleteSelection();
-        const items = n.blk.items;
-        items.splice(ed.o, 0, ch('\n'));
+        spliceItems(n.blk, ed.o, 0, [ch('\n')]);
         ed.o++;
         if (n.plot) {
           // (a graph's next line: a formula of its own)
-          items.splice(ed.o, 0, math([], false));
+          spliceItems(n.blk, ed.o, 0, [math([], false)]);
           ed.mc = { path: [], off: 0 };
           ed.setMode('math');
         }

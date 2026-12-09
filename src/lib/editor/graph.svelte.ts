@@ -4,7 +4,7 @@
 
 import { shapeText } from '../labels';
 import * as M from '../math/edit';
-import { ch, math, type Id, type Item } from '../model';
+import { ch, math, type Id, type Item, spliceItems } from '../model';
 import { niceRange, parsePlot, rangeLine, type PlotSpec, type Table } from '../sketch/plot';
 import type { BoxShape } from '../sketch/shapes';
 import type { Editor } from '../editor.svelte';
@@ -297,7 +297,7 @@ export class GraphEditing {
     const rows = rowsOf(n.blk.items);
     const at = r === undefined ? rows.length - 1 : r;
     ed.checkpoint('type');
-    n.blk.items.splice(rows[at][1], 0, ch('\n'), math([], false));
+    spliceItems(n.blk, rows[at][1], 0, [ch('\n'), math([], false)]);
     this.goto(at + 1, false);
   }
 
@@ -312,7 +312,7 @@ export class GraphEditing {
     else {
       // (with the new line before it; the first row, the one after it)
       const [s, e] = rows[r];
-      n.blk.items.splice(r ? s - 1 : s, e - s + 1);
+      spliceItems(n.blk, r ? s - 1 : s, e - s + 1);
     }
     this.goto(Math.min(r ? r - 1 : 0, rowsOf(n.blk.items).length - 1));
   }

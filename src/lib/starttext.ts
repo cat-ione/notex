@@ -2,7 +2,7 @@
 // date and the caret starts at `{{cursor}}` (else at the end).
 
 import { markdownToDoc } from './mdfile';
-import { block, type Doc } from './model';
+import { block, type Doc, spliceItems } from './model';
 
 /** A date as a preset's text writes it: 2 December 2026. */
 export const longDate = (d: Date) => d.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
@@ -18,7 +18,7 @@ export function fromStartText(text: string, now = new Date()): { doc: Doc; b: nu
   for (const [b, blk] of doc.blocks.entries()) {
     const o = blk.items.findIndex((it) => it.t === 'c' && it.ch === CARET);
     if (o >= 0) {
-      blk.items.splice(o, 1);
+      spliceItems(blk, o, 1);
       return { doc, b, o };
     }
   }

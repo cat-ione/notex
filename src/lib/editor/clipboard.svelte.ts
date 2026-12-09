@@ -8,7 +8,7 @@ import { pickImageFiles } from '../images';
 import * as M from '../math/edit';
 import { toLatex } from '../math/latex';
 import { parseLatex } from '../math/parse';
-import { block, chars, isFigure, itemAt, uid, type Doc, type Item } from '../model';
+import { block, chars, isFigure, itemAt, uid, type Doc, type Item, spliceItems, appendItems } from '../model';
 import { likeLine, linesFor, standsAlone, takeLines, type Clip } from '../clip';
 import { InkList } from '../sketch/shapes';
 import { parsePaste, type PastedBlock } from '../paste';
@@ -247,16 +247,16 @@ export class Clipboard {
       if (blocks[0].indent) blk.indent = blocks[0].indent;
       if (blocks[0].marker) blk.marker = blocks[0].marker;
     }
-    const tail = blk.items.splice(this.ed.o);
-    blk.items.push(...blocks[0].items);
+    const tail = spliceItems(blk, this.ed.o, Infinity);
+    appendItems(blk, blocks[0].items);
     if (blocks.length === 1) {
       this.ed.o += blocks[0].items.length;
-      blk.items.push(...tail);
+      appendItems(blk, tail);
     } else {
       const rest = blocks.slice(1).map((p) => Object.assign(block(p.items, p.kind), p.indent ? { indent: p.indent } : {}, p.marker ? { marker: p.marker } : {}, p.more ? { more: true as const } : {}));
       const last = rest[rest.length - 1];
       this.ed.o = last.items.length;
-      last.items.push(...tail);
+      appendItems(last, tail);
       this.ed.doc.blocks.splice(this.ed.b + 1, 0, ...rest);
       // (the caret ends up in the last line pasted, away from this one)
       this.ed.forgetBlock(blk);
@@ -283,7 +283,7 @@ export class Clipboard {
     const got = linesFor(doc, from), [first, ...rest] = got.lines;
     // whole lines put in at a line's start: before it, which stays as it is
     const before = from.whole && !ed.o && at !== NOTE_B && !standsAlone(blk) && !rest.at(-1)!.items.length && !standsAlone(rest.at(-1)!);
-    const tail = before ? [] : blk.items.splice(ed.o);
+    const tail = before ? [] : spliceItems(blk, ed.o, Infinity);
     if (before) {
       rest.pop();
       rest.unshift(first);
@@ -293,15 +293,15 @@ export class Clipboard {
       if (box) blk.box = box;
       // (nothing is drawn on this line: it can be the one that was cut, for what points at it)
       if (first.id === old && !doc.ink?.some((s) => s.at === was)) blk.id = old;
-      blk.items.push(...first.items);
+      appendItems(blk, first.items);
     } else if (from.whole && standsAlone(first)) rest.unshift(first);
-    else blk.items.push(...first.items);
+    else appendItems(blk, first.items);
     // (lines pasted in a box are in it)
     if (blk.box) for (const b of rest) if (b.kind !== 'tr') b.box = { ...blk.box };
     const last = before ? blk : (rest.at(-1) ?? blk);
     if (!before) ed.o = last.items.length;
     if (tail.length && rest.length && standsAlone(last)) rest.push(block(tail));
-    else last.items.push(...tail);
+    else appendItems(last, tail);
     if (before) {
       doc.blocks.splice(at, 0, ...rest);
       ed.b = at + rest.length;

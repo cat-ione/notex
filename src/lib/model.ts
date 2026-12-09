@@ -193,6 +193,33 @@ export const chars = (s: string): Char[] => [...s].map(ch);
 export const math = (root: MRow = [], display = false): MathItem => ({ t: 'm', id: uid(), root, display });
 export const block = (items: Item[] = [], kind: BlockKind = 'p'): Block => ({ id: uid(), kind, items });
 
+// A block's items change only through these (never the list's own splice or push), and a changed
+// character is a new object with the same id: so the page can tell what changed from which
+// objects are new, without a signal for every field of every character.
+
+/** `del` of `blk`'s items from `at` taken out and `ins` put in their place; returns those taken out. */
+export function spliceItems(blk: Block, at: number, del: number, ins: Item[] = []): Item[] {
+  return blk.items.splice(at, del, ...ins);
+}
+/** `ins` put after the last of `blk`'s items. */
+export function appendItems(blk: Block, ins: Item[]): void {
+  blk.items.push(...ins);
+}
+/** Item `o` of `blk` in place of what was there (a changed character: a copy with the same id). */
+export function setItem(blk: Block, o: number, it: Item): void {
+  blk.items[o] = it;
+}
+/** Many changes to `blk`'s items at once: `f` changes the list it's given (one change, not one each). */
+export function editItems(blk: Block, f: (items: Item[]) => void): void {
+  f(blk.items);
+}
+/** A copy of character `c` with `patch` (a field given as undefined taken out). */
+export function charWith(c: Char, patch: Partial<Char>): Char {
+  const out: Record<string, unknown> = { ...c, ...patch };
+  for (const k of Object.keys(patch)) if (patch[k as keyof Char] === undefined) delete out[k];
+  return out as Char;
+}
+
 /** Deep-copy a math row with fresh ids (for paste / duplication). */
 export function cloneRow(row: MRow): MRow {
   return row.map((n) => (n.k === 'sym' ? { ...n, id: uid() } : { ...n, id: uid(), slots: n.slots.map(cloneRow) }));

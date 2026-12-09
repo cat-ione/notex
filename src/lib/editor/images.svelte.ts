@@ -5,7 +5,7 @@
 import { imageSrc, pickImageFiles, isImageSrc } from '../images';
 import { fetchImage, isDesktop } from '../files';
 import { OBJ } from '../markdown';
-import { block, ch, chars, isFigure, type Char, type Id } from '../model';
+import { block, ch, chars, isFigure, type Char, type Id, spliceItems, setItem, charWith } from '../model';
 import type { Editor } from '../editor.svelte';
 import { plainText } from './shared';
 
@@ -40,7 +40,7 @@ export class NoteImages {
         blocks.splice(this.ed.b, 0, ...imgs);
         this.ed.b += imgs.length;
       } else {
-        const rest = blk.items.splice(this.ed.o);
+        const rest = spliceItems(blk, this.ed.o, Infinity);
         blocks.splice(this.ed.b + 1, 0, ...imgs, block(rest));
         this.ed.b += imgs.length + 1;
       }
@@ -91,7 +91,7 @@ export class NoteImages {
       if (isFigure(this.ed.blk.kind)) return this.ed.flash('put the caret in a line of text first');
       this.ed.checkpoint();
       this.ed.deleteSelection();
-      this.ed.blk.items.splice(this.ed.o, 0, ...srcs.map((s) => this.imageChar(s)));
+      spliceItems(this.ed.blk, this.ed.o, 0, srcs.map((s) => this.imageChar(s)));
       this.ed.o += srcs.length;
       this.ed.touch();
     });
@@ -134,11 +134,12 @@ export class NoteImages {
           blk.w ??= w;
           this.ed.forgetBlock(blk);
         }
-        for (const it of blk.items)
+        blk.items.forEach((it, o) => {
           if (it.id === at && it.t === 'c' && it.src === url) {
-            it.src = src;
+            setItem(blk, o, charWith(it, { src }));
             this.ed.forgetBlock(blk);
           }
+        });
       }
       this.ed.touch();
     });
@@ -168,7 +169,7 @@ export class NoteImages {
       void this.keep(blk.id, url);
     } else {
       const c = this.imageChar(url);
-      blk.items.splice(start, m[0].length, c);
+      spliceItems(blk, start, m[0].length, [c]);
       if (this.ed.b === b) this.ed.o = start + 1;
       this.ed.forgetBlock(blk);
       void this.keep(c.id, url);

@@ -7,7 +7,7 @@
 // as >, images inline. Drawings (arrows, marks, diagrams, what's drawn on the note) have no
 // markdown: they're counted, to say so.
 
-import { block, chars, isRefItem, itemAt, math, uid, type Block, type BoxKind, type Doc, type Item, type MSym } from './model';
+import { block, chars, isRefItem, itemAt, math, uid, type Block, type BoxKind, type Doc, type Item, type MSym, spliceItems } from './model';
 import { listLabels, numberLabels, numberingOf, type Numbering } from './numbering';
 import { toLatex } from './math/latex';
 import { parseLatex } from './math/parse';
@@ -100,7 +100,7 @@ function readLines(lines: string[]): Block[] {
       if (p.more) blk.more = true;
       // - [ ] / - [x]: a box to tick
       const head = p.items.slice(0, 4).map((i) => (i.t === 'c' ? i.ch : '')).join('');
-      if (p.kind === 'li' && /^\[( |x|X)\] $/.test(head)) (blk.check = head[1] !== ' '), blk.items.splice(0, 4);
+      if (p.kind === 'li' && /^\[( |x|X)\] $/.test(head)) (blk.check = head[1] !== ' '), spliceItems(blk, 0, 4);
       out.push(blk);
     }
     chunk = [];

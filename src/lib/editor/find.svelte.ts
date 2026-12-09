@@ -4,7 +4,7 @@
 import * as F from '../files';
 import { byLine, fromDOM, relTo, type Rect } from '../geom';
 import { toLatex } from '../math/latex';
-import { chars, math, type Char } from '../model';
+import { chars, math, type Char, spliceItems } from '../model';
 import type { Editor } from '../editor.svelte';
 import { type FindMatch, round } from './shared';
 
@@ -89,7 +89,7 @@ export class Finder {
     if (m.math || m.note) return this.findGo(1);
     this.ed.checkpoint();
     const blk = this.ed.doc.blocks[m.b];
-    blk.items.splice(m.s, m.e - m.s, ...chars(f.with ?? ''));
+    spliceItems(blk, m.s, m.e - m.s, chars(f.with ?? ''));
     this.ed.forgetBlock(blk);
     this.ed.derive(m.b, m.b);
     // on from just after what was put in
@@ -109,7 +109,7 @@ export class Finder {
     this.ed.checkpoint();
     for (const m of [...ms].reverse()) {
       const blk = this.ed.doc.blocks[m.b];
-      blk.items.splice(m.s, m.e - m.s, ...chars(f.with ?? ''));
+      spliceItems(blk, m.s, m.e - m.s, chars(f.with ?? ''));
       this.ed.forgetBlock(blk);
     }
     this.ed.derive(0, Infinity);

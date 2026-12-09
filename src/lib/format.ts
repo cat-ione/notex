@@ -14,7 +14,7 @@
 // Anchor forms: `c<block>.<offset>` a character, `b<block>` a whole block,
 // anything else a math item / math node id.
 
-import { ALIGNS, TEXT_COLOURS, block, ch, chars, type Align, type Arrow, type Box, type Mark, type Block, type BlockKind, type Doc, type Id, type Item, type ListMarker, type MRow, type NoteSettings } from './model';
+import { ALIGNS, TEXT_COLOURS, block, ch, chars, spliceItems, type Align, type Arrow, type Box, type Mark, type Block, type BlockKind, type Doc, type Id, type Item, type ListMarker, type MRow, type NoteSettings } from './model';
 import { moved, type Placed, type Shape } from './sketch/shapes';
 import { headingOf } from './markdown';
 import { isImageSrc } from './images';
@@ -224,7 +224,7 @@ export function withMarkdown(doc: Doc): Doc {
     }
     // a heading: its #s
     const h = /^h([1-3])$/.exec(blk.kind);
-    if (h && !headingOf(plain(blk))) blk.items.unshift(...chars('#'.repeat(+h[1]) + ' '));
+    if (h && !headingOf(plain(blk))) spliceItems(blk, 0, 0, chars('#'.repeat(+h[1]) + ' '));
     // styled text: between its markers
     if (!blk.items.some((i) => i.t === 'c' && i.m)) blk.items = withMarkers(blk.items);
     out.push(blk);

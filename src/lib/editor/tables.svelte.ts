@@ -4,7 +4,7 @@
 import { inlineItems } from '../paste';
 import { cellSpans, emptyRow, findTables, isSeparator, isWall, markdownCells, rowItems, rowLike, structureTables, tableRowAt, wall } from '../tables';
 import * as C from '../config';
-import { block, chars, type Doc } from '../model';
+import { block, chars, type Doc, spliceItems, appendItems } from '../model';
 import type { Editor } from '../editor.svelte';
 import { type Pos, NOTE_B, cmpPos, plainText } from './shared';
 
@@ -94,17 +94,17 @@ export class Tables {
       for (let b = 0; b < blocks.length; b++) {
         const blk = blocks[b];
         if (blk.kind !== 'tr') continue;
-        const items = blk.items;
-        if (!isWall(items[0])) items.unshift(wall());
-        if (items.length < 2 || !isWall(items[items.length - 1])) items.push(wall());
+        if (!isWall(blk.items[0])) spliceItems(blk, 0, 0, [wall()]);
+        if (blk.items.length < 2 || !isWall(blk.items[blk.items.length - 1])) appendItems(blk, [wall()]);
         if (blocks[b - 1]?.kind !== 'tr' && !blk.head) blk.head = true;
         if (blk.head) {
-          const n = cellSpans(items).length;
+          const n = cellSpans(blk.items).length;
           if ((blk.aligns?.length ?? 0) !== n) blk.aligns = Array.from({ length: n }, (_, c) => blk.aligns?.[c] ?? null);
         } else {
           const t = this.tableRow(b);
           const want = t ? this.columns(t.table) : 0;
-          for (let n = cellSpans(items).length; n < want; n++) items.push(wall());
+          const have = cellSpans(blk.items).length;
+          if (have < want) appendItems(blk, Array.from({ length: want - have }, () => wall()));
         }
       }
       this.tablesAt = { edits: this.ed.edits, doc: this.ed.doc };
@@ -199,7 +199,7 @@ export class Tables {
           const p = this.ed.typing.wordPos(-1);
           const to = p.b === this.ed.b ? Math.max(s, p.o) : s;
           this.ed.checkpoint();
-          this.ed.blk.items.splice(to, this.ed.o - to);
+          spliceItems(this.ed.blk, to, this.ed.o - to);
           this.ed.o = to;
           return true;
         }
@@ -220,7 +220,7 @@ export class Tables {
           const p = this.ed.typing.wordPos(1);
           const to = p.b === this.ed.b ? Math.min(e, p.o) : e;
           this.ed.checkpoint();
-          this.ed.blk.items.splice(this.ed.o, to - this.ed.o);
+          spliceItems(this.ed.blk, this.ed.o, to - this.ed.o);
           return true;
         }
         return true;
@@ -335,11 +335,11 @@ export class Tables {
     if (what === 'col+' || what === 'col-') {
       if (what === 'col-' && this.columns(row.table) <= 1) return this.ed.flash('a table needs at least one column');
       for (let b = row.table; b <= last; b++) {
-        const items = this.ed.doc.blocks[b].items;
-        const spans = cellSpans(items);
+        const blk = this.ed.doc.blocks[b];
+        const spans = cellSpans(blk.items);
         const [s, e] = spans[Math.min(c, spans.length - 1)];
-        if (what === 'col+') items.splice(e + 1, 0, wall());
-        else items.splice(s - 1, e - s + 1);
+        if (what === 'col+') spliceItems(blk, e + 1, 0, [wall()]);
+        else spliceItems(blk, s - 1, e - s + 1);
       }
       if (what === 'col+') head.aligns = [...(head.aligns ?? []).slice(0, c + 1), null, ...(head.aligns ?? []).slice(c + 1)];
       else head.aligns = (head.aligns ?? []).filter((_, k) => k !== c);
@@ -385,14 +385,14 @@ export class Tables {
     let b = r.e.b;
     while (b >= r.s.b) {
       if (kept(b)) {
-        const items = this.ed.doc.blocks[b].items;
+        const blk = this.ed.doc.blocks[b];
         const [c0, c1] = cols(b);
-        const spans = cellSpans(items);
+        const spans = cellSpans(blk.items);
         for (let c = Math.min(c1, spans.length - 1); c >= c0; c--) {
           const [s, e] = spans[c];
-          if (e > s) items.splice(s, e - s);
+          if (e > s) spliceItems(blk, s, e - s);
         }
-        caret = { b, o: cellSpans(items)[Math.min(c0, spans.length - 1)][0] };
+        caret = { b, o: cellSpans(blk.items)[Math.min(c0, spans.length - 1)][0] };
         b--;
         continue;
       }
@@ -400,7 +400,7 @@ export class Tables {
       while (a > r.s.b && !kept(a - 1)) a--;
       const first = this.ed.doc.blocks[a], last = this.ed.doc.blocks[b];
       const so = a === r.s.b ? r.s.o : 0, eo = b === r.e.b ? r.e.o : last.items.length;
-      first.items.splice(so, Infinity, ...last.items.slice(eo));
+      spliceItems(first, so, Infinity, last.items.slice(eo));
       // (a table's row whose table went: what's left of the lines is a paragraph)
       if (gone(a)) {
         first.kind = 'p';
@@ -422,7 +422,7 @@ export class Tables {
     const lines = text.split(/\r?\n/).filter((l) => l.trim());
     if (lines.length < 2 || !lines.every(rowLike) || !isSeparator(lines[1])) return false;
     const blk = this.ed.blk;
-    const tail = blk.items.splice(this.ed.o);
+    const tail = spliceItems(blk, this.ed.o, Infinity);
     const rows = structureTables(lines.map((l) => block(inlineItems(l.trim()))));
     const at = blk.items.length ? this.ed.b + 1 : this.ed.b;
     this.ed.doc.blocks.splice(at, blk.items.length ? 0 : 1, ...rows, ...(tail.length ? [block(tail)] : []));
@@ -453,7 +453,7 @@ export class Tables {
       return this.ed.touch();
     }
     const items = inlineItems(text.replace(/\s*\r?\n\s*/g, ' ').replace(/\t/g, ' '));
-    this.ed.blk.items.splice(this.ed.o, 0, ...items);
+    spliceItems(this.ed.blk, this.ed.o, 0, items);
     this.ed.o += items.length;
     this.ed.touch();
   }

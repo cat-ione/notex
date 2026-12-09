@@ -11,7 +11,7 @@ import * as C from '../config';
 import * as M from '../math/edit';
 import { MATH_OF, TEXT_OPS, mathStart } from '../math/automath';
 import type { MCursor } from '../math/latex';
-import { block, ch, chars, isFigure, isListKind, isRefItem, itemAt, MAX_INDENT, math, sym, type Char, type Id, type Item, type MathItem, type MRow } from '../model';
+import { block, ch, chars, isFigure, isListKind, isRefItem, itemAt, MAX_INDENT, math, sym, type Char, type Id, type Item, type MathItem, type MRow, spliceItems, appendItems } from '../model';
 import { CLOSERS, MD_PAIRS, NOTE_B, PAIRS, cmpPos, isSpace, plainText, textWithMath, type Pos } from './shared';
 
 export class Typing {
@@ -231,7 +231,7 @@ export class Typing {
         // at the end of a folded heading: it unfolds, the new line the first of its section
         if (b.fold && this.ed.o === b.items.length) delete b.fold;
         const at = this.ed.b + 1;
-        const rest = b.items.splice(this.ed.o);
+        const rest = spliceItems(b, this.ed.o, Infinity);
         const nb = block(rest);
         if (list) this.ed.lists.likeItem(nb, head);
         if (list && stay) (nb.more = true), delete nb.check;
@@ -258,7 +258,7 @@ export class Typing {
         if (k === 'C-Backspace' && this.ed.o > 0) {
           const p = this.wordPos(-1);
           this.ed.checkpoint();
-          blk.items.splice(p.o, this.ed.o - p.o);
+          spliceItems(blk, p.o, this.ed.o - p.o);
           this.ed.o = p.o;
           return true;
         }
@@ -272,7 +272,7 @@ export class Typing {
           this.ed.checkpoint('type');
           // between an empty pair, both go
           const both = k === 'Backspace' && this.pairAround();
-          blk.items.splice(this.ed.o - 1, both ? 2 : 1);
+          spliceItems(blk, this.ed.o - 1, both ? 2 : 1);
           this.ed.o--;
         } else if (itemAt(this.ed.doc.blocks, this.ed.b) !== this.ed.b) {
           // a line going on in a list item: back onto the line above
@@ -309,13 +309,13 @@ export class Typing {
         if (this.ed.o < blk.items.length) {
           this.ed.checkpoint('type');
           const end = k === 'C-Delete' ? this.wordPos(1).o : this.ed.o + 1;
-          blk.items.splice(this.ed.o, Math.max(1, end - this.ed.o));
+          spliceItems(blk, this.ed.o, Math.max(1, end - this.ed.o));
         } else if (this.imageEdge(1)) {
           // (an image's line isn't joined to the next)
         } else if (this.ed.b < this.ed.doc.blocks.length - 1) {
           this.ed.checkpoint();
           if (blk.fold) delete blk.fold;
-          blk.items.push(...this.ed.doc.blocks[this.ed.b + 1].items);
+          appendItems(blk, this.ed.doc.blocks[this.ed.b + 1].items);
           this.ed.spliceBlocks(this.ed.b + 1, 1);
         }
         return true;
@@ -351,7 +351,7 @@ export class Typing {
     // [@: the sources to cite, listed (when there are any)
     if (k === '@' && this.charAt(this.ed.o - 1) === '[' && !this.ed.selection && !this.literal && this.ed.config.suggestSources && this.ed.b !== NOTE_B && this.ed.cites.listed().length) {
       this.ed.checkpoint('type');
-      this.ed.blk.items.splice(this.ed.o, 0, ch(k));
+      spliceItems(this.ed.blk, this.ed.o, 0, [ch(k)]);
       this.ed.o++;
       this.ed.commands.openPalette('cite');
       return true;
@@ -360,7 +360,7 @@ export class Typing {
     if (k === '[' && this.charAt(this.ed.o - 1) === '[' && !this.ed.selection && !this.literal && this.ed.config.suggestNotes && this.ed.config.allow.links && this.ed.b !== NOTE_B) {
       if (!this.pairKey(k)) {
         this.ed.checkpoint('type');
-        this.ed.blk.items.splice(this.ed.o, 0, ch(k));
+        spliceItems(this.ed.blk, this.ed.o, 0, [ch(k)]);
         this.ed.o++;
       }
       this.ed.commands.openNotes(false);
@@ -376,7 +376,7 @@ export class Typing {
       // (typed on from coloured text: in its colour, as a word processor does)
       const c = ch(k), prev = this.ed.blk.items[this.ed.o - 1];
       if (prev?.t === 'c' && prev.k && !literal) c.k = prev.k;
-      this.ed.blk.items.splice(this.ed.o, 0, c);
+      spliceItems(this.ed.blk, this.ed.o, 0, [c]);
       this.ed.o++;
       if (this.ed.b !== NOTE_B) this.growAnchors(this.ed.blk.items, this.ed.o - 1);
       // a word typed is an undo step (not the whole run of typing since the last pause)
@@ -457,10 +457,10 @@ export class Typing {
     const sel = this.ed.selection;
     if (sel) {
       if ((!close && !md) || sel.s.b !== sel.e.b) return false;
-      const items = this.ed.noteEd.blockAt(sel.s.b).items, back = this.ed.anchor && cmpPos(this.ed.anchor, { b: this.ed.b, o: this.ed.o }) > 0;
+      const blk = this.ed.noteEd.blockAt(sel.s.b), back = this.ed.anchor && cmpPos(this.ed.anchor, { b: this.ed.b, o: this.ed.o }) > 0;
       this.ed.checkpoint();
-      items.splice(sel.e.o, 0, ch(close ?? k));
-      items.splice(sel.s.o, 0, ch(k));
+      spliceItems(blk, sel.e.o, 0, [ch(close ?? k)]);
+      spliceItems(blk, sel.s.o, 0, [ch(k)]);
       this.ed.anchor = { b: sel.s.b, o: back ? sel.e.o + 1 : sel.s.o + 1 };
       this.ed.o = back ? sel.s.o + 1 : sel.e.o + 1;
       return true;
@@ -480,7 +480,7 @@ export class Typing {
     const pair = close ?? (k === '`' ? '`' : undefined);
     if (!pair || !free || (quote && (prev === k || /[\p{L}\p{N}]/u.test(prev)))) return false;
     this.ed.checkpoint('type');
-    this.ed.blk.items.splice(this.ed.o, 0, ch(k), ch(pair));
+    spliceItems(this.ed.blk, this.ed.o, 0, [ch(k), ch(pair)]);
     this.ed.o++;
     if (this.ed.b !== NOTE_B) this.growAnchors(this.ed.blk.items, this.ed.o - 1);
     return true;
@@ -502,7 +502,7 @@ export class Typing {
     const b = this.ed.blk, at = this.ed.b;
     let lead = 0;
     if (b.kind === 'code') while (lead < this.ed.o && b.items[lead].t === 'c' && (b.items[lead] as Char).ch === ' ') lead++;
-    const rest = b.items.splice(this.ed.o);
+    const rest = spliceItems(b, this.ed.o, Infinity);
     const blocks = this.ed.doc.blocks;
     blocks.splice(at + 1, 0, block([...chars(' '.repeat(lead)), ...rest]));
     if (b.kind === 'fence' && b.lang !== undefined) {
@@ -520,7 +520,7 @@ export class Typing {
     const sel = this.ed.selection;
     if (d > 0 && !sel) {
       this.ed.checkpoint('type');
-      this.ed.blk.items.splice(this.ed.o, 0, ...chars('  '));
+      spliceItems(this.ed.blk, this.ed.o, 0, chars('  '));
       this.ed.o += 2;
       return;
     }
@@ -530,9 +530,9 @@ export class Typing {
       const blk = this.ed.doc.blocks[b];
       if (blk.kind !== 'code') continue;
       let n = 0;
-      if (d > 0) blk.items.unshift(...chars('  ')), (n = 2);
+      if (d > 0) spliceItems(blk, 0, 0, chars('  ')), (n = 2);
       else {
-        while (n < 2 && blk.items[0]?.t === 'c' && (blk.items[0] as Char).ch === ' ') blk.items.shift(), n++;
+        while (n < 2 && blk.items[0]?.t === 'c' && (blk.items[0] as Char).ch === ' ') spliceItems(blk, 0, 1), n++;
         n = -n;
       }
       if (this.ed.b === b) this.ed.o = Math.max(0, this.ed.o + n);
@@ -582,7 +582,7 @@ export class Typing {
     const cur: MCursor = { path: [], off: 0 };
     for (const c of text.slice(s, this.ed.o)) this.typeAsMath(m.root, cur, c);
     M.typeChar(m.root, cur, k);
-    items.splice(s, this.ed.o - s, m);
+    spliceItems(this.ed.blk, s, this.ed.o - s, [m]);
     this.ed.o = s;
     this.ed.anchor = null;
     this.ed.mc = cur;
@@ -614,7 +614,7 @@ export class Typing {
     const g = structuredClone($state.snapshot(f)) as MathItem;
     const cur: MCursor = { path: [], off: g.root.length };
     this.typeAsMath(g.root, cur, k);
-    items.splice(this.ed.o - 2, 2, g);
+    spliceItems(this.ed.blk, this.ed.o - 2, 2, [g]);
     this.ed.o -= 2;
     this.ed.anchor = null;
     this.ed.mc = cur;
@@ -751,7 +751,7 @@ export class Typing {
     const blk = this.ed.blk, b = this.ed.b, o = this.ed.o;
     const was = { items: blk.items.slice(), kind: blk.kind, check: blk.check, box: blk.box, indent: blk.indent, marker: blk.marker, more: blk.more };
     return () => {
-      blk.items.splice(0, blk.items.length, ...was.items);
+      spliceItems(blk, 0, blk.items.length, was.items);
       blk.kind = was.kind;
       for (const k of ['check', 'box', 'indent', 'marker', 'more'] as const) {
         if (was[k] === undefined) delete blk[k];
@@ -761,7 +761,7 @@ export class Typing {
       this.ed.o = o;
       this.ed.anchor = null;
       this.ed.setMode('text');
-      if (typed) blk.items.splice(o, 0, ...chars(typed)), (this.ed.o += typed.length);
+      if (typed) spliceItems(blk, o, 0, chars(typed)), (this.ed.o += typed.length);
     };
   }
 
@@ -779,7 +779,7 @@ export class Typing {
     }
     if (!best) return false;
     const repl = textWithMath(best.rep);
-    items.splice(this.ed.o - best.k, best.k, ...repl);
+    spliceItems(this.ed.blk, this.ed.o - best.k, best.k, repl);
     this.ed.o += repl.length - best.k;
     return true;
   }
