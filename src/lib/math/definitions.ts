@@ -1,6 +1,7 @@
-// What a note defines (a = 2, f(x) = x^2), for its graphs to use. Read by math/read.ts.
+// What a note defines (a = 2, f(x) = x^2, A = a matrix), for its graphs to use. Read by
+// math/read.ts.
 
-import { readTokens, relations, tokens, type Defs, type Tok } from './read';
+import { readTokens, relations, tokens, type Defs, type Tok, type Value } from './read';
 
 /** A formula's LaTeX, with := and \coloneqq read as = (a definition). */
 const plain = (tex: string) => tex.replace(/:=|\\coloneqq\b/g, '=');
@@ -29,7 +30,7 @@ function nameAt(ts: Tok[], k: number): { name: string; end: number } | null {
 }
 
 /**
- * What a formula defines, added to `defs`: name = value (a = 2, v_1 = \sqrt{2}), or
+ * What a formula defines, added to `defs`: name = value (a = 2, v_1 = \begin{pmatrix}…), or
  * a function, f(x) = … or f(x, y) = …. One that gives no value (y = 2x + 1, with x unknown)
  * defines nothing. Whether it defined something.
  */
@@ -50,8 +51,8 @@ export function define(tex: string, defs: Defs): boolean {
   try {
     if (head.end === b) {
       const r = readTokens(ts, c, d, { defs, eval: true });
-      const v = r.f({});
-      if (Number.isNaN(v)) return false;
+      const v: Value = r.m ? r.m({}) : r.f({});
+      if (typeof v === 'number' ? Number.isNaN(v) : v.flat().some(Number.isNaN)) return false;
       defs.vals.set(head.name, v);
       defs.fns.delete(head.name);
       return true;
