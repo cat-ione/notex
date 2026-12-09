@@ -1,6 +1,8 @@
 // The desktop app, stood in for in the browser tests: the page finds Tauri's `invoke`, answered
 // here by a disk kept in the test (so it outlives a reload), which treats names as Windows does:
-// capitals don't matter, a folder's last dots are dropped, and \ is a separator.
+// capitals don't matter, a folder's last dots are dropped, and \ is a separator. As the app does
+// (src-tauri/src/grants.rs), it lets the page use only files and folders picked in its dialogs, or
+// handed over once on the first start (what an older notex had open).
 import type { Page } from '@playwright/test';
 
 type Args = Record<string, any>;
@@ -14,6 +16,16 @@ export class Disk {
   room = 0;
   /** The folder the next folder dialog picks, and the file the next file dialog does. */
   pick = 'C:/notes';
+  /** Images at web addresses, as fetch_image fetches them (none here: it couldn't). */
+  web = new Map<string, { type: string; bytes: number[] }>();
+  /** The addresses fetch_image was asked for. */
+  fetched: string[] = [];
+  /** The files and folders the page may use (see grants.rs), and whether none were handed over yet. */
+  grantedFiles = new Set<string>();
+  grantedDirs = new Set<string>();
+  fresh = true;
+  /** The paths the page was refused. */
+  refused: string[] = [];
   private clock = 1_700_000_000_000;
 
   private norm(path: string): string {
@@ -48,7 +60,22 @@ export class Disk {
     for (const [k, d] of [...this.dirs]) if (under(d)) this.dirs.delete(k), this.makeDirs(b + d.slice(a.length));
   }
 
+  /** A path the page may use: a file picked, or in a folder picked (`dir`: a folder picked, or in one). */
+  allowed(path: string, dir = false): boolean {
+    const k = this.key(path);
+    const ok = !path.split(/[\\/]/).includes('..') &&((!dir && this.grantedFiles.has(k)) || [...this.grantedDirs].some((d) => k === d || k.startsWith(d + '/')));
+    if (!ok) this.refused.push(path);
+    return ok;
+  }
+  /** A file or folder the page may use from now on (picked in a dialog, or before). */
+  grant(path: string, dir = false) {
+    (dir ? this.grantedDirs : this.grantedFiles).add(this.key(path));
+  }
+
   invoke(cmd: string, a: Args): unknown {
+    const refuse = (p: string) => new Error(`notex can't use ${p}: it isn't a file you opened or saved, or in a folder you picked`);
+    if (['read_note', 'write_note', 'note_time', 'write_bytes', 'read_bytes', 'save_pdf', 'keep_beside'].includes(cmd) && !this.allowed(a.path)) throw refuse(a.path);
+    if ((cmd.startsWith('vault_') || cmd === 'list_tree') && !this.allowed(a.root, true)) throw refuse(a.root);
     // (in the notes folder: it has to be there, and the path stay in it, as src-tauri checks)
     if (cmd.startsWith('vault_') && cmd !== 'vault_list') {
       if (!this.dirs.has(this.key(a.root))) throw new Error(`the folder ${a.root} isn't there`);
@@ -98,11 +125,40 @@ export class Disk {
         const rel = (p: string) => p.slice(root.length + 1);
         return { files: [...this.files.values()].filter((f) => inside(f.path) && /\.ntx$/i.test(f.path)).map((f) => [rel(f.path), f.time]), dirs: [...this.dirs.values()].filter(inside).map(rel) };
       }
-      case 'plugin:dialog|open':
+      case 'grant_known': {
+        if (!this.fresh) return false;
+        this.fresh = false;
+        for (const f of a.files) this.grantedFiles.add(this.key(f));
+        for (const d of a.dirs) this.grantedDirs.add(this.key(d));
+        return true;
+      }
+      case 'pick_folder':
         this.makeDirs(this.pick);
+        this.grant(this.pick, true);
         return this.pick;
-      case 'plugin:dialog|save':
+      case 'pick_file':
+        this.grant(this.pick);
         return this.pick;
+      case 'pick_save': {
+        const exts: string[] = a.exts ?? [];
+        const path = exts.length && !exts.some((e) => this.pick.toLowerCase().endsWith(`.${e}`)) ? `${this.pick}.${exts[0]}` : this.pick;
+        this.grant(path);
+        return path;
+      }
+      case 'keep_beside': {
+        const stem = `${a.path.replace(/\.ntx$/i, '')} (changed elsewhere)`;
+        let copy = `${stem}.ntx`;
+        for (let k = 2; this.files.has(this.key(copy)); k++) copy = `${stem} ${k}.ntx`;
+        this.put(copy, a.contents);
+        this.grant(copy);
+        return copy;
+      }
+      case 'fetch_image': {
+        this.fetched.push(a.url);
+        const got = this.web.get(a.url);
+        if (!got) throw new Error('couldn’t reach it');
+        return [...new TextEncoder().encode(`${got.type}\n`), ...got.bytes];
+      }
       case 'plugin:dialog|ask':
       case 'plugin:dialog|confirm':
         return true;
@@ -131,7 +187,8 @@ export async function openDesktop(page: Page, disk: Disk, root?: string) {
       invoke: async (cmd: string, args: unknown) => {
         const r = await w.__invoke(cmd, args);
         if (r.error) throw r.error;
-        return r.ok;
+        // (bytes, as the app sends them)
+        return cmd === 'fetch_image' || cmd === 'read_bytes' ? new Uint8Array(r.ok).buffer : r.ok;
       },
     };
     localStorage.setItem('notex.onboarded', '1');

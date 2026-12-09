@@ -1,20 +1,27 @@
+mod grants;
+
+use grants::Grants;
 use std::fs;
 use std::io::Write;
 use std::path::{Component, Path, PathBuf};
-use tauri::Manager;
+use tauri::{Manager, State};
+use tauri_plugin_dialog::{DialogExt, FileDialogBuilder};
 use tauri_plugin_opener::OpenerExt;
+
+// Every path the window sends is checked against the files and folders picked in notex's own
+// dialogs (see grants.rs): the dialogs are opened from here, so the window can't add any itself.
 
 /// Write a file's bytes (a PDF made in the app) where the user chose, through a native dialog.
 #[tauri::command]
-fn write_bytes(path: String, contents: Vec<u8>) -> Result<(), String> {
-    fs::write(&path, contents).map_err(|e| format!("could not write {path}: {e}"))
+fn write_bytes(grants: State<Grants>, path: String, contents: Vec<u8>) -> Result<(), String> {
+    fs::write(grants.file(&path)?, contents).map_err(|e| format!("could not write {path}: {e}"))
 }
 
 /// Read a note file chosen by the user through a native dialog. (A LaTeX or markdown file that
 /// isn't UTF-8 is an old one: each of its bytes a letter, as Latin-1 has them.)
 #[tauri::command]
-fn read_note(path: String) -> Result<String, String> {
-    let bytes = fs::read(&path).map_err(|e| format!("could not read {path}: {e}"))?;
+fn read_note(grants: State<Grants>, path: String) -> Result<String, String> {
+    let bytes = fs::read(grants.file(&path)?).map_err(|e| format!("could not read {path}: {e}"))?;
     match String::from_utf8(bytes) {
         Ok(s) => Ok(s),
         Err(e) if !path.to_lowercase().ends_with(".ntx") => Ok(e.into_bytes().iter().map(|&b| b as char).collect()),
@@ -22,28 +29,198 @@ fn read_note(path: String) -> Result<String, String> {
     }
 }
 
-/// Write a note atomically: write a sibling temp file, then rename over the target,
+/// Write a file atomically: write a sibling temp file, then rename over the target,
 /// so a crash mid-write never leaves a truncated note behind (on the disk before it's renamed:
 /// after a power cut, the name could otherwise be there and the text not).
-#[tauri::command(async)]
-fn write_note(path: String, contents: String) -> Result<(), String> {
-    let tmp = format!("{path}.tmp");
+pub(crate) fn write_atomic(path: &Path, contents: &str) -> Result<(), String> {
+    let mut tmp = path.as_os_str().to_owned();
+    tmp.push(".tmp");
+    let tmp = PathBuf::from(tmp);
     let write = || {
         let mut f = fs::File::create(&tmp)?;
         f.write_all(contents.as_bytes())?;
         f.sync_all()
     };
-    write().and_then(|_| fs::rename(&tmp, &path)).map_err(|e| {
+    write().and_then(|_| fs::rename(&tmp, path)).map_err(|e| {
         let _ = fs::remove_file(&tmp);
-        format!("could not save {path}: {e}")
+        format!("could not save {}: {e}", path.display())
     })
+}
+
+#[tauri::command(async)]
+fn write_note(grants: State<Grants>, path: String, contents: String) -> Result<(), String> {
+    write_atomic(&grants.file(&path)?, &contents)
 }
 
 /// When a file last changed, in ms (none there: None), to tell whether another program (a sync
 /// tool) wrote it since notex last did.
 #[tauri::command]
-fn note_time(path: String) -> Option<u64> {
-    fs::metadata(&path).ok().map(|m| modified_ms(&m))
+fn note_time(grants: State<Grants>, path: String) -> Result<Option<u64>, String> {
+    Ok(fs::metadata(grants.file(&path)?).ok().map(|m| modified_ms(&m)))
+}
+
+/// A note's file changed by another program, about to be written over: that version (`contents`)
+/// kept in a file beside it, "Name (changed elsewhere).ntx" (then 2, 3…). Where it went.
+#[tauri::command(async)]
+fn keep_beside(grants: State<Grants>, path: String, contents: String) -> Result<String, String> {
+    grants.file(&path)?;
+    let copy = beside(&path);
+    write_atomic(&copy, &contents)?;
+    grants.add_file(&copy);
+    Ok(copy.to_string_lossy().into_owned())
+}
+
+/// The first free name for `keep_beside`'s copy.
+fn beside(path: &str) -> PathBuf {
+    let stem = if path.to_lowercase().ends_with(".ntx") { &path[..path.len() - 4] } else { path };
+    let mut copy = PathBuf::from(format!("{stem} (changed elsewhere).ntx"));
+    let mut k = 2;
+    while copy.exists() {
+        copy = PathBuf::from(format!("{stem} (changed elsewhere) {k}.ntx"));
+        k += 1;
+    }
+    copy
+}
+
+// ── the dialogs: a file to open, where to save, a folder ──
+
+#[derive(serde::Deserialize)]
+struct Filter {
+    name: String,
+    extensions: Vec<String>,
+}
+
+fn dialog(window: &tauri::Window, title: Option<String>, filters: &[Filter]) -> FileDialogBuilder<tauri::Wry> {
+    let mut d = window.dialog().file();
+    #[cfg(any(windows, target_os = "macos"))]
+    {
+        d = d.set_parent(window);
+    }
+    if let Some(title) = title {
+        d = d.set_title(title);
+    }
+    for f in filters {
+        let exts: Vec<&str> = f.extensions.iter().map(|s| &**s).collect();
+        d = d.add_filter(&f.name, &exts);
+    }
+    d
+}
+
+/// A file to open, picked by the user (None: cancelled). From then on the window may read and write it.
+#[tauri::command(async)]
+fn pick_file(window: tauri::Window, grants: State<Grants>, title: Option<String>, filters: Vec<Filter>) -> Result<Option<String>, String> {
+    let Some(picked) = dialog(&window, title, &filters).blocking_pick_file() else { return Ok(None) };
+    let path = picked.into_path().map_err(|e| e.to_string())?;
+    grants.add_file(&path);
+    Ok(Some(path.to_string_lossy().into_owned()))
+}
+
+/// Where to save, picked by the user (None: cancelled): `suggested` a name, or a path to start
+/// from; the first of `exts` added if it ends with none of them.
+#[tauri::command(async)]
+fn pick_save(window: tauri::Window, grants: State<Grants>, suggested: String, filters: Vec<Filter>, exts: Vec<String>) -> Result<Option<String>, String> {
+    let mut d = dialog(&window, None, &filters);
+    // (separators as the system has them: a name, or a folder and a name)
+    let start: PathBuf = Path::new(&suggested).components().collect();
+    if let Some(name) = start.file_name() {
+        if let Some(dir) = start.parent().filter(|d| d.components().count() > 0 && d.is_dir()) {
+            d = d.set_directory(dir);
+        }
+        d = d.set_file_name(name.to_string_lossy());
+    }
+    let Some(picked) = d.blocking_save_file() else { return Ok(None) };
+    let mut path = picked.into_path().map_err(|e| e.to_string())?.to_string_lossy().into_owned();
+    let lower = path.to_lowercase();
+    if let Some(first) = exts.first()
+        && !exts.iter().any(|e| lower.ends_with(&format!(".{}", e.to_lowercase())))
+    {
+        path = format!("{path}.{first}");
+    }
+    grants.add_file(Path::new(&path));
+    Ok(Some(path))
+}
+
+/// A folder picked by the user (None: cancelled): the notes folder, or a vault to import.
+#[tauri::command(async)]
+fn pick_folder(window: tauri::Window, grants: State<Grants>, title: Option<String>) -> Result<Option<String>, String> {
+    let Some(picked) = dialog(&window, title, &[]).blocking_pick_folder() else { return Ok(None) };
+    let path = picked.into_path().map_err(|e| e.to_string())?;
+    grants.add_dir(&path);
+    Ok(Some(path.to_string_lossy().into_owned()))
+}
+
+/// The files and folders an older notex had open, on the first start of one that checks (see
+/// Grants::known). Whether they were taken.
+#[tauri::command]
+fn grant_known(grants: State<Grants>, files: Vec<String>, dirs: Vec<String>) -> bool {
+    grants.known(&files, &dirs)
+}
+
+// ── an image from the web, for a note: fetched here, as the window can't reach the web ──
+
+/// The most an image may be.
+const IMAGE_MAX: usize = 25 << 20;
+
+/// What kind of image some bytes are, from how they start (None: not one notex shows).
+fn image_kind(b: &[u8]) -> Option<&'static str> {
+    let head = String::from_utf8_lossy(&b[..b.len().min(512)]).to_lowercase();
+    if b.starts_with(b"\x89PNG") {
+        Some("image/png")
+    } else if b.starts_with(&[0xFF, 0xD8, 0xFF]) {
+        Some("image/jpeg")
+    } else if b.starts_with(b"GIF8") {
+        Some("image/gif")
+    } else if b.len() > 12 && &b[..4] == b"RIFF" && &b[8..12] == b"WEBP" {
+        Some("image/webp")
+    } else if b.len() > 12 && &b[4..8] == b"ftyp" && (&b[8..12] == b"avif" || &b[8..12] == b"avis") {
+        Some("image/avif")
+    } else if b.starts_with(b"BM") {
+        Some("image/bmp")
+    } else if head.trim_start().starts_with('<') && head.contains("<svg") {
+        Some("image/svg+xml")
+    } else {
+        None
+    }
+}
+
+/// An image at a web address: its kind and a newline, then its bytes (sent as they are). Only
+/// http and https, only images, and none over IMAGE_MAX.
+#[tauri::command]
+async fn fetch_image(url: String) -> Result<tauri::ipc::Response, String> {
+    let address = reqwest::Url::parse(&url).map_err(|_| format!("{url} isn't a web address"))?;
+    if !matches!(address.scheme(), "http" | "https") {
+        return Err(format!("{url} isn't a web address"));
+    }
+    // (as the updater does: the TLS it shares with it, set up once. It has no post-quantum key
+    // exchange, hence the warning; for an image anyone can fetch that doesn't matter)
+    if rustls::crypto::CryptoProvider::get_default().is_none() {
+        #[allow(deprecated)]
+        let _ = rustls::crypto::ring::default_provider().install_default();
+    }
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(30))
+        .user_agent("notex")
+        .build()
+        .map_err(|e| e.to_string())?;
+    let mut got = client.get(address).send().await.map_err(|e| format!("couldn't reach it: {e}"))?;
+    if !got.status().is_success() {
+        return Err(format!("the site answered {}", got.status()));
+    }
+    let too_big = || format!("the image is over {} MB", IMAGE_MAX >> 20);
+    if got.content_length().is_some_and(|n| n as usize > IMAGE_MAX) {
+        return Err(too_big());
+    }
+    let mut bytes = vec![];
+    while let Some(part) = got.chunk().await.map_err(|e| e.to_string())? {
+        bytes.extend_from_slice(&part);
+        if bytes.len() > IMAGE_MAX {
+            return Err(too_big());
+        }
+    }
+    let kind = image_kind(&bytes).ok_or("that link isn't to an image")?;
+    let mut out = format!("{kind}\n").into_bytes();
+    out.extend_from_slice(&bytes);
+    Ok(tauri::ipc::Response::new(out))
 }
 
 // ── the notes folder: the folder picked for the notes, with a folder of its own for each of theirs ──
@@ -99,60 +276,94 @@ fn walk(dir: &std::path::Path, rel: &str, out: &mut VaultList) -> Result<(), Str
     Ok(())
 }
 
-#[tauri::command(async)]
-fn vault_list(root: String) -> Result<VaultList, String> {
+fn list_in(root: &str) -> Result<VaultList, String> {
     let mut out = VaultList { files: vec![], dirs: vec![] };
-    walk(std::path::Path::new(&root), "", &mut out)?;
+    walk(Path::new(root), "", &mut out)?;
     Ok(out)
 }
 
 /// A note written into the notes folder (its folders made first, as write_note writes it);
 /// when it changed then, in ms.
-#[tauri::command(async)]
-fn vault_write(root: String, path: String, contents: String) -> Result<u64, String> {
-    let file = inside(&root, &path)?;
+fn write_in(root: &str, path: &str, contents: &str) -> Result<u64, String> {
+    let file = inside(root, path)?;
     if let Some(dir) = file.parent() {
         fs::create_dir_all(dir).map_err(|e| format!("could not make {}: {e}", dir.display()))?;
     }
-    write_note(file.to_string_lossy().into_owned(), contents)?;
+    write_atomic(&file, contents)?;
     fs::metadata(&file).map(|m| modified_ms(&m)).map_err(|e| e.to_string())
 }
 
-#[tauri::command(async)]
-fn vault_read(root: String, path: String) -> Result<String, String> {
-    fs::read_to_string(inside(&root, &path)?).map_err(|e| format!("could not read {path}: {e}"))
-}
-
 /// When a note's file last changed (see note_time). The folder not there: an error, not None.
-#[tauri::command]
-fn vault_time(root: String, path: String) -> Result<Option<u64>, String> {
-    Ok(fs::metadata(inside(&root, &path)?).ok().map(|m| modified_ms(&m)))
+fn time_in(root: &str, path: &str) -> Result<Option<u64>, String> {
+    Ok(fs::metadata(inside(root, path)?).ok().map(|m| modified_ms(&m)))
 }
 
 /// A note's file taken away (none there: nothing to do).
-#[tauri::command]
-fn vault_remove(root: String, path: String) -> Result<(), String> {
-    match fs::remove_file(inside(&root, &path)?) {
+fn remove_in(root: &str, path: &str) -> Result<(), String> {
+    match fs::remove_file(inside(root, path)?) {
         Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(format!("could not delete {path}: {e}")),
         _ => Ok(()),
     }
 }
 
+fn make_dir_in(root: &str, path: &str) -> Result<(), String> {
+    fs::create_dir_all(inside(root, path)?).map_err(|e| format!("could not make {path}: {e}"))
+}
+
+/// A file or a folder renamed where it is (a folder, with all it holds).
+fn rename_in(root: &str, from: &str, to: &str) -> Result<(), String> {
+    fs::rename(inside(root, from)?, inside(root, to)?).map_err(|e| format!("could not rename {from}: {e}"))
+}
+
+// (the commands: the notes folder has to be one picked)
+
+#[tauri::command(async)]
+fn vault_list(grants: State<Grants>, root: String) -> Result<VaultList, String> {
+    grants.dir(&root)?;
+    list_in(&root)
+}
+
+#[tauri::command(async)]
+fn vault_write(grants: State<Grants>, root: String, path: String, contents: String) -> Result<u64, String> {
+    grants.dir(&root)?;
+    write_in(&root, &path, &contents)
+}
+
+#[tauri::command(async)]
+fn vault_read(grants: State<Grants>, root: String, path: String) -> Result<String, String> {
+    grants.dir(&root)?;
+    fs::read_to_string(inside(&root, &path)?).map_err(|e| format!("could not read {path}: {e}"))
+}
+
 #[tauri::command]
-fn vault_make_dir(root: String, path: String) -> Result<(), String> {
-    fs::create_dir_all(inside(&root, &path)?).map_err(|e| format!("could not make {path}: {e}"))
+fn vault_time(grants: State<Grants>, root: String, path: String) -> Result<Option<u64>, String> {
+    grants.dir(&root)?;
+    time_in(&root, &path)
+}
+
+#[tauri::command]
+fn vault_remove(grants: State<Grants>, root: String, path: String) -> Result<(), String> {
+    grants.dir(&root)?;
+    remove_in(&root, &path)
+}
+
+#[tauri::command]
+fn vault_make_dir(grants: State<Grants>, root: String, path: String) -> Result<(), String> {
+    grants.dir(&root)?;
+    make_dir_in(&root, &path)
 }
 
 /// A folder taken away if nothing's left in it (what else is in it is never deleted).
 #[tauri::command]
-fn vault_remove_dir(root: String, path: String) -> Result<bool, String> {
+fn vault_remove_dir(grants: State<Grants>, root: String, path: String) -> Result<bool, String> {
+    grants.dir(&root)?;
     Ok(fs::remove_dir(inside(&root, &path)?).is_ok())
 }
 
-/// A file or a folder renamed where it is (a folder, with all it holds).
 #[tauri::command]
-fn vault_rename(root: String, from: String, to: String) -> Result<(), String> {
-    fs::rename(inside(&root, &from)?, inside(&root, &to)?).map_err(|e| format!("could not rename {from}: {e}"))
+fn vault_rename(grants: State<Grants>, root: String, from: String, to: String) -> Result<(), String> {
+    grants.dir(&root)?;
+    rename_in(&root, &from, &to)
 }
 
 // ── importing: a folder of someone's notes from another app (an Obsidian vault), read in ──
@@ -178,16 +389,16 @@ fn walk_all(dir: &std::path::Path, rel: &str, out: &mut Vec<(String, u64)>) -> R
 /// Every file in a folder, however deep (its path from the folder, with / between, and when it
 /// last changed, in ms). Hidden files and folders (.obsidian, .trash) are left out.
 #[tauri::command]
-fn list_tree(root: String) -> Result<Vec<(String, u64)>, String> {
+fn list_tree(grants: State<Grants>, root: String) -> Result<Vec<(String, u64)>, String> {
     let mut out = vec![];
-    walk_all(std::path::Path::new(&root), "", &mut out)?;
+    walk_all(&grants.dir(&root)?, "", &mut out)?;
     Ok(out)
 }
 
 /// A file's bytes (an image a note shows), sent as they are rather than as a list of numbers.
 #[tauri::command]
-fn read_bytes(path: String) -> Result<tauri::ipc::Response, String> {
-    fs::read(&path).map(tauri::ipc::Response::new).map_err(|e| format!("could not read {path}: {e}"))
+fn read_bytes(grants: State<Grants>, path: String) -> Result<tauri::ipc::Response, String> {
+    fs::read(grants.file(&path)?).map(tauri::ipc::Response::new).map_err(|e| format!("could not read {path}: {e}"))
 }
 
 fn config_file(app: &tauri::AppHandle) -> Result<PathBuf, String> {
@@ -208,7 +419,7 @@ fn load_config(app: tauri::AppHandle) -> Result<Option<String>, String> {
 
 #[tauri::command]
 fn save_config(app: tauri::AppHandle, contents: String) -> Result<(), String> {
-    write_note(config_file(&app)?.to_string_lossy().into_owned(), contents)
+    write_atomic(&config_file(&app)?, &contents)
 }
 
 /// The config file taken away (resetting notex): the next start makes it afresh, with the defaults.
@@ -236,11 +447,13 @@ fn open_config(app: tauri::AppHandle) -> Result<String, String> {
 /// the page is printed through the system's dialog, which can save a PDF too.
 #[cfg(windows)]
 #[tauri::command]
-async fn save_pdf(window: tauri::WebviewWindow, path: String, width: f64, height: f64, margin: f64, side: f64, scale: f64) -> Result<(), String> {
+#[allow(clippy::too_many_arguments)]
+async fn save_pdf(window: tauri::WebviewWindow, grants: State<'_, Grants>, path: String, width: f64, height: f64, margin: f64, side: f64, scale: f64) -> Result<(), String> {
     use webview2_com::Microsoft::Web::WebView2::Win32::{ICoreWebView2Environment6, ICoreWebView2_7};
     use webview2_com::PrintToPdfCompletedHandler;
     use windows::core::{Interface, HSTRING};
 
+    grants.file(&path)?;
     let (tx, rx) = std::sync::mpsc::channel::<Result<(), String>>();
     let failed = tx.clone();
     window
@@ -312,9 +525,15 @@ mod alt_menu {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
-        .setup(|_app| {
+        .setup(|app| {
+            // (the files and folders picked, kept beside the settings)
+            let kept = app.path().app_config_dir().ok().map(|d| {
+                let _ = fs::create_dir_all(&d);
+                d.join("grants.json")
+            });
+            app.manage(Grants::load(kept));
             #[cfg(windows)]
-            if let Some(w) = _app.get_webview_window("main") {
+            if let Some(w) = app.get_webview_window("main") {
                 if let Ok(hwnd) = w.hwnd() {
                     alt_menu::install(hwnd.0 as _);
                 }
@@ -333,6 +552,12 @@ pub fn run() {
             vault_read,
             vault_time,
             note_time,
+            keep_beside,
+            pick_file,
+            pick_save,
+            pick_folder,
+            grant_known,
+            fetch_image,
             vault_remove,
             vault_make_dir,
             vault_remove_dir,
@@ -367,13 +592,13 @@ mod tests {
     #[test]
     fn a_note_is_written_in_its_folders_and_listed_with_its_time() {
         let (dir, root) = folder("write");
-        let time = vault_write(root.clone(), "math/Limits.ntx".into(), "one".into()).unwrap();
-        vault_write(root.clone(), "math/Limits.ntx".into(), "two".into()).unwrap();
-        let seen = vault_list(root.clone()).unwrap();
+        let time = write_in(&root, "math/Limits.ntx", "one").unwrap();
+        write_in(&root, "math/Limits.ntx", "two").unwrap();
+        let seen = list_in(&root).unwrap();
         assert_eq!(seen.dirs, ["math"]);
         assert_eq!(seen.files.len(), 1);
         assert!(seen.files[0].1 >= time);
-        assert_eq!(vault_read(root, "math/Limits.ntx".into()).unwrap(), "two");
+        assert_eq!(fs::read_to_string(inside(&root, "math/Limits.ntx").unwrap()).unwrap(), "two");
         // (nothing left beside it)
         assert_eq!(fs::read_dir(dir.join("math")).unwrap().count(), 1);
         fs::remove_dir_all(dir).unwrap();
@@ -383,10 +608,10 @@ mod tests {
     fn a_notes_folder_that_is_gone_is_not_made_again() {
         let (dir, root) = folder("gone");
         fs::remove_dir_all(&dir).unwrap();
-        assert!(vault_write(root.clone(), "a.ntx".into(), "x".into()).is_err());
-        assert!(vault_make_dir(root.clone(), "math".into()).is_err());
-        assert!(vault_list(root.clone()).is_err());
-        assert!(vault_time(root, "a.ntx".into()).is_err());
+        assert!(write_in(&root, "a.ntx", "x").is_err());
+        assert!(make_dir_in(&root, "math").is_err());
+        assert!(list_in(&root).is_err());
+        assert!(time_in(&root, "a.ntx").is_err());
         assert!(!dir.exists());
     }
 
@@ -394,19 +619,41 @@ mod tests {
     fn a_path_out_of_the_notes_folder_is_refused() {
         let (dir, root) = folder("out");
         for p in ["../evil.ntx", "a/../../evil.ntx", "/evil.ntx", ""] {
-            assert!(vault_write(root.clone(), p.into(), "x".into()).is_err(), "{p}");
-            assert!(vault_remove(root.clone(), p.into()).is_err(), "{p}");
+            assert!(write_in(&root, p, "x").is_err(), "{p}");
+            assert!(remove_in(&root, p).is_err(), "{p}");
         }
         assert!(!dir.parent().unwrap().join("evil.ntx").exists());
         fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
+    fn a_copy_kept_beside_a_note_takes_the_first_free_name() {
+        let (dir, _) = folder("beside");
+        let note = dir.join("Limits.ntx").to_string_lossy().into_owned();
+        let first = beside(&note);
+        assert_eq!(first, dir.join("Limits (changed elsewhere).ntx"));
+        fs::write(&first, "x").unwrap();
+        assert_eq!(beside(&note), dir.join("Limits (changed elsewhere) 2.ntx"));
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn only_images_are_taken_from_the_web() {
+        assert_eq!(image_kind(b"\x89PNG\r\n\x1a\n...."), Some("image/png"));
+        assert_eq!(image_kind(&[0xFF, 0xD8, 0xFF, 0xE0]), Some("image/jpeg"));
+        assert_eq!(image_kind(b"RIFF\0\0\0\0WEBPVP8 "), Some("image/webp"));
+        assert_eq!(image_kind(b"<?xml version=\"1.0\"?><svg xmlns=\"http://www.w3.org/2000/svg\"/>"), Some("image/svg+xml"));
+        assert_eq!(image_kind(b"<!doctype html><html><body>not found</body></html>"), None);
+        assert_eq!(image_kind(b"%PDF-1.7"), None);
+        assert_eq!(image_kind(b""), None);
+    }
+
+    #[test]
     fn a_folder_is_renamed_in_its_capitals_with_its_notes() {
         let (dir, root) = folder("caps");
-        vault_write(root.clone(), "math/a.ntx".into(), "x".into()).unwrap();
-        vault_rename(root.clone(), "math".into(), "Math".into()).unwrap();
-        let seen = vault_list(root).unwrap();
+        write_in(&root, "math/a.ntx", "x").unwrap();
+        rename_in(&root, "math", "Math").unwrap();
+        let seen = list_in(&root).unwrap();
         assert_eq!(seen.dirs, ["Math"]);
         assert_eq!(seen.files[0].0, "Math/a.ntx");
         fs::remove_dir_all(dir).unwrap();

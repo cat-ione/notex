@@ -230,6 +230,7 @@
     // notes & files
     count('save a version every', 'files', 'While you edit a note, a past version is kept this often, to look back at or restore in note history (\\history).', 'files.historyMinutes', [1, 2, 5, 10, 15, 30, 60], (n) => plural(n, 'minute')),
     count('keep deleted notes', 'files', 'How long a deleted note stays in "recently deleted" (in the file menu) before it’s gone for good.', 'files.keepDeletedDays', [1, 7, 14, 30, 60, 90, 180, 365], (n) => plural(n, 'day')),
+    flag('images from links', 'files', 'On: an image from a web address in a note is loaded and shown. Off: it isn’t loaded, so whoever sent you the note can’t tell you opened it. Images kept in the note always show.', 'linkImages'),
     count('recent notes', 'files', 'How many notes the recent list (the file menu’s "recent") holds.', 'files.recent', [5, 10, 15, 20, 30], (n) => `${n}`),
     ...(canUpdate()
       ? [

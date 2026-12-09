@@ -1,14 +1,15 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Capability for the main window",
+  "description": "Capability for the main window: links open in the browser, ask and message dialogs (files are picked through the app's own commands, see src/grants.rs)",
   "windows": [
     "main"
   ],
   "permissions": [
     "core:default",
-    "opener:default",
-    "dialog:default",
+    "opener:allow-open-url",
+    "opener:allow-default-urls",
+    "dialog:allow-message",
     "core:window:allow-set-title",
     "core:window:allow-destroy",
     "core:webview:allow-print",

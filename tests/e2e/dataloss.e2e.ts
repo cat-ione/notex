@@ -192,6 +192,7 @@ test('10 starting notex does not write over a file changed elsewhere while it wa
   const disk = new Disk();
   disk.put('C:/docs/essay.ntx', noteFile('draft one'));
   await openDesktop(page, disk);
+  disk.grant('C:/docs/essay.ntx'); // (opened before: it's in the recent list)
   await ed(page, (e) => e.files.openPath('C:/docs/essay.ntx'));
   await page.keyboard.press('Control+End');
   await type(page, '!');
@@ -210,6 +211,7 @@ test('10b a file changed elsewhere while it is edited here: both versions are ke
   const disk = new Disk();
   disk.put('C:/docs/essay.ntx', noteFile('draft one'));
   await openDesktop(page, disk);
+  disk.grant('C:/docs/essay.ntx'); // (opened before: it's in the recent list)
   await ed(page, (e) => e.files.openPath('C:/docs/essay.ntx'));
   await page.keyboard.press('Control+End');
   await type(page, '!');
@@ -231,6 +233,7 @@ test('10c a file that is gone when notex starts is not written over later', asyn
   const disk = new Disk();
   disk.put('C:/docs/slides.ntx', noteFile('my lecture'));
   await openDesktop(page, disk);
+  disk.grant('C:/docs/slides.ntx'); // (opened before: it's in the recent list)
   await ed(page, (e) => e.files.openPath('C:/docs/slides.ntx'));
   await page.waitForTimeout(900);
   // (no backup of it, and its drive isn't there this time)
@@ -259,6 +262,7 @@ test('11 a file too big for the session backup is not replaced by the welcome no
   });
   await page.goto('/?lab&blank');
   await ready(page);
+  disk.grant('C:/docs/slides.ntx'); // (opened before: it's in the recent list)
   await ed(page, (e) => e.files.openPath('C:/docs/slides.ntx'));
   await page.keyboard.press('Control+End');
   await type(page, '!');

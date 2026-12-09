@@ -75,7 +75,8 @@ browser tests drive the app through real keys and pointer events and read the st
 | `src/lib/tables.ts` | table rows: cells between wall characters |
 | `src/lib/format.ts` | the `.ntx` file format (only what can't be read from the text is stored) |
 | `src/lib/export.ts`, `mdfile.ts`, `pdf.ts` | LaTeX, markdown, PDF (in the browser) |
-| `src/lib/files.ts`, `library.ts` | files on desktop and in the browser; notes kept in the browser |
+| `src/lib/files.ts`, `library.ts` | files on desktop (every command through `desk()`) and in the browser; notes kept in the browser |
+| `src/lib/linked.svelte.ts` | images from a web address as the page shows them: fetched by the desktop app, not at all with the setting off |
 | `src/lib/vault.svelte.ts` | the notes folder on disk (picked on the first ctrl+s): each note a file in it, kept in step with the notes kept in the browser both ways; `usesLibrary()` says whether notes are kept (the browser, or a desktop with a notes folder) |
 | `src/lib/config.ts` | settings, their defaults, themes |
 | `src/lib/keymap.ts` | every action's keys, and the ones you set yourself |
@@ -86,7 +87,7 @@ browser tests drive the app through real keys and pointer events and read the st
 | `src/lib/history.ts` | each note's versions (IndexedDB), and which to keep; a note's pictures are kept once, apart from its versions |
 | `src/lib/slides.ts` | a PDF's pages as slides to write on (pdf.js, loaded when used) |
 | `src/lib/welcome.ts` | the welcome note: shows every feature, so new features go in it |
-| `src-tauri/` | the desktop app (Rust): file access, saving a PDF (by the system on Windows) |
+| `src-tauri/` | the desktop app (Rust): file access, only to files and folders picked in its own dialogs (`grants.rs`; the browser tests' stand-in, `tests/e2e/desktop.ts`, checks the same), images from links fetched, saving a PDF (by the system on Windows) |
 | `tests/e2e/` | browser tests, one file per area |
 | `tools/` | performance and layout tools (see README) |
 

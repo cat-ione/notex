@@ -306,7 +306,7 @@ export class NoteFiles {
   /** A vault's folder picked by the user, or null. */
   private async pickVault(): Promise<VaultSource | null> {
     if (F.isDesktop()) {
-      const path = await (await import('@tauri-apps/plugin-dialog')).open({ directory: true, multiple: false, title: 'an Obsidian vault to import' });
+      const path = await F.pickFolder('an Obsidian vault to import');
       return typeof path === 'string' ? new DesktopVault(path) : null;
     }
     // (the browser tests, standing in for the desktop: see vault.svelte.ts)
@@ -609,10 +609,8 @@ export class NoteFiles {
     if (now === null || now === time) return;
     const other = await F.readText(path);
     if (other === text || sameNote(other, text)) return;
-    const stem = `${path.replace(/\.ntx$/i, '')} (changed elsewhere)`;
-    let copy = `${stem}.${F.EXT}`;
-    for (let k = 2; (await F.noteTime(copy)) !== null; k++) copy = `${stem} ${k}.${F.EXT}`;
-    await F.writeText(copy, other);
+    // (named by the app, beside it: see keep_beside)
+    const copy = await F.keepBeside(path, other);
     this.ed.flash(`“${F.baseName(path)}” was also changed outside notex, so both versions are kept: the other one is “${F.baseName(copy)}”`);
   }
 

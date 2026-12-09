@@ -3,6 +3,7 @@
 // the page, or with the text wrapping round them. Part of the Editor (see editor.svelte.ts).
 
 import { imageSrc, pickImageFiles, isImageSrc } from '../images';
+import { fetchImage, isDesktop } from '../files';
 import { OBJ } from '../markdown';
 import { block, ch, chars, isFigure, type Char, type Id } from '../model';
 import type { Editor } from '../editor.svelte';
@@ -121,10 +122,10 @@ export class NoteImages {
     if (!/^https?:/i.test(url)) return;
     let got: { src: string; w: number } | null = null;
     try {
-      const r = await fetch(url);
-      if (r.ok) got = await imageSrc(await r.blob());
+      got = await imageSrc(await fetchImage(url));
     } catch {}
-    if (!got) return this.ed.flash('that site doesn’t let notex keep its image: it shows from the link while you’re online');
+    // (the desktop app can't show an image from a link: there it only shows once it's kept)
+    if (!got) return this.ed.flash(isDesktop() ? 'couldn’t fetch that image: check the address, or save it and paste it in' : 'that site doesn’t let notex keep its image: it shows from the link while you’re online');
     const { src, w } = got;
     this.ed.withFrame(() => {
       for (const blk of this.ed.doc.blocks) {

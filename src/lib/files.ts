@@ -4,6 +4,7 @@
 import type { Doc } from './model';
 import { deserialize, serialize, type FileParts } from './format';
 import { markdownToDoc } from './mdfile';
+import { readRecent } from './recent';
 
 export const EXT = 'ntx';
 const FILTERS = [{ name: 'notex note', extensions: [EXT] }];
@@ -47,9 +48,41 @@ export const baseName = (path: string) => path.split(/[\\/]/).pop()!.replace(new
 async function core() {
   return await import('@tauri-apps/api/core');
 }
-async function dialog() {
-  return await import('@tauri-apps/plugin-dialog');
+
+/** Where the desktop app's notes folder is kept (see vault.svelte.ts). */
+export const ROOT_KEY = 'notex.root';
+
+/**
+ * A command of the desktop app's (Rust). It lets the window use only the files and folders picked
+ * in its own dialogs (see src-tauri/src/grants.rs), so the first command hands it, once, what an
+ * older notex had open: the notes folder, the recent files and the notes open in panes.
+ */
+export async function desk<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
+  const { invoke } = await core();
+  await (handedOver ??= invoke('grant_known', openBefore()).catch(() => {}));
+  return invoke<T>(cmd, args);
 }
+let handedOver: Promise<unknown> | undefined;
+
+/** The files and folders an older notex had open, as kept in the browser's storage. */
+export function openBefore(): { files: string[]; dirs: string[] } {
+  const files = new Set<string>(), dirs = new Set<string>();
+  try {
+    for (const r of readRecent()) if (r.path) files.add(r.path);
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i) ?? '';
+      if (k !== 'notex.file' && !(k.startsWith('notex.pane.') && k.endsWith('.file'))) continue;
+      const path = JSON.parse(localStorage.getItem(k) ?? 'null')?.path;
+      if (typeof path === 'string' && path) files.add(path);
+    }
+    const root = localStorage.getItem(ROOT_KEY);
+    if (root) dirs.add(root);
+  } catch {}
+  return { files: [...files], dirs: [...dirs] };
+}
+
+/** A folder picked by the user (desktop), which the app then lets the window use; null if cancelled. */
+export const pickFolder = (title: string) => desk<string | null>('pick_folder', { title });
 
 /**
  * Ask for a file to open. Returns null when cancelled. A markdown or LaTeX file comes with no
@@ -57,12 +90,9 @@ async function dialog() {
  */
 export async function openNote(): Promise<{ doc: Doc; file: { path: string | null; name: string; time?: number } } | null> {
   if (isDesktop()) {
-    const path = await (await dialog()).open({ multiple: false, directory: false, filters: OPEN_FILTERS });
+    const path = await desk<string | null>('pick_file', { filters: OPEN_FILTERS });
     if (typeof path !== 'string') return null;
-    if (isForeign(path)) {
-      const { invoke } = await core();
-      return { file: { path: null, name: baseName(path) }, doc: await readDoc(path, await invoke<string>('read_note', { path })) };
-    }
+    if (isForeign(path)) return { file: { path: null, name: baseName(path) }, doc: await readDoc(path, await readText(path)) };
     return openPath(path);
   }
   const file = await pickBrowserFile();
@@ -76,13 +106,12 @@ export const saveMarkdown = (name: string, text: string) => saveTextFile(name, t
 /** A text file of another kind (markdown, LaTeX), saved where asked. Returns where (null: cancelled). */
 export async function saveTextFile(name: string, text: string, kind: { ext: string; label: string; mime: string }): Promise<string | null> {
   const { ext, label, mime } = kind;
-  const has = (p: string) => p.toLowerCase().endsWith(`.${ext}`) || (ext === 'md' && isMarkdown(p));
   if (isDesktop()) {
-    let path = await (await dialog()).save({ defaultPath: `${name}.${ext}`, filters: [{ name: label, extensions: [ext] }] });
+    // (the extension added if it has none of its kind's)
+    const exts = ext === 'md' ? ['md', 'markdown'] : [ext];
+    const path = await desk<string | null>('pick_save', { suggested: `${name}.${ext}`, filters: [{ name: label, extensions: [ext] }], exts });
     if (!path) return null;
-    if (!has(path)) path += `.${ext}`;
-    const { invoke } = await core();
-    await invoke('write_note', { path, contents: text });
+    await writeText(path, text);
     return path;
   }
   const url = URL.createObjectURL(new Blob([text], { type: mime }));
@@ -99,9 +128,7 @@ export async function readNote(path: string): Promise<Doc> {
 /** Ask where to save. Returns the chosen path (desktop) or null if cancelled / browser. */
 export async function chooseSavePath(suggested: string): Promise<string | null> {
   if (!isDesktop()) return null;
-  const path = await (await dialog()).save({ defaultPath: `${suggested}.${EXT}`, filters: FILTERS });
-  if (!path) return null;
-  return path.toLowerCase().endsWith(`.${EXT}`) ? path : `${path}.${EXT}`;
+  return desk<string | null>('pick_save', { suggested: `${suggested}.${EXT}`, filters: FILTERS, exts: [EXT] });
 }
 
 /** A note file opened by its path: the note, and its file (with when it last changed: see NoteFile). */
@@ -113,15 +140,20 @@ export async function openPath(path: string): Promise<{ doc: Doc; file: { path: 
 
 /** A note file's text, read and written as it is (desktop). */
 export async function readText(path: string): Promise<string> {
-  return (await core()).invoke<string>('read_note', { path });
+  return desk<string>('read_note', { path });
 }
 export async function writeText(path: string, contents: string) {
-  await (await core()).invoke('write_note', { path, contents });
+  await desk('write_note', { path, contents });
 }
 
 /** When a file last changed, in ms (null: it isn't there). */
 export async function noteTime(path: string): Promise<number | null> {
-  return (await core()).invoke<number | null>('note_time', { path });
+  return desk<number | null>('note_time', { path });
+}
+
+/** `contents` kept in a file beside the note file at `path` ("Name (changed elsewhere).ntx", then 2, 3…): where. */
+export async function keepBeside(path: string, contents: string): Promise<string> {
+  return desk<string>('keep_beside', { path, contents });
 }
 
 /** The Windows app writes PDFs itself; elsewhere a PDF comes from the print dialog. */
@@ -129,22 +161,37 @@ export const canSavePdf = () => isDesktop() && navigator.userAgent.includes('Win
 
 /** Ask where to save a PDF, next to the note (a path) or named after it. Null if cancelled. */
 export async function choosePdfPath(note: string): Promise<string | null> {
-  const defaultPath = note.replace(new RegExp(`\\.${EXT}$`, 'i'), '') + '.pdf';
-  const path = await (await dialog()).save({ defaultPath, filters: [{ name: 'PDF', extensions: ['pdf'] }] });
-  if (!path) return null;
-  return path.toLowerCase().endsWith('.pdf') ? path : `${path}.pdf`;
+  const suggested = note.replace(new RegExp(`\\.${EXT}$`, 'i'), '') + '.pdf';
+  return desk<string | null>('pick_save', { suggested, filters: [{ name: 'PDF', extensions: ['pdf'] }], exts: ['pdf'] });
 }
 
 /** Write a file's bytes (the desktop app). */
 export async function writeBytes(path: string, b: Blob) {
-  const { invoke } = await core();
-  await invoke('write_bytes', { path, contents: Array.from(new Uint8Array(await b.arrayBuffer())) });
+  await desk('write_bytes', { path, contents: Array.from(new Uint8Array(await b.arrayBuffer())) });
 }
 
 /** Write the page as it would print to a PDF file (sizes in inches). */
 export async function savePdf(path: string, paper: { w: number; h: number }, margin: number, scale = 1, side = margin) {
-  const { invoke } = await core();
-  await invoke('save_pdf', { path, width: paper.w, height: paper.h, margin, side, scale });
+  await desk('save_pdf', { path, width: paper.w, height: paper.h, margin, side, scale });
+}
+
+/**
+ * An image at a web address, fetched: by the desktop app (its window can't reach the web), which
+ * sends its kind, a newline, then its bytes; in a browser, where the site allows it.
+ */
+export async function fetchImage(url: string): Promise<Blob> {
+  if (!isDesktop()) {
+    const r = await fetch(url);
+    if (!r.ok) throw new Error(`the site answered ${r.status}`);
+    return r.blob();
+  }
+  return imageReply(new Uint8Array(await desk<ArrayBuffer>('fetch_image', { url })));
+}
+
+/** The desktop app's reply to fetch_image as an image. */
+export function imageReply(b: Uint8Array<ArrayBuffer>): Blob {
+  const nl = b.indexOf(10);
+  return new Blob([b.subarray(nl + 1)], { type: new TextDecoder().decode(b.subarray(0, nl)) });
 }
 
 /** Where a file made in the browser goes: a download, named `name.ext`. */

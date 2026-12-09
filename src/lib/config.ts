@@ -67,6 +67,8 @@ export type Config = {
   suggestSources: boolean;
   /** Copying gives apps that read formatted text (Word, OneNote) the formulas as equations (MathML), as well as the plain text. */
   copyEquations: boolean;
+  /** Images from a web address in a note are loaded and shown (off: a note someone sends can't tell them you opened it). */
+  linkImages: boolean;
   /**
    * Keys you set (settings › keys): for an action (see KEY_ACTIONS in keymap.ts), its keys, as
    * `{ "bold": ["C-S-b"] }`; the rest have their own. `drag`: held while dragging across text
@@ -265,6 +267,7 @@ export const DEFAULT_CONFIG: Config = {
   suggestNotes: true,
   suggestSources: true,
   copyEquations: true,
+  linkImages: true,
   keys: { bound: {}, drag: 'alt' },
   files: { historyMinutes: 5, keepDeletedDays: 30, recent: 10, updates: true },
   sketch: { penDraws: true, touch: 'auto', scratch: true, straighten: true, pressure: true, fingerTaps: true, eraserTaps: true, snap: false, join: true, guides: true, ring: { tools: [...DEFAULT_RINGS.tools], graph: [...DEFAULT_RINGS.graph], selection: [...DEFAULT_RINGS.selection] } },

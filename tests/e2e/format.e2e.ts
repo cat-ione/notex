@@ -256,6 +256,28 @@ test('an image the text wraps round: the paragraph after it runs beside it', asy
   expect(await ed(page, (e) => e.doc.blocks[0].float)).toBeUndefined();
 });
 
+test('with images from links off, an image from a link in a note isn’t loaded, so its site can’t tell the note was opened', async ({ page }) => {
+  let asked = 0;
+  await page.route('https://pictures.example/**', (r) => (asked++, r.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>' })));
+  const show = (src: string) =>
+    page.evaluate((src) => {
+      const e = (window as any).__nx.ed;
+      e.doc.blocks = [{ id: 'im', kind: 'img', items: [], src }, { id: 'p1', kind: 'p', items: [] }];
+      e.b = 1;
+      e.o = 0;
+      e.touch();
+    }, src);
+  await page.evaluate(() => (window as any).__nx.ed.updateConfig({ linkImages: false }));
+  await show('https://pictures.example/a.gif');
+  await page.waitForTimeout(400);
+  await expect(page.locator('.figure img')).toHaveAttribute('alt', 'image from a link, not loaded');
+  expect(asked).toBe(0);
+  // (on, as it is unless turned off: the browser loads it)
+  await page.evaluate(() => (window as any).__nx.ed.updateConfig({ linkImages: true }));
+  await expect.poll(() => page.locator('.figure img').evaluate((el: HTMLImageElement) => el.naturalWidth)).toBe(1);
+  expect(asked).toBe(1);
+});
+
 test('markdown images pasted in become images', async ({ page }) => {
   await page.evaluate((dot) => (window as any).__nx.ed.clipboard.pasteText(`a ![](${dot}) b`), DOT);
   await expect(page.locator('.ch .iimg')).toHaveCount(1);

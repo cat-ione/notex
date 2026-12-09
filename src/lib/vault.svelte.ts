@@ -152,7 +152,7 @@ export class DesktopDir implements Dir {
     return this.root.split(/[\\/]/).filter(Boolean).pop() ?? this.root;
   }
   private async invoke<T>(cmd: string, args: Record<string, unknown> = {}) {
-    return (await import('@tauri-apps/api/core')).invoke<T>(cmd, { root: this.root, ...args });
+    return F.desk<T>(cmd, { root: this.root, ...args });
   }
   async allowed() {
     return true;
@@ -205,7 +205,7 @@ export async function freePath(want: string, free: (path: string) => boolean | P
   }
 }
 
-const DESKTOP_KEY = 'notex.root';
+const DESKTOP_KEY = F.ROOT_KEY;
 
 export class Vault {
   /** The notes folder, once one's picked. */
@@ -347,7 +347,7 @@ export class Vault {
   /** A folder picked by the user, or null. */
   async pick(): Promise<Dir | null> {
     if (F.isDesktop()) {
-      const path = await (await import('@tauri-apps/plugin-dialog')).open({ directory: true, multiple: false, title: 'a folder for your notes' });
+      const path = await F.pickFolder('a folder for your notes');
       return typeof path === 'string' ? new DesktopDir(path) : null;
     }
     try {

@@ -315,7 +315,7 @@ export class DesktopVault implements VaultSource {
   }
   private at = (path: string) => `${this.root.replace(/[\\/]+$/, '')}/${path}`;
   private async invoke<T>(cmd: string, args: Record<string, unknown>) {
-    return (await import('@tauri-apps/api/core')).invoke<T>(cmd, args);
+    return (await import('./files')).desk<T>(cmd, args);
   }
   async list() {
     return (await this.invoke<[string, number][]>('list_tree', { root: this.root })).map(([path, time]) => ({ path, time }));

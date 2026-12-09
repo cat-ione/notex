@@ -4,6 +4,7 @@
   import { cubicOut, backOut } from 'svelte/easing';
   import { type Editor, plainText } from '$lib/editor.svelte';
   import { diagramWords } from '$lib/editor/reader.svelte';
+  import { isLink, shown } from '$lib/linked.svelte';
   import * as C from '$lib/config';
   import { marked } from '$lib/match';
   import { previewHtml } from '$lib/math/preview';
@@ -649,7 +650,7 @@
       data-tk={blk.kind === 'code' ? codeTokens[blk.id]?.[o] : undefined}
       title={it.l && !it.m ? 'ctrl+click to open' : it.cn ? ed.cites.tip(blk.items, o) : it.fn ? 'ctrl+click: where it’s written out, and back' : undefined}
       data-n={it.cn ? ed.cites.label(blk.items, o) : undefined}
-      data-nx={it.id}>{#if it.src}<img class="iimg" src={it.src} alt="" draggable="false" />{:else}{it.ch}{/if}</span>{/snippet}
+      data-nx={it.id}>{#if it.src}<img class="iimg" src={shown(it.src, ed.config.linkImages)} alt={isLink(it.src) ? 'image from a link' : ''} draggable="false" />{:else}{it.ch}{/if}</span>{/snippet}
 
 <!-- One item of a block: a character, or a formula (with what makes room for drawings).
      (Whether a character has room made after it is part of the one choice each item makes:
@@ -668,7 +669,7 @@
 <!-- What comes before a block's text: an image, a box to tick, a box's name, a heading's fold. -->
 {#snippet blockHead(blk: Block, b: number)}{#if blk.kind === 'li' && blk.check !== undefined && itemAt(ed.doc.blocks, b) === b}<span class="tick" class:on={blk.check} data-tick={b} role="checkbox" aria-checked={blk.check} tabindex="-1" onmousedown={(e) => tick(e, b)}></span>{/if}{#if level(blk) && (blk.fold || ed.sections.sectionEnd(b) > b + 1)}<span class="foldbtn" class:folded={blk.fold} data-fold={b} role="button" tabindex="-1" data-tip={blk.fold ? 'unfold' : 'fold'} data-tip-key="ctrl+." onmousedown={(e) => fold(e, b)}></span>{/if}{#if blk.box && blk.box.k !== 'quote' && ed.boxStarts(b)}<span class="boxhead">{ed.labels.get(blk.box.id) ?? BOX_NAME[blk.box.k]}.</span>{/if}{#if blk.kind === 'img'}<div class="figure">
       <!-- (an image's id is on the picture: drawings on it are on the picture, not its caption) -->
-      <img src={blk.src} alt="" draggable="false" data-nx={blk.id} onload={() => blk.float && ed.pageLayout.relayoutAll()} style:width={blk.w ? `calc(${blk.w}px * var(--zoom, 1))` : undefined} />
+      <img src={shown(blk.src, ed.config.linkImages)} alt={isLink(blk.src) ? 'image from a link, not loaded' : ''} title={isLink(blk.src) && !ed.config.linkImages ? 'images from links are off (settings › notes & files)' : undefined} draggable="false" data-nx={blk.id} onload={() => blk.float && ed.pageLayout.relayoutAll()} style:width={blk.w ? `calc(${blk.w}px * var(--zoom, 1))` : undefined} />
       <!-- svelte-ignore a11y_no_static_element_interactions -->
       <span class="grip" onpointerdown={(e) => resizeImage(e, b)} data-tip="drag to resize" data-tip-key="alt+← →"></span>
     </div>{:else if blk.kind === 'diagram'}{@const on = ed.sketch.isOn(blk.id)}<div class="figure diagram" class:on data-diagram={blk.id}>
