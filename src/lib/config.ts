@@ -423,9 +423,12 @@ export function applyConfig(c: Config, extraCss = '') {
   // `html:root[data-theme]` outranks the built-in `[data-theme=…]` rules.
   el.textContent = `html:root[data-theme] {}\n${c.css}\n${extraCss}`;
   // (each set as a value, not written into the rule: a note's own font could otherwise end the
-  // rule and go on with rules of its own)
+  // rule and go on with rules of its own. What the rule had is cleared first: the same text read
+  // again can come back as the sheet it was, values set and all, and a font no longer set would stay)
   const rule = el.sheet?.cssRules[0] as CSSStyleRule | undefined;
-  for (const [k, v] of pairs) rule?.style.setProperty(k, v);
+  if (!rule) return;
+  for (const k of [...rule.style]) rule.style.removeProperty(k);
+  for (const [k, v] of pairs) rule.style.setProperty(k, v);
 }
 
 /**
