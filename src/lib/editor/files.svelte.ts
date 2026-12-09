@@ -519,11 +519,14 @@ export class NoteFiles {
     this.ed.flash(`moved to ${folder || 'the top folder'}`);
   }
 
-  /** Browser: \move, the folders listed in the palette, to pick one for the open note (kept first, if it's new). */
+  /**
+   * Browser: \move, the folders listed in the palette, to pick one for the open note. Listed at
+   * once, so what's typed next goes there; the note is kept meanwhile (if it's new), and saved
+   * again as it moves.
+   */
   async moveThis() {
     if (!this.ed.file.id) return;
-    await this.keepInBrowser();
-    await this.ed.commands.openFolders();
+    await Promise.all([this.keepInBrowser(), this.ed.commands.openFolders()]);
   }
 
   /** Browser: a folder renamed or put in another, the notes in it with it. */

@@ -534,6 +534,8 @@ test.describe('find and replace', () => {
     await page.locator('.findbar .with input').press('Control+Alt+Enter');
     expect(await text(page)).toBe('dog and dog\ndog');
     await page.keyboard.press('Escape');
+    // (closed: the keys go to the note again)
+    await expect(page.locator('.findbar')).toHaveCount(0);
     await page.keyboard.press('Control+z');
     expect(await text(page)).toBe('dog and cat\ncat');
   });
