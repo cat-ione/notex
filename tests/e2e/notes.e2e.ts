@@ -526,6 +526,36 @@ test('a note’s pictures are kept once in its history, older versions’ too, a
   expect(await rows('notex-pictures', 'pictures')).toEqual([]);
 });
 
+test('a note’s history goes with it when it’s kept under another name, its pictures too, and one kept as it moves is kept', async ({ page }) => {
+  await open(page);
+  await fresh(page);
+  const pic = 'data:image/png;base64,' + 'iVBORw0KGgo'.repeat(2000), pic2 = 'data:image/png;base64,' + 'AAAAAAAAAAA'.repeat(2000);
+  await type(page, 'one');
+  await page.evaluate((pic) => { const e = (window as any).__nx.ed; e.doc.blocks.push({ id: 'pic1', kind: 'img', items: [], src: pic }); e.changed(); e.touch(); }, pic);
+  await saved(page);
+  await ed(page, (e) => e.history.keep(false));
+  const rows = (db: string, store: string) =>
+    page.evaluate(([db, store]) => new Promise<any[]>((ok) => {
+      const r = indexedDB.open(db);
+      r.onsuccess = () => { const q = r.result.transaction(store).objectStore(store).getAll(); q.onsuccess = () => (r.result.close(), ok(q.result)); };
+    }), [db, store] as const);
+  const from = await ed(page, (e) => e.history.key());
+  // (kept under another name, as saving it to a file does; another picture kept for it as it moves)
+  await page.evaluate(async ([from, pic2]) => {
+    const e = (window as any).__nx.ed;
+    e.doc.blocks.push({ id: 'pic2', kind: 'img', items: [], src: pic2 });
+    const keeping = e.history.keep(false);
+    e.file = { ...e.file, path: 'C:/x/moved.ntx' };
+    await Promise.all([keeping, e.history.moved(from)]);
+  }, [from, pic2] as const);
+  const to = 'file:C:/x/moved.ntx';
+  const versions = await rows('notex-history', 'versions'), pictures = await rows('notex-pictures', 'pictures');
+  // (every version's pictures where it is)
+  for (const v of versions) for (const h of v.pics ?? []) expect(pictures.some((p) => p.note === v.note && p.hash === h), `${v.note} ${h}`).toBe(true);
+  expect(versions.filter((v) => v.note === to).length).toBeGreaterThan(0);
+  expect(pictures.filter((p) => p.note === to).length).toBeGreaterThan(0);
+});
+
 test('a new note from the lecture preset puts today’s date in, and the caret in its heading', async ({ page }) => {
   await open(page);
   await page.keyboard.press('Control+n');

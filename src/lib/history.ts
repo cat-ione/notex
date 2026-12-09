@@ -158,19 +158,30 @@ export async function latest(note: string): Promise<Version | null> {
 /** A note's versions kept under another key (the note saved to a file, or renamed on disk). */
 export async function moveVersions(from: string, to: string) {
   if (from === to) return;
-  const theirs = (await done((await pictures('readonly')).getAll(picsOf(from)))) as Picture[];
-  if (theirs.length) {
+  // (the pictures first, so a version is never where its pictures aren't)
+  const copied = new Set<string>();
+  const copy = async () => {
+    const theirs = ((await done((await pictures('readonly')).getAll(picsOf(from)))) as Picture[]).filter((q) => !copied.has(q.hash));
+    if (!theirs.length) return;
     const p = await pictures('readwrite');
-    for (const q of theirs) p.put({ ...q, note: to, at: Date.now() });
+    for (const q of theirs) p.put({ ...q, note: to, at: Date.now() }), copied.add(q.hash);
     await written(p);
-  }
+  };
+  await copy();
   const s = await store('readwrite');
   const all = (await done(s.index('note').getAll(from))) as Version[];
   for (const q of all) s.put({ ...q, note: to });
   if (all.length) await written(s);
   // (what's there of older versions is still to be gone through)
   slimmed.delete(to);
-  if (theirs.length) (await pictures('readwrite')).delete(picsOf(from));
+  // (any kept meanwhile, for a version kept or gone through as they moved, go too; none is let go
+  // of that a version still there uses, one kept as they were moved)
+  await copy();
+  if (!copied.size) return;
+  const used = new Set(((await done((await store('readonly')).index('note').getAll(from))) as Version[]).flatMap((v) => v.pics ?? []));
+  const p = await pictures('readwrite');
+  for (const hash of copied) if (!used.has(hash)) p.delete([from, hash]);
+  await written(p);
 }
 
 /** A note gone for good: its versions too. */
