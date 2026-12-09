@@ -368,7 +368,6 @@ export function parsePlot(src: string, ctx: PlotCtx = {}): PlotSpec {
     if (tuple) return curveOf(tuple.map(([a, b]) => rd(ts, a, b)), text);
     const { sides, rels } = relations(ts);
     const reads = sides.map(([a, b]) => rd(ts, a, b));
-    if (reads.some((r) => r.m)) throw new Error('matrices can’t be plotted');
     const src = (k: number) => splitEq(text)[k] ?? text;
     if (reads.some((r) => r.vars.has('t'))) throw new Error('use t in a parametric curve, like (\\cos t, \\sin t)');
     if (!rels.length) {
@@ -431,14 +430,12 @@ export function parsePlot(src: string, ctx: PlotCtx = {}): PlotSpec {
    */
   /** In brackets, three things of u and v: a surface, as (\cos u \sin v, \sin u \sin v, \cos v). */
   const surfaceOf = (parts: Read[], text: string): Line => {
-    if (parts.some((p) => p.m)) throw new Error('matrices can’t be plotted');
     if (parts.some((p) => p.vars.size)) throw new Error('a surface’s points are each of u and v, as (\\cos u, \\sin u, v)');
     const s: Scope = Object.create(pv);
     return { src: text, solve: null, f: () => NaN, vars: new Set<Var>(['z']), surface: (u, v) => ((s.u = u), (s.v = v), parts.map((p) => p.f(s))) };
   };
   const curveOf = (parts: Read[], text: string): Line => {
     const vars = new Set(parts.flatMap((p) => [...p.vars]));
-    if (parts.some((p) => p.m)) throw new Error('matrices can’t be plotted');
     if (parts.length > 3) throw new Error('a curve is (x, y) or (x, y, z), each in terms of t');
     const s: Scope = Object.create(pv);
     const of3 = (): number[] => (parts.length === 3 ? parts.map((p) => p.f(s)) : [parts[0].f(s), parts[1].f(s), 0]);

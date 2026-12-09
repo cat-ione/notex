@@ -176,7 +176,7 @@ describe('anything typed', () => {
           const v = r.f({ x: 0.5, y: -1, a: 2, t: 1, r: 1, theta: 1 });
           expect(typeof v === 'number' || v === undefined, src).toBe(true);
         } catch (e) {
-          // (some mistakes only show when worked out: a matrix where a number goes)
+          // (a mistake that only shows when it's worked out still says what's wrong)
           expect((e as Error).constructor, src).toBe(Error);
         }
       }

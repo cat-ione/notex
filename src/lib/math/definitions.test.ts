@@ -1,11 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { definitions } from './definitions';
-import type { Value } from './read';
 
 const R = String.raw;
 /** The value `r = tex` defines, with these formulas before it in the note (undefined: none). */
-const value = (tex: string, before: string[] = []): Value | undefined => definitions([...before, `r=${tex}`]).vals.get('r');
-const close = (v: Value | undefined, want: number) => {
+const value = (tex: string, before: string[] = []): number | undefined => definitions([...before, `r=${tex}`]).vals.get('r');
+const close = (v: number | undefined, want: number) => {
   expect(typeof v).toBe('number');
   expect(v as number).toBeCloseTo(want, 9);
 };
@@ -42,10 +41,9 @@ describe('what a note defines', () => {
     expect(value(R`\sqrt{-1}`)).toBeUndefined();
   });
 
-  it('matrices: products, the inverse, the determinant', () => {
-    const A = R`A=\begin{pmatrix}1 & 2\\ 3 & 4\end{pmatrix}`, v = R`v=\begin{pmatrix}1\\ 1\end{pmatrix}`;
-    expect(value('Av', [A, v])).toEqual([[3], [7]]);
-    expect(value('A^{-1}', [A])).toEqual([[-2, 1], [1.5, -0.5]].map((r) => r.map((x) => expect.closeTo(x, 9))));
-    close(value(R`\det A`, [A]), -2);
+  it('a matrix defines nothing: notex draws graphs, it doesn’t work out matrices', () => {
+    const A = R`A=\begin{pmatrix}1 & 2\\ 3 & 4\end{pmatrix}`;
+    expect(definitions([A]).vals.has('A')).toBe(false);
+    expect(value(R`\det A`, [A])).toBeUndefined();
   });
 });

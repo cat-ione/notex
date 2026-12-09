@@ -296,7 +296,6 @@ describe('a graph reads what typed math writes', () => {
     [R`\begin{cases}x^{2} & x<0\\ x & 0\le x<1\\ 1 & \text{otherwise}\end{cases}`, -2, 4],
     [R`\begin{cases}x^{2} & x<0\\ x & 0\le x<1\\ 1 & \text{otherwise}\end{cases}`, 0.5, 0.5],
     [R`\begin{cases}x^{2} & x<0\\ x & 0\le x<1\\ 1 & \text{otherwise}\end{cases}`, 7, 1],
-    [R`\begin{vmatrix}x & 1\\ 2 & 3\end{vmatrix}`, 2, 4],
   ])('%s at %s is %s', (src, x, want) => {
     expect(compile(src)(x)).toBeCloseTo(want, 4);
   });
@@ -319,6 +318,9 @@ describe('a graph reads what typed math writes', () => {
     [R`\int x`, /both limits/],
     [R`\int_0^1 x`, /dx, dt or similar/],
     [R`\frac{d}{dq}q`, /unknown letter “q”/],
+    [R`\begin{pmatrix}x & 1\\ 2 & 3\end{pmatrix}`, /matrices can’t be plotted/],
+    [R`\begin{vmatrix}x & 1\\ 2 & 3\end{vmatrix}`, /matrices can’t be plotted/],
+    [R`\det x`, /matrices can’t be plotted/],
   ])('%s says what is wrong', (src, err) => {
     expect(() => compile(src)).toThrow(err);
   });
