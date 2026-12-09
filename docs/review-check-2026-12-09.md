@@ -18,6 +18,57 @@ once its problem is fixed (make it a plain test then).
 | `src/lib/review-check-data.test.ts` | 1 | RC-4 |
 | `src/lib/review-check-text.test.ts` | 2 | RC-8 |
 
+## Fixed since this check
+
+Added after the check, on the owner's word to fix what should be fixed. The rest of this report
+is as it was written. Each of the 7 failing tests above is now a plain test in its area's file
+(`table`, `dataloss`, `desktopfiles`, `graph`, `history`, `markdown`), so the `review-check`
+files are gone.
+
+| | What was done | Test |
+|---|---|---|
+| RC-1 | A row's walls are marked before `block()` copies its characters. The unit tests now run the code as it's built for the browser (`tests/unit-env.ts`), where an existing table test catches this. | `table`: reopened from the notes kept, and read from a file |
+| RC-2 | Rust lets the window use a `.ntx` file in the same folder as one it may use, only if it's there (`grant_beside`) | `desktopfiles`; `grants.rs` |
+| RC-3 | 5315da3 reverted: graphs work out matrices again, as older notes need | `plot`, `definitions` |
+| RC-4 | The newest of each hour and day come first, with room for up to 50 more from the last day | `history.test.ts` |
+| RC-5 | "Start an empty note here" saves the note first. One saved nowhere offers "save it as a file", and asks before it's lost. | `dataloss` 23e |
+| RC-6 | The notes open before a start that gave up are kept, with a bar offering to open them again or forget them | `dataloss` 23c, 23d |
+| RC-7 | The graph window, like the settings, uses Tab itself (`data-own-tab`) | `graph` |
+| RC-8 | A link's words and a `[[note\|label]]`'s label may hold a formula; an address or a note's name still can't | `markdown.test.ts`, `export.test.ts` |
+| RC-9 | The page says at once that it heard the window being asked to close. If it doesn't within 10 s, Rust closes the window. | `desktopfiles` (the stand-in now has Tauri's events) |
+| RC-10 | Leaving a note waits for it to be looked up, then saves it. A note that can't be shown once looked up doesn't stop saving. **Now confirmed:** the new test loses what was typed without the fix. | `dataloss` 16d |
+| RC-11 | Rust reads old LaTeX and markdown as windows-1252 | `lib.rs` |
+| RC-12 | A relative image address is kept but never loaded; `javascript:` and other schemes are still dropped | `mend.test.ts`, `linked.test.ts` |
+| RC-13 | A late message about an older save is ignored. The folder scan sends a note to recently deleted only if its file is still the one found gone. | none of its own (a race between windows) |
+| RC-14 | Only addresses on the internet are fetched: checked in the resolver, on redirects, and for an address written out | `lib.rs` |
+| 23 | Deleting, renaming, restoring and moving notes and folders wait for the transaction, as saving does | the data-loss and folder tests |
+| 50 | A `%` in a `\url{…}` with braces in it stays | `teximport.test.ts` |
+| 55 | A dropped note file gets a note's long id | `notes` |
+| 59 | The welcome note has Alt+Enter, cut and paste keeping structure, and images from links. F1 marks `\backlinks` as the desktop app's. AGENTS.md lists `labels.ts` and `escape.ts`. | |
+| T1 | The unit tests run the browser build (see RC-1) | |
+| T2 | Tables reopened from the notes kept | `table` |
+| T3 | S1 checks that nothing of the note reached the page. With both safeguards off, it fails. | `regressions` S1 |
+| T5 | The layout guard compares every flag of a character | every browser test |
+| T6 | CI runs `cargo test` on Windows. The stand-in compares granted paths exactly, as Rust does. | `.github/workflows/check.yml` |
+| T7 | Tests for 18 (a drawing's note), and 35 (PDF dialog, list of notes). Each fails without its fix. | `regressions` U7b, A2, A3 |
+
+Both things listed below as suspected but not traced turned out real, and are fixed:
+
+- **The needless "(changed elsewhere)" copy.** An older note file whose handwriting beside the
+  text was only in its backup got such a copy on the first start of the new version. A file
+  that's the same note but for that is no longer taken for another version (`dataloss` 26b).
+- **A version moved while its pictures were tidied.** A version kept while a note's history moved
+  to another name lost its pictures. It failed 3 times out of 3. Moving now copies the pictures
+  kept meanwhile too, and lets go only of those no version there still uses (`notes`).
+
+Some things were left on purpose:
+
+- 31's empty key password needs a new signing key, which only the owner can make.
+- 56's images from links stay on by default. The setting turns them off.
+- 57 (SvelteKit 3) is the owner's call.
+- `knownLanguage` stays: its own tests use it.
+- 17's other drags have no test of their own.
+
 ## In short
 
 **Not safe to merge into main yet.** One new problem loses the structure of every table in a
