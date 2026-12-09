@@ -43,7 +43,7 @@
       ['\\numberwithin','restart numbering at each # heading, like (2.5) and Theorem 2.3 (run it again to number through the whole note)'],
       ['[[a note]]  https://…', 'links: ctrl+click, tap or alt+enter to open one; [[a note]] creates the note if it doesn’t exist'],
       ['[[', 'pick a note to link to (type to filter, enter links it, ] links the name exactly as typed); [[a note#a heading]] links to that heading'],
-      ['\\backlinks', 'the notes that link here'],
+      ['\\backlinks', 'the desktop app: the notes that link here'],
       ['ctrl+\\  \\pane', 'open a note in a new pane, or shift+ctrl+click a [[link]]; a note that’s already open is switched to'],
       ['\\pdfpane', 'open a PDF in a new pane, like a problem set (or drop a PDF on the page)'],
       ['ctrl+shift+\\  \\duplicate', 'open this note in a second pane; typing in either shows in both'],

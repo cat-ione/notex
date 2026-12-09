@@ -84,7 +84,7 @@ export function zip(files: ZipEntry[], when = new Date()): Uint8Array {
  * The most a zip is unpacked to, its files together: a damaged or hostile one (a few kilobytes that
  * unpack to gigabytes) can't fill the memory. Counted as it unpacks, as the sizes it says can lie.
  */
-export const UNZIP_MAX = 1 << 30;
+const UNZIP_MAX = 1 << 30;
 
 class TooBig extends Error {}
 

@@ -71,6 +71,8 @@ page shows the note as it is, and fails the test if it doesn't.
 | `src/lib/markdown.ts` | inline markdown (bold, links…), headings, fences, horizontal lines |
 | `src/lib/clip.ts`, `paste.ts`, `copyhtml.ts` | lines cut or copied in notex kept as they are; text from elsewhere read in; what Word gets |
 | `src/lib/mend.ts` | a note put right as it's read (a damaged file, one made by hand) |
+| `src/lib/labels.ts` | the notes on drawn shapes: drawn, measured, and laid out along a line |
+| `src/lib/escape.ts` | text made safe to put in HTML or a regular expression |
 | `src/lib/bib.ts`, `sources.svelte.ts` | BibTeX read in and written out as a source; the sources you cite from, kept in the browser |
 | `src/lib/math/` | the formula tree: typing in it (`edit.ts`), commands (`defs.ts`), LaTeX out (`latex.ts`) and in (`parse.ts`) |
 | `src/lib/sketch/` | diagrams and ink: shapes, the Sketcher (pointer gestures, tools), graphs (`plot.ts`; 3D drawn by WebGL in `gl3d.ts`/`render3d.ts`, finely in `solid.worker.ts`; tracing in `trace.ts`), shape recognition, TikZ |

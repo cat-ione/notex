@@ -1,4 +1,4 @@
-// Resetting notex to as it was newly installed (\resetnotex, or "reset notex…" in the settings'
+// Resetting notex to as it was when newly installed (\resetnotex, or "reset notex…" in the settings'
 // advanced category): the settings, the notes kept by the app, their history, the PDFs open in
 // panes, the session backups, the offline copy, and on the desktop the config file and the
 // notes folder chosen. Files on disk (a notes folder's notes) are left alone.

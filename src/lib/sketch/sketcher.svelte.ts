@@ -512,12 +512,12 @@ export class Sketcher {
     this.ed.touch();
   }
 
-  /** Stop drawing: back to the text (after a diagram: at it). */
   /** The diagram being drawn on isn't in the note any more (its making undone). */
   get gone(): boolean {
     return this.on?.kind === 'block' && !this.blockOf(this.on.id);
   }
 
+  /** Stop drawing: back to the text (after a diagram: at it). */
   exit() {
     if (!this.on) return;
     this.commitLabel();

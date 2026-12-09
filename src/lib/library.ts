@@ -428,7 +428,7 @@ export const within = (path: string, folder: string) => !folder || path === fold
  * characters it can't have, no dot or space at its ends (Windows drops those after it, and one
  * starting with a dot is hidden), not one of Windows' own (con, nul…), and not too long.
  */
-export function diskName(s: string): string {
+function diskName(s: string): string {
   const ends = (t: string) => t.replace(/^[\s.]+|[\s.]+$/g, '');
   const n = ends([...ends(s.replace(/[\x00-\x1f]+/g, ' ').replace(/[\\/:*?"<>|]+/g, '-'))].slice(0, 80).join(''));
   return /^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(n) ? `_${n}` : n;

@@ -38,7 +38,7 @@ type FileInk = Placed;
  * Version 3: what's drawn on the note is placed across the page from the text's left edge;
  * before, from the page's (see OLD_INK_SHIFT).
  */
-export const VERSION = 3;
+const VERSION = 3;
 export type NoteFile = { format: 'notex'; version: 1 | 2 | 3; blocks: FileBlock[]; arrows: FileArrow[]; marks?: FileMark[]; ink?: FileInk[]; settings?: NoteSettings; kind?: string };
 
 /**

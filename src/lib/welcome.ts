@@ -263,7 +263,7 @@ export function welcomeDoc(touch = touchFirst()): Doc {
       done,
       todo,
       P(K(
-        'Type [ ] for a checkbox, and press Ctrl+Enter to check it. [[A note]] links to another note. Typing [[ lists your notes, and \\backlinks shows the notes that link here. Web addresses become links automatically, and Ctrl+click opens any link.',
+        'Type [ ] for a checkbox, and press Ctrl+Enter to check it. [[A note]] links to another note. Typing [[ lists your notes, and \\backlinks shows the notes that link here. Web addresses become links automatically, and Ctrl+click opens any link, as does Alt+Enter with the caret on it.',
         'Type [ ] for a checkbox, and tap it to check it. [[A note]] links to another note. Typing [[ lists your notes, and \\backlinks shows the notes that link here. Web addresses become links automatically, and a tap opens any link.',
       )),
       P('`[^1]` adds a footnote and `[@rudin]` a citation. Write what each one refers to on a line starting with `[^1]:` or `[@rudin]:`. Citations are numbered in order, `[@rudin, p. 12]` adds a page number, and `[@a; @b]` cites two sources at once. \\importbib reads a .bib file, after which typing [@ lists its sources, and each source you cite is added under References.'),
@@ -290,8 +290,8 @@ export function welcomeDoc(touch = touchFirst()): Doc {
       P('Finding your way around', 'h2'),
       P(K('Ctrl+F finds text and math, and Ctrl+H replaces it.', 'Tap / in the toolbar to find text and math, and \\replace replaces it.'), 'li'),
       P(K('Ctrl+. folds the section under a heading, and Ctrl+Shift+O shows an outline of the note.', '\\fold folds the section under a heading, and \\outline shows an outline of the note.'), 'li'),
-      ...(touch ? [] : [P('Alt+↑ and Alt+↓ move a paragraph up or down.', 'li')]),
-      P(K('Ctrl+D opens the draw menu', '✎ in the toolbar opens the draw menu') + '. Paste or drop an image to add it to the note. The toolbar’s image menu also takes an image’s link, or puts a small image in the line of text, and typing ![caption](address) does the same. With the caret on an image, the format menu places it or makes the text wrap round it.', 'li'),
+      ...(touch ? [] : [P('Alt+↑ and Alt+↓ move a paragraph up or down. Lines you cut or copy paste back as they were, lists, tables and drawings included.', 'li')]),
+      P(K('Ctrl+D opens the draw menu', '✎ in the toolbar opens the draw menu') + '. Paste or drop an image to add it to the note. The toolbar’s image menu also takes an image’s link, or puts a small image in the line of text, and typing ![caption](address) does the same. An image from a link is loaded each time the note opens: turn off images from links in the settings to stop that. With the caret on an image, the format menu places it or makes the text wrap round it.', 'li'),
       P(K(
         'Ctrl+\\ opens another note in a new pane, and \\pdfpane opens a PDF, such as a problem set, beside your notes. You can also drag a note from the explorer to either side of a pane. Ctrl+Shift+\\ opens the same note in a second pane, and Ctrl+Alt+← and → switch between panes.',
         '\\pane opens another note in a new pane, and \\pdfpane opens a PDF, such as a problem set, beside your notes. You can also drag a note from the explorer to either side of a pane. \\duplicate opens the same note in a second pane, and a tap in a pane switches to it.',
