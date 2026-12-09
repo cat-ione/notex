@@ -6,12 +6,12 @@ import { defaultBend, nextSide, sideName } from '../arrows';
 import { followLines, lineIds, MARK_KINDS, sideBrace } from '../marks';
 import * as L from '../library';
 import * as C from '../config';
-import { type Rect } from '../geom';
+import { relTo, type Rect } from '../geom';
 import * as M from '../math/edit';
 import { type MCursor } from '../math/latex';
 import { block, cmd, isFigure, math, sym, uid, type Attach, type Arrow, type Mark, type MarkKind, type Id, type MathItem } from '../model';
 import type { Editor } from '../editor.svelte';
-import { type Loc, type Pos, type DrawingAction, isSpace, findNode, round, groups, MARK_NAME, MARK_VERB, nextInk, cmpLoc } from './shared';
+import { type Loc, type Pos, type DrawingAction, isSpace, findNode, round, groups, MARK_NAME, MARK_VERB, nextInk, cmpLoc, hintLabels } from './shared';
 
 export class Drawings {
   constructor(private ed: Editor) {}
@@ -246,7 +246,7 @@ export class Drawings {
       case 'S-Down': case 'A-Down': case 'J': pk.loc = this.childLoc(l); return true;
       case 'S-Left': case 'H': pk.loc = this.extendLoc(l, -1); return true;
       case 'S-Right': case 'L': pk.loc = this.extendLoc(l, 1); return true;
-      case 'Tab': case 'f': this.ed.hintTargets(); return true;
+      case 'Tab': case 'f': this.hintTargets(); return true;
       case 'Home': case '0': this.pickLineEdge(-1); return true;
       case 'End': case '$': this.pickLineEdge(1); return true;
       case 'C-Home': if (l0.length) pk.loc = l0[0]; return true;
@@ -745,5 +745,64 @@ export class Drawings {
     if (this.ed.palette && this.ed.paletteAt) return this.ed.paletteAt;
     if (this.ed.caret) return this.ed.caret.r;
     return this.ed.styling ? this.drawingRect(this.ed.styling) : null;
+  }
+
+  // ── jump hints: a label on each thing to pick, typed to pick it ──
+
+  private showHints(targets: { rect: Rect; act: () => void }[]) {
+    if (!targets.length || !this.ed.page) return this.ed.flash('nothing to select');
+    const origin = this.ed.page.getBoundingClientRect();
+    const labels = hintLabels(targets.length);
+    this.ed.hints = { list: targets.map((t, n) => ({ label: labels[n], rect: relTo(t.rect, origin), act: t.act })), typed: '' };
+    this.ed.setMode('hint');
+  }
+
+  hintTargets() {
+    const view = this.ed.page?.parentElement?.getBoundingClientRect();
+    const ts = this.level0()
+      // punctuation-only words just add noise
+      .filter((l) => l.k !== 'word' || this.ed.doc.blocks[l.b].items.slice(l.s, l.e + 1).some((i) => i.t === 'c' && /[\p{L}\p{N}]/u.test(i.ch)))
+      .map((l) => ({ l, r: this.ed.rectOfIds(this.anchorIds(l)) }))
+      .filter((t): t is { l: Loc; r: Rect } => !!t.r && (!view || (t.r.y + t.r.h > view.top && t.r.y < view.bottom)))
+      .map(({ l, r }) => ({ rect: r, act: () => (this.ed.pick!.loc = l) }));
+    this.showHints(ts);
+  }
+
+  selectDrawingByHint() {
+    if (!this.ed.page) return;
+    const origin = this.ed.page.getBoundingClientRect();
+    const at = (p: { x: number; y: number }, id: Id) => ({
+      rect: { x: p.x + origin.left - 6, y: p.y + origin.top - 8, w: 12, h: 16 },
+      act: () => this.selectDrawing(id),
+    });
+    const ts = [
+      ...this.ed.doc.arrows.filter((a) => this.ed.arrowGeos[a.id]).map((a) => at(this.ed.arrowGeos[a.id].mid, a.id)),
+      ...this.ed.doc.marks.flatMap((m) => {
+        // (a brace beside lines: at the brace, not where other drawings on them start)
+        const g = sideBrace(m.kind) && this.ed.markGeos[m.id]?.bounds;
+        if (g) return [at({ x: g.x + g.w / 2, y: g.y + g.h / 2 }, m.id)];
+        const r = this.ed.rectOfIds(m.at);
+        return r ? [at({ x: r.x - origin.left, y: r.y - origin.top }, m.id)] : [];
+      }),
+    ];
+    if (!ts.length) return this.ed.flash('no drawings yet');
+    this.ed.prevMode = 'text';
+    this.showHints(ts);
+  }
+
+  hintKey(k: string): boolean {
+    const h = this.ed.hints!;
+    if (k === 'Escape') { this.ed.hints = null; this.ed.mode = this.ed.prevMode; return true; }
+    if (k === 'Backspace') { h.typed = h.typed.slice(0, -1); return true; }
+    if (k.length !== 1) return true;
+    h.typed += k;
+    const matches = h.list.filter((x) => x.label.startsWith(h.typed));
+    if (!matches.length) { this.ed.hints = null; this.ed.mode = this.ed.prevMode; return true; }
+    if (matches.length === 1 && matches[0].label === h.typed) {
+      this.ed.hints = null;
+      this.ed.mode = this.ed.prevMode;
+      matches[0].act();
+    }
+    return true;
   }
 }

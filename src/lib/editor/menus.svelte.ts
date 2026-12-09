@@ -239,7 +239,7 @@ export class Menus {
       case 'math': return this.ed.mathEd.mathKey(k);
       case 'pick': return this.ed.drawings.pickKey(k);
       case 'style': return this.ed.drawings.styleKey(k);
-      case 'hint': return this.ed.hintKey(k);
+      case 'hint': return this.ed.drawings.hintKey(k);
       case 'palette': return this.ed.commands.paletteKey(k);
       case 'sketch': return this.ed.sketch.key(k);
     }

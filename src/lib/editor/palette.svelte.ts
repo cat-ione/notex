@@ -590,7 +590,7 @@ export class Palette {
     return [
       { name: 'arrow', desc: 'draw an arrow', run: () => this.ed.drawings.startArrow(), draw: true, needs: 'annotations' },
       ...MARK_KINDS.map((k): PaletteEntry => ({ name: k, desc: MARK_DESC[k], run: () => this.ed.drawings.startMark(k), draw: true, needs: 'annotations' })),
-      { name: 'drawings', desc: 'select a drawing', run: () => this.ed.selectDrawingByHint(), draw: true, needs: 'annotations' },
+      { name: 'drawings', desc: 'select a drawing', run: () => this.ed.drawings.selectDrawingByHint(), draw: true, needs: 'annotations' },
     ];
   }
 
@@ -639,8 +639,8 @@ export class Palette {
       { name: 'p', desc: 'paragraph', run: setKind('p'), keep: true },
       { name: 'li', desc: 'list item', run: setKind('li'), keep: true, tags: 'bullet bullets dash list' },
       { name: 'ol', desc: 'numbered list item', run: setKind('ol'), keep: true, tags: 'numbers ordered list' },
-      { name: 'bold', desc: 'bold  ctrl+b', run: () => this.ed.toggleStyle('b'), keep: true },
-      { name: 'italic', desc: 'italic  ctrl+i', run: () => this.ed.toggleStyle('i'), keep: true },
+      { name: 'bold', desc: 'bold  ctrl+b', run: () => this.ed.formatting.toggleStyle('b'), keep: true },
+      { name: 'italic', desc: 'italic  ctrl+i', run: () => this.ed.formatting.toggleStyle('i'), keep: true },
       { name: 'code', desc: 'code block  ```', run: setKind('code'), keep: true },
       { name: 'table', desc: 'insert a table (tab moves to the next cell, enter adds a row)', run: () => this.ed.tables.insertTable() },
       // (characters that typed would make something else)
@@ -664,17 +664,17 @@ export class Palette {
       { name: 'indentless', desc: 'indent the paragraph a step less (shift+tab)', run: () => this.ed.formatting.indent(-1), keep: true, tags: 'indent outdent format paragraph' },
       { name: 'spacebefore', desc: `room above the paragraph: ${this.ed.formatting.spaceWords('before')} (again for more)`, run: () => this.ed.formatting.space('before'), keep: true, tags: 'spacing space format paragraph' },
       { name: 'spaceafter', desc: `room below the paragraph: ${this.ed.formatting.spaceWords('after')} (again for more)`, run: () => this.ed.formatting.space('after'), keep: true, tags: 'spacing space format paragraph' },
-      { name: 'inlinecode', desc: 'inline code  ctrl+e', run: () => this.ed.toggleStyle('c'), keep: true },
-      { name: 'strikethrough', desc: 'strike text out ~~…~~  ctrl+shift+x', run: () => this.ed.toggleStyle('s'), keep: true },
-      { name: 'textunderline', desc: 'underline text, a text style ++…++  ctrl+u', run: () => this.ed.toggleStyle('u'), keep: true },
-      { name: 'superscript', desc: 'raise text ^…^ (2^nd^)', run: () => this.ed.toggleStyle('sup'), keep: true, tags: 'style format text raised' },
-      { name: 'subscript', desc: 'lower text ~…~ (H~2~O)', run: () => this.ed.toggleStyle('sub'), keep: true, tags: 'style format text lowered' },
+      { name: 'inlinecode', desc: 'inline code  ctrl+e', run: () => this.ed.formatting.toggleStyle('c'), keep: true },
+      { name: 'strikethrough', desc: 'strike text out ~~…~~  ctrl+shift+x', run: () => this.ed.formatting.toggleStyle('s'), keep: true },
+      { name: 'textunderline', desc: 'underline text, a text style ++…++  ctrl+u', run: () => this.ed.formatting.toggleStyle('u'), keep: true },
+      { name: 'superscript', desc: 'raise text ^…^ (2^nd^)', run: () => this.ed.formatting.toggleStyle('sup'), keep: true, tags: 'style format text raised' },
+      { name: 'subscript', desc: 'lower text ~…~ (H~2~O)', run: () => this.ed.formatting.toggleStyle('sub'), keep: true, tags: 'style format text lowered' },
       ...TEXT_COLOURS.map((k): PaletteEntry => ({ name: `${k}text`, desc: `colour the selected text ${k}`, run: () => this.ed.formatting.colour(k), keep: true, tags: 'colour color style format text' })),
       { name: 'nocolour', desc: 'the selected text back in the usual colour', run: () => this.ed.formatting.colour(null), keep: true, tags: 'colour color style format text' },
       { name: 'clearformatting', desc: 'take every style off the selected text (bold, italic, colour…)', run: () => this.ed.formatting.clear(), keep: true, tags: 'style format text plain remove' },
-      { name: 'texthighlight', desc: 'highlight text, a text style ==…==  ctrl+shift+h', run: () => this.ed.toggleStyle('h'), keep: true },
-      { name: 'todo', desc: 'checkbox (ctrl+enter ticks it)', run: () => this.ed.toggleTasks(), keep: true, needs: 'checklists' },
-      ...BOX_KINDS.map((k): PaletteEntry => ({ name: k, desc: BOX_DESC[k], run: () => this.ed.setBox(k), keep: true, tags: 'box environment structure', short: BOX_SHORT[k] })),
+      { name: 'texthighlight', desc: 'highlight text, a text style ==…==  ctrl+shift+h', run: () => this.ed.formatting.toggleStyle('h'), keep: true },
+      { name: 'todo', desc: 'checkbox (ctrl+enter ticks it)', run: () => this.ed.lists.toggleTasks(), keep: true, needs: 'checklists' },
+      ...BOX_KINDS.map((k): PaletteEntry => ({ name: k, desc: BOX_DESC[k], run: () => this.ed.lists.setBox(k), keep: true, tags: 'box environment structure', short: BOX_SHORT[k] })),
       { name: 'number', desc: 'number this display formula (1), (2)…', run: () => this.ed.refs.toggleEqNumber() },
       { name: 'ref', desc: 'reference a numbered formula or theorem, like (3) or Theorem 2', run: () => this.openPalette('ref') },
       {

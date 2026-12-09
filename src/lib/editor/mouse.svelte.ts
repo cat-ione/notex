@@ -131,7 +131,7 @@ export class PointerInput {
     // (a box to tick, a fold mark: as a click on them; a link or a reference: followed)
     const el = document.elementFromPoint(x, y);
     const tick = el?.closest('[data-tick]') as HTMLElement | null, fold = el?.closest('[data-fold]') as HTMLElement | null;
-    if (tick) return this.ed.toggleCheck(+tick.dataset.tick!), this.ed.touch();
+    if (tick) return this.ed.lists.toggleCheck(+tick.dataset.tick!), this.ed.touch();
     if (fold) return this.ed.sections.toggleFold(+fold.dataset.fold!), this.ed.touch();
     const follow = !!el?.closest('.ch.ln, .math.ref');
     const ev = { clientX: x, clientY: y, button: 0, detail: 1, shiftKey: false, altKey: false, ctrlKey: follow, preventDefault() {} } as unknown as MouseEvent;

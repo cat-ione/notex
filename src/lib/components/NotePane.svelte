@@ -559,7 +559,7 @@
     if (e.button !== 0) return;
     e.preventDefault();
     e.stopPropagation();
-    ed.toggleCheck(b);
+    ed.lists.toggleCheck(b);
     ed.touch();
   }
   /** A click on a heading's fold mark: folds or unfolds its section. */

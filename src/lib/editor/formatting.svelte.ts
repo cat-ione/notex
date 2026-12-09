@@ -2,11 +2,11 @@
 // place across the page), and the format menu (the toolbar's, and the right-click menu's)
 // that lists it with the text's styles. Part of the Editor (see editor.svelte.ts).
 
-import { MAX_INDENT, SPACINGS, TEXT_COLOURS, isFigure, isListKind, itemAt, itemLines, type Align, type Block, type Id } from '../model';
+import { MAX_INDENT, SPACINGS, TEXT_COLOURS, chars, isFigure, isListKind, itemAt, itemLines, type Align, type Block, type Id } from '../model';
 import { findTables } from '../tables';
-import { parseInline } from '../markdown';
+import { OBJ, parseInline } from '../markdown';
 import type { Editor } from '../editor.svelte';
-import { plainText, type DrawingAction } from './shared';
+import { MARKER, cmpPos, plainText, type DrawingAction } from './shared';
 
 /** Kinds of block that line up their text: paragraphs and headings. */
 const TEXTUAL = new Set(['p', 'h1', 'h2', 'h3']);
@@ -84,7 +84,7 @@ export class Formatting {
       const n = (blk.indent ?? 0) + d;
       if (n) blk.indent = n;
       else delete blk.indent;
-      if (isListKind(blk.kind)) this.ed.takeListStyle(b);
+      if (isListKind(blk.kind)) this.ed.lists.takeListStyle(b);
       this.ed.forgetBlock(blk);
     }
   }
@@ -226,8 +226,8 @@ export class Formatting {
     const indentable = blk.kind === 'p' || isListKind(blk.kind);
     return [
       ...styles.map(([name, desc, key]): DrawingAction => ({ name, desc, keys: [key], run: run(key), off: !text })),
-      { name: 'superscript', desc: 'superscript', keys: ['\\superscript'], run: () => ed.toggleStyle('sup'), off: !text },
-      { name: 'subscript', desc: 'subscript', keys: ['\\subscript'], run: () => ed.toggleStyle('sub'), off: !text },
+      { name: 'superscript', desc: 'superscript', keys: ['\\superscript'], run: () => ed.formatting.toggleStyle('sup'), off: !text },
+      { name: 'subscript', desc: 'subscript', keys: ['\\subscript'], run: () => ed.formatting.toggleStyle('sub'), off: !text },
       ...TEXT_COLOURS.map((k, i): DrawingAction => ({ name: `${k}text`, desc: `${k} text`, keys: [`\\${k}text`], run: () => this.colour(k), off: !sel, ...(i === 0 ? { sep: true as const } : {}) })),
       { name: 'nocolour', desc: 'no colour', keys: ['\\nocolour'], run: () => this.colour(null), off: !sel },
       { name: 'clearformatting', desc: 'clear formatting', keys: ['\\clearformatting'], run: () => this.clear(), off: !sel },
@@ -242,5 +242,45 @@ export class Formatting {
       { name: 'spacebefore', desc: `space before: ${this.spaceWords('before')}`, keys: ['\\spacebefore'], run: () => this.space('before') },
       { name: 'spaceafter', desc: `space after: ${this.spaceWords('after')}`, keys: ['\\spaceafter'], run: () => this.space('after') },
     ];
+  }
+
+  /**
+   * Ctrl+B / Ctrl+I / Ctrl+E: the markdown markers around the selection (taken off again
+   * if they're already there), or a pair at the caret to type between.
+   */
+  toggleStyle(s: keyof typeof MARKER) {
+    const m = MARKER[s], L = m.length;
+    const sel = this.ed.selection;
+    this.ed.checkpoint();
+    if (!sel) {
+      this.ed.blk.items.splice(this.ed.o, 0, ...chars(m + m));
+      this.ed.o += L;
+      if (s === 'c') this.ed.tipLater('md-code', 'you can also type `code`');
+      else if (s === 's' || s === 'h') this.ed.tipLater('md-strike', 'you can also type ~~struck~~ or ==highlighted==');
+      else this.ed.tipLater('md-bold', 'you can also type **bold** or *italic*');
+      return;
+    }
+    if (sel.s.b !== sel.e.b) return this.ed.flash('select within one paragraph');
+    this.ed.learned(s === 'c' ? 'md-code' : s === 's' || s === 'h' ? 'md-strike' : 'md-bold');
+    const items = this.ed.noteEd.blockAt(sel.s.b).items, a = sel.s.o, z = sel.e.o;
+    const at = (i: number) => (i >= 0 && i + L <= items.length ? items.slice(i, i + L).map((x) => (x.t === 'c' ? x.ch : OBJ)).join('') : '');
+    const back = this.ed.anchor && cmpPos(this.ed.anchor, { b: this.ed.b, o: this.ed.o }) > 0;
+    let na = a, nz = z;
+    if (at(a - L) === m && at(z) === m) {
+      items.splice(z, L);
+      items.splice(a - L, L);
+      (na = a - L), (nz = z - L);
+    } else if (z - a >= 2 * L && at(a) === m && at(z - L) === m) {
+      items.splice(z - L, L);
+      items.splice(a, L);
+      nz = z - 2 * L;
+    } else {
+      items.splice(z, 0, ...chars(m));
+      items.splice(a, 0, ...chars(m));
+      (na = a + L), (nz = z + L);
+    }
+    // the same text selected, the caret at the same end
+    this.ed.anchor = { b: sel.s.b, o: back ? nz : na };
+    this.ed.o = back ? na : nz;
   }
 }

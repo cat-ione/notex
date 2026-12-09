@@ -1,0 +1,244 @@
+// Lists, boxes to tick, and boxes (theorems, definitions, proofs, quotes): made by what's typed
+// at a line's start (- , 1. , [ ] , > ), nested, left, joined, ticked. Part of the Editor (see
+// editor.svelte.ts).
+
+import type { Editor } from '../editor.svelte';
+import { isFigure, isListKind, itemAt, itemLines, MAX_INDENT, uid, type Block, type BoxKind } from '../model';
+import { parseMarker } from '../numbering';
+import { BOX_WORDS } from './shared';
+
+export class Lists {
+  constructor(private ed: Editor) {}
+
+  /**
+   * A numbered item moved in or out: numbered as the list it's now in (back out of (i) (ii),
+   * it's 2. again), found in the item before it at its depth; with none, it stays as it was.
+   */
+  takeListStyle(b: number) {
+    const blk = this.ed.doc.blocks[b], d = blk.indent ?? 0;
+    if (blk.kind !== 'ol') return;
+    for (let k = b - 1; k >= 0; k--) {
+      const prev = this.ed.doc.blocks[k], pd = prev.indent ?? 0;
+      if (!isListKind(prev.kind) || pd < d) return;
+      if (pd > d || prev.more) continue;
+      if (prev.kind === 'ol' && prev.marker) blk.marker = prev.marker;
+      else delete blk.marker;
+      return;
+    }
+  }
+
+  /** Line `blk` made an item like `item`: its kind, depth and style, and a box to tick (unticked) if it has one. */
+  likeItem(blk: Block, item: Block) {
+    blk.kind = item.kind;
+    delete blk.more;
+    if (item.indent) blk.indent = item.indent;
+    if (item.marker) blk.marker = item.marker;
+    else delete blk.marker;
+    if (item.kind === 'li' && item.check !== undefined) blk.check = false;
+  }
+
+  /** The list item at `b` nested a level more or less, with the lines going on in it. */
+  nestItem(b: number, d: 1 | -1, style = true) {
+    for (const l of itemLines(this.ed.doc.blocks, b)) {
+      const blk = this.ed.doc.blocks[l], n = (blk.indent ?? 0) + d;
+      if (n) blk.indent = n;
+      else delete blk.indent;
+      if (style) this.takeListStyle(l);
+      this.ed.forgetBlock(blk);
+    }
+  }
+
+  /** The list item at `b` a paragraph, and each line going on in it one too. */
+  leaveList(b: number) {
+    for (const l of itemLines(this.ed.doc.blocks, b)) {
+      const blk = this.ed.doc.blocks[l];
+      blk.kind = 'p';
+      delete blk.check;
+      delete blk.more;
+      this.ed.forgetBlock(blk);
+    }
+  }
+
+  /** The caret's line joined onto the end of the one above. */
+  joinAbove() {
+    this.ed.sections.unfoldTo(this.ed.b - 1);
+    const prev = this.ed.doc.blocks[this.ed.b - 1];
+    this.ed.o = prev.items.length;
+    prev.items.push(...this.ed.blk.items);
+    this.ed.spliceBlocks(this.ed.b, 1);
+    this.ed.b--;
+  }
+
+  /** `- `, `1. `, `[ ] `, `> ` at a line's start: a list item, a box to tick, a quote; true if one was made. */
+  markdownShortcut(): boolean {
+    if (this.ed.noteEd.note || !this.ed.config.typing.listShortcuts) return false; // (a note is no heading or list)
+    const blk = this.ed.blk;
+    const typed = blk.items.slice(0, this.ed.o).map((i) => (i.t === 'c' ? i.ch : '\0')).join('');
+    const listable = blk.kind === 'p' || isListKind(blk.kind);
+    // spaces before a list's marker nest the item, as in markdown: a level for every two, as
+    // deep as one under the item above at most
+    const lead = /^ */.exec(typed)![0].length, text = typed.slice(lead);
+    const above = this.ed.doc.blocks[this.ed.b - 1];
+    const depth = lead ? Math.min(MAX_INDENT, Math.floor(lead / 2), above && isListKind(above.kind) ? (above.indent ?? 0) + 1 : 0) : (blk.indent ?? 0);
+    const nest = () => {
+      if (!lead) return;
+      if (depth) blk.indent = depth;
+      else delete blk.indent;
+    };
+    // (in a list item, `- ` / `1. ` switch its kind instead of being typed)
+    if ((text === '- ' || text === '* ') && listable) {
+      blk.items.splice(0, this.ed.o);
+      blk.kind = 'li';
+      delete blk.more;
+      delete blk.check;
+      delete blk.marker;
+      nest();
+      this.ed.o = 0;
+      return true;
+    }
+    // `1. `, `a) `, `(i) `…: a numbered item in that style, the first of a list (1, a, i) or the
+    // next after an item numbered so just above (`b) ` under `a)`); the number itself is counted
+    const item = this.ed.doc.blocks[itemAt(this.ed.doc.blocks, this.ed.b - 1)];
+    const prev = item?.kind === 'ol' && (item.indent ?? 0) === depth ? (item.marker ?? '1.') : undefined;
+    const mk = listable && /^\S{2,5} $/.test(text) ? parseMarker(text.trim(), prev) : null;
+    if (mk && (mk.n === 1 || (prev && (mk.marker ?? '1.') === prev))) {
+      blk.items.splice(0, this.ed.o);
+      blk.kind = 'ol';
+      delete blk.more;
+      delete blk.check;
+      if (mk.marker) blk.marker = mk.marker;
+      else delete blk.marker;
+      nest();
+      this.ed.o = 0;
+      return true;
+    }
+    // `[ ] ` / `[x] ` (after `- `, or on a line of its own): a box to tick
+    // (not with checklists off in this note: typed as it is)
+    const task = /^(?:[-*] )?\[( |x|X)?\] $/.exec(text);
+    if (task && this.ed.config.allow.checklists && (blk.kind === 'p' || blk.kind === 'li')) {
+      blk.items.splice(0, this.ed.o);
+      blk.kind = 'li';
+      delete blk.more;
+      blk.check = !!task[1]?.trim();
+      nest();
+      this.ed.o = 0;
+      return true;
+    }
+    // `> `: a quote (joining one just above)
+    if (typed === '> ' && (blk.kind === 'p' || isListKind(blk.kind)) && !blk.box) {
+      blk.items.splice(0, this.ed.o);
+      blk.box = above?.box?.k === 'quote' ? { ...above.box } : { k: 'quote', id: uid() };
+      this.ed.o = 0;
+      return true;
+    }
+    return false;
+  }
+
+  /**
+   * `Theorem. `, `Proof. `, `Def: `… at a line's start: the line goes in that box, as `\theorem`
+   * puts it there (config typing.boxShortcuts). Only on a line of text not in a box already.
+   */
+  boxShortcut(): boolean {
+    if (this.ed.noteEd.note || !this.ed.config.typing.boxShortcuts) return false;
+    const blk = this.ed.blk;
+    if (blk.kind !== 'p' || blk.box || blk.indent) return false;
+    const typed = blk.items.slice(0, this.ed.o).map((i) => (i.t === 'c' ? i.ch : '\0')).join('');
+    const k = BOX_WORDS[/^([A-Za-z]+)[.:] $/.exec(typed)?.[1].toLowerCase() ?? ''];
+    if (!k) return false;
+    blk.items.splice(0, this.ed.o);
+    this.ed.o = 0;
+    // (a box of its own, even under another of its kind: Theorem. on the next line is the next theorem)
+    blk.box = { k, id: uid() };
+    this.ed.learned('boxes');
+    return true;
+  }
+
+  // ── boxes to tick ──
+
+  /** Tick or untick a list item's box; on any other line, make it an item with a box to tick. */
+  toggleCheck(b = this.ed.b) {
+    const blk = this.ed.doc.blocks[itemAt(this.ed.doc.blocks, b)];
+    if (!blk || isFigure(blk.kind) || blk.kind === 'tr' || blk.kind === 'code' || blk.kind === 'fence') return;
+    this.ed.checkpoint();
+    if (blk.kind === 'li' && blk.check !== undefined) blk.check = !blk.check;
+    else if (blk.kind === 'p' || isListKind(blk.kind)) (blk.kind = 'li'), (blk.check = false);
+    this.ed.forgetBlock(blk);
+  }
+
+  /** The paragraphs and list items lines `a`..`z` are in (a line going on in an item: that item). */
+  private tickable(a: number, z: number): Block[] {
+    const at = new Set<number>();
+    for (let b = a; b <= z; b++) at.add(itemAt(this.ed.doc.blocks, b));
+    return [...at].map((b) => this.ed.doc.blocks[b]).filter((x) => x.kind === 'p' || isListKind(x.kind));
+  }
+
+  /** Lines `a`..`z` (or the caret's): each a list item with a box to tick, or not any more. */
+  toggleTasks() {
+    if (!this.ed.allowed('checklists')) return;
+    const [a, z] = this.ed.lineRange;
+    const blocks = this.tickable(a, z);
+    if (!blocks.length) return this.ed.flash('no lines here to tick');
+    this.ed.checkpoint();
+    const off = blocks.every((x) => x.kind === 'li' && x.check !== undefined);
+    for (const x of blocks) {
+      if (off) delete x.check;
+      else if (x.kind !== 'li' || x.check === undefined) (x.kind = 'li'), (x.check = false);
+      this.ed.forgetBlock(x);
+    }
+  }
+
+  /**
+   * Ctrl+Enter: the lines at the caret (or selected) ticked, or unticked if they all are;
+   * a line with no box to tick gets one first.
+   */
+  tickLines() {
+    if (!this.ed.allowed('checklists')) return;
+    const [a, z] = this.ed.lineRange;
+    const blocks = this.tickable(a, z);
+    if (!blocks.length) return;
+    this.ed.checkpoint();
+    const tasks = blocks.every((x) => x.kind === 'li' && x.check !== undefined);
+    const all = tasks && blocks.every((x) => x.check);
+    for (const x of blocks) {
+      if (tasks) x.check = !all;
+      else if (x.kind !== 'li' || x.check === undefined) (x.kind = 'li'), (x.check = false);
+      this.ed.forgetBlock(x);
+    }
+  }
+
+  // ── boxes: theorems, definitions, proofs, quotes ──
+
+  /**
+   * The lines at the caret (or selected) in a box of kind `k`: a new box, or the box they're
+   * in becoming that kind; already one, they come out of it (what's after them in it stays
+   * a box of its own).
+   */
+  setBox(k: BoxKind) {
+    const [a, z] = this.ed.lineRange;
+    const blocks = this.ed.doc.blocks;
+    if (blocks.slice(a, z + 1).some((x) => x.kind === 'tr')) return this.ed.flash('a table can’t go in a box');
+    this.ed.checkpoint();
+    if (blocks.slice(a, z + 1).every((x) => x.box?.k === k)) {
+      for (let i = a; i <= z; i++) delete blocks[i].box, this.ed.forgetBlock(blocks[i]);
+      this.splitBoxAfter(z);
+      return;
+    }
+    // (a line already in a box: that whole box changes kind, and takes in the rest)
+    const id = blocks.slice(a, z + 1).find((x) => x.box)?.box?.id ?? uid();
+    for (let i = 0; i < blocks.length; i++)
+      if ((i >= a && i <= z) || blocks[i].box?.id === id) (blocks[i].box = { k, id }), this.ed.forgetBlock(blocks[i]);
+    this.ed.learned('boxes');
+  }
+
+  /** The blocks after `b` still in its box (now that `b` left it) become a box of their own. */
+  splitBoxAfter(b: number) {
+    const blocks = this.ed.doc.blocks;
+    const old = blocks[b + 1]?.box;
+    if (!old || blocks[b]?.box?.id === old.id) return;
+    // (only if the box also goes on before `b`: else it's whole already)
+    if (!blocks.slice(0, b).some((x) => x.box?.id === old.id)) return;
+    const id = uid();
+    for (let i = b + 1; blocks[i]?.box?.id === old.id; i++) (blocks[i].box = { k: old.k, id }), this.ed.forgetBlock(blocks[i]);
+  }
+
+}

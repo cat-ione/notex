@@ -26,7 +26,7 @@ import { keepsNotes, usesLibrary } from './vault.svelte';
 import * as L from './library';
 import { findTables, isWall } from './tables';
 import * as C from './config';
-import { inkRects, measure, relTo, union, type Rect, byLine, fromDOM } from './geom';
+import { inkRects, measure, union, type Rect, byLine, fromDOM } from './geom';
 import * as M from './math/edit';
 import { MATH_OF, TEXT_OPS, mathStart } from './math/automath';
 import { label, relabel, resolve, type KeyCtx, type Said } from './keymap';
@@ -57,11 +57,12 @@ import { Citations } from './editor/cites.svelte';
 import { Sheets } from './editor/sheets.svelte';
 import { Tips } from './editor/tips.svelte';
 import { Ring } from './editor/ring.svelte';
+import { Lists } from './editor/lists.svelte';
 import { InkList, type Placed } from './sketch/shapes';
 import { rememberRecent } from './recent';
-import { block, ch, chars, cmd, isFigure, isListKind, isRefItem, itemAt, itemLines, MAX_INDENT, math, plainCopy, OWN_COUNT, sym, uid, noteId, type BoxKind, type Attach, type Char, type Block, type Mark, type MarkKind, type BlockKind, type Doc, type Id, type Item, type MathItem, type MRow } from './model';
-import { GIVEN, headingNumbers, numberLabels, parseMarker, type Numbering } from './numbering';
-import { BOX_WORDS, CLOSERS, EXPLORER_LEAVES, EXPLORER_STAYS, KEEP_BROWSER, MARKER, MD_PAIRS, NOTE_B, PAIRS, STORAGE_KEY, ZOOM_MAX, ZOOM_MIN, cmpPos, hintLabels, isSpace, keyName, plainText, readZoom, textWithMath, type Hint, type Loc, type Mode, type NoteFile, type PaletteCtx, type PaletteItem, type Pos, type Reveal, type Snap, type Spacer } from './editor/shared';
+import { block, ch, chars, cmd, isFigure, isListKind, isRefItem, itemAt, MAX_INDENT, math, plainCopy, OWN_COUNT, sym, noteId, type Attach, type Char, type Block, type Mark, type MarkKind, type BlockKind, type Doc, type Id, type Item, type MathItem, type MRow } from './model';
+import { GIVEN, headingNumbers, numberLabels, type Numbering } from './numbering';
+import { CLOSERS, EXPLORER_LEAVES, EXPLORER_STAYS, KEEP_BROWSER, MD_PAIRS, NOTE_B, PAIRS, STORAGE_KEY, ZOOM_MAX, ZOOM_MIN, cmpPos, isSpace, keyName, plainText, readZoom, textWithMath, type Hint, type Loc, type Mode, type NoteFile, type PaletteCtx, type PaletteItem, type Pos, type Reveal, type Snap, type Spacer } from './editor/shared';
 
 export * from './editor/shared';
 
@@ -178,6 +179,7 @@ export class Editor {
   sheets = new Sheets(this);
   tips = new Tips(this);
   ring = new Ring(this);
+  lists = new Lists(this);
   mode = $state<Mode>('text');
   /** Block index and item offset of the text caret (0..items.length). */
   b = $state(0);
@@ -1179,7 +1181,7 @@ export class Editor {
    * Lines taken out and put in, as one change: `splice` on the note's own list tells everything
    * that reads it about each line after, one by one, which takes a while in a long note.
    */
-  private spliceBlocks(at: number, gone: number, ...put: Block[]) {
+  spliceBlocks(at: number, gone: number, ...put: Block[]) {
     const blocks = [...this.doc.blocks];
     blocks.splice(at, gone, ...put);
     this.doc.blocks = blocks;
@@ -1650,15 +1652,15 @@ export class Editor {
       case 'C-y': case 'C-S-z': this.redo(); return true;
       case 'C-k': this.commands.openPalette('text'); return true;
       case 'C-m': this.replaceSelection(); this.insertMath(false); return true;
-      case 'C-b': this.toggleStyle('b'); return true;
-      case 'C-i': this.toggleStyle('i'); return true;
-      case 'C-e': if (!this.noteEd.note) this.toggleStyle('c'); return true;
-      case 'C-S-x': this.toggleStyle('s'); return true;
-      case 'C-u': this.toggleStyle('u'); return true;
-      case 'C-Enter': this.tickLines(); return true;
+      case 'C-b': this.formatting.toggleStyle('b'); return true;
+      case 'C-i': this.formatting.toggleStyle('i'); return true;
+      case 'C-e': if (!this.noteEd.note) this.formatting.toggleStyle('c'); return true;
+      case 'C-S-x': this.formatting.toggleStyle('s'); return true;
+      case 'C-u': this.formatting.toggleStyle('u'); return true;
+      case 'C-Enter': this.lists.tickLines(); return true;
       case 'C-.': this.sections.toggleFold(); return true;
       case 'A-Enter': this.links.openAtCaret(); return true;
-      case 'C-S-h': this.toggleStyle('h'); return true;
+      case 'C-S-h': this.formatting.toggleStyle('h'); return true;
       case 'Enter': case 'S-Enter': {
         this.checkpoint();
         this.deleteSelection();
@@ -1672,19 +1674,19 @@ export class Editor {
         const head = this.doc.blocks[itemAt(this.doc.blocks, this.b)];
         // Enter on an empty line of an item: the next item
         if (list && !stay && head !== b && !b.items.length) {
-          this.likeItem(b, head);
+          this.lists.likeItem(b, head);
           return true;
         }
         // Enter on an empty item: out a level, then out of the list
         if (list && !stay && !b.items.length) {
-          if (b.indent) this.nestItem(this.b, -1, false);
-          else this.leaveList(this.b);
+          if (b.indent) this.lists.nestItem(this.b, -1, false);
+          else this.lists.leaveList(this.b);
           return true;
         }
         // an empty line in a box: out of the box (what's after it in the box, a box of its own)
         if (b.box && !stay && !b.items.length) {
           delete b.box;
-          this.splitBoxAfter(this.b);
+          this.lists.splitBoxAfter(this.b);
           return true;
         }
         // at the end of a folded heading: it unfolds, the new line the first of its section
@@ -1692,7 +1694,7 @@ export class Editor {
         const at = this.b + 1;
         const rest = b.items.splice(this.o);
         const nb = block(rest);
-        if (list) this.likeItem(nb, head);
+        if (list) this.lists.likeItem(nb, head);
         if (list && stay) (nb.more = true), delete nb.check;
         // (a box to tick goes on, unticked; ticked, it goes with its text)
         else if (list && head === b && b.check !== undefined) {
@@ -1736,7 +1738,7 @@ export class Editor {
         } else if (itemAt(this.doc.blocks, this.b) !== this.b) {
           // a line going on in a list item: back onto the line above
           this.checkpoint();
-          this.joinAbove();
+          this.lists.joinAbove();
         } else if (blk.kind === 'li' && blk.check !== undefined) {
           // at the start of an item with a box to tick: the box goes first
           this.checkpoint();
@@ -1744,18 +1746,18 @@ export class Editor {
         } else if (isListKind(blk.kind) && blk.indent) {
           // at the start of a nested item: out a level first
           this.checkpoint();
-          this.nestItem(this.b, -1);
+          this.lists.nestItem(this.b, -1);
         } else if (isListKind(blk.kind)) {
           // (headings and code are their text: their line joins the one before, as any)
           this.checkpoint();
-          this.leaveList(this.b);
+          this.lists.leaveList(this.b);
         } else if (blk.box && this.boxStarts(this.b)) {
           // a box's first line: out of the box
           this.checkpoint();
           delete blk.box;
         } else if (this.b > 0) {
           this.checkpoint();
-          this.joinAbove();
+          this.lists.joinAbove();
         }
         return true;
       }
@@ -1788,7 +1790,7 @@ export class Editor {
           const d = Math.max(0, Math.min(MAX_INDENT, (blk.indent ?? 0) + (k === 'Tab' ? 1 : -1)));
           if (d !== (blk.indent ?? 0)) {
             this.checkpoint();
-            this.nestItem(itemAt(this.doc.blocks, this.b), k === 'Tab' ? 1 : -1);
+            this.lists.nestItem(itemAt(this.doc.blocks, this.b), k === 'Tab' ? 1 : -1);
           }
         }
         return true;
@@ -1844,7 +1846,7 @@ export class Editor {
       // (![caption](address) closed: an image)
       if (k === ')' && this.images.markdownAt(this.b, this.o)) return true;
       const back = this.lineNow();
-      let made = k === ' ' && (this.markdownShortcut() || this.boxShortcut());
+      let made = k === ' ' && (this.lists.markdownShortcut() || this.lists.boxShortcut());
       made = this.textSnippet() || made;
       if (made) this.substituted(back);
       return true;
@@ -2229,46 +2231,6 @@ export class Editor {
   }
 
   /**
-   * Ctrl+B / Ctrl+I / Ctrl+E: the markdown markers around the selection (taken off again
-   * if they're already there), or a pair at the caret to type between.
-   */
-  toggleStyle(s: keyof typeof MARKER) {
-    const m = MARKER[s], L = m.length;
-    const sel = this.selection;
-    this.checkpoint();
-    if (!sel) {
-      this.blk.items.splice(this.o, 0, ...chars(m + m));
-      this.o += L;
-      if (s === 'c') this.tipLater('md-code', 'you can also type `code`');
-      else if (s === 's' || s === 'h') this.tipLater('md-strike', 'you can also type ~~struck~~ or ==highlighted==');
-      else this.tipLater('md-bold', 'you can also type **bold** or *italic*');
-      return;
-    }
-    if (sel.s.b !== sel.e.b) return this.flash('select within one paragraph');
-    this.learned(s === 'c' ? 'md-code' : s === 's' || s === 'h' ? 'md-strike' : 'md-bold');
-    const items = this.noteEd.blockAt(sel.s.b).items, a = sel.s.o, z = sel.e.o;
-    const at = (i: number) => (i >= 0 && i + L <= items.length ? items.slice(i, i + L).map((x) => (x.t === 'c' ? x.ch : OBJ)).join('') : '');
-    const back = this.anchor && cmpPos(this.anchor, { b: this.b, o: this.o }) > 0;
-    let na = a, nz = z;
-    if (at(a - L) === m && at(z) === m) {
-      items.splice(z, L);
-      items.splice(a - L, L);
-      (na = a - L), (nz = z - L);
-    } else if (z - a >= 2 * L && at(a) === m && at(z - L) === m) {
-      items.splice(z - L, L);
-      items.splice(a, L);
-      nz = z - 2 * L;
-    } else {
-      items.splice(z, 0, ...chars(m));
-      items.splice(a, 0, ...chars(m));
-      (na = a + L), (nz = z + L);
-    }
-    // the same text selected, the caret at the same end
-    this.anchor = { b: sel.s.b, o: back ? nz : na };
-    this.o = back ? na : nz;
-  }
-
-  /**
    * A letter typed onto a word a drawing is on (before it, after it, or inside it, with no
    * space between) joins it: the shape or arrow end covers the longer word, not the old
    * edges. A space starts a new word, which drawings leave alone.
@@ -2421,237 +2383,6 @@ export class Editor {
     items.splice(this.o - best.k, best.k, ...repl);
     this.o += repl.length - best.k;
     return true;
-  }
-
-  /**
-   * A numbered item moved in or out: numbered as the list it's now in (back out of (i) (ii),
-   * it's 2. again), found in the item before it at its depth; with none, it stays as it was.
-   */
-  takeListStyle(b: number) {
-    const blk = this.doc.blocks[b], d = blk.indent ?? 0;
-    if (blk.kind !== 'ol') return;
-    for (let k = b - 1; k >= 0; k--) {
-      const prev = this.doc.blocks[k], pd = prev.indent ?? 0;
-      if (!isListKind(prev.kind) || pd < d) return;
-      if (pd > d || prev.more) continue;
-      if (prev.kind === 'ol' && prev.marker) blk.marker = prev.marker;
-      else delete blk.marker;
-      return;
-    }
-  }
-
-  /** Line `blk` made an item like `item`: its kind, depth and style, and a box to tick (unticked) if it has one. */
-  private likeItem(blk: Block, item: Block) {
-    blk.kind = item.kind;
-    delete blk.more;
-    if (item.indent) blk.indent = item.indent;
-    if (item.marker) blk.marker = item.marker;
-    else delete blk.marker;
-    if (item.kind === 'li' && item.check !== undefined) blk.check = false;
-  }
-
-  /** The list item at `b` nested a level more or less, with the lines going on in it. */
-  private nestItem(b: number, d: 1 | -1, style = true) {
-    for (const l of itemLines(this.doc.blocks, b)) {
-      const blk = this.doc.blocks[l], n = (blk.indent ?? 0) + d;
-      if (n) blk.indent = n;
-      else delete blk.indent;
-      if (style) this.takeListStyle(l);
-      this.forgetBlock(blk);
-    }
-  }
-
-  /** The list item at `b` a paragraph, and each line going on in it one too. */
-  private leaveList(b: number) {
-    for (const l of itemLines(this.doc.blocks, b)) {
-      const blk = this.doc.blocks[l];
-      blk.kind = 'p';
-      delete blk.check;
-      delete blk.more;
-      this.forgetBlock(blk);
-    }
-  }
-
-  /** The caret's line joined onto the end of the one above. */
-  private joinAbove() {
-    this.sections.unfoldTo(this.b - 1);
-    const prev = this.doc.blocks[this.b - 1];
-    this.o = prev.items.length;
-    prev.items.push(...this.blk.items);
-    this.spliceBlocks(this.b, 1);
-    this.b--;
-  }
-
-  /** `- `, `1. `, `[ ] `, `> ` at a line's start: a list item, a box to tick, a quote; true if one was made. */
-  private markdownShortcut(): boolean {
-    if (this.noteEd.note || !this.config.typing.listShortcuts) return false; // (a note is no heading or list)
-    const blk = this.blk;
-    const typed = blk.items.slice(0, this.o).map((i) => (i.t === 'c' ? i.ch : '\0')).join('');
-    const listable = blk.kind === 'p' || isListKind(blk.kind);
-    // spaces before a list's marker nest the item, as in markdown: a level for every two, as
-    // deep as one under the item above at most
-    const lead = /^ */.exec(typed)![0].length, text = typed.slice(lead);
-    const above = this.doc.blocks[this.b - 1];
-    const depth = lead ? Math.min(MAX_INDENT, Math.floor(lead / 2), above && isListKind(above.kind) ? (above.indent ?? 0) + 1 : 0) : (blk.indent ?? 0);
-    const nest = () => {
-      if (!lead) return;
-      if (depth) blk.indent = depth;
-      else delete blk.indent;
-    };
-    // (in a list item, `- ` / `1. ` switch its kind instead of being typed)
-    if ((text === '- ' || text === '* ') && listable) {
-      blk.items.splice(0, this.o);
-      blk.kind = 'li';
-      delete blk.more;
-      delete blk.check;
-      delete blk.marker;
-      nest();
-      this.o = 0;
-      return true;
-    }
-    // `1. `, `a) `, `(i) `…: a numbered item in that style, the first of a list (1, a, i) or the
-    // next after an item numbered so just above (`b) ` under `a)`); the number itself is counted
-    const item = this.doc.blocks[itemAt(this.doc.blocks, this.b - 1)];
-    const prev = item?.kind === 'ol' && (item.indent ?? 0) === depth ? (item.marker ?? '1.') : undefined;
-    const mk = listable && /^\S{2,5} $/.test(text) ? parseMarker(text.trim(), prev) : null;
-    if (mk && (mk.n === 1 || (prev && (mk.marker ?? '1.') === prev))) {
-      blk.items.splice(0, this.o);
-      blk.kind = 'ol';
-      delete blk.more;
-      delete blk.check;
-      if (mk.marker) blk.marker = mk.marker;
-      else delete blk.marker;
-      nest();
-      this.o = 0;
-      return true;
-    }
-    // `[ ] ` / `[x] ` (after `- `, or on a line of its own): a box to tick
-    // (not with checklists off in this note: typed as it is)
-    const task = /^(?:[-*] )?\[( |x|X)?\] $/.exec(text);
-    if (task && this.config.allow.checklists && (blk.kind === 'p' || blk.kind === 'li')) {
-      blk.items.splice(0, this.o);
-      blk.kind = 'li';
-      delete blk.more;
-      blk.check = !!task[1]?.trim();
-      nest();
-      this.o = 0;
-      return true;
-    }
-    // `> `: a quote (joining one just above)
-    if (typed === '> ' && (blk.kind === 'p' || isListKind(blk.kind)) && !blk.box) {
-      blk.items.splice(0, this.o);
-      blk.box = above?.box?.k === 'quote' ? { ...above.box } : { k: 'quote', id: uid() };
-      this.o = 0;
-      return true;
-    }
-    return false;
-  }
-
-  /**
-   * `Theorem. `, `Proof. `, `Def: `… at a line's start: the line goes in that box, as `\theorem`
-   * puts it there (config typing.boxShortcuts). Only on a line of text not in a box already.
-   */
-  private boxShortcut(): boolean {
-    if (this.noteEd.note || !this.config.typing.boxShortcuts) return false;
-    const blk = this.blk;
-    if (blk.kind !== 'p' || blk.box || blk.indent) return false;
-    const typed = blk.items.slice(0, this.o).map((i) => (i.t === 'c' ? i.ch : '\0')).join('');
-    const k = BOX_WORDS[/^([A-Za-z]+)[.:] $/.exec(typed)?.[1].toLowerCase() ?? ''];
-    if (!k) return false;
-    blk.items.splice(0, this.o);
-    this.o = 0;
-    // (a box of its own, even under another of its kind: Theorem. on the next line is the next theorem)
-    blk.box = { k, id: uid() };
-    this.learned('boxes');
-    return true;
-  }
-
-  // ── boxes to tick ──
-
-  /** Tick or untick a list item's box; on any other line, make it an item with a box to tick. */
-  toggleCheck(b = this.b) {
-    const blk = this.doc.blocks[itemAt(this.doc.blocks, b)];
-    if (!blk || isFigure(blk.kind) || blk.kind === 'tr' || blk.kind === 'code' || blk.kind === 'fence') return;
-    this.checkpoint();
-    if (blk.kind === 'li' && blk.check !== undefined) blk.check = !blk.check;
-    else if (blk.kind === 'p' || isListKind(blk.kind)) (blk.kind = 'li'), (blk.check = false);
-    this.forgetBlock(blk);
-  }
-
-  /** The paragraphs and list items lines `a`..`z` are in (a line going on in an item: that item). */
-  private tickable(a: number, z: number): Block[] {
-    const at = new Set<number>();
-    for (let b = a; b <= z; b++) at.add(itemAt(this.doc.blocks, b));
-    return [...at].map((b) => this.doc.blocks[b]).filter((x) => x.kind === 'p' || isListKind(x.kind));
-  }
-
-  /** Lines `a`..`z` (or the caret's): each a list item with a box to tick, or not any more. */
-  toggleTasks() {
-    if (!this.allowed('checklists')) return;
-    const [a, z] = this.lineRange;
-    const blocks = this.tickable(a, z);
-    if (!blocks.length) return this.flash('no lines here to tick');
-    this.checkpoint();
-    const off = blocks.every((x) => x.kind === 'li' && x.check !== undefined);
-    for (const x of blocks) {
-      if (off) delete x.check;
-      else if (x.kind !== 'li' || x.check === undefined) (x.kind = 'li'), (x.check = false);
-      this.forgetBlock(x);
-    }
-  }
-
-  /**
-   * Ctrl+Enter: the lines at the caret (or selected) ticked, or unticked if they all are;
-   * a line with no box to tick gets one first.
-   */
-  private tickLines() {
-    if (!this.allowed('checklists')) return;
-    const [a, z] = this.lineRange;
-    const blocks = this.tickable(a, z);
-    if (!blocks.length) return;
-    this.checkpoint();
-    const tasks = blocks.every((x) => x.kind === 'li' && x.check !== undefined);
-    const all = tasks && blocks.every((x) => x.check);
-    for (const x of blocks) {
-      if (tasks) x.check = !all;
-      else if (x.kind !== 'li' || x.check === undefined) (x.kind = 'li'), (x.check = false);
-      this.forgetBlock(x);
-    }
-  }
-
-  // ── boxes: theorems, definitions, proofs, quotes ──
-
-  /**
-   * The lines at the caret (or selected) in a box of kind `k`: a new box, or the box they're
-   * in becoming that kind; already one, they come out of it (what's after them in it stays
-   * a box of its own).
-   */
-  setBox(k: BoxKind) {
-    const [a, z] = this.lineRange;
-    const blocks = this.doc.blocks;
-    if (blocks.slice(a, z + 1).some((x) => x.kind === 'tr')) return this.flash('a table can’t go in a box');
-    this.checkpoint();
-    if (blocks.slice(a, z + 1).every((x) => x.box?.k === k)) {
-      for (let i = a; i <= z; i++) delete blocks[i].box, this.forgetBlock(blocks[i]);
-      this.splitBoxAfter(z);
-      return;
-    }
-    // (a line already in a box: that whole box changes kind, and takes in the rest)
-    const id = blocks.slice(a, z + 1).find((x) => x.box)?.box?.id ?? uid();
-    for (let i = 0; i < blocks.length; i++)
-      if ((i >= a && i <= z) || blocks[i].box?.id === id) (blocks[i].box = { k, id }), this.forgetBlock(blocks[i]);
-    this.learned('boxes');
-  }
-
-  /** The blocks after `b` still in its box (now that `b` left it) become a box of their own. */
-  private splitBoxAfter(b: number) {
-    const blocks = this.doc.blocks;
-    const old = blocks[b + 1]?.box;
-    if (!old || blocks[b]?.box?.id === old.id) return;
-    // (only if the box also goes on before `b`: else it's whole already)
-    if (!blocks.slice(0, b).some((x) => x.box?.id === old.id)) return;
-    const id = uid();
-    for (let i = b + 1; blocks[i]?.box?.id === old.id; i++) (blocks[i].box = { k: old.k, id }), this.forgetBlock(blocks[i]);
   }
 
   /** Does block `b` start / end its box? */
@@ -2933,65 +2664,6 @@ export class Editor {
     const on = !this.globalConfig.ui.screenReader;
     this.setConfig('ui.screenReader', on);
     this.flash(on ? 'screen reader support on: the caret’s line, word or letter is read as you move' : 'screen reader support off');
-  }
-
-  // ───────────────────────── hints ─────────────────────────
-
-  private showHints(targets: { rect: Rect; act: () => void }[]) {
-    if (!targets.length || !this.page) return this.flash('nothing to select');
-    const origin = this.page.getBoundingClientRect();
-    const labels = hintLabels(targets.length);
-    this.hints = { list: targets.map((t, n) => ({ label: labels[n], rect: relTo(t.rect, origin), act: t.act })), typed: '' };
-    this.setMode('hint');
-  }
-
-  hintTargets() {
-    const view = this.page?.parentElement?.getBoundingClientRect();
-    const ts = this.drawings.level0()
-      // punctuation-only words just add noise
-      .filter((l) => l.k !== 'word' || this.doc.blocks[l.b].items.slice(l.s, l.e + 1).some((i) => i.t === 'c' && /[\p{L}\p{N}]/u.test(i.ch)))
-      .map((l) => ({ l, r: this.rectOfIds(this.drawings.anchorIds(l)) }))
-      .filter((t): t is { l: Loc; r: Rect } => !!t.r && (!view || (t.r.y + t.r.h > view.top && t.r.y < view.bottom)))
-      .map(({ l, r }) => ({ rect: r, act: () => (this.pick!.loc = l) }));
-    this.showHints(ts);
-  }
-
-  selectDrawingByHint() {
-    if (!this.page) return;
-    const origin = this.page.getBoundingClientRect();
-    const at = (p: { x: number; y: number }, id: Id) => ({
-      rect: { x: p.x + origin.left - 6, y: p.y + origin.top - 8, w: 12, h: 16 },
-      act: () => this.drawings.selectDrawing(id),
-    });
-    const ts = [
-      ...this.doc.arrows.filter((a) => this.arrowGeos[a.id]).map((a) => at(this.arrowGeos[a.id].mid, a.id)),
-      ...this.doc.marks.flatMap((m) => {
-        // (a brace beside lines: at the brace, not where other drawings on them start)
-        const g = sideBrace(m.kind) && this.markGeos[m.id]?.bounds;
-        if (g) return [at({ x: g.x + g.w / 2, y: g.y + g.h / 2 }, m.id)];
-        const r = this.rectOfIds(m.at);
-        return r ? [at({ x: r.x - origin.left, y: r.y - origin.top }, m.id)] : [];
-      }),
-    ];
-    if (!ts.length) return this.flash('no drawings yet');
-    this.prevMode = 'text';
-    this.showHints(ts);
-  }
-
-  hintKey(k: string): boolean {
-    const h = this.hints!;
-    if (k === 'Escape') { this.hints = null; this.mode = this.prevMode; return true; }
-    if (k === 'Backspace') { h.typed = h.typed.slice(0, -1); return true; }
-    if (k.length !== 1) return true;
-    h.typed += k;
-    const matches = h.list.filter((x) => x.label.startsWith(h.typed));
-    if (!matches.length) { this.hints = null; this.mode = this.prevMode; return true; }
-    if (matches.length === 1 && matches[0].label === h.typed) {
-      this.hints = null;
-      this.mode = this.prevMode;
-      matches[0].act();
-    }
-    return true;
   }
 
   /** Remove arrows and marks whose targets were deleted. */
