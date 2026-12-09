@@ -250,6 +250,8 @@ export async function onWindowClose(save: () => Promise<boolean>): Promise<() =>
   try {
     const { getCurrentWindow } = await import('@tauri-apps/api/window');
     return await getCurrentWindow().onCloseRequested(async (e) => {
+      // (heard: the app waits for this, and closes the window itself if a hung page never says so)
+      void desk('closing_heard').catch(() => {});
       const slow = new Promise<boolean>((r) => setTimeout(() => r(false), 5000));
       if (await Promise.race([save().catch(() => false), slow])) return;
       const { ask } = await import('@tauri-apps/plugin-dialog');

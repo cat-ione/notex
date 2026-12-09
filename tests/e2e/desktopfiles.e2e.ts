@@ -2,7 +2,7 @@
 // dialogs (src-tauri/src/grants.rs), so a script that somehow ran in it couldn't reach any other
 // file. And images from links, which the window can't load itself: the app fetches them.
 import { test, expect, type, ed, saved, text } from './helpers';
-import { Disk, noteFile, openDesktop } from './desktop';
+import { Disk, closeWindow, noteFile, openDesktop } from './desktop';
 import type { Page } from '@playwright/test';
 
 /** A 1×1 GIF's bytes. */
@@ -77,6 +77,38 @@ test('a [[link]] between two note files in the same folder opens the other one, 
   for (const beside of ['C:/docs/secrets.txt', 'C:/docs/inner/deep.ntx', 'C:/docs/inner/../series.ntx', 'C:/elsewhere/series.ntx'])
     expect((await send(page, 'grant_beside', { path: 'C:/docs/limits.ntx', beside })).error).toContain("can't use");
   expect((await send(page, 'grant_beside', { path: 'C:/other/x.ntx', beside: 'C:/other/y.ntx' })).error).toContain("can't use");
+});
+
+test('closing the window saves what was typed last before it closes, and tells the app it heard', async ({ page }) => {
+  const disk = new Disk();
+  disk.put('C:/docs/essay.ntx', noteFile('draft one'));
+  await openDesktop(page, disk);
+  disk.pick = 'C:/docs/essay.ntx';
+  await ed(page, (e) => e.files.openNote());
+  await expect.poll(() => text(page)).toBe('draft one');
+  await page.keyboard.press('Control+End');
+  await type(page, ', last words');
+  await closeWindow(page);
+  await expect.poll(() => disk.closed).toBe(true);
+  expect(disk.heard).toBe(1);
+  expect(disk.text('C:/docs/essay.ntx')).toContain('draft one, last words');
+});
+
+test('closing the window with a note that can’t be saved asks first, and no keeps it open', async ({ page }) => {
+  const disk = new Disk();
+  disk.put('C:/docs/essay.ntx', noteFile('draft one'));
+  await openDesktop(page, disk);
+  disk.pick = 'C:/docs/essay.ntx';
+  await ed(page, (e) => e.files.openNote());
+  await expect.poll(() => text(page)).toBe('draft one');
+  disk.full = 'the disk is full';
+  disk.answer = false;
+  await type(page, '!');
+  await closeWindow(page);
+  await expect.poll(() => disk.asked.some((q) => q.includes("couldn't be saved"))).toBe(true);
+  await page.waitForTimeout(300);
+  expect(disk.closed).toBe(false);
+  expect(disk.heard).toBe(1);
 });
 
 test('save as asks where, adds .ntx, and the note is saved there from then on', async ({ page }) => {

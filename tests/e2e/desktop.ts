@@ -23,6 +23,9 @@ export class Disk {
   fetched: string[] = [];
   /** Commands answered only after this many milliseconds (a slow disk). */
   slow = new Map<string, number>();
+  /** The window closed (by the page, as Tauri lets only it close it while it listens), and how often the page said it heard it being asked to. */
+  closed = false;
+  heard = 0;
   /** The questions asked (yes or no, in the system's dialog), and the answer to them. */
   asked: string[] = [];
   answer = true;
@@ -131,6 +134,12 @@ export class Disk {
         const rel = (p: string) => p.slice(root.length + 1);
         return { files: [...this.files.values()].filter((f) => inside(f.path) && /\.ntx$/i.test(f.path)).map((f) => [rel(f.path), f.time]), dirs: [...this.dirs.values()].filter(inside).map(rel) };
       }
+      case 'closing_heard':
+        this.heard++;
+        return null;
+      case 'plugin:window|destroy':
+        this.closed = true;
+        return null;
       case 'grant_beside': {
         // (a .ntx file there already, in the same folder as one the page may use)
         const dir = (p: string) => this.key(p).replace(/\/[^/]*$/, '');
@@ -203,9 +212,20 @@ export async function openDesktop(page: Page, disk: Disk, root?: string) {
   await page.addInitScript((root) => {
     if (!location.protocol.startsWith('http')) return;
     const w = window as any;
+    // (events: the page's listeners, called as Tauri calls them, see emit)
+    const callbacks = new Map<number, (e: unknown) => void>();
+    w.__nxListeners = new Map<string, number>();
+    w.__nxEmit = (event: string) => callbacks.get(w.__nxListeners.get(event))?.({ event, id: 1, payload: null });
     w.__TAURI_INTERNALS__ = {
       metadata: { currentWindow: { label: 'main' }, currentWebview: { label: 'main' } },
-      invoke: async (cmd: string, args: unknown) => {
+      transformCallback: (cb: (e: unknown) => void) => {
+        const id = callbacks.size + 1;
+        callbacks.set(id, cb);
+        return id;
+      },
+      invoke: async (cmd: string, args: any) => {
+        if (cmd === 'plugin:event|listen') return w.__nxListeners.set(args.event, args.handler), args.handler;
+        if (cmd === 'plugin:event|unlisten') return null;
         const r = await w.__invoke(cmd, args);
         if (r.error) throw r.error;
         // (bytes, as the app sends them)
@@ -218,6 +238,11 @@ export async function openDesktop(page: Page, disk: Disk, root?: string) {
   if (root) disk.makeDirs(root);
   await page.goto('/?lab&blank');
   await ready(page);
+}
+
+/** The window asked to close (its close button), as Tauri tells the page. */
+export async function closeWindow(page: Page) {
+  await page.evaluate(() => (window as any).__nxEmit('tauri://close-requested'));
 }
 
 export async function ready(page: Page) {

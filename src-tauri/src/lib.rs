@@ -4,6 +4,7 @@ use grants::Grants;
 use std::fs;
 use std::io::Write;
 use std::net::{IpAddr, SocketAddr, ToSocketAddrs};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::path::{Component, Path, PathBuf};
 use tauri::{Manager, State};
 use tauri_plugin_dialog::{DialogExt, FileDialogBuilder};
@@ -596,8 +597,38 @@ mod alt_menu {
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
+// ── closing the window: the page saves every note first (see onWindowClose in files.ts) ──
+
+/// Times the window was asked to close, and the last of them the page said it heard.
+static CLOSE_ASKED: AtomicU64 = AtomicU64::new(0);
+static CLOSE_HEARD: AtomicU64 = AtomicU64::new(0);
+
+/// The page heard the window being asked to close, and is saving (it closes it itself, or asks).
+#[tauri::command]
+fn closing_heard() {
+    CLOSE_HEARD.store(CLOSE_ASKED.load(Ordering::SeqCst), Ordering::SeqCst);
+}
+
+/// A window asked to close waits for the page (Tauri lets only the page close it while it listens
+/// for that). A page that doesn't say it heard within a while is hung: the window closes all the same.
+fn on_close_asked(window: &tauri::Window) {
+    let n = CLOSE_ASKED.fetch_add(1, Ordering::SeqCst) + 1;
+    let window = window.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_secs(10));
+        if CLOSE_HEARD.load(Ordering::SeqCst) < n {
+            let _ = window.destroy();
+        }
+    });
+}
+
 pub fn run() {
     tauri::Builder::default()
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::CloseRequested { .. } = event {
+                on_close_asked(window);
+            }
+        })
         .setup(|app| {
             // (the files and folders picked, kept beside the settings)
             let kept = app.path().app_config_dir().ok().map(|d| {
@@ -631,6 +662,7 @@ pub fn run() {
             pick_folder,
             grant_known,
             grant_beside,
+            closing_heard,
             fetch_image,
             vault_remove,
             vault_make_dir,
