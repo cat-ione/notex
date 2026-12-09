@@ -46,6 +46,8 @@ export class Disk {
     return out.join('/');
   }
   private key = (path: string) => this.norm(path).toLowerCase();
+  /** A path as the app's grants compare it (src-tauri/src/grants.rs): exactly, capitals and all; / and \ alike, and a . left out. */
+  private exact = (path: string) => path.replace(/\\/g, '/').split('/').filter((p, k) => (p || !k) && p !== '.').join('/');
   makeDirs(path: string) {
     const ps = this.norm(path).split('/');
     for (let k = 1; k <= ps.length; k++) {
@@ -71,14 +73,14 @@ export class Disk {
 
   /** A path the page may use: a file picked, or in a folder picked (`dir`: a folder picked, or in one). */
   allowed(path: string, dir = false): boolean {
-    const k = this.key(path);
-    const ok = !path.split(/[\\/]/).includes('..') &&((!dir && this.grantedFiles.has(k)) || [...this.grantedDirs].some((d) => k === d || k.startsWith(d + '/')));
+    const k = this.exact(path);
+    const ok = !path.split(/[\\/]/).includes('..') && ((!dir && this.grantedFiles.has(k)) || [...this.grantedDirs].some((d) => k === d || k.startsWith(d + '/')));
     if (!ok) this.refused.push(path);
     return ok;
   }
   /** A file or folder the page may use from now on (picked in a dialog, or before). */
   grant(path: string, dir = false) {
-    (dir ? this.grantedDirs : this.grantedFiles).add(this.key(path));
+    (dir ? this.grantedDirs : this.grantedFiles).add(this.exact(path));
   }
 
   invoke(cmd: string, a: Args): unknown {
@@ -150,8 +152,8 @@ export class Disk {
       case 'grant_known': {
         if (!this.fresh) return false;
         this.fresh = false;
-        for (const f of a.files) this.grantedFiles.add(this.key(f));
-        for (const d of a.dirs) this.grantedDirs.add(this.key(d));
+        for (const f of a.files) this.grantedFiles.add(this.exact(f));
+        for (const d of a.dirs) this.grantedDirs.add(this.exact(d));
         return true;
       }
       case 'pick_folder':
