@@ -25,10 +25,15 @@ const TOLD_OLD = 'notex.toldOld';
 /** (localStorage) The web version's note an older tour kept aside while it had a note of its own (see bringBack): its id, and whether it had changes not downloaded. */
 const ASIDE = 'notex.tourAside';
 
-/** Whether two note files say the same (one may be written by another version of notex). */
-function sameNote(a: string, b: string): boolean {
+/** Whether two note files say the same (one may be written by another version of notex); `drawn` false: what's drawn on them aside. */
+function sameNote(a: string, b: string, drawn = true): boolean {
+  const read = (s: string) => {
+    const d = deserialize(s);
+    if (!drawn) delete d.ink;
+    return serialize(d);
+  };
   try {
-    return serialize(deserialize(a)) === serialize(deserialize(b));
+    return read(a) === read(b);
   } catch {
     return false;
   }
@@ -634,7 +639,9 @@ export class NoteFiles {
     const now = await F.noteTime(path);
     if (now === null || now === time) return;
     const other = await F.readText(path);
-    if (other === text || sameNote(other, text)) return;
+    // (written by an older version, which kept no time, and didn't save what's drawn beside the
+    // text with the note: the same note, but for that, is no other version)
+    if (other === text || sameNote(other, text) || (time === 0 && sameNote(other, text, false))) return;
     // (named by the app, beside it: see keep_beside)
     const copy = await F.keepBeside(path, other);
     this.ed.flash(`“${F.baseName(path)}” was also changed outside notex, so both versions are kept: the other one is “${F.baseName(copy)}”`);

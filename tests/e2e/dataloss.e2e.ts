@@ -694,6 +694,36 @@ test('25 handwriting beside text is still there when the note is opened again', 
   expect(await ed(page, (e) => e.doc.ink?.length ?? 0)).toBe(1);
 });
 
+test('26b handwriting an older version kept only in the backup of a file note is saved to the file as notex starts, and no copy of the file is made', async ({ page }) => {
+  const disk = new Disk();
+  disk.put('C:/docs/essay.ntx', noteFile('some text to write beside'));
+  await openDesktop(page, disk);
+  disk.pick = 'C:/docs/essay.ntx';
+  await ed(page, (e) => e.files.openNote());
+  await expect.poll(() => text(page)).toBe('some text to write beside');
+  await page.waitForTimeout(300);
+  // (as an older version left it: the file without it, the backup with it and no time)
+  await ed(page, (e) => {
+    const key = e.backupKey, d = JSON.parse(localStorage.getItem(`${key}.doc`)!), f = JSON.parse(localStorage.getItem(`${key}.file`)!);
+    d.ink = [{ id: 's', k: 'ink', at: d.blocks[0].items[3].id, pts: [300, 4, 0.5, 320, 12, 0.5, 340, 4, 0.5] }];
+    d.inkFrom = 'text';
+    delete f.time;
+    sessionStorage.setItem('was', JSON.stringify([key, d, f]));
+  });
+  await page.addInitScript(() => {
+    const was = sessionStorage.getItem('was');
+    if (!was) return;
+    sessionStorage.removeItem('was');
+    const [key, d, f] = JSON.parse(was);
+    localStorage.setItem(`${key}.doc`, JSON.stringify(d));
+    localStorage.setItem(`${key}.file`, JSON.stringify(f));
+  });
+  await page.reload();
+  await ready(page);
+  await expect.poll(() => disk.text('C:/docs/essay.ntx') ?? '').toContain('"ink"');
+  expect(disk.names()).toEqual(['C:/docs/essay.ntx']);
+});
+
 test('26 handwriting an older version kept only in its session backup is saved with the note as notex starts', async ({ page }) => {
   await open(page);
   await fresh(page);
