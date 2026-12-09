@@ -105,6 +105,27 @@ export function latexToDoc(src: string): Doc & { dropped?: string[] } {
   return st.dropped.size ? { ...doc, dropped: [...st.dropped] } : doc;
 }
 
+/** A line with each % in a web address (\url{…}, \href{…}…, braces inside it too) a space: none of them starts a comment. */
+function addressesHidden(l: string): string {
+  let out = '';
+  for (let i = 0; i < l.length; ) {
+    const m = l[i] === '\\' ? /^\\(?:url|href|path|nolinkurl)\s*\{/.exec(l.slice(i)) : null;
+    if (!m) {
+      out += l[i++];
+      continue;
+    }
+    out += m[0];
+    i += m[0].length;
+    for (let depth = 1; i < l.length && depth; i++) {
+      const c = l[i];
+      if (c === '{') depth++;
+      else if (c === '}') depth--;
+      out += c === '%' ? ' ' : c;
+    }
+  }
+  return out;
+}
+
 /** Comments out (a % to the line's end, but not \%); verbatim's lines kept as they are. */
 function stripComments(s: string): string {
   let verb = false;
@@ -117,7 +138,7 @@ function stripComments(s: string): string {
         return l;
       }
       // (a % in a web address is part of it)
-      const m = /(^|[^\\])((?:\\\\)*)%/.exec(l.replace(/\\(?:url|href|path|nolinkurl)\s*\{[^{}]*\}/g, (u) => u.replace(/%/g, ' ')));
+      const m = /(^|[^\\])((?:\\\\)*)%/.exec(addressesHidden(l));
       // (a line ending in a comment joins the next, as in LaTeX: none of its space)
       return m ? l.slice(0, m.index + m[1].length + m[2].length) + '' : l;
     })

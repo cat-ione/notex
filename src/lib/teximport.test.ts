@@ -144,6 +144,7 @@ See \ref{t}, \eqref{a} and \eqref{b}.`;
 
   it('keeps a % in a web address, and what comes after it', () => {
     expect(lines(doc('see \\url{https://a.b/c%20d} and more')).join()).toMatch(/a\.b\/c%20d.* and more$/);
+    expect(lines(doc('see \\url{https://a.b/{x}/c%20d} and more % a comment')).join()).toMatch(/c%20d.* and more\s*$/);
     expect(lines(doc('see \\href{https://a.b/c%20d}{the page} and more')).join()).toMatch(/the page.* and more$/);
   });
 
