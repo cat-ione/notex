@@ -3,6 +3,7 @@ mod grants;
 use grants::Grants;
 use std::fs;
 use std::io::Write;
+use std::net::{IpAddr, SocketAddr, ToSocketAddrs};
 use std::path::{Component, Path, PathBuf};
 use tauri::{Manager, State};
 use tauri_plugin_dialog::{DialogExt, FileDialogBuilder};
@@ -199,13 +200,59 @@ fn image_kind(b: &[u8]) -> Option<&'static str> {
     }
 }
 
+/// An address on the internet: not this computer, its network, or one kept for other uses. (Only
+/// those are fetched, so a note someone sends you can't make the app send requests to your
+/// router, or to a service running on this computer.)
+fn public(ip: IpAddr) -> bool {
+    match ip {
+        IpAddr::V4(a) => {
+            let [x, y, ..] = a.octets();
+            !(a.is_loopback() || a.is_private() || a.is_link_local() || a.is_unspecified() || a.is_broadcast() || a.is_multicast() || x == 0 || (x == 100 && (64..128).contains(&y)))
+        }
+        IpAddr::V6(a) => match a.to_ipv4_mapped() {
+            Some(v4) => public(IpAddr::V4(v4)),
+            None => {
+                let s = a.segments()[0];
+                !(a.is_loopback() || a.is_unspecified() || a.is_multicast() || s & 0xfe00 == 0xfc00 || s & 0xffc0 == 0xfe80)
+            }
+        },
+    }
+}
+
+const NOT_PUBLIC: &str = "that address is on this computer or its network";
+
+/// The address a link gives as numbers, if it does (http://192.168.1.1/…).
+fn written_ip(url: &reqwest::Url) -> Option<IpAddr> {
+    url.host_str()?.trim_start_matches('[').trim_end_matches(']').parse().ok()
+}
+
+/// Names looked up as usual, answered with only their addresses on the internet (see `public`).
+/// (Here, so the address checked is the one connected to: no second lookup can give another.)
+struct PublicOnly;
+impl reqwest::dns::Resolve for PublicOnly {
+    fn resolve(&self, name: reqwest::dns::Name) -> reqwest::dns::Resolving {
+        let host = name.as_str().to_owned();
+        Box::pin(async move {
+            let all = tauri::async_runtime::spawn_blocking(move || (host.as_str(), 0).to_socket_addrs().map(|a| a.collect::<Vec<SocketAddr>>())).await??;
+            let ok: Vec<SocketAddr> = all.into_iter().filter(|a| public(a.ip())).collect();
+            if ok.is_empty() {
+                return Err(NOT_PUBLIC.into());
+            }
+            Ok(Box::new(ok.into_iter()) as reqwest::dns::Addrs)
+        })
+    }
+}
+
 /// An image at a web address: its kind and a newline, then its bytes (sent as they are). Only
-/// http and https, only images, and none over IMAGE_MAX.
+/// http and https, only addresses on the internet (redirects too), only images, and none over IMAGE_MAX.
 #[tauri::command]
 async fn fetch_image(url: String) -> Result<tauri::ipc::Response, String> {
     let address = reqwest::Url::parse(&url).map_err(|_| format!("{url} isn't a web address"))?;
     if !matches!(address.scheme(), "http" | "https") {
         return Err(format!("{url} isn't a web address"));
+    }
+    if written_ip(&address).is_some_and(|ip| !public(ip)) {
+        return Err(NOT_PUBLIC.into());
     }
     // (as the updater does: the TLS it shares with it, set up once. It has no post-quantum key
     // exchange, hence the warning; for an image anyone can fetch that doesn't matter)
@@ -216,6 +263,16 @@ async fn fetch_image(url: String) -> Result<tauri::ipc::Response, String> {
     let client = reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(30))
         .user_agent("notex")
+        .dns_resolver(PublicOnly)
+        .redirect(reqwest::redirect::Policy::custom(|to| {
+            if to.previous().len() >= 10 {
+                to.error("too many redirects")
+            } else if written_ip(to.url()).is_some_and(|ip| !public(ip)) {
+                to.error(NOT_PUBLIC)
+            } else {
+                to.follow()
+            }
+        }))
         .build()
         .map_err(|e| e.to_string())?;
     let mut got = client.get(address).send().await.map_err(|e| format!("couldn't reach it: {e}"))?;
@@ -596,6 +653,27 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn images_are_fetched_only_from_addresses_on_the_internet() {
+        let ip = |s: &str| s.parse::<IpAddr>().unwrap();
+        for s in ["127.0.0.1", "10.0.0.5", "172.16.3.4", "192.168.1.1", "169.254.169.254", "0.0.0.0", "100.64.0.1", "255.255.255.255", "::1", "::", "fd00::1", "fe80::1", "::ffff:192.168.1.1"] {
+            assert!(!public(ip(s)), "{s}");
+        }
+        for s in ["93.184.216.34", "8.8.8.8", "172.32.0.1", "2606:4700::1111"] {
+            assert!(public(ip(s)), "{s}");
+        }
+        let url = |s: &str| reqwest::Url::parse(s).unwrap();
+        assert_eq!(written_ip(&url("http://192.168.1.1/a.png")), Some(ip("192.168.1.1")));
+        assert_eq!(written_ip(&url("http://[::1]:8080/a.png")), Some(ip("::1")));
+        assert_eq!(written_ip(&url("https://pictures.example/a.png")), None);
+    }
+
+    #[test]
+    fn a_name_leading_to_this_computer_is_answered_with_nothing() {
+        let got = tauri::async_runtime::block_on(reqwest::dns::Resolve::resolve(&PublicOnly, "localhost".parse().unwrap()));
+        assert!(got.is_err());
+    }
 
     #[test]
     fn an_old_windows_file_has_its_quotes_dashes_and_accents() {
