@@ -671,7 +671,7 @@
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 <div class="scrim" onmousedown={(e) => e.target === e.currentTarget && close()}>
-  <div class="panel" bind:this={panel} role="dialog" aria-modal="true" aria-label="settings" class:wide={ed.settingsEditing} class:mid={!ed.settingsEditing && ed.settingsView === 'subs'} class:main={!ed.settingsEditing && ed.settingsView === 'main'} transition:fly={{ y: 8, duration: 180, easing: cubicOut }}>
+  <div class="panel" bind:this={panel} role="dialog" aria-modal="true" aria-label="settings" data-own-tab class:wide={ed.settingsEditing} class:mid={!ed.settingsEditing && ed.settingsView === 'subs'} class:main={!ed.settingsEditing && ed.settingsView === 'main'} transition:fly={{ y: 8, duration: 180, easing: cubicOut }}>
     {#if ed.settingsEditing}
       <div class="title">config</div>
       <textarea bind:this={area} bind:value={text} spellcheck="false"></textarea>

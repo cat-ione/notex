@@ -382,7 +382,7 @@
 {#if shape && note && big}
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
   <div class="graph-ed" onmousedowncapture={outside} onmousedown={(e) => e.target === e.currentTarget && run(() => g.close())} onwheel={(e) => e.stopPropagation()}>
-    <div class="win" role="dialog" aria-modal="true" aria-label="graph" transition:fly={{ y: 8, duration: 180, easing: cubicOut }}>
+    <div class="win" role="dialog" aria-modal="true" aria-label="graph" data-own-tab transition:fly={{ y: 8, duration: 180, easing: cubicOut }}>
       <header>
         <span class="title">graph</span>
         <span class="keys">{ed.input !== 'mouse' ? 'enter new row · ↑↓ rows · ctrl+z undo' : spec?.three ? 'drag to turn · right-drag to pan · wheel to zoom' : 'drag to pan · wheel to zoom'}</span>

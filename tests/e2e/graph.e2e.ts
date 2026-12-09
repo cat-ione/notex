@@ -1351,3 +1351,19 @@ test('\\graph typed after the pen was used opens the graph’s window, as enter 
   await expect(page.locator('.graph-ed')).toHaveCount(0);
   expect(await plots(page)).toEqual(['$y=x$', '']);
 });
+
+test('Tab in a graph’s formula leaves the keys in the formula: Enter after it is a new row, not the done button', async ({ page }) => {
+  await type(page, B + 'graph');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.graph-ed .win')).toBeVisible();
+  // (the caret in the power, then Tab out of it)
+  await page.keyboard.type('y = x^2');
+  await page.keyboard.press('Tab');
+  expect(await page.evaluate(() => document.activeElement?.matches('.graph-ed button') ?? false)).toBe(false);
+  await page.keyboard.type('+1');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.graph-ed .win')).toBeVisible();
+  await page.keyboard.type('y = 2');
+  await page.keyboard.press('Escape');
+  expect(await plots(page)).toEqual(['$y=x^{2}+1$\n$y=2$']);
+});
