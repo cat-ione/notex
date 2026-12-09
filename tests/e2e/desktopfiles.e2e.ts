@@ -54,6 +54,31 @@ test('a file picked to open is read and saved from then on, and a copy kept besi
   expect(disk.refused).toEqual([]);
 });
 
+test('a [[link]] between two note files in the same folder opens the other one, which is saved from then on; nothing else beside it can be reached', async ({ page }) => {
+  const disk = new Disk();
+  disk.put('C:/docs/limits.ntx', noteFile('limits, see [[series]]'));
+  disk.put('C:/docs/series.ntx', noteFile('the series note'));
+  disk.put('C:/docs/secrets.txt', 'not a note');
+  disk.put('C:/docs/inner/deep.ntx', noteFile('deeper'));
+  await openDesktop(page, disk);
+  disk.pick = 'C:/docs/limits.ntx';
+  await ed(page, (e) => e.files.openNote());
+  await expect.poll(() => text(page)).toContain('limits');
+  // (none there by that name: said so, and nothing made)
+  await ed(page, (e) => e.links.openNoteNamed('nothing'));
+  await expect.poll(() => ed(page, (e) => e.message)).toContain('no note called “nothing”');
+  expect(disk.text('C:/docs/nothing.ntx')).toBeUndefined();
+  await ed(page, (e) => e.links.openNoteNamed('series'));
+  await expect.poll(() => text(page)).toBe('the series note');
+  await page.keyboard.press('Control+End');
+  await type(page, '!');
+  await saved(page);
+  expect(disk.text('C:/docs/series.ntx')).toContain('the series note!');
+  for (const beside of ['C:/docs/secrets.txt', 'C:/docs/inner/deep.ntx', 'C:/docs/inner/../series.ntx', 'C:/elsewhere/series.ntx'])
+    expect((await send(page, 'grant_beside', { path: 'C:/docs/limits.ntx', beside })).error).toContain("can't use");
+  expect((await send(page, 'grant_beside', { path: 'C:/other/x.ntx', beside: 'C:/other/y.ntx' })).error).toContain("can't use");
+});
+
 test('save as asks where, adds .ntx, and the note is saved there from then on', async ({ page }) => {
   const disk = new Disk();
   await openDesktop(page, disk);

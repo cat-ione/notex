@@ -104,6 +104,8 @@ export class Links {
       const path = F.siblingPath(this.ed.file.path, name.trim());
       let opened: Awaited<ReturnType<typeof F.openPath>>;
       try {
+        // (the desktop app lets the window use only files picked, and ones beside them it's linked to)
+        await F.allowBeside(this.ed.file.path, path);
         opened = await F.openPath(path);
       } catch {
         return this.ed.flash(`no note called “${name}” next to this one`);

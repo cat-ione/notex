@@ -150,6 +150,11 @@ export async function writeText(path: string, contents: string) {
   await desk('write_note', { path, contents });
 }
 
+/** The note file `beside` (in the same folder as the note file at `path`) may be opened and saved (a [[link]] between note files). Throws if it isn't there. */
+export async function allowBeside(path: string, beside: string) {
+  await desk('grant_beside', { path, beside });
+}
+
 /** When a file last changed, in ms (null: it isn't there). */
 export async function noteTime(path: string): Promise<number | null> {
   return desk<number | null>('note_time', { path });

@@ -97,6 +97,20 @@ impl Grants {
         }
     }
 
+    /// A note file in the same folder as `path`, a file the window may use, the window may use too
+    /// once it's there (a [[link]] between note files in one folder). Only a .ntx file there,
+    /// that's there already: so nothing can be put beside it, and nothing outside that folder read.
+    pub fn beside(&self, path: &str, beside: &str) -> Result<PathBuf, String> {
+        let file = self.file(path)?;
+        let p = PathBuf::from(beside);
+        let ntx = p.extension().is_some_and(|x| x.eq_ignore_ascii_case("ntx"));
+        if !whole(&p) || !ntx || p.parent() != file.parent() || !p.is_file() {
+            return Err(refused(beside));
+        }
+        self.add_file(&p);
+        Ok(p)
+    }
+
     /// The first start that checks: the files and folders an older notex had open (its notes
     /// folder, the recent files, the notes open in panes), taken as picked. Only then: after that,
     /// nothing but a dialog adds any. Whether they were taken.
@@ -165,6 +179,33 @@ mod tests {
         assert!(g.file(&format!("{}/./a.ntx", s(&notes))).is_ok());
         assert!(g.file("notes/a.ntx").is_err());
         assert!(g.file("").is_err());
+    }
+
+    #[test]
+    fn a_note_file_beside_one_picked_is_allowed_only_if_its_there() {
+        let dir = std::env::temp_dir().join(format!("notex-beside-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(dir.join("inner")).unwrap();
+        for f in ["a.ntx", "b.ntx", "secret.txt", "inner/c.ntx"] {
+            fs::write(dir.join(f), "x").unwrap();
+        }
+        fs::write(std::env::temp_dir().join("notex-beside-outside.ntx"), "x").unwrap();
+        let g = Grants::load(None);
+        let a = s(&dir.join("a.ntx"));
+        // (none beside a file the window may not use)
+        assert!(g.beside(&a, &s(&dir.join("b.ntx"))).is_err());
+        g.add_file(&dir.join("a.ntx"));
+        assert!(g.file(&s(&dir.join("b.ntx"))).is_err());
+        assert!(g.beside(&a, &s(&dir.join("b.ntx"))).is_ok());
+        assert!(g.file(&s(&dir.join("b.ntx"))).is_ok());
+        // (not another kind of file, one not there, one in a folder in it or above it, or a path climbing out)
+        assert!(g.beside(&a, &s(&dir.join("secret.txt"))).is_err());
+        assert!(g.beside(&a, &s(&dir.join("new.ntx"))).is_err());
+        assert!(g.beside(&a, &s(&dir.join("inner").join("c.ntx"))).is_err());
+        assert!(g.beside(&a, &s(&std::env::temp_dir().join("notex-beside-outside.ntx"))).is_err());
+        assert!(g.beside(&a, &format!("{}/inner/../b.ntx", s(&dir))).is_err());
+        let _ = fs::remove_file(std::env::temp_dir().join("notex-beside-outside.ntx"));
+        fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

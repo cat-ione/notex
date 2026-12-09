@@ -59,6 +59,13 @@ fn note_time(grants: State<Grants>, path: String) -> Result<Option<u64>, String>
     Ok(fs::metadata(grants.file(&path)?).ok().map(|m| modified_ms(&m)))
 }
 
+/// A note file in the same folder as `path` (a [[link]] between note files): the window may use it
+/// from now on, if it's a note file there already (see Grants::beside).
+#[tauri::command]
+fn grant_beside(grants: State<Grants>, path: String, beside: String) -> Result<(), String> {
+    grants.beside(&path, &beside).map(|_| ())
+}
+
 /// A note's file changed by another program, about to be written over: that version (`contents`)
 /// kept in a file beside it, "Name (changed elsewhere).ntx" (then 2, 3…). Where it went.
 #[tauri::command(async)]
@@ -557,6 +564,7 @@ pub fn run() {
             pick_save,
             pick_folder,
             grant_known,
+            grant_beside,
             fetch_image,
             vault_remove,
             vault_make_dir,

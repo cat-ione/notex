@@ -131,6 +131,13 @@ export class Disk {
         const rel = (p: string) => p.slice(root.length + 1);
         return { files: [...this.files.values()].filter((f) => inside(f.path) && /\.ntx$/i.test(f.path)).map((f) => [rel(f.path), f.time]), dirs: [...this.dirs.values()].filter(inside).map(rel) };
       }
+      case 'grant_beside': {
+        // (a .ntx file there already, in the same folder as one the page may use)
+        const dir = (p: string) => this.key(p).replace(/\/[^/]*$/, '');
+        if (!this.allowed(a.path) || !/\.ntx$/i.test(a.beside) || a.beside.split(/[\\/]/).includes('..') || dir(a.beside) !== dir(a.path) || !this.files.has(this.key(a.beside))) throw refuse(a.beside);
+        this.grant(a.beside);
+        return null;
+      }
       case 'grant_known': {
         if (!this.fresh) return false;
         this.fresh = false;
