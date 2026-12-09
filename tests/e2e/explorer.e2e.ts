@@ -373,3 +373,59 @@ test('the app’s shortcuts work with the keys in the explorer; ones that edit t
   await expect(page.locator('[data-pane]')).toHaveCount(2);
   await expect(explorer).not.toBeFocused();
 });
+
+/** Every note read at once, text and all, counted (window.__fullReads). */
+function countFullReads() {
+  const real = IDBObjectStore.prototype.getAll;
+  (window as any).__fullReads = 0;
+  IDBObjectStore.prototype.getAll = function (this: IDBObjectStore, ...a: unknown[]) {
+    if (this.name === 'notes') (window as any).__fullReads++;
+    return real.apply(this, a as Parameters<typeof real>);
+  };
+}
+const fullReads = (page: Page) => page.evaluate(() => (window as any).__fullReads as number);
+const listed = (page: Page, name: string) => page.locator('.explorer .row .name', { hasText: name });
+
+test('saving as you type reads only the note saved: the explorer keeps up without reading every note again', async ({ page }) => {
+  await page.addInitScript(countFullReads);
+  await open(page);
+  await note(page, 'Groups');
+  await note(page, 'Limits');
+  await page.keyboard.press('Control+Shift+e');
+  await expect(listed(page, 'Groups')).toBeVisible();
+  await expect(listed(page, 'Limits')).toBeVisible();
+  const before = await fullReads(page);
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Control+End');
+  await type(page, ' and series');
+  await saved(page);
+  await expect(listed(page, 'Limits and series')).toBeVisible();
+  await note(page, 'Rings');
+  await expect(listed(page, 'Rings')).toBeVisible();
+  await ed(page, (e) => e.files.moveKept(e.file.id, 'algebra'));
+  await expect(listed(page, 'algebra')).toBeVisible();
+  expect(await fullReads(page)).toBe(before);
+});
+
+test('another window keeps its list of notes right as this one saves, renames, moves and deletes them, without reading every note again', async ({ page, context }) => {
+  await context.addInitScript(countFullReads);
+  await open(page);
+  await note(page, 'Groups');
+  const other = await context.newPage();
+  await open(other);
+  await other.keyboard.press('Control+Shift+e');
+  await expect(listed(other, 'Groups')).toBeVisible();
+  const before = await fullReads(other);
+  await page.bringToFront();
+  await note(page, 'Limits');
+  await expect(listed(other, 'Limits')).toBeVisible();
+  const id = await ed(page, (e) => e.file.id);
+  await page.evaluate((id) => (window as any).__nx.ed.files.renameKept(id, 'Sequences'), id);
+  await expect(listed(other, 'Sequences')).toBeVisible();
+  await page.evaluate((id) => (window as any).__nx.ed.files.moveKept(id, 'calculus'), id);
+  await expect(listed(other, 'calculus')).toBeVisible();
+  await page.evaluate((id) => (window as any).__nx.ed.files.deleteKept(id), id);
+  await expect(listed(other, 'calculus')).toHaveCount(0);
+  await expect(listed(other, 'Groups')).toBeVisible();
+  expect(await fullReads(other)).toBe(before);
+});

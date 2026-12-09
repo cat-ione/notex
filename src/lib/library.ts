@@ -32,6 +32,8 @@ export type NoteMeta = {
  */
 export type NoteRow = NoteMeta & { doc: string; deleted?: number; diskTime?: number; diskDirty?: true };
 type Row = NoteRow;
+/** A note as it's kept, without its text: what the lists and the notes folder mostly look at. */
+export type NoteInfo = Omit<NoteRow, 'doc'>;
 /** How long a deleted note is kept, to be restored (ms): 30 days. */
 export const KEEP_DELETED = 30 * 24 * 3600 * 1000;
 
@@ -50,9 +52,87 @@ const db = opener('notex', 3, (db) => {
 
 async function store(mode: IDBTransactionMode, name = STORE) {
   const tx = (await db()).transaction(name, mode);
+  const s = tx.objectStore(name);
+  if (mode === 'readwrite' && name === STORE) {
+    // (each note written or taken away noted, for the infos kept here as soon as it's written,
+    // and once it's kept for good for other windows)
+    const wrote = new Map<string, NoteInfo | null>();
+    const put = s.put.bind(s), del = s.delete.bind(s);
+    const note = <T>(id: string, info: NoteInfo | null, q: IDBRequest<T>) => {
+      q.addEventListener('success', () => (wrote.set(id, info), noted(new Map([[id, info]]))));
+      return q;
+    };
+    Object.assign(s, {
+      put: (r: Row) => note(r.id, infoOf(r), put(r)),
+      delete: (id: string) => note(id, null, del(id)),
+    });
+    tx.addEventListener('complete', () => wrote.size && channel?.postMessage({ wrote: [...wrote] }));
+    // (what it wrote isn't known for sure: read afresh when next asked)
+    tx.addEventListener('abort', () => forgetInfos());
+  }
   // (anything written: said, for the lists of notes shown to keep up)
   if (mode === 'readwrite') tx.addEventListener('complete', () => listeners.forEach((f) => f()));
-  return tx.objectStore(name);
+  return s;
+}
+
+// ── every note's info, kept here: reading every note with its text (slides and all, hundreds of
+// MB) after each save, for the lists, made a pause. Kept up to date by the writes (see store), and
+// by those of other windows, which send what they wrote. ──
+
+let infos: Map<string, NoteInfo> | null = null;
+/** Being read, and what was written meanwhile (put in after: the latest write is what's kept). */
+let filling: Promise<Map<string, NoteInfo>> | null = null;
+let meanwhile: Map<string, NoteInfo | null> | null = null;
+const infoOf = (r: Row): NoteInfo => {
+  const { doc: _, ...info } = r;
+  return info;
+};
+function noted(wrote: Map<string, NoteInfo | null>) {
+  for (const [id, info] of wrote) {
+    if (infos) info ? infos.set(id, info) : infos.delete(id);
+    meanwhile?.set(id, info);
+  }
+}
+function forgetInfos() {
+  infos = null;
+  filling = null;
+  meanwhile = null;
+}
+
+/** Every note's info, deleted ones too. */
+async function allInfos(): Promise<NoteInfo[]> {
+  if (!infos) {
+    filling ??= (async () => {
+      meanwhile = new Map();
+      const read = new Map(((await done((await store('readonly')).getAll())) as Row[]).map((r) => [r.id, infoOf(r)]));
+      for (const [id, info] of meanwhile ?? []) info ? read.set(id, info) : read.delete(id);
+      return read;
+    })();
+    const was = filling;
+    // (a read that failed isn't kept: the next one tries again)
+    const read = await was.catch((e) => {
+      if (filling === was) forgetInfos();
+      throw e;
+    });
+    // (unless it was forgotten meanwhile, and read again)
+    if (filling === was) (infos = read), (filling = null), (meanwhile = null);
+    else return allInfos();
+  }
+  return [...infos!.values()];
+}
+
+/** What another window wrote (a note's info, or null: taken away), taken in. */
+function heard(wrote: Map<string, NoteInfo | null>) {
+  // (being read: perhaps from before it was written, so read again)
+  if (!infos && filling) forgetInfos();
+  noted(wrote);
+}
+
+/** A note an older version in another window saved (it says only which): read again. */
+async function reread(id: string) {
+  if (!infos) return void (filling && forgetInfos());
+  const r = (await done((await store('readonly')).get(id))) as Row | undefined;
+  noted(new Map([[id, r ? infoOf(r) : null]]));
 }
 
 const listeners = new Set<() => void>();
@@ -107,11 +187,13 @@ export function ownTitle(doc: Doc): string {
 /** How a note is listed: its name, or for an untitled one its first line. */
 export const shownName = (n: Pick<NoteMeta, 'name' | 'title'>) => (n.name === 'untitled' && n.title ? n.title : n.name);
 
-/** Every note kept, deleted ones too. */
+/** Every note kept, deleted ones too, with their text. */
 const allRows = async () => (await done((await store('readonly')).getAll())) as Row[];
-/** The notes kept that aren't deleted. */
+/** The notes kept that aren't deleted, with their text (to search it, say). */
 const liveRows = async () => (await allRows()).filter((r) => !r.deleted);
-function metaOf(r: Row): NoteMeta {
+/** The notes kept that aren't deleted, without their text. */
+const liveInfos = async () => (await allInfos()).filter((r) => !r.deleted);
+function metaOf(r: NoteInfo): NoteMeta {
   // (a file of its own on disk, `handle` and `file`, kept by older versions in the browser: not used now)
   const { doc: _, handle: __, file: ___, deleted: ____, tags: _____, ...meta } = r as Row & { tags?: unknown; handle?: unknown; file?: unknown };
   return { ...meta, folder: meta.folder ?? '' };
@@ -119,9 +201,12 @@ function metaOf(r: Row): NoteMeta {
 
 /** Every note, most recently saved first. */
 export async function listNotes(): Promise<NoteMeta[]> {
-  const rows = await liveRows();
+  const rows = await liveInfos();
   return rows.map(metaOf).sort((a, b) => b.updated - a.updated);
 }
+
+/** Every note as it's kept but for its text, deleted ones too: read once, then kept up to date. */
+export const noteInfos = allInfos;
 
 export async function loadNote(id: string): Promise<(NoteMeta & { doc: Doc }) | null> {
   const r = (await done((await store('readonly')).get(id))) as Row | undefined;
@@ -133,10 +218,24 @@ export async function loadNote(id: string): Promise<(NoteMeta & { doc: Doc }) | 
 // ── the same notes in another window (or tab): each told what the other saves ──
 
 const channel = typeof window !== 'undefined' && 'BroadcastChannel' in window ? new BroadcastChannel(`notex-notes-${CHANNEL}`) : null;
+// (what another window wrote taken in here, then the lists shown told. A note saved is also said
+// by its id alone, after what it wrote: older versions said only that, and it's read again then)
+let lastHeard = new Set<string>();
+channel?.addEventListener('message', (e: MessageEvent) => {
+  const tell = () => listeners.forEach((f) => f());
+  if (Array.isArray(e.data?.wrote)) {
+    const wrote = new Map(e.data.wrote as [string, NoteInfo | null][]);
+    heard(wrote);
+    lastHeard = new Set(wrote.keys());
+    tell();
+  } else if (typeof e.data === 'string') {
+    if (lastHeard.has(e.data)) return void (lastHeard = new Set());
+    void reread(e.data).catch(forgetInfos).then(tell);
+  }
+});
 /** `f` called when another window saved a note. */
 export function onSavedElsewhere(f: (id: string) => void): () => void {
   const hear = (e: MessageEvent) => {
-    listeners.forEach((g) => g());
     if (typeof e.data === 'string') f(e.data);
   };
   channel?.addEventListener('message', hear);
@@ -243,7 +342,7 @@ export async function deleteNote(id: string, now = Date.now()) {
 /** The notes deleted lately, the latest first, with when; those deleted longer ago than `keep` (ms) are gone for good. */
 export async function deletedNotes(now = Date.now(), keep = KEEP_DELETED): Promise<(NoteMeta & { deleted: number })[]> {
   const out: (NoteMeta & { deleted: number })[] = [];
-  for (const r of await allRows()) {
+  for (const r of await allInfos()) {
     if (!r.deleted) continue;
     if (now - r.deleted > keep) {
       await forgetNote(r.id);
@@ -341,7 +440,7 @@ export const cleanPath = (path: string) =>
 export async function listFolders(): Promise<string[]> {
   const out = new Set<string>();
   const made = (await done((await store('readonly', FOLDERS)).getAllKeys())) as string[];
-  for (const r of await liveRows()) if (r.folder) made.push(r.folder);
+  for (const r of await liveInfos()) if (r.folder) made.push(r.folder);
   for (let f of made) for (; f; f = parentOf(f)) out.add(f);
   return [...out].sort((a, b) => a.localeCompare(b));
 }

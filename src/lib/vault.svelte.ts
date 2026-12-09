@@ -443,7 +443,7 @@ export class Vault {
 
   /** Which note each file in the folder is, as far as notex knows (by its path: see low). */
   private async owners(): Promise<Map<string, string>> {
-    return new Map((await L.allNoteRows()).flatMap((x) => (!x.deleted && x.disk ? [[low(x.disk), x.id] as const] : [])));
+    return new Map((await L.noteInfos()).flatMap((x) => (!x.deleted && x.disk ? [[low(x.disk), x.id] as const] : [])));
   }
 
   /**
@@ -486,7 +486,7 @@ export class Vault {
   /** Every note not in the folder yet (or not written there since it last changed) written there. */
   private async placeAll() {
     if (!this.ready) return;
-    const rows = (await L.allNoteRows()).filter((r) => !r.deleted && (!r.disk || r.diskDirty));
+    const rows = (await L.noteInfos()).filter((r) => !r.deleted && (!r.disk || r.diskDirty));
     if (!rows.length) return;
     const owners = await this.owners();
     for (const r of rows) await this.placeNow(r.id, owners);
@@ -606,7 +606,7 @@ export class Vault {
       // (only its capitals changed: to most disks that's the same folder, so it's renamed itself)
       if (low(from) === low(to)) await this.dir!.rename(from, to).catch(() => {});
       const owners = await this.owners();
-      for (const r of await L.allNoteRows()) if (!r.deleted && r.folder && L.within(r.folder, to)) await this.placeNow(r.id, owners);
+      for (const r of await L.noteInfos()) if (!r.deleted && r.folder && L.within(r.folder, to)) await this.placeNow(r.id, owners);
       await this.dir!.makeDir(to).catch(() => {});
       await this.clearDirs(from);
     });
@@ -658,17 +658,25 @@ export class Vault {
         bad.set(f.path, f.time);
         return null;
       };
-      const rows = await L.allNoteRows(), live = rows.filter((r) => !r.deleted && r.disk);
-      let gone: L.NoteRow[] = [];
-      for (const r of live) {
-        const f = files.get(low(r.disk!));
-        known.add(low(r.disk!));
+      // (each note's text read only where it's needed: a file changed, or one notex hasn't seen)
+      const rows = await L.noteInfos(), live = rows.filter((r) => !r.deleted && r.disk);
+      let gone: L.NoteInfo[] = [];
+      const kept = new Map<string, string>();
+      const keptText = async (r: L.NoteInfo) => {
+        if (!kept.has(r.id)) kept.set(r.id, (await L.getRow(r.id))?.doc ?? '');
+        return kept.get(r.id)!;
+      };
+      for (const info of live) {
+        const f = files.get(low(info.disk!));
+        known.add(low(info.disk!));
         // (waiting to be written: what's typed here isn't replaced by what's there)
-        if (r.diskDirty) continue;
-        if (!f) gone.push(r);
-        else if (f.time !== r.diskTime) {
+        if (info.diskDirty) continue;
+        if (!f) gone.push(info);
+        else if (f.time !== info.diskTime) {
           const got = await read(f);
           if (!got) continue;
+          const r = await L.getRow(info.id);
+          if (!r || r.deleted || r.diskDirty) continue;
           const same = got.text === r.doc;
           // (nor is what was typed while it was read)
           const now = await L.patchRow(r.id, (x) => (x.doc !== r.doc || x.diskDirty ? x : { ...x, diskTime: f.time, ...(same ? {} : { doc: got.text, title: got.title, updated: f.time }) }));
@@ -684,7 +692,8 @@ export class Vault {
         if (known.has(low(r.disk))) await L.patchRow(r.id, {}, ['disk', 'diskTime', 'diskDirty']);
         else {
           if (files.get(low(r.disk))?.time === r.diskTime) known.add(low(r.disk));
-          await this.takeAway(r);
+          const full = await L.getRow(r.id);
+          if (full) await this.takeAway(full);
         }
       }
       for (const [key, f] of files) {
@@ -693,7 +702,9 @@ export class Vault {
         if (!got) continue;
         const name = stemOf(f.path), folder = L.parentOf(f.path);
         // (one that's gone, with the same text: renamed or moved there, still the same note)
-        const like = gone.filter((r) => r.doc === got.text), was = like.find((r) => stemOf(r.disk!) === name) ?? like[0];
+        const like: L.NoteInfo[] = [];
+        for (const r of gone) if ((await keptText(r)) === got.text) like.push(r);
+        const was = like.find((r) => stemOf(r.disk!) === name) ?? like[0];
         if (was) {
           gone = gone.filter((r) => r !== was);
           await L.patchRow(was.id, { disk: f.path, diskTime: f.time, folder, ...(stemOf(was.disk!) === name ? {} : { name }) });
