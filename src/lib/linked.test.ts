@@ -9,6 +9,8 @@ describe('images from links', () => {
     expect(shown(url, false)).toBeUndefined();
     expect(shown(kept, false)).toBe(kept);
     expect(shown(undefined, true)).toBeUndefined();
+    // (a file's address, as a markdown import can have, or anything else that isn't an image's: not loaded)
+    expect(['figs/one.png', 'javascript:alert(1)', 'data:text/html,<b>'].map((s) => shown(s, true))).toEqual([undefined, undefined, undefined]);
     expect([url, 'HTTP://x.example/a.png', kept, 'blob:x', undefined].map(isLink)).toEqual([true, true, false, false, false]);
   });
 

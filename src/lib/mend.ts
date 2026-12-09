@@ -2,8 +2,8 @@
 // can be merged by git, edited by hand, or made by someone to do harm. What's wrong is taken out or
 // given its default, the rest is left as it is.
 
-import { CMDS } from './math/defs';
 import { isImageSrc } from './images';
+import { CMDS } from './math/defs';
 import { INKS } from './marks';
 import { block, uid, type Arrow, type Block, type BlockKind, type Doc, type Id, type Item, type Mark, type MRow } from './model';
 import type { BoxShape, Shape } from './sketch/shapes';
@@ -74,7 +74,9 @@ export function mendDoc(doc: Doc): Doc {
       own(i);
       if (i.t === 'm') i.root = mendRow(i.root);
     }
-    if (b.src !== undefined && !isImageSrc(b.src)) delete b.src;
+    // (an image's address, or a file's beside the note, as a markdown import's figs/one.png, which
+    // is kept but not loaded: see linked.svelte.ts; nothing else, as javascript:)
+    if (b.src !== undefined && !(isImageSrc(b.src) || (typeof b.src === 'string' && !/^[a-z][\w+.-]*:/i.test(b.src)))) delete b.src;
     if (b.shapes) b.shapes = mendShapes(b.shapes, shapes);
   }
   if (!doc.blocks.length) doc.blocks.push(block());

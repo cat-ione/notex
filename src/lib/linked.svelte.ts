@@ -5,6 +5,7 @@
 
 import { SvelteMap } from 'svelte/reactivity';
 import { fetchImage, isDesktop } from './files';
+import { isImageSrc } from './images';
 
 /** On the desktop: each link's image as fetched (a blob: URL), once it's here. */
 const got = new SvelteMap<string, string>();
@@ -15,9 +16,11 @@ export const isLink = (src: string | undefined): src is string => !!src && /^htt
 
 /**
  * What an image's `src` shows: itself; for a link, nothing if `allow` is off, and on the desktop
- * the image the app fetched (nothing till it's here, or if it couldn't be).
+ * the image the app fetched (nothing till it's here, or if it couldn't be); for an address that
+ * isn't an image's (a file's, as a markdown import can have), nothing.
  */
 export function shown(src: string | undefined, allow: boolean): string | undefined {
+  if (!isImageSrc(src)) return undefined;
   if (!isLink(src)) return src;
   if (!allow) return undefined;
   if (!isDesktop()) return src;

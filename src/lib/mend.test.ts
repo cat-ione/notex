@@ -37,6 +37,10 @@ describe('a note file put right as it’s read', () => {
 
   it('an image is only ever an image', () => {
     expect(open([{ kind: 'img', content: [], src: 'javascript:alert(1)' }]).blocks[0].src).toBeUndefined();
+    expect(open([{ kind: 'img', content: [], src: 'data:text/html,<b>' }]).blocks[0].src).toBeUndefined();
+  });
+  it('an image whose address is a file’s beside the note keeps it (not loaded)', () => {
+    expect(open([{ kind: 'img', content: [], src: 'figs/one.png' }]).blocks[0].src).toBe('figs/one.png');
   });
 });
 
