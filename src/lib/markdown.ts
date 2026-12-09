@@ -94,8 +94,9 @@ export function parseInline(text: string): { flags: Uint16Array; spans: Span[]; 
 
   // links: their markers hidden but while the caret is at them, what shows is the link's
   const links: Link[] = [];
-  const free = (a: number, b: number) => {
-    for (let k = a; k < b; k++) if (used[k] || text[k] === OBJ) return false;
+  /** No character from `a` to `b` taken already, or a formula (but in `words`, from one to the other: a link's words may hold one, not its address). */
+  const free = (a: number, b: number, words = [0, 0]) => {
+    for (let k = a; k < b; k++) if (used[k] || (text[k] === OBJ && (k < words[0] || k >= words[1]))) return false;
     return true;
   };
   const link = (start: number, end: number, open: number, close: number, to: string, note: boolean) => {
@@ -107,12 +108,13 @@ export function parseInline(text: string): { flags: Uint16Array; spans: Span[]; 
     links.push({ start, end, open, close, to, note });
   };
   for (const m of text.matchAll(/\[\[([^[\]|\n]+?)(?:\|([^[\]\n]+?))?\]\]/g)) {
-    const a = m.index!, z = a + m[0].length;
-    if (free(a, z)) link(a, z, m[2] ? 3 + m[1].length : 2, 2, m[1].trim(), true);
+    const a = m.index!, z = a + m[0].length, open = m[2] ? 3 + m[1].length : 2;
+    // (a formula may be in what it says, [[a note|its words]], not in the note's name)
+    if (free(a, z, m[2] ? [a + open, z - 2] : undefined)) link(a, z, open, 2, m[1].trim(), true);
   }
   for (const m of text.matchAll(/\[([^[\]\n]+)\]\((\S+?)\)/g)) {
     const a = m.index!, z = a + m[0].length;
-    if (free(a, z)) link(a, z, 1, m[2].length + 3, m[2], false);
+    if (free(a, z, [a + 1, a + 1 + m[1].length])) link(a, z, 1, m[2].length + 3, m[2], false);
   }
   for (const m of text.matchAll(/\bhttps?:\/\/[^\s<>"\uFFFC]+/g)) {
     const a = m.index!;

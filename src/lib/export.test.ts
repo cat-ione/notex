@@ -371,6 +371,10 @@ Next.`);
     expect(tex).toContain('see \\url{https://a.b/c_d} and \\href{https://x.y/\\%7E}{docs} and Fourier.');
     expect(tex).toContain('\\usepackage{hyperref}');
   });
+  it('a link whose words hold a formula is an \\href with the formula in it', () => {
+    const items = markdownToDoc('[proof that $n^2$ is odd](https://a.b)').blocks[0].items;
+    expect(docToLatex(doc([block(items)]))).toContain('\\href{https://a.b}{proof that $n^{2}$ is odd}');
+  });
 
   it('a footnote is \\footnote{…} with what its line says, and that line isn’t in the body', () => {
     const tex = docToLatex(doc([block(chars('closed[^1] here')), block(chars('[^1]: in a Hausdorff space'))]));

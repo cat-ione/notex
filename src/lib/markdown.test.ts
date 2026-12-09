@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BOLD, CITE, CODE, FOOT, HIGHLIGHT, ITALIC, LINK, MARK, STRIKE, SUB, SUP, UNDER, citationNumbers, closesFence, refDefOf, fenceOf, headingOf, headingText, parseInline, isPageBreak } from './markdown';
+import { BOLD, CITE, CODE, FOOT, HIGHLIGHT, ITALIC, LINK, MARK, STRIKE, SUB, SUP, UNDER, citationNumbers, closesFence, refDefOf, fenceOf, headingOf, headingText, parseInline, isPageBreak, OBJ } from './markdown';
 
 /** Each character as: m marker, B bold, I italic, # both, C code, . plain. */
 const show = (text: string) =>
@@ -48,6 +48,13 @@ describe('inline markdown', () => {
     const r = parseInline(text);
     expect([...r.flags].map((x) => (x & MARK ? 'm' : x & CODE ? 'C' : x & LINK ? 'L' : '.')).join('')).toBe(want);
     expect(r.links).toEqual(links);
+  });
+  it('a link’s words may hold a formula; its address and a note’s name can’t', () => {
+    const f = OBJ;
+    expect(parseInline(`[proof that ${f} is odd](https://example.org)`).links.map((l) => [l.start, l.end, l.to])).toEqual([[0, 42, 'https://example.org']]);
+    expect(parseInline(`see [[limits|limits of ${f}]]`).links.map((l) => [l.to, l.note])).toEqual([['limits', true]]);
+    expect(parseInline(`see [[limits of ${f}]]`).links).toEqual([]);
+    expect(parseInline(`[a](https://x.org/${f})`).links.map((l) => l.to)).toEqual(['https://x.org/']);
   });
   it('a #word is plain text, not a tag', () => {
     expect([...parseInline('notes on #calculus today').flags].every((x) => x === 0)).toBe(true);
