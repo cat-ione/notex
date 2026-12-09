@@ -61,6 +61,13 @@ Both things listed below as suspected but not traced turned out real, and are fi
   to another name lost its pictures. It failed 3 times out of 3. Moving now copies the pictures
   kept meanwhile too, and lets go only of those no version there still uses (`notes`).
 
+After the fixes, every check passes:
+
+- `pnpm test`: 1151 passed, on the browser build.
+- `pnpm check`: 0 errors.
+- `pnpm test:e2e:quiet`: 757 of 757.
+- `cargo test`: 15 passed.
+
 Some things were left on purpose:
 
 - 31's empty key password needs a new signing key, which only the owner can make.
