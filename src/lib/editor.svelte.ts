@@ -1419,17 +1419,27 @@ export class Editor {
     const last = this.noteEd.blockAt(r.e.b);
     // whole lines, from a line's start to another's: that one stays as it is
     if (r.e.b > r.s.b && !r.s.o && !r.e.o && last.items.length) {
-      this.doc.blocks.splice(r.s.b, r.e.b - r.s.b);
+      this.spliceBlocks(r.s.b, r.e.b - r.s.b);
       this.b = r.s.b;
       this.o = 0;
       return true;
     }
     const tail = last.items.slice(r.e.o);
     first.items.splice(r.s.o, Infinity, ...tail);
-    if (r.e.b > r.s.b) this.doc.blocks.splice(r.s.b + 1, r.e.b - r.s.b);
+    if (r.e.b > r.s.b) this.spliceBlocks(r.s.b + 1, r.e.b - r.s.b);
     this.b = r.s.b;
     this.o = r.s.o;
     return true;
+  }
+
+  /**
+   * Lines taken out and put in, as one change: `splice` on the note's own list tells everything
+   * that reads it about each line after, one by one, which takes a while in a long note.
+   */
+  private spliceBlocks(at: number, gone: number, ...put: Block[]) {
+    const blocks = [...this.doc.blocks];
+    blocks.splice(at, gone, ...put);
+    this.doc.blocks = blocks;
   }
 
   selectAll() {
@@ -1948,7 +1958,7 @@ export class Editor {
           if (moved) b.check = false;
         }
         if (b.box) nb.box = { ...b.box };
-        this.doc.blocks.splice(at, 0, nb);
+        this.spliceBlocks(at, 0, nb);
         this.b = at;
         this.o = 0;
         return true;
@@ -2021,7 +2031,8 @@ export class Editor {
         } else if (this.b < this.doc.blocks.length - 1) {
           this.checkpoint();
           if (blk.fold) delete blk.fold;
-          blk.items.push(...this.doc.blocks.splice(this.b + 1, 1)[0].items);
+          blk.items.push(...this.doc.blocks[this.b + 1].items);
+          this.spliceBlocks(this.b + 1, 1);
         }
         return true;
       // nest / un-nest a list item (anywhere in it); in code, indent
@@ -2717,7 +2728,7 @@ export class Editor {
     const prev = this.doc.blocks[this.b - 1];
     this.o = prev.items.length;
     prev.items.push(...this.blk.items);
-    this.doc.blocks.splice(this.b, 1);
+    this.spliceBlocks(this.b, 1);
     this.b--;
   }
 

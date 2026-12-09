@@ -33,15 +33,6 @@
     bar.classList.toggle('compact', over);
     bar.classList.toggle('stacked', over && touch);
   }
-  // (again when the name or the buttons change: a table's button says ▾ in a table)
-  $effect(() => {
-    void ed.file.name;
-    void ed.menus.inTable;
-    void ed.sketch.on;
-    void shown.length;
-    tick().then(fit);
-  });
-
   /** `short`: a word for a button that's only a symbol, under it when stacked. */
   type Button = { id: string; glyph: string; label?: string; short?: string; tip: string; keys?: string; run: (at: DOMRect) => unknown };
   const insert: Button[] = [
@@ -57,6 +48,12 @@
   // (what the note turns off isn't offered: the pen without drawing on the note, draw without annotations)
   const NEEDS: Record<string, AllowKey> = { pen: 'drawing', draw: 'annotations' };
   const shown = $derived(insert.filter((b) => !NEEDS[b.id] || ed.config.allow[NEEDS[b.id]]));
+  // (again when the name or the buttons change: a table's button says ▾ in a table)
+  const fits = $derived([ed.file.name, !!ed.menus.inTable, !!ed.sketch.on, shown.length].join('|'));
+  $effect(() => {
+    void fits;
+    tick().then(fit);
+  });
   // (every command: the palette, as \ and ctrl+k open it, there to be seen)
   const commands: Button = { id: 'commands', glyph: '\\', label: 'commands', tip: 'every command: type what you want (or press \\)', keys: 'ctrl+k', run: () => ed.openCommands() };
   const right: Button[] = [
