@@ -5,6 +5,7 @@
 
 import { innerHeight, innerWidth } from 'svelte/reactivity/window';
 import type { Editor } from '../editor.svelte';
+import { type Loc, NOTE_B, type Pos, cmpPos, findNode, groups, isSpace, round } from './shared';
 import { type Arrow, type Id, type Item, type MCmd, type MSym, type Mark, type MarkKind, type MathItem, type NoteAt, isRefItem } from '../model';
 import { CMDS } from '../math/defs';
 import { INKS, MARK_KINDS, sideBrace } from '../marks';
@@ -15,7 +16,6 @@ import { attachAt, curveThrough } from '../arrows';
 import { isWall } from '../tables';
 import { labelOffsetAt } from '../labels';
 import { dragHeld } from '../keymap';
-import { type Loc, NOTE_B, type Pos, cmpPos, findNode, groups, isSpace, round } from '../editor.svelte';
 
 export class PointerInput {
   constructor(private ed: Editor) {}

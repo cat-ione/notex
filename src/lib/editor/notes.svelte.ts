@@ -8,8 +8,8 @@ import { labelled } from '../sketch/shapes';
 import * as C from '../config';
 import { type MCursor, type Step } from '../math/latex';
 import { block, ch, math, type Arrow, type Block, type Mark, type Id, type Item, type MathItem } from '../model';
-import type { Editor, Pos, NoteSnap } from '../editor.svelte';
-import { NOTE_B } from '../editor.svelte';
+import type { Editor } from '../editor.svelte';
+import { type Pos, type NoteSnap, NOTE_B } from './shared';
 
 export class NoteTyping {
   constructor(private ed: Editor) {}

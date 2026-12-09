@@ -10,8 +10,8 @@ import { type Rect } from '../geom';
 import * as M from '../math/edit';
 import { type MCursor } from '../math/latex';
 import { block, cmd, isFigure, math, sym, uid, type Attach, type Arrow, type Mark, type MarkKind, type Id, type MathItem } from '../model';
-import type { Editor, Loc, Pos, DrawingAction } from '../editor.svelte';
-import { isSpace, findNode, round, groups, MARK_NAME, MARK_VERB, nextInk, cmpLoc } from '../editor.svelte';
+import type { Editor } from '../editor.svelte';
+import { type Loc, type Pos, type DrawingAction, isSpace, findNode, round, groups, MARK_NAME, MARK_VERB, nextInk, cmpLoc } from './shared';
 
 export class Drawings {
   constructor(private ed: Editor) {}

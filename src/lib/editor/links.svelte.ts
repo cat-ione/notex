@@ -5,9 +5,9 @@ import * as F from '../files';
 import * as L from '../library';
 import { oneNote, usesLibrary } from '../vault.svelte';
 import { parseInline, type Link } from '../markdown';
-import { block, chars, isRefItem, uid } from '../model';
-import type { Editor, Pos } from '../editor.svelte';
-import { plainText } from '../editor.svelte';
+import { block, chars, isRefItem, noteId } from '../model';
+import type { Editor } from '../editor.svelte';
+import { type Pos, plainText } from './shared';
 
 export class Links {
   constructor(private ed: Editor) {}
@@ -123,7 +123,7 @@ export class Links {
     if (!(await this.ed.files.leave())) return;
     const named = name.trim().slice(slash + 1).trim();
     const into = folder === null ? here : (await L.listFolders()).find((f) => f.toLowerCase() === folder) ?? L.cleanPath(name.trim().slice(0, slash));
-    this.ed.load({ blocks: [block(chars('# ' + named)), block()], arrows: [], marks: [] }, { path: null, name: named, id: uid(), folder: into });
+    this.ed.load({ blocks: [block(chars('# ' + named)), block()], arrows: [], marks: [] }, { path: null, name: named, id: noteId(), folder: into });
     this.ed.b = 1;
     this.ed.o = 0;
     this.ed.touch();

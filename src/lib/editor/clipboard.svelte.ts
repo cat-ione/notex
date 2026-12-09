@@ -15,7 +15,7 @@ import { parsePaste, type PastedBlock } from '../paste';
 import { blocksHtml, itemsHtml, mathML } from '../copyhtml';
 import { cellSpans, rowMarkdown, separatorLine } from '../tables';
 import type { Editor } from '../editor.svelte';
-import { NOTE_B } from '../editor.svelte';
+import { NOTE_B } from './shared';
 
 /** The last copy made in this window, in any pane, so pasting it keeps what its text can't say. */
 let clip: Clip | null = null;

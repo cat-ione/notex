@@ -5,7 +5,7 @@ import * as H from '../history';
 import { deserialize, serialize } from '../format';
 import { titleOf } from '../library';
 import { toLatex } from '../math/latex';
-import { uid, type Doc } from '../model';
+import { noteId, type Doc } from '../model';
 import type { Editor } from '../editor.svelte';
 
 
@@ -28,7 +28,7 @@ export class NoteHistory {
   /** Which note's history: a file's, by its path; else the note's own (kept here). */
   key(): string {
     const f = this.ed.file;
-    return f.path ? `file:${f.path}` : `note:${(f.id ??= uid())}`;
+    return f.path ? `file:${f.path}` : `note:${(f.id ??= noteId())}`;
   }
 
   /** The note as kept (what a version holds). */

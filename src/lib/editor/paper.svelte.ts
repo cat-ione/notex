@@ -13,7 +13,7 @@ import * as P from '../page';
 import { toLatex } from '../math/latex';
 import { block, isRefItem } from '../model';
 import type { Editor } from '../editor.svelte';
-import { plainText, round } from '../editor.svelte';
+import { plainText, round } from './shared';
 
 export class Paper {
   constructor(private ed: Editor) {}

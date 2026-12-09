@@ -12,8 +12,8 @@ import * as M from '../math/edit';
 import { BIG_OPS, CMDS } from '../math/defs';
 import { Drawings } from './drawings.svelte';
 import { block, cmd, isFigure, math, plainCopy, sym, type Arrow, type Mark, type MarkKind, type Id, type Item, type MNode } from '../model';
-import type { Editor, Spacer } from '../editor.svelte';
-import { NOTE_B, MAX_ROOM, SPACES, round, idKey } from '../editor.svelte';
+import type { Editor } from '../editor.svelte';
+import { type Spacer, NOTE_B, MAX_ROOM, SPACES, round, idKey } from './shared';
 
 /** The lines a brace is beside, on one sheet or column: their ink, and which blocks (all of each, or part). */
 type BracedPart = { key: string; ink: Rect[]; blocks: { b: number; whole: boolean }[] };

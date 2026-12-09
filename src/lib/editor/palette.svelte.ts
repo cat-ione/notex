@@ -20,8 +20,8 @@ import * as M from '../math/edit';
 import { MATH_PALETTE, MATH_WORDS, sizedMatrix } from '../math/defs';
 import { parseLatex } from '../math/parse';
 import { block, BOX_KINDS, ch, chars, cmd, isFigure, itemAt, itemLines, math, sym, TEXT_COLOURS, type BlockKind, type Doc, type MRow } from '../model';
-import type { Editor, PaletteEntry, PaletteCtx, PaletteItem } from '../editor.svelte';
-import { MATH_COMMON, MATH_WRAP, TABLE_ACTIONS, gridActions, SIZED, plainText, keyLabel, describeInserter, inserterTex, TAGS, BOX_DESC, BOX_SHORT, MARK_DESC } from '../editor.svelte';
+import type { Editor } from '../editor.svelte';
+import { type PaletteEntry, type PaletteCtx, type PaletteItem, MATH_COMMON, MATH_WRAP, TABLE_ACTIONS, gridActions, SIZED, plainText, keyLabel, describeInserter, inserterTex, TAGS, BOX_DESC, BOX_SHORT, MARK_DESC } from './shared';
 
 export class Palette {
   constructor(private ed: Editor) {}

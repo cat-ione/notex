@@ -182,6 +182,8 @@ export type Doc = { blocks: Block[]; arrows: Arrow[]; marks: Mark[]; ink?: Place
 const prefix = Math.random().toString(36).slice(2, 6);
 let counter = 0;
 export const uid = (): Id => `${prefix}${(counter++).toString(36)}`;
+/** A note's own id: long, as every note ever made on a computer has one (two alike would save one note over the other). */
+export const noteId = (): Id => `n${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`;
 
 export const sym = (v: string, src?: string): MSym => (src ? { k: 'sym', id: uid(), v, src } : { k: 'sym', id: uid(), v });
 export const cmd = (name: string, slots: MRow[], cols?: number): MCmd =>

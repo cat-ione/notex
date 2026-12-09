@@ -7,7 +7,7 @@ import * as L from '../library';
 import * as H from '../history';
 import { unzip, zip } from '../zip';
 import { pdfPages, slideBlocks, slidesDoc, type Page } from '../slides';
-import { block, uid, type Doc, type NoteSettings } from '../model';
+import { block, noteId, type Doc, type NoteSettings } from '../model';
 import { deserialize, serialize, settingsOf } from '../format';
 import { copySettings, describeSetup, presetOf, withDetails } from '../presets';
 import { docToMarkdown } from '../mdfile';
@@ -85,7 +85,7 @@ export class NoteFiles {
     if (note.waiting) return Promise.resolve(true);
     // (all of it read now: another note may be open by the time it's written, see newNote)
     const edits = ed.edits, doc = ed.snapshot(), parts = ed.fileParts;
-    const id = (file.id ??= uid()), { name, folder } = file;
+    const id = (file.id ??= noteId()), { name, folder } = file;
     const write = async () => {
       try {
         const { updated, other } = await L.saveNote({ id, name, doc, folder }, parts, file.time, oneNote());
@@ -359,7 +359,7 @@ export class NoteFiles {
     // (another note opened meanwhile)
     if (ed.note !== note || ed.file !== file) return;
     if (read && !doc) {
-      ed.file = { path: null, name: 'untitled', ...(usesLibrary() ? { id: uid() } : {}) };
+      ed.file = { path: null, name: 'untitled', ...(usesLibrary() ? { id: noteId() } : {}) };
       ed.dirty = false;
       note.waiting = null;
       return ed.flash(`couldn't open “${name}”: ${failed}`);
@@ -403,7 +403,7 @@ export class NoteFiles {
 
   /** An empty note in place of one that can't be shown (which stays as it's saved). */
   startOver() {
-    this.ed.load({ blocks: [block()], arrows: [], marks: [] }, { path: null, name: 'untitled', ...(usesLibrary() ? { id: uid() } : {}) });
+    this.ed.load({ blocks: [block()], arrows: [], marks: [] }, { path: null, name: 'untitled', ...(usesLibrary() ? { id: noteId() } : {}) });
     this.ed.writeBackup();
   }
 
@@ -441,8 +441,8 @@ export class NoteFiles {
       if (/\.pdf$/i.test(file.name)) {
         const pages = await this.readSlides(file);
         if (!pages) return;
-        this.ed.load(slidesDoc(pages), { path: null, name: F.baseName(file.name), id: uid(), folder });
-      } else this.ed.load(await F.readDoc(file.name, await F.textOf(file)), { path: null, name: F.baseName(file.name), id: uid(), folder });
+        this.ed.load(slidesDoc(pages), { path: null, name: F.baseName(file.name), id: noteId(), folder });
+      } else this.ed.load(await F.readDoc(file.name, await F.textOf(file)), { path: null, name: F.baseName(file.name), id: noteId(), folder });
       this.ed.showNotes = false;
       await this.keepInBrowser();
     } catch (e) {
@@ -498,7 +498,7 @@ export class NoteFiles {
     const next = (await L.listNotes()).find((n) => !this.ed.ws.paneWithNote({ id: n.id, path: null }, this.ed));
     const row = next ? await L.loadNote(next.id) : null;
     if (row) this.ed.load(row.doc, this.keptFile(row));
-    else this.ed.load({ blocks: [block()], arrows: [], marks: [] }, { path: null, name: 'untitled', id: uid(), folder });
+    else this.ed.load({ blocks: [block()], arrows: [], marks: [] }, { path: null, name: 'untitled', id: noteId(), folder });
     this.ed.writeBackup();
   }
 
@@ -654,7 +654,7 @@ export class NoteFiles {
     // (on the desktop, notes are kept by notex from now on: this one first, then what's open in the other panes)
     for (const e of new Set([this.ed, ...this.ed.ws.editors])) {
       if (e.file.path) continue;
-      e.file.id ??= uid();
+      e.file.id ??= noteId();
       if (e !== this.ed && (e.note === this.ed.note || e.files.isEmpty() || (e.file.name === 'welcome' && !e.dirty))) continue;
       await e.files.keepInBrowser();
       await vault.place(e.file.id);
@@ -785,7 +785,7 @@ export class NoteFiles {
       const left = { doc: this.ed.snapshot(), file: { ...this.ed.file } };
       const saving = !oneNote() && (this.ed.dirty || this.leavingUnkept()) ? this.keepInBrowser() : Promise.resolve(true);
       this.saving = saving;
-      const id = uid();
+      const id = noteId();
       this.ed.load(doc, { path: null, name, id, folder });
       place();
       this.unkept = id;
@@ -798,7 +798,7 @@ export class NoteFiles {
       return back.flash(`“${back.shownName}” couldn't be saved, so it's still open here`);
     }
     if (!(await this.okToReplace())) return;
-    this.ed.load(doc, { path: null, name, ...(usesLibrary() ? { id: uid(), folder } : {}) });
+    this.ed.load(doc, { path: null, name, ...(usesLibrary() ? { id: noteId(), folder } : {}) });
     if (o.doc) this.ed.dirty = true;
     place();
   }

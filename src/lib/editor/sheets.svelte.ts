@@ -7,7 +7,7 @@ import { tick } from 'svelte';
 import * as P from '../page';
 import * as C from '../config';
 import type { Editor } from '../editor.svelte';
-import { plainText } from '../editor.svelte';
+import { plainText } from './shared';
 import { pageBreakBlock } from '../markdown';
 import { boundsOf } from '../sketch/shapes';
 

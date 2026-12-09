@@ -4,7 +4,7 @@
 import { OBJ, unnumberedOf } from '../markdown';
 import { BOX_NAME, NUMBERED_BOX, type Block, type BoxKind } from '../model';
 import type { Editor } from '../editor.svelte';
-import { plainText } from '../editor.svelte';
+import { plainText } from './shared';
 
 export class Sections {
   constructor(private ed: Editor) {}

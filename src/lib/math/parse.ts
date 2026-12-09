@@ -283,6 +283,3 @@ export function caretFor(parsed: Parsed): MCursor {
   };
   return find(parsed.row, []) ?? { path: [], off: parsed.row.length };
 }
-
-/** Does pasted text look like LaTeX rather than plain characters? */
-export const looksLikeLatex = (s: string) => /\\[a-zA-Z]+|[\^_]\{|^\$[^$]+\$$/s.test(s.trim());

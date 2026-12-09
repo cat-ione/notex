@@ -8,8 +8,8 @@ import * as M from '../math/edit';
 import { block, cmd, math, type Id } from '../model';
 import * as F from '../files';
 import { keepsNotes, oneNote, usesLibrary, vault } from '../vault.svelte';
-import type { Editor, DrawingAction } from '../editor.svelte';
-import { TABLE_ACTIONS, gridActions, cmpPos, round, MARK_VERB } from '../editor.svelte';
+import type { Editor } from '../editor.svelte';
+import { type DrawingAction, TABLE_ACTIONS, gridActions, cmpPos, round, MARK_VERB } from './shared';
 
 /** Where the desktop app is downloaded (the web version is a preview of it). */
 export const DESKTOP_URL = 'https://github.com/cat-ione/notex/releases/tag/release';

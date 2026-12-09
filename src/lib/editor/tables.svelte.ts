@@ -5,8 +5,8 @@ import { inlineItems } from '../paste';
 import { cellSpans, emptyRow, findTables, isSeparator, isWall, markdownCells, rowItems, rowLike, structureTables, tableRowAt, wall } from '../tables';
 import * as C from '../config';
 import { block, chars, type Doc } from '../model';
-import type { Editor, Pos } from '../editor.svelte';
-import { NOTE_B, cmpPos, plainText } from '../editor.svelte';
+import type { Editor } from '../editor.svelte';
+import { type Pos, NOTE_B, cmpPos, plainText } from './shared';
 
 export class Tables {
   constructor(private ed: Editor) {}

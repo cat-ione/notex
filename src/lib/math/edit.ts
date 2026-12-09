@@ -439,11 +439,6 @@ export function script(root: MRow, cur: MCursor, kind: 'sup' | 'sub') {
   insertNode(root, cur, cmd(kind, [[]]), 0);
 }
 
-/** Space: leave the innermost structure. Returns false at the root. */
-export function exitStructure(root: MRow, cur: MCursor): boolean {
-  return exitAfter(root, cur);
-}
-
 /**
  * LaTeX-style scripts: `^` / `_` take one thing (a number, a letter, a symbol, a sign and
  * one of those, or a group typed as `(…)` / `{…}` whose brackets don't show) and the

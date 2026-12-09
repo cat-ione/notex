@@ -14,7 +14,7 @@
 import * as L from './library';
 import * as F from './files';
 import { deserialize, NewerFile } from './format';
-import { uid } from './model';
+import { uid, noteId } from './model';
 import { CHANNEL } from './channel';
 
 /** The notes folder: its files and folders, each by its path from it ('/' between). */
@@ -290,7 +290,7 @@ export class Vault {
   /** Another version of a note kept as a note of its own (see keepCopy). False: it can't be read as one. */
   private async keepOther(r: L.NoteRow, text: string, time: number): Promise<boolean> {
     const name = this.nameOf(r), copy = `${name} (changed elsewhere)`;
-    const id = uid();
+    const id = noteId();
     let title: string;
     try {
       title = L.titleOf(deserialize(text));
@@ -698,7 +698,7 @@ export class Vault {
           gone = gone.filter((r) => r !== was);
           await L.patchRow(was.id, { disk: f.path, diskTime: f.time, folder, ...(stemOf(was.disk!) === name ? {} : { name }) });
           moved.push(was.id);
-        } else await L.addRow({ id: uid(), name, title: got.title, updated: f.time, doc: got.text, folder, disk: f.path, diskTime: f.time });
+        } else await L.addRow({ id: noteId(), name, title: got.title, updated: f.time, doc: got.text, folder, disk: f.path, diskTime: f.time });
       }
       // (most of them gone at once: more likely the disk isn't here, or a sync went wrong)
       this.missing = gone.length > 2 && gone.length > live.length / 2 ? gone.map((r) => r.id) : [];

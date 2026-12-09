@@ -5,7 +5,8 @@
 import { MAX_INDENT, SPACINGS, TEXT_COLOURS, isFigure, isListKind, itemAt, itemLines, type Align, type Block, type Id } from '../model';
 import { findTables } from '../tables';
 import { parseInline } from '../markdown';
-import { plainText, type Editor, type DrawingAction } from '../editor.svelte';
+import type { Editor } from '../editor.svelte';
+import { plainText, type DrawingAction } from './shared';
 
 /** Kinds of block that line up their text: paragraphs and headings. */
 const TEXTUAL = new Set(['p', 'h1', 'h2', 'h3']);

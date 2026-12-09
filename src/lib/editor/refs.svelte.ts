@@ -6,7 +6,7 @@ import { OBJ } from '../markdown';
 import { toLatex } from '../math/latex';
 import { isRefItem, math, NUMBERED_BOX, uid, type Id, type MathItem, type MSym } from '../model';
 import type { Editor } from '../editor.svelte';
-import { plainText } from '../editor.svelte';
+import { plainText } from './shared';
 
 export class References {
   constructor(private ed: Editor) {}

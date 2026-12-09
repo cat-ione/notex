@@ -5,7 +5,8 @@
 import { imageSrc, pickImageFiles, isImageSrc } from '../images';
 import { OBJ } from '../markdown';
 import { block, ch, chars, isFigure, type Char, type Id } from '../model';
-import { plainText, type Editor } from '../editor.svelte';
+import type { Editor } from '../editor.svelte';
+import { plainText } from './shared';
 
 /** ![caption](address) at the end of what's typed (1: the caption, 2: the address). */
 const MD_IMAGE = /!\[([^\]\n]*)\]\(([^)\s]+)\)$/;

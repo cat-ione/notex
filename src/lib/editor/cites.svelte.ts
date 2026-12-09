@@ -3,8 +3,8 @@
 // sources listed when [@ is typed, and citing one writing it out under the note's References.
 // Part of the Editor (see editor.svelte.ts).
 
-import type { Editor, PaletteItem } from '../editor.svelte';
-import { plainText } from '../editor.svelte';
+import type { Editor } from '../editor.svelte';
+import { type PaletteItem, plainText } from './shared';
 import { block, chars, type Block, type Doc, type Item } from '../model';
 import { citationNumbers, citesOf, refDefBlock, refDefOf } from '../markdown';
 import { authorYear, describeSource, formatSource, people } from '../bib';

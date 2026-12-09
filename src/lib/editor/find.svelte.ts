@@ -5,8 +5,8 @@ import * as F from '../files';
 import { byLine, fromDOM, relTo, type Rect } from '../geom';
 import { toLatex } from '../math/latex';
 import { chars, math, type Char } from '../model';
-import type { Editor, FindMatch } from '../editor.svelte';
-import { round } from '../editor.svelte';
+import type { Editor } from '../editor.svelte';
+import { type FindMatch, round } from './shared';
 
 export class Finder {
   constructor(private ed: Editor) {}

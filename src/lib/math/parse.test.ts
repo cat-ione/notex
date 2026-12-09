@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { toLatex } from './latex';
-import { caretFor, looksLikeLatex, parseLatex } from './parse';
+import { caretFor, parseLatex } from './parse';
 
 const tex = (s: string) => toLatex(parseLatex(s).row).replace(/\s+/g, ' ').trim();
 
@@ -48,13 +48,6 @@ describe('parseLatex', () => {
     expect(caretFor(parseLatex('\\frac{}{}'))).toEqual({ path: [{ i: 0, s: 0 }], off: 0 });
     expect(caretFor(parseLatex('\\frac{1}{}'))).toEqual({ path: [{ i: 0, s: 1 }], off: 0 });
     expect(caretFor(parseLatex('ab'))).toEqual({ path: [], off: 2 });
-  });
-
-  it('detects LaTeX in pasted text', () => {
-    expect(looksLikeLatex('\\frac{a}{b}')).toBe(true);
-    expect(looksLikeLatex('x^{2}')).toBe(true);
-    expect(looksLikeLatex('$x$')).toBe(true);
-    expect(looksLikeLatex('just words')).toBe(false);
   });
 });
 
