@@ -18,15 +18,24 @@ fn write_bytes(grants: State<Grants>, path: String, contents: Vec<u8>) -> Result
 }
 
 /// Read a note file chosen by the user through a native dialog. (A LaTeX or markdown file that
-/// isn't UTF-8 is an old one: each of its bytes a letter, as Latin-1 has them.)
+/// isn't UTF-8 is an old one, made on Windows: read as windows-1252, as the web version does.)
 #[tauri::command]
 fn read_note(grants: State<Grants>, path: String) -> Result<String, String> {
     let bytes = fs::read(grants.file(&path)?).map_err(|e| format!("could not read {path}: {e}"))?;
     match String::from_utf8(bytes) {
         Ok(s) => Ok(s),
-        Err(e) if !path.to_lowercase().ends_with(".ntx") => Ok(e.into_bytes().iter().map(|&b| b as char).collect()),
+        Err(e) if !path.to_lowercase().ends_with(".ntx") => Ok(windows_1252(&e.into_bytes())),
         Err(e) => Err(format!("could not read {path}: {e}")),
     }
+}
+
+/// Bytes as windows-1252 has them: Latin-1, but for 0x80 to 0x9F, which are its quotes, dashes, € and the rest.
+fn windows_1252(bytes: &[u8]) -> String {
+    const HIGH: [char; 32] = [
+        '\u{20AC}', '\u{81}', '\u{201A}', '\u{192}', '\u{201E}', '\u{2026}', '\u{2020}', '\u{2021}', '\u{2C6}', '\u{2030}', '\u{160}', '\u{2039}', '\u{152}', '\u{8D}', '\u{17D}', '\u{8F}',
+        '\u{90}', '\u{2018}', '\u{2019}', '\u{201C}', '\u{201D}', '\u{2022}', '\u{2013}', '\u{2014}', '\u{2DC}', '\u{2122}', '\u{161}', '\u{203A}', '\u{153}', '\u{9D}', '\u{17E}', '\u{178}',
+    ];
+    bytes.iter().map(|&b| if (0x80..0xA0).contains(&b) { HIGH[(b - 0x80) as usize] } else { b as char }).collect()
 }
 
 /// Write a file atomically: write a sibling temp file, then rename over the target,
@@ -587,6 +596,12 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_old_windows_file_has_its_quotes_dashes_and_accents() {
+        // ("café – ‘x’ €" as Windows wrote it)
+        assert_eq!(windows_1252(&[0x63, 0x61, 0x66, 0xE9, 0x20, 0x96, 0x20, 0x91, 0x78, 0x92, 0x20, 0x80]), "café – ‘x’ €");
+    }
 
     /// An empty folder of the test's own.
     fn folder(name: &str) -> (PathBuf, String) {
