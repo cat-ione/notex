@@ -7,7 +7,7 @@ import * as M from '../math/edit';
 import { labelled } from '../sketch/shapes';
 import * as C from '../config';
 import { type MCursor, type Step } from '../math/latex';
-import { block, ch, math, type Arrow, type Block, type Mark, type Id, type Item, type MathItem, spliceItems } from '../model';
+import { block, ch, math, type Arrow, type Block, type Mark, type Id, type Item, type MathItem, spliceItems, itemList } from '../model';
 import type { Editor } from '../editor.svelte';
 import { type Pos, type NoteSnap, NOTE_B } from './shared';
 
@@ -275,7 +275,7 @@ export class NoteTyping {
     const s = from.pop();
     if (!s) return this.ed.flash(d < 0 ? 'nothing to undo in this note' : 'nothing to redo in this note');
     to.push(this.noteSnap());
-    n.blk.items = s.items;
+    n.blk.items = itemList(s.items);
     this.ed.o = s.o;
     this.ed.mc = s.mc;
     this.ed.anchor = s.anchor;

@@ -307,6 +307,42 @@
   const codeText = (it: Item | undefined) => it?.t === 'c' && !!it.c && !it.m;
   // A character's classes, as one string: a long note has a great many characters, and one
   // class string costs the page far less to set up and keep than a class: for each style.
+  /**
+   * A paragraph's items in runs: plain characters together, each drawn as a bare span with no
+   * choice of its own to make (a choice, an {#if}, costs every character of a long note about a
+   * kilobyte); the rest one at a time (a formula, an image in the text, a character with room
+   * made after it for a drawing). `rev`: the block's ed.roomRev, read so the runs follow room
+   * made or taken away.
+   */
+  type Run = { key: string; o: number; chars: Char[]; it?: undefined } | { key: string; o: number; it: Item; chars?: undefined };
+  function runsOf(items: Item[], rev: number | undefined): Run[] {
+    void rev;
+    const room = ed.room, out: Run[] = [];
+    let cur: Char[] | null = null;
+    // Each run keyed so that a run split by room made in it leaves the ones after it as they are
+    // (a formula after it isn't typeset again): one by itself by its id, characters by the one
+    // before them, not their first (typing at the start of a line draws nothing afresh).
+    let before = '';
+    for (let o = 0; o < items.length; o++) {
+      const it = items[o];
+      if (it.t === 'c' && !it.src && !room[it.id]) {
+        if (!cur) out.push({ key: `r${before}`, o, chars: (cur = []) });
+        cur.push(it);
+      } else {
+        cur = null;
+        out.push({ key: `i${it.id}`, o, it });
+        before = String(it.id);
+      }
+    }
+    return out;
+  }
+  /** A plain character's look: its class, its code token, what hovering it says, a citation's number. */
+  const charView = (blk: Block, it: Char, o: number) => ({
+    cls: chClass(blk.items, it, o),
+    tk: blk.kind === 'code' ? codeTokens[blk.id]?.[o] : undefined,
+    title: it.l && !it.m ? 'ctrl+click to open' : it.cn ? ed.cites.tip(blk.items, o) : it.fn ? 'ctrl+click: where it’s written out, and back' : undefined,
+    n: it.cn ? ed.cites.label(blk.items, o) : undefined,
+  });
   const chClass = (items: Item[], it: Char, o: number) => {
     let c = 'ch';
     if (it.m) c += ' mk';
@@ -771,7 +807,7 @@
           style:transform={ed.sheets.transformOf(blk.id)}
         >
           <!-- (no whitespace between these: in the pre-wrap text it would show) -->
-          {#if row}{@const cells = cellSpans(blk.items)}{#each cells as [s, e], c (c)}<span class="td" class:csel={selectedCell(b, c)} data-c={c} style:text-align={row.aligns[c] ?? undefined}>{@render cellWall(blk.items[s - 1])}{#each blk.items.slice(s, e) as it, k (it.id)}{@render item(blk, b, it, s + k)}{/each}{#if c === cells.length - 1}{@render cellWall(blk.items[e])}<span class="eol" data-eol={blk.id}>&#8203;</span>{/if}</span>{/each}{:else}{@render blockHead(blk, b)}{@const sec = blk.kind === 'h1' || blk.kind === 'h2' || blk.kind === 'h3' ? secnums.get(blk.id) : undefined}{#if sec}{#each blk.items as it, o (it.id)}{@render item(blk, b, it, o)}{#if sec.at === o}<span class="secnum">{sec.n}</span>{/if}{/each}{:else}{#each blk.items as it, o (it.id)}{@render item(blk, b, it, o)}{/each}{/if}<span class="eol" data-eol={blk.id}>&#8203;</span>{#if contentsBlock(blk)}{@render contents(b)}{/if}{#if blk.box?.k === 'proof' && ed.boxEnds(b)}<span class="qed">∎</span>{/if}{#if blk.fold && ed.sections.foldedCount(b)}<span class="foldinfo">⋯ {ed.sections.foldedCount(b)} {ed.sections.foldedCount(b) === 1 ? 'line' : 'lines'}</span>{/if}{/if}
+          {#if row}{@const cells = cellSpans(blk.items)}{#each cells as [s, e], c (c)}<span class="td" class:csel={selectedCell(b, c)} data-c={c} style:text-align={row.aligns[c] ?? undefined}>{@render cellWall(blk.items[s - 1])}{#each blk.items.slice(s, e) as it, k (it.id)}{@render item(blk, b, it, s + k)}{/each}{#if c === cells.length - 1}{@render cellWall(blk.items[e])}<span class="eol" data-eol={blk.id}>&#8203;</span>{/if}</span>{/each}{:else}{@render blockHead(blk, b)}{@const sec = blk.kind === 'h1' || blk.kind === 'h2' || blk.kind === 'h3' ? secnums.get(blk.id) : undefined}{#if sec}{#each blk.items as it, o (it.id)}{@render item(blk, b, it, o)}{#if sec.at === o}<span class="secnum">{sec.n}</span>{/if}{/each}{:else}{#each runsOf(blk.items, ed.roomRev[blk.id]) as run (run.key)}{#if run.chars}{#each run.chars as it, k (it.id)}{@const v = charView(blk, it, run.o + k)}<span class={v.cls} data-tk={v.tk} title={v.title} data-n={v.n} data-nx={it.id}>{it.ch}</span>{/each}{:else}{@render item(blk, b, run.it, run.o)}{/if}{/each}{/if}<span class="eol" data-eol={blk.id}>&#8203;</span>{#if contentsBlock(blk)}{@render contents(b)}{/if}{#if blk.box?.k === 'proof' && ed.boxEnds(b)}<span class="qed">∎</span>{/if}{#if blk.fold && ed.sections.foldedCount(b)}<span class="foldinfo">⋯ {ed.sections.foldedCount(b)} {ed.sections.foldedCount(b) === 1 ? 'line' : 'lines'}</span>{/if}{/if}
         </div>
         {#if b === 0 && detailsAt === 'after'}{@render details()}{/if}
       {/each}

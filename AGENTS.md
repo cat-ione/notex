@@ -59,7 +59,7 @@ page shows the note as it is, and fails the test if it doesn't.
 
 | | |
 |---|---|
-| `src/lib/model.ts` | the document: blocks of items (a character or a formula), arrows, marks, ink |
+| `src/lib/model.ts`, `items.svelte.ts` | the document: blocks of items (a character or a formula), arrows, marks, ink; a block's list of items, which Svelte doesn't wrap |
 | `src/lib/editor.svelte.ts` | the Editor class: every key, mode, typing in text and math, the mouse, undo |
 | `src/lib/editor/` | the Editor's parts, each a class holding the editor (`ed.mouse` for clicks, drags and the wheel, `ed.mathEd` for keys in a formula, `ed.tables`, `ed.finder`, `ed.drawings`, `ed.menus`, `ed.noteEd`, `ed.graphEd` for a graph's window, `ed.history` for a note's versions, `ed.pageLayout`, `ed.files`, `ed.paper`, `ed.commands` for the palette, `ed.clipboard` for copy, paste and dropped files, `ed.images`, `ed.formatting` for alignment, spacing and colour, `ed.sheets` for a note on pages, `ed.links` for links between notes, `ed.sections` for folding and the outline, `ed.refs` for numbering and references, `ed.reader` for screen reader support, `ed.cites` for citations and sources, `ed.typing` for keys typed in text, `ed.lists` for lists, boxes to tick and theorem boxes, `ed.ring` for the ring menu, `ed.tips` for the status bar's tips) |
 | `src/lib/editor/shared.ts` | the types and small helpers the Editor and its parts share |
@@ -111,7 +111,8 @@ page shows the note as it is, and fails the test if it doesn't.
   `ed.changed()`, or it isn't saved.
 - **A block's items change only through `spliceItems`, `appendItems`, `setItem` and
   `editItems`** (`model.ts`), never the list's own methods, and a changed character is a new
-  object with the same id (`charWith`), never changed in place. `items.test.ts` checks the first.
+  object with the same id (`charWith`), never changed in place. Svelte doesn't watch the list
+  (`items.svelte.ts`), so a change made any other way doesn't show. `items.test.ts` checks the first.
 - **Drawings anchor to ids**, never positions, so they follow the text as it's edited.
 - **What's drawn on a note is an `InkList`** (`sketch/shapes.ts`), which Svelte doesn't wrap, so
   thousands of strokes stay quick. Its shapes are never changed in place: put a new one in.

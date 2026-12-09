@@ -5,7 +5,7 @@
 import { imageSrc, pickImageFiles, isImageSrc } from '../images';
 import { fetchImage, isDesktop } from '../files';
 import { OBJ } from '../markdown';
-import { block, ch, chars, isFigure, type Char, type Id, spliceItems, setItem, charWith } from '../model';
+import { block, ch, chars, isFigure, type Char, type Id, spliceItems, setItem, charWith, itemList } from '../model';
 import type { Editor } from '../editor.svelte';
 import { plainText } from './shared';
 
@@ -161,7 +161,7 @@ export class NoteImages {
       const caption = blk.items.slice(2, 2 + m[1].length);
       blk.kind = 'img';
       blk.src = url;
-      blk.items = caption;
+      blk.items = itemList(caption);
       this.ed.doc.blocks.splice(b + 1, 0, block());
       this.ed.b = b + 1;
       this.ed.o = 0;

@@ -232,6 +232,42 @@ test('enter in a line with notes under it makes room for them at once, not some 
   expect(await page.evaluate(() => (window as any).roomChanges)).toBe(n);
 });
 
+test('room made under a line, or taken away, leaves a formula later in the line as it was (not typeset again)', async ({ page }) => {
+  await open(page, '', { welcome: true });
+  const note = { kind: 'brace', at: { words: [1, 3] }, label: 'a note under these words' };
+  await page.evaluate(
+    (note) =>
+      (window as any).__nx.load([
+        { title: 'first', parts: ['some words to put a note under, then ', { tex: 'x^2+1' }, ' and more'], marks: [note] },
+        { title: 'a heading right under it, wide enough to be in the way', parts: ['more'], marks: [] },
+      ]),
+    note,
+  );
+  await settle(page);
+  const roomUnder = () => ed(page, (e) => Object.values(e.spacers).some((s: any) => s.below > 0));
+  const kept = () => page.evaluate(() => (document.querySelector('.page .math[data-nx]') as any)?.__kept === true);
+  expect(await roomUnder()).toBe(true);
+  await page.evaluate(() => ((document.querySelector('.page .math[data-nx]') as any).__kept = true));
+  // (room is made after the last character the note is under: before the formula)
+  // the note taken away: no room under the line, and the formula's the same element
+  await ed(page, (e) => {
+    (window as any).marks = e.doc.marks;
+    e.doc.marks = [];
+    e.touch();
+  });
+  await settle(page);
+  expect(await roomUnder()).toBe(false);
+  expect(await kept()).toBe(true);
+  // and put back: room again, the formula still the same
+  await ed(page, (e) => {
+    e.doc.marks = (window as any).marks;
+    e.touch();
+  });
+  await settle(page);
+  expect(await roomUnder()).toBe(true);
+  expect(await kept()).toBe(true);
+});
+
 test('a heading’s #s and its fold mark never overlap, the window wide or narrow; with room, the #s hang in the margin', async ({ page }) => {
   await open(page, '', { welcome: true });
   await page.keyboard.press('Control+n');

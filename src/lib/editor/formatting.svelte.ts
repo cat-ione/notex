@@ -2,7 +2,7 @@
 // place across the page), and the format menu (the toolbar's, and the right-click menu's)
 // that lists it with the text's styles. Part of the Editor (see editor.svelte.ts).
 
-import { MAX_INDENT, SPACINGS, TEXT_COLOURS, chars, isFigure, isListKind, itemAt, itemLines, type Align, type Block, type Id, spliceItems, setItem, charWith } from '../model';
+import { MAX_INDENT, SPACINGS, TEXT_COLOURS, chars, isFigure, isListKind, itemAt, itemLines, type Align, type Block, type Id, spliceItems, setItem, charWith, itemList } from '../model';
 import { findTables } from '../tables';
 import { OBJ, parseInline } from '../markdown';
 import type { Editor } from '../editor.svelte';
@@ -158,7 +158,7 @@ export class Formatting {
         if (it.t === 'c' && it.k) setItem(blk, o, charWith(it, { k: undefined }));
       }
       const drop = new Set(gone);
-      blk.items = blk.items.filter((_, o) => !drop.has(o));
+      blk.items = itemList(blk.items.filter((_, o) => !drop.has(o)));
       removed.set(b, [...drop]);
       this.ed.forgetBlock(blk);
     }

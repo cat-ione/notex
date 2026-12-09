@@ -191,28 +191,14 @@ export const cmd = (name: string, slots: MRow[], cols?: number): MCmd =>
 export const ch = (c: string): Char => ({ t: 'c', id: uid(), ch: c });
 export const chars = (s: string): Char[] => [...s].map(ch);
 export const math = (root: MRow = [], display = false): MathItem => ({ t: 'm', id: uid(), root, display });
-export const block = (items: Item[] = [], kind: BlockKind = 'p'): Block => ({ id: uid(), kind, items });
+export const block = (items: Item[] = [], kind: BlockKind = 'p'): Block => ({ id: uid(), kind, items: itemList(items) });
 
 // A block's items change only through these (never the list's own splice or push), and a changed
 // character is a new object with the same id: so the page can tell what changed from which
-// objects are new, without a signal for every field of every character.
+// objects are new, without a signal for every field of every character (see items.svelte.ts).
+import { itemList } from './items.svelte';
+export { ItemList, itemList, spliceItems, appendItems, setItem, editItems } from './items.svelte';
 
-/** `del` of `blk`'s items from `at` taken out and `ins` put in their place; returns those taken out. */
-export function spliceItems(blk: Block, at: number, del: number, ins: Item[] = []): Item[] {
-  return blk.items.splice(at, del, ...ins);
-}
-/** `ins` put after the last of `blk`'s items. */
-export function appendItems(blk: Block, ins: Item[]): void {
-  blk.items.push(...ins);
-}
-/** Item `o` of `blk` in place of what was there (a changed character: a copy with the same id). */
-export function setItem(blk: Block, o: number, it: Item): void {
-  blk.items[o] = it;
-}
-/** Many changes to `blk`'s items at once: `f` changes the list it's given (one change, not one each). */
-export function editItems(blk: Block, f: (items: Item[]) => void): void {
-  f(blk.items);
-}
 /** A copy of character `c` with `patch` (a field given as undefined taken out). */
 export function charWith(c: Char, patch: Partial<Char>): Char {
   const out: Record<string, unknown> = { ...c, ...patch };

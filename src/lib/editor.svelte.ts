@@ -59,7 +59,7 @@ import { Lists } from './editor/lists.svelte';
 import { Typing } from './editor/typing.svelte';
 import { InkList, type Placed } from './sketch/shapes';
 import { rememberRecent } from './recent';
-import { block, chars, cmd, isFigure, math, plainCopy, OWN_COUNT, noteId, type Attach, type Char, type Block, type Mark, type MarkKind, type BlockKind, type Doc, type Id, type Item, type MathItem, type MRow, spliceItems, appendItems, editItems, charWith } from './model';
+import { block, chars, cmd, isFigure, math, plainCopy, OWN_COUNT, noteId, type Attach, type Char, type Block, type Mark, type MarkKind, type BlockKind, type Doc, type Id, type Item, type MathItem, type MRow, spliceItems, appendItems, editItems, charWith, ItemList, itemList } from './model';
 import { GIVEN, headingNumbers, numberLabels, type Numbering } from './numbering';
 import { EXPLORER_LEAVES, EXPLORER_STAYS, KEEP_BROWSER, MD_PAIRS, NOTE_B, PAIRS, STORAGE_KEY, ZOOM_MAX, ZOOM_MIN, cmpPos, keyName, plainText, readZoom, type Hint, type Loc, type Mode, type NoteFile, type PaletteCtx, type PaletteItem, type Pos, type Reveal, type Snap, type Spacer } from './editor/shared';
 
@@ -124,7 +124,11 @@ export class Editor {
   /** The note: this editor's own, or shared with a duplicate (see NoteDoc). What follows reads it. */
   note = $state.raw(new NoteDoc());
   get doc(): Doc { return this.note.doc; }
-  set doc(v: Doc) { this.note.doc = v.ink ? { ...v, ink: InkList.keep(v.ink) } : v; }
+  set doc(v: Doc) {
+    // (each block's items a list of the note's own, see items.svelte.ts)
+    for (const b of v.blocks) b.items = itemList(b.items);
+    this.note.doc = v.ink ? { ...v, ink: InkList.keep(v.ink) } : v;
+  }
   get file(): NoteFile { return this.note.file; }
   set file(v: NoteFile) { this.note.file = v; }
   get shownName(): string { return this.note.shownName; }
@@ -262,19 +266,25 @@ export class Editor {
    */
   room: Record<Id, Spacer> = {};
   setRoom(next: Record<Id, Spacer>) {
-    let keys = false;
-    for (const k of Object.keys(this.room)) if (!(k in next)) delete this.spacers[k], (keys = true);
+    // (the items room is made after, or taken away from: drawn afresh)
+    const keys = new Set<Id>();
+    for (const k of Object.keys(this.room)) if (!(k in next)) delete this.spacers[k], keys.add(k);
     for (const [k, v] of Object.entries(next)) {
       const cur = this.room[k];
-      if (!cur) keys = true;
+      if (!cur) keys.add(k);
       // (a copy: the page's object keeps its values apart from the one it was given)
       if (!cur || cur.above !== v.above || cur.below !== v.below) this.spacers[k] = { ...v };
     }
     this.room = next;
-    if (keys) this.roomKeys++;
+    if (!keys.size) return;
+    this.roomKeys++;
+    // (and the blocks they're in, which draw their characters afresh: only those)
+    for (const blk of this.doc.blocks) if (blk.items.some((it) => keys.has(it.id))) this.roomRev[blk.id] = (this.roomRev[blk.id] ?? 0) + 1;
   }
   /** Bumped when room is first made after an item, or taken away (the item is drawn afresh). */
   roomKeys = $state(0);
+  /** The same, by block: bumped for a block when room is made after one of its items or taken away. */
+  roomRev = $state<Record<Id, number>>({});
   spacerPasses = 0;
   spacerVersion = -1;
   /** A layout waiting for blocks to be drawn (see makeRoom). */
@@ -831,7 +841,7 @@ export class Editor {
       const snap = this.blockSnaps.get(blk);
       if (snap) live.set(snap, blk);
     }
-    this.doc.blocks = s.doc.blocks.map((sb) => live.get(sb) ?? (structuredClone(sb) as Block));
+    this.doc.blocks = s.doc.blocks.map((sb) => live.get(sb) ?? Object.assign(structuredClone(sb) as Block, { items: itemList(sb.items) }));
     this.doc.arrows = structuredClone(s.doc.arrows);
     this.doc.marks = structuredClone(s.doc.marks);
     this.doc.ink = s.doc.ink;
@@ -1488,6 +1498,8 @@ export class Editor {
     let inCode = false;
     for (let bi = 0; bi < blocks.length; bi++) {
       const blk = blocks[bi];
+      // (a block that came in with a plain list: one of the note's own, see items.svelte.ts)
+      if (!(blk.items instanceof ItemList)) blk.items = itemList(blk.items);
       const was = blk.kind;
       if (fenceable(blk.kind)) {
         const t = ticks(blk) ? plainText(blk.items) : '';

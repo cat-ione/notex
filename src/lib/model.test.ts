@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { appendItems, block, charWith, chars, cmd, math, plainCopy, setItem, spliceItems, sym, type Char } from './model';
+import { appendItems, block, charWith, chars, cmd, ItemList, itemList, math, plainCopy, setItem, spliceItems, sym, type Char } from './model';
 
 describe('plainCopy', () => {
   it('copies a block deeply, sharing nothing with it', () => {
@@ -31,6 +31,33 @@ describe('changing items', () => {
     expect(blk.items.map((c) => (c as Char).ch).join('')).toBe('aXYc!');
     expect((blk.items[0] as Char).b).toBe(true);
     expect(spliceItems(blk, 3, Infinity).length).toBe(2);
+  });
+
+  it('gives the block a new list on each change, and leaves the one before as it was', () => {
+    const blk = block(chars('abc'));
+    const before = blk.items;
+    spliceItems(blk, 1, 1);
+    expect(blk.items).not.toBe(before);
+    expect(before.map((c) => (c as Char).ch).join('')).toBe('abc');
+    expect(blk.items.map((c) => (c as Char).ch).join('')).toBe('ac');
+  });
+
+  it("keeps a block's list one of the note's own, while map, filter and slice give plain lists", () => {
+    const blk = block(chars('ab'));
+    expect(blk.items).toBeInstanceOf(ItemList);
+    appendItems(blk, chars('c'));
+    expect(blk.items).toBeInstanceOf(ItemList);
+    expect(blk.items.map((c) => c)).not.toBeInstanceOf(ItemList);
+    expect(blk.items.slice(1)).not.toBeInstanceOf(ItemList);
+    expect(itemList(blk.items)).toBe(blk.items);
+  });
+
+  it('keeps a formula the same object as the line around it changes', () => {
+    const blk = block([math([], false)]);
+    const f = blk.items[0];
+    spliceItems(blk, 1, 0, chars('x'));
+    setItem(blk, 1, chars('y')[0]);
+    expect(blk.items[0]).toBe(f);
   });
 
   it('copies a character with fields set and others taken out, keeping its id', () => {
