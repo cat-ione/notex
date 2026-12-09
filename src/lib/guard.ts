@@ -54,7 +54,10 @@ export function differs(ed: Editor): string | null {
       if (e.dataset.nx !== c.id) return `${at} is ${e.dataset.nx} on the page and ${c.id} in the note`;
       if (!c.src && e.textContent !== c.ch) return `${at} shows “${e.textContent}”`;
       // (a marker shows as one, whatever else it is)
-      const flags: [string, boolean][] = c.m ? [['mk', true]] : [['mk', false], ['b', !!c.b], ['i', !!c.i], ['s', !!c.s], ['hl', !!c.h], ['ln', !!c.l]];
+      const flags: [string, boolean][] = c.m
+        ? [['mk', true]]
+        : [['mk', false], ['b', !!c.b], ['i', !!c.i], ['s', !!c.s], ['hl', !!c.h], ['ln', !!c.l], ['fn', !!c.fn], ['u', !!c.u], ['sup', !!c.sup], ['sub', !c.sup && !!c.sub]];
+      flags.push(['cn', !!c.cn], ['c', !!c.c]);
       if (c.k) flags.push([`k-${c.k}`, true]);
       for (const [name, on] of flags) if (e.classList.contains(name) !== on) return `${at} is ${on ? 'not ' : ''}“${name}” on the page`;
     }

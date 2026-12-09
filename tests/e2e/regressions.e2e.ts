@@ -41,6 +41,9 @@ test('S1 a note someone sent cannot run script through a 3D graph, with no WebGL
   await expect(page.locator('.plot.three')).toHaveCount(1);
   await page.waitForTimeout(1500);
   expect(await page.evaluate(() => (window as any).__ran)).toBeUndefined();
+  // (nothing of it in the page at all: the security policy would stop the script anyway, so
+  // this is what says the note was put right as it was read)
+  expect(await page.evaluate(() => document.querySelectorAll('[onerror], image[href="x"]').length)).toBe(0);
 });
 
 test('S2 a note someone sent cannot restyle the app', async ({ page }) => {
