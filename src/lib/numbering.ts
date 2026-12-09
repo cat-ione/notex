@@ -4,7 +4,6 @@
 
 import { itemsText, unnumberedOf } from './markdown';
 import { BOX_NAME, NUMBERED_BOX, OWN_COUNT, itemAt, type Block, type Id, type ListMarker, type NoteSettings } from './model';
-import { roman } from './page';
 
 const textOf = (blk: Block) => itemsText(blk.items);
 const LEVEL: Record<string, number> = { h1: 0, h2: 1, h3: 2 };
@@ -67,6 +66,15 @@ export function numberLabels(blocks: Block[], within = false): Map<Id, string> {
 }
 
 // ── numbered list items: 1. 2., a) b), (i) (ii)… ──
+
+/** A number in small roman numerals: 4 → iv. */
+export function roman(n: number): string {
+  if (n <= 0 || !Number.isFinite(n)) return String(n);
+  const R: [number, string][] = [[1000, 'm'], [900, 'cm'], [500, 'd'], [400, 'cd'], [100, 'c'], [90, 'xc'], [50, 'l'], [40, 'xl'], [10, 'x'], [9, 'ix'], [5, 'v'], [4, 'iv'], [1, 'i']];
+  let out = '';
+  for (const [v, s] of R) while (n >= v) (out += s), (n -= v);
+  return out;
+}
 
 const alpha = (n: number) => {
   let s = '';

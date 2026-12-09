@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_PAGE, withDefaults } from './config';
-import { fillFields, headsOf, isPaged, noteFields, pageNumber, paginate, roman, sheetGeo, slotShift } from './page';
+import { fillFields, headsOf, isPaged, noteFields, pageNumber, paginate, sheetGeo, slotShift } from './page';
+import { roman } from './numbering';
 
 const geo = { pitch: 1000, top: 100, bottom: 900 };
 /** Units of the given heights, one after another from the page's top. */

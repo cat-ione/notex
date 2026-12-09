@@ -153,8 +153,7 @@ export class Paper {
     // the theme's background over the whole sheet, margins too
     const bg = getComputedStyle(root).getPropertyValue('--bg').trim();
     C.applyConfig({ ...c, theme, pageWidth }, `@page { size: ${paper.w}in ${paper.h}in; margin: ${this.margin}in; background: ${bg}; }`);
-    const cull = this.ed.pageLayout.cullScreens;
-    this.ed.pageLayout.cullScreens = Infinity;
+    this.ed.pageLayout.beginPaper();
     this.printing = true;
     // the room made for notes, settled afresh for paper (from none: settling from the screen's
     // room, a pixel either way counting as settled, would come out a little differently each time)
@@ -165,8 +164,7 @@ export class Paper {
       // for them, which changes heights and moves drawings further down: till that stops
       // (a later pass, as the screen leaves for after a tick, would change the sheets as
       // they're drawn)
-      this.ed.pageLayout.quickLabels = false;
-      try {
+      this.ed.pageLayout.settled(() => {
         for (let i = 0; i < 12; i++) {
           // (on paper, where each block goes on its sheet too)
           const room = JSON.stringify(this.ed.room) + this.ed.sheets.key;
@@ -177,10 +175,7 @@ export class Paper {
           flushSync();
           if (i >= 2 && JSON.stringify(this.ed.room) + this.ed.sheets.key === room) break;
         }
-      } finally {
-        this.ed.pageLayout.quickLabels = true;
-        clearTimeout(this.ed.pageLayout.settleTimer);
-      }
+      });
     };
     settle();
     // (on paper, every block is on its sheet already: see Sheets)
@@ -235,7 +230,7 @@ export class Paper {
       spacers.forEach((x) => x.remove());
       this.ed.setRoom(screenRoom);
       root.classList.remove('nx-print');
-      this.ed.pageLayout.cullScreens = cull;
+      this.ed.pageLayout.endPaper();
       this.ed.sheets.printReach = null;
       C.applyConfig(this.ed.config);
       this.printing = false;

@@ -237,11 +237,11 @@ export class PageLayout {
   private followed = -1;
   private followUntil = 0;
   /** Rows of notes that change while typing follow their shapes; see placeLabels. */
-  quickLabels = true;
+  private quickLabels = true;
   /** How long placing notes may spend solving rows, while settling them. */
   private solveMs = Infinity;
   private settlePasses = 0;
-  settleTimer: ReturnType<typeof setTimeout> | undefined;
+  private settleTimer: ReturnType<typeof setTimeout> | undefined;
 
   /** Where each drawing's blocks were (top, height; page coordinates) when it was last laid out. */
   private geoTops = new Map<Id, { epoch: number; tops: number[] }>();
@@ -249,6 +249,30 @@ export class PageLayout {
   geoEpoch = 0;
   /** Lay out drawings within this many screens of the visible part (Infinity: all of them). */
   cullScreens = 1;
+  /** cullScreens as it was before printing (see beginPaper). */
+  private screenCull = 1;
+
+  /** Laid out for paper: every drawing, not only those near the screen, till endPaper. */
+  beginPaper() {
+    this.screenCull = this.cullScreens;
+    this.cullScreens = Infinity;
+  }
+  endPaper() {
+    this.cullScreens = this.screenCull;
+  }
+  /**
+   * `f` run with notes placed properly at once, not provisionally as while typing, and no
+   * settling left to come after it.
+   */
+  settled(f: () => void) {
+    this.quickLabels = false;
+    try {
+      f();
+    } finally {
+      this.quickLabels = true;
+      clearTimeout(this.settleTimer);
+    }
+  }
   /** The part of the page (page coordinates) the last layout covered. */
   private covered = { top: -Infinity, bottom: Infinity };
 

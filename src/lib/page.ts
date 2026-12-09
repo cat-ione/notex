@@ -3,6 +3,7 @@
 // editor's part that uses them is editor/sheets.svelte.ts.
 
 import { PAPERS, type Config, type PageSetup } from './config';
+import { roman } from './numbering';
 
 /** CSS pixels in an inch. */
 export const DPI = 96;
@@ -124,15 +125,6 @@ export function slotShift(slot: number, columns: number, pitch: number, colStep:
   if (columns <= 1) return { x: 0, y: 0 };
   const sheet = Math.floor(slot / columns), col = slot % columns;
   return { x: col * colStep, y: (sheet - slot) * pitch };
-}
-
-/** A number in small roman numerals: 4 → iv. */
-export function roman(n: number): string {
-  if (n <= 0 || !Number.isFinite(n)) return String(n);
-  const R: [number, string][] = [[1000, 'm'], [900, 'cm'], [500, 'd'], [400, 'cd'], [100, 'c'], [90, 'xc'], [50, 'l'], [40, 'xl'], [10, 'x'], [9, 'ix'], [5, 'v'], [4, 'iv'], [1, 'i']];
-  let out = '';
-  for (const [v, s] of R) while (n >= v) (out += s), (n -= v);
-  return out;
 }
 
 /** The values a header or footer can show: {page} {pages} {title} {author} {course} {instructor} {date} {section} {today}. */
