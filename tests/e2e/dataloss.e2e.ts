@@ -435,6 +435,26 @@ test('16c what is typed without a pause is saved every few seconds', async ({ pa
   expect(await page.evaluate(() => Object.keys(localStorage).some((k) => k.endsWith('.doc') && localStorage.getItem(k)!.includes('"ch":"b"')))).toBe(true);
 });
 
+test('16d what is typed while notex is still looking up the note as it starts is saved when another note is opened', async ({ page }) => {
+  const disk = new Disk();
+  disk.put('C:/docs/essay.ntx', noteFile('draft one'));
+  disk.put('C:/docs/other.ntx', noteFile('the other note'));
+  await openDesktop(page, disk);
+  disk.pick = 'C:/docs/essay.ntx';
+  await ed(page, (e) => e.files.openNote());
+  await expect.poll(() => text(page)).toBe('draft one');
+  // (a slow disk: the note is looked up for a while after the next start)
+  disk.slow.set('note_time', 2000);
+  await page.reload();
+  await ready(page);
+  await page.keyboard.press('Control+End');
+  await type(page, ', more');
+  disk.pick = 'C:/docs/other.ntx';
+  await ed(page, (e) => e.files.openNote());
+  await expect.poll(() => text(page)).toBe('the other note');
+  expect(disk.text('C:/docs/essay.ntx')).toContain('draft one, more');
+});
+
 test('17 a pane with an unsaved note keeps it when a notes folder is picked from the other pane', async ({ page }) => {
   const disk = new Disk();
   await openDesktop(page, disk);

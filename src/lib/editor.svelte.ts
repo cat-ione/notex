@@ -110,6 +110,8 @@ export class NoteDoc {
    * `check`: its backup is here, which may be older than its file.
    */
   waiting: 'read' | 'check' | null = null;
+  /** Its looking up where it's saved, while it's waiting (see NoteFiles.readBack). */
+  reading: Promise<void> | null = null;
   /** Writes to its file, one at a time. */
   writing: Promise<unknown> = Promise.resolve();
   /** Id → the block it was last seen in. */

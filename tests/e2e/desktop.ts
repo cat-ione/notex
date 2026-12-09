@@ -21,6 +21,8 @@ export class Disk {
   web = new Map<string, { type: string; bytes: number[] }>();
   /** The addresses fetch_image was asked for. */
   fetched: string[] = [];
+  /** Commands answered only after this many milliseconds (a slow disk). */
+  slow = new Map<string, number>();
   /** The questions asked (yes or no, in the system's dialog), and the answer to them. */
   asked: string[] = [];
   answer = true;
@@ -182,7 +184,9 @@ export class Disk {
 
 /** The desktop app opened on an empty note (`root`: its notes folder, chosen before). */
 export async function openDesktop(page: Page, disk: Disk, root?: string) {
-  await page.exposeFunction('__invoke', (cmd: string, args: Args) => {
+  await page.exposeFunction('__invoke', async (cmd: string, args: Args) => {
+    const ms = disk.slow.get(cmd);
+    if (ms) await new Promise((r) => setTimeout(r, ms));
     try {
       return { ok: disk.invoke(cmd, args ?? {}) };
     } catch (e) {

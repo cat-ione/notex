@@ -76,6 +76,8 @@ export class NoteFiles {
   async leave(): Promise<boolean> {
     // (a drawing's note still being typed: kept, and saved with the rest)
     if (this.ed.noteEd.note) this.ed.noteEd.commitNote(), this.ed.touch();
+    // (being looked up where it's saved, as notex starts: what's typed meanwhile is saved once that's done)
+    if (this.ed.note.waiting) await this.ed.note.reading;
     return (await this.persist()) || (await this.ask(`“${this.ed.shownName}” couldn't be saved. Leave it anyway? What you changed since it was last saved is lost.`, 'Leave'));
   }
 
@@ -327,9 +329,13 @@ export class NoteFiles {
    * over it till that's done (see NoteDoc.waiting); one that can't be read is left alone where it
    * is, and an empty note is here instead.
    */
-  async readBack() {
-    const ed = this.ed, note = ed.note, file = ed.file, read = note.waiting === 'read';
+  readBack(): Promise<void> {
+    const note = this.ed.note;
     if (!note.waiting) return this.keepNew();
+    return (note.reading ??= this.lookUp().finally(() => (note.reading = null)));
+  }
+  private async lookUp() {
+    const ed = this.ed, note = ed.note, file = ed.file, read = note.waiting === 'read';
     const name = file.name;
     let doc: Doc | null = null, time = file.time, failed: unknown = null, unsaved = false;
     try {
@@ -358,17 +364,23 @@ export class NoteFiles {
     }
     // (another note opened meanwhile)
     if (ed.note !== note || ed.file !== file) return;
+    // (typed in meanwhile: that's saved next, as above)
+    if (doc && (read || !ed.dirty)) {
+      try {
+        ed.showDoc(doc);
+        ed.dirty = unsaved;
+        for (const e of ed.ws.twinsOf(ed)) (e.b = 0), (e.o = 0), (e.anchor = null), e.touch();
+      } catch (e) {
+        // (one that can't be shown is left where it's saved; its backup here, shown as it was)
+        (failed = e), (doc = null);
+        if (!read) ed.flash(`couldn't show “${name}” as it's saved now: ${e}`);
+      }
+    }
     if (read && !doc) {
       ed.file = { path: null, name: 'untitled', ...(usesLibrary() ? { id: noteId() } : {}) };
       ed.dirty = false;
       note.waiting = null;
       return ed.flash(`couldn't open “${name}”: ${failed}`);
-    }
-    // (typed in meanwhile: that's saved next, as above)
-    if (doc && (read || !ed.dirty)) {
-      ed.showDoc(doc);
-      ed.dirty = unsaved;
-      for (const e of ed.ws.twinsOf(ed)) (e.b = 0), (e.o = 0), (e.anchor = null), e.touch();
     }
     if (doc || file.time === undefined) file.time = time;
     note.waiting = null;
