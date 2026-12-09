@@ -3,6 +3,7 @@
   import { mouseMoved } from '$lib/geom';
   import { cubicOut } from 'svelte/easing';
   import type { Editor } from '$lib/editor.svelte';
+  import { keepInside } from '$lib/geom';
 
   // The right-click menu: a drawing's actions (Shift+F10 opens it from the keyboard), or
   // the page's (clipboard, drawing on the selection, undo). Each entry shows its key; its
@@ -15,7 +16,7 @@
     const m = ed.menus.menu;
     if (!m) return { x: 0, y: 0 };
     const w = el?.offsetWidth ?? 240, h = el?.offsetHeight ?? 300;
-    return { x: Math.max(4, Math.min(m.x, window.innerWidth - w - 4)), y: Math.max(4, Math.min(m.y, window.innerHeight - h - 4)) };
+    return { x: keepInside(m.x, w, window.innerWidth), y: keepInside(m.y, h, window.innerHeight) };
   });
 </script>
 

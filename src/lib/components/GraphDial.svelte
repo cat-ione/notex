@@ -3,6 +3,7 @@
   import { fade } from 'svelte/transition';
   import type { Editor } from '$lib/editor.svelte';
   import type { GraphView } from '$lib/sketch/ongraph';
+  import { keepInside } from '$lib/geom';
 
   // Zooming or panning a graph with the pen alone (chosen from the ring over a graph). Zoom: a
   // dial round where the ring was; the pen dragged round it, anywhere on the screen, zooms in
@@ -12,9 +13,9 @@
   let { ed }: { ed: Editor } = $props();
 
   const R = 64;
-  const d = untrack(() => ed.graphDial!);
-  const cx = Math.max(R + 24, Math.min(window.innerWidth - R - 24, d.x));
-  const cy = Math.max(R + 24, Math.min(window.innerHeight - R - 24, d.y));
+  const d = untrack(() => ed.ring.dial!);
+  const cx = keepInside(d.x - R, 2 * R, window.innerWidth, 24) + R;
+  const cy = keepInside(d.y - R, 2 * R, window.innerHeight, 24) + R;
 
   /** How many times as big as when the dial opened. */
   let total = $state(1);
@@ -23,7 +24,7 @@
   /** A drag going on: the angle it was last at, how far it's turned, the graph as it was at its start. */
   let drag: { id: number; a: number; turn: number; base: number; from: GraphView; x0: number; y0: number; moved: boolean; went: boolean } | null = null;
 
-  const close = () => (ed.graphDial = null);
+  const close = () => (ed.ring.dial = null);
   const angle = (e: PointerEvent) => Math.atan2(e.clientY - cy, e.clientX - cx);
 
   function start(e: PointerEvent, went: boolean) {

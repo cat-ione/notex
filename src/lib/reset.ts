@@ -9,6 +9,7 @@
 
 import { base } from '$app/paths';
 import { CHANNEL } from './channel';
+import { isDesktop } from './files';
 
 const MARK = 'notex.reset';
 /** Every IndexedDB database notex keeps (library.ts, history.ts, pdfstore.ts). */
@@ -61,7 +62,7 @@ export async function resetIfAsked() {
     for (const r of (await navigator.serviceWorker?.getRegistrations()) ?? []) if (new URL(r.scope).pathname === `${base}/`) await r.unregister();
   } catch {}
   // the desktop's config file
-  if ('__TAURI_INTERNALS__' in window) {
+  if (isDesktop()) {
     try {
       const { invoke } = await import('@tauri-apps/api/core');
       await invoke('reset_config');

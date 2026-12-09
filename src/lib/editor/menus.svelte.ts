@@ -182,7 +182,7 @@ export class Menus {
       this.ed.sketch.cancelGesture();
       // (the press still down: sliding it to an item and lifting chooses)
       const id = (e as PointerEvent).pointerId;
-      this.ed.openRadial(e.clientX, e.clientY, typeof id === 'number' && id >= 0 ? id : undefined);
+      this.ed.ring.open(e.clientX, e.clientY, typeof id === 'number' && id >= 0 ? id : undefined);
       this.ed.touch();
       return;
     }

@@ -10,7 +10,7 @@ export function pressesFocused(e: KeyboardEvent): boolean {
 /** Tab in an open dialog goes round its own buttons and fields, not out to the page behind it (the settings use Tab themselves). True: it was moved here. */
 export function keepTabIn(e: KeyboardEvent): boolean {
   if (e.ctrlKey || e.altKey || e.metaKey) return false;
-  const dialog = [...document.querySelectorAll<HTMLElement>('[role="dialog"][aria-modal="true"]')].at(-1);
+  const dialog = [...document.querySelectorAll<HTMLElement>('[role="dialog"][aria-modal="true"], [role="alertdialog"][aria-modal="true"]')].at(-1);
   if (!dialog || dialog.getAttribute('aria-label') === 'settings') return false;
   const stops = [...dialog.querySelectorAll<HTMLElement>('button, input, select, textarea, a[href], summary, [tabindex]')].filter((x) => x.tabIndex >= 0 && !(x as HTMLButtonElement).disabled && x.getClientRects().length > 0);
   const at = document.activeElement, first = stops[0], last = stops.at(-1);

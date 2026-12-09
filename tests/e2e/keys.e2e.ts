@@ -135,3 +135,15 @@ test('Tab stays in an open dialog, and Space presses the button it’s on', asyn
   await page.keyboard.press(' ');
   await expect(dialog).toHaveCount(0);
 });
+
+test('Tab stays in the dialog that asks before resetting notex too', async ({ page }) => {
+  await open(page);
+  await type(page, String.fromCharCode(92) + 'resetnotex');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('alertdialog', { name: 'reset notex' })).toBeVisible();
+  const inside = () => page.evaluate(() => !!document.activeElement?.closest('[role=alertdialog]'));
+  for (const key of ['Tab', 'Shift+Tab']) for (let k = 0; k < 12; k++) {
+    await page.keyboard.press(key);
+    expect(await inside()).toBe(true);
+  }
+});

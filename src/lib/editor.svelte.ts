@@ -17,7 +17,7 @@
 
 import { tick, untrack } from 'svelte';
 import type { ArrowGeo } from './arrows';
-import { INKS, lineIds, sideBrace, type MarkGeo } from './marks';
+import { lineIds, sideBrace, type MarkGeo } from './marks';
 import { BOLD, CITE, CODE, FOOT, HIGHLIGHT, ITALIC, LINK, MARK, OBJ, STRIKE, SUB, SUP, UNDER, closesFence, contentsBlock, fenceOf, headingOf, headingText, pageBreakBlock, parseInline, ruleBlock, unnumberedOf } from './markdown';
 import { rawInk, serialize, settingsOf, withMarkdown, type FileParts } from './format';
 import { welcomeDoc } from './welcome';
@@ -31,7 +31,7 @@ import * as M from './math/edit';
 import { MATH_OF, TEXT_OPS, mathStart } from './math/automath';
 import { label, relabel, resolve, type KeyCtx, type Said } from './keymap';
 import type { MCursor, MSelRange } from './math/latex';
-import { Sketcher, type Target, type Tool } from './sketch/sketcher.svelte';
+import { Sketcher } from './sketch/sketcher.svelte';
 import type { Workspace } from './workspace.svelte';
 import { Palette } from './editor/palette.svelte';
 import { Paper } from './editor/paper.svelte';
@@ -55,13 +55,13 @@ import { NoteImages } from './editor/images.svelte';
 import { ScreenReader } from './editor/reader.svelte';
 import { Citations } from './editor/cites.svelte';
 import { Sheets } from './editor/sheets.svelte';
-import { InkList, isBox, labelled, strokePx, WIDTHS, type Placed, type Shape } from './sketch/shapes';
-import { ringOf, RING_ITEMS, type RingContext, type RingId } from './sketch/ring';
-import type { IconName } from './icons';
+import { Tips } from './editor/tips.svelte';
+import { Ring } from './editor/ring.svelte';
+import { InkList, type Placed } from './sketch/shapes';
 import { rememberRecent } from './recent';
 import { block, ch, chars, cmd, isFigure, isListKind, isRefItem, itemAt, itemLines, MAX_INDENT, math, plainCopy, OWN_COUNT, sym, uid, noteId, type BoxKind, type Attach, type Char, type Block, type Mark, type MarkKind, type BlockKind, type Doc, type Id, type Item, type MathItem, type MRow } from './model';
 import { GIVEN, headingNumbers, numberLabels, parseMarker, type Numbering } from './numbering';
-import { BOX_WORDS, CLOSERS, EXPLORER_LEAVES, EXPLORER_STAYS, KEEP_BROWSER, MARKER, MD_PAIRS, NOTE_B, PAIRS, STORAGE_KEY, ZOOM_MAX, ZOOM_MIN, cmpPos, hintLabels, isSpace, keyName, plainText, readZoom, textWithMath, type Hint, type Loc, type Mode, type NoteFile, type PaletteCtx, type PaletteItem, type Pos, type RadialItem, type Reveal, type Snap, type Spacer } from './editor/shared';
+import { BOX_WORDS, CLOSERS, EXPLORER_LEAVES, EXPLORER_STAYS, KEEP_BROWSER, MARKER, MD_PAIRS, NOTE_B, PAIRS, STORAGE_KEY, ZOOM_MAX, ZOOM_MIN, cmpPos, hintLabels, isSpace, keyName, plainText, readZoom, textWithMath, type Hint, type Loc, type Mode, type NoteFile, type PaletteCtx, type PaletteItem, type Pos, type Reveal, type Snap, type Spacer } from './editor/shared';
 
 export * from './editor/shared';
 
@@ -176,6 +176,8 @@ export class Editor {
   reader = new ScreenReader(this);
   cites = new Citations(this);
   sheets = new Sheets(this);
+  tips = new Tips(this);
+  ring = new Ring(this);
   mode = $state<Mode>('text');
   /** Block index and item offset of the text caret (0..items.length). */
   b = $state(0);
@@ -224,106 +226,6 @@ export class Editor {
 
   /** The note's file (path is null for unsaved notes or in the browser). */
 
-  // ── the ring menu: round the pen or finger, what can be done there ──
-
-  radial = $state<{ x: number; y: number; title: string; items: RadialItem[]; pointer?: number } | null>(null);
-  /** Where the ring opened: a diagram there (for a tool chosen from it), else the note. */
-  private radialCanvas: Id | null = null;
-  /**
-   * A graph being zoomed by the dial, or panned, from the ring (for a pen, with no wheel or
-   * second finger): round (x, y) on the screen, where the ring was.
-   */
-  graphDial = $state<{ kind: 'zoom' | 'pan'; x: number; y: number; t: Target; id: Id } | null>(null);
-
-  /**
-   * The ring at (x, y) (client coordinates): on a selection, what can be done to it; on a
-   * graph, zoom and pan; else the tools (choosing one starts drawing there: in the diagram under
-   * it, or on the note); each as set (see ring.ts). `pointer`: the press that opened it (sliding it to an item and
-   * lifting chooses).
-   */
-  openRadial(x: number, y: number, pointer?: number) {
-    const sk = this.sketch;
-    this.graphDial = null;
-    if (this.palette) this.commands.closePalette();
-    this.menus.closeMenu();
-    const el = document.elementFromPoint(x, y);
-    this.radialCanvas = (el?.closest('[data-diagram]') as HTMLElement | null)?.dataset.diagram ?? null;
-    const sel = sk.active ? sk.selected : [];
-    const one = sel.length === 1 ? sel[0] : null;
-    // (on a 2D graph, or one selected, wherever the ring is (beside it, from its ⋯): zoom and pan it, by the pen alone)
-    const view = one?.k === 'plot' && sk.on ? sk.graphView2d(sk.on, one.id) : null;
-    const g = one && view && sk.on ? { t: sk.on, id: one.id, view } : sk.graphAt(x, y);
-    const ctx: RingContext = sel.length ? 'selection' : g ? 'graph' : 'tools';
-    const colours = (): RadialItem[] =>
-      INKS.map((c) => ({ label: c || 'text colour', icon: '', color: c ? `var(--ink-${c})` : 'var(--fg)', on: sk.color === c, run: () => sk.restyle({ color: c }) }));
-    const tool = (t: Tool, label: string, icon: IconName): RadialItem => ({
-      label, icon, on: sk.active && sk.tool === t,
-      run: () => {
-        if (!sk.active) sk.enter(this.radialCanvas ? { kind: 'block', id: this.radialCanvas } : { kind: 'free' }, { tool: t });
-        else (sk.tool = t), (sk.sel = []);
-      },
-    });
-    // (the style shown: what's selected has, else what new shapes get)
-    const dash = sel.length ? sel.every((s) => s.dash) : sk.dash;
-    const fill = sel.length ? sel.every((s) => isBox(s) && s.fill) : sk.fill;
-    const TOOL_IDS: RingId[] = ['pen', 'marker', 'eraser', 'select', 'line', 'arrow', 'rect', 'ellipse', 'diamond', 'text', 'plot'];
-    /** An item as set for the ring (see ring.ts), or null where it can't be used. */
-    const make = (id: RingId): RadialItem | null => {
-      const r = RING_ITEMS.find((x) => x.id === id)!;
-      // (no tools on the note when it doesn't allow drawing on it; in a diagram they still are)
-      if (TOOL_IDS.includes(id)) return !sk.active && !this.radialCanvas && !this.config.allow.drawing ? null : tool(id as Tool, r.label, r.icon);
-      const it = (run: () => void, on?: boolean): RadialItem => ({ label: r.label, icon: r.icon, run, ...(on !== undefined ? { on } : {}) });
-      switch (id) {
-        case 'label':
-          if (one && labelled(one)) return { ...it(() => sk.editLabel(one.id)), label: one.k === 'plot' ? 'edit graph' : one.k === 'text' ? 'edit text' : 'label' };
-          // (on a graph, nothing selected: that graph, drawing on what it's in)
-          return g && !sel.length
-            ? { ...it(() => { if (JSON.stringify(sk.on) !== JSON.stringify(g.t)) sk.enter(g.t); sk.select([g.id]); sk.editLabel(g.id); }), label: 'edit graph' }
-            : null;
-        case 'duplicate': return sel.length ? it(() => void sk.key('C-d')) : null;
-        case 'front': return sel.length ? it(() => sk.restack(1)) : null;
-        case 'back': return sel.length ? it(() => sk.restack(-1)) : null;
-        // (always at the bottom, out of the way of the rest, wherever it is in the order)
-        case 'delete': return sel.length ? { ...it(() => sk.removeSelected()), bottom: true } : null;
-        case 'zoom': return g ? it(() => (this.graphDial = { kind: 'zoom', x, y, t: g.t, id: g.id })) : null;
-        case 'pan': return g ? it(() => (this.graphDial = { kind: 'pan', x, y, t: g.t, id: g.id })) : null;
-        // (showing the colour now in use)
-        case 'colour': return { label: r.label, icon: r.icon, color: sk.color ? `var(--ink-${sk.color})` : 'var(--fg)', sub: colours };
-        case 'width': return { label: r.label, icon: r.icon, sub: () => WIDTHS.map((w) => ({ label: ['thin', 'normal', 'bold'][w - 1], icon: '', width: strokePx(w) * 1.6, on: sk.width === w, run: () => sk.restyle({ width: w }) })) };
-        case 'dash': return it(() => sk.restyle({ dash: !dash }), dash);
-        case 'fill': return it(() => sk.restyle({ fill: !fill }), fill);
-        // (a pen or finger has no ctrl to hold: snapping to shapes is switched off here instead)
-        case 'snap': return it(() => sk.toggleJoin(), sk.joining());
-        case 'grid': return it(() => this.setConfig('sketch.snap', !this.globalConfig.sketch.snap), this.config.sketch.snap);
-        case 'undo': return it(() => this.undo());
-        case 'redo': return it(() => this.redo());
-        case 'done': return sk.active ? it(() => sk.exit()) : null;
-      }
-      return null;
-    };
-    const items = ringOf(this.config.sketch.ring, ctx).map(make).filter((x): x is RadialItem => !!x);
-    // (what it is, in the middle: one shape's kind, or how many)
-    const name = (s: Shape) =>
-      s.k === 'ink' ? (s.hl ? 'highlight' : 'stroke') : s.k === 'line' ? (s.head === 'none' ? 'line' : 'arrow') : ({ rect: 'box', ellipse: 'ellipse', diamond: 'diamond', text: 'text', plot: 'graph' } as const)[s.k];
-    const title = one ? name(one) : sel.length ? `${sel.length} selected` : g ? 'graph' : sk.active ? 'tools' : 'draw';
-    this.radial = { x, y, title, items, ...(pointer !== undefined ? { pointer } : {}) };
-  }
-
-  closeRadial() {
-    this.radial = null;
-  }
-
-  /** An item of the ring chosen: done (a ring of its own, for colours, opens where the pointer is, `at`). */
-  pickRadial(it: RadialItem, at?: { x: number; y: number }) {
-    const r = this.radial;
-    if (it.sub && r) {
-      this.radial = { ...r, ...(at ?? {}), title: it.label, items: it.sub(), pointer: undefined };
-      return;
-    }
-    this.radial = null;
-    it.run?.();
-    this.touch();
-  }
   /** Where the palette opens when it isn't at the caret (the toolbar's draw button); page coordinates. */
   paletteAt = $state.raw<Rect | null>(null);
 
@@ -730,63 +632,20 @@ export class Editor {
     return `{"blocks":[${parts.join(',')}],"arrows":${JSON.stringify(d.arrows)},"marks":${JSON.stringify(d.marks)}${ink}${settings}${kind}}`;
   }
 
-  // ── tips ──
+  // ── tips (see editor/tips.svelte.ts) ──
 
-  /** A tip in the status bar, for a few seconds (see tip()). */
-  tipText = $state('');
-  private tipId = '';
-  private tipTimer: ReturnType<typeof setTimeout> | undefined;
-  private lastTip = -Infinity;
-  /** How often each tip's moment came up this session (some wait for the second time). */
-  private tipMoments: Record<string, number> = {};
-  /** Each tip: times shown, and whether you've since done what it suggests (then never again). */
-  private tipLog: Record<string, { shown?: number; learned?: true }> = (() => {
-    try {
-      return JSON.parse(localStorage.getItem('notex.tips') ?? '{}');
-    } catch {
-      return {};
-    }
-  })();
-
-  private saveTips() {
-    try {
-      localStorage.setItem('notex.tips', JSON.stringify(this.tipLog));
-    } catch {}
-  }
-
-  /**
-   * The moment for a tip: show it, unless it's done its job (shown twice, or you've used
-   * what it suggests), another tip was up in the last two minutes, a message is showing,
-   * or this is before its `after`-th moment. Tips can be turned off in settings.
-   */
   tip(id: string, text: string, after = 1) {
-    const n = (this.tipMoments[id] = (this.tipMoments[id] ?? 0) + 1);
-    const rec = this.tipLog[id] ?? {};
-    if (!this.config.tips || n < after || rec.learned || (rec.shown ?? 0) >= 2 || this.message || performance.now() - this.lastTip < 120_000) return;
-    this.tipLog[id] = { ...rec, shown: (rec.shown ?? 0) + 1 };
-    this.saveTips();
-    this.lastTip = performance.now();
-    this.tipId = id;
-    this.tipText = text;
-    clearTimeout(this.tipTimer);
-    this.tipTimer = setTimeout(() => (this.tipText = ''), 7000);
+    this.tips.show(id, text, after);
   }
-
-  /** A tip for right after a message (the message goes first; the tip follows it). */
   tipLater(id: string, text: string, after = 1) {
-    setTimeout(() => this.tip(id, text, after), 3600);
+    this.tips.later(id, text, after);
   }
-
-  /** You've done what a tip suggests: it won't come up again. */
   learned(id: string) {
-    if (this.tipLog[id]?.learned) return;
-    this.tipLog[id] = { ...this.tipLog[id], learned: true };
-    this.saveTips();
-    if (this.tipId === id) this.tipText = '';
+    this.tips.learned(id);
   }
 
   flash(msg: string) {
-    this.tipText = '';
+    this.tips.text = '';
     this.message = msg;
     clearTimeout(this.msgTimer);
     this.msgTimer = setTimeout(() => (this.message = ''), 3500);

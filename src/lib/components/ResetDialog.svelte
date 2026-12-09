@@ -4,10 +4,11 @@
   // everything.
   import type { Workspace } from '$lib/workspace.svelte';
   import { requestReset } from '$lib/reset';
+  import { isDesktop } from '$lib/files';
 
   let { ws }: { ws: Workspace } = $props();
 
-  const desktop = '__TAURI_INTERNALS__' in window;
+  const desktop = isDesktop();
   let typed = $state('');
   const sure = $derived(typed.trim().toLowerCase() === 'reset');
   let field = $state<HTMLInputElement>();

@@ -61,8 +61,8 @@
     <span class="msg" in:fly={{ x: -8, duration: 160 }}>{ed.message}</span>
   {:else if vault.trouble}
     <span class="msg trouble" title={vault.trouble}>{ed.keysSaid(vault.trouble, 'all')}</span>
-  {:else if ed.tipText}
-    <span class="tip" in:fade={{ duration: 300 }}><span class="tag">tip</span>{ed.tipText}</span>
+  {:else if ed.tips.text}
+    <span class="tip" in:fade={{ duration: 300 }}><span class="tag">tip</span>{ed.tips.text}</span>
   {:else}
     <!-- (cut off in a narrow window: the whole of it on hover) -->
     <span class="keys" title={keys}>{keys}</span>

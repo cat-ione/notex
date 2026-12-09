@@ -88,7 +88,7 @@
    * text field to send keys to rather than read the page), nothing else asking for typing?
    */
   const wantKeys = () =>
-    (ed.pointer !== 'mouse' || ed.config.ui.screenReader) && (ed.mode === 'text' || ed.mode === 'math' || ed.mode === 'palette') && !ed.showNotes && !ed.showSettings && !ed.radial;
+    (ed.pointer !== 'mouse' || ed.config.ui.screenReader) && (ed.mode === 'text' || ed.mode === 'math' || ed.mode === 'palette') && !ed.showNotes && !ed.showSettings && !ed.ring.menu;
   function keyboardAfterTap(e: PointerEvent) {
     if (e.pointerType !== 'touch' && e.pointerType !== 'pen') return;
     const a = document.activeElement;
@@ -133,7 +133,7 @@
       const t = taps.get(e.pointerId);
       if (t && Math.hypot(e.clientX - t.x, e.clientY - t.y) > 14) tapMoved = true;
     } else if (taps.delete(e.pointerId) && !taps.size) {
-      if (e.type === 'pointerup' && tapMost >= 2 && !tapMoved && e.timeStamp - tapFrom < 400 && !ed.radial && ed.config.sketch.fingerTaps) {
+      if (e.type === 'pointerup' && tapMost >= 2 && !tapMoved && e.timeStamp - tapFrom < 400 && !ed.ring.menu && ed.config.sketch.fingerTaps) {
         if (tapMost === 2) ed.undo();
         else ed.redo();
         ed.touch();
@@ -728,10 +728,10 @@
   <DrawingMenu {ed} />
   {#if ed.images.asking}<ImageLink {ed} />{/if}
   <FindBar {ed} />
-  {#if ed.radial}
+  {#if ed.ring.menu}
     <RadialMenu {ed} />
   {/if}
-  {#if ed.graphDial}
+  {#if ed.ring.dial}
     <GraphDial {ed} />
   {/if}
   <!-- (a touch screen's keyboard types into this, for the page: see sinkInput) -->
@@ -877,7 +877,7 @@
       <LabelLayer {ed} />
       <DrawingBar {ed} />
       <NoteInk {ed} />
-      {#if ed.sketch.active && ed.pointer !== 'mouse' && ed.sketch.sel.length && ed.sketch.selBox && !ed.sketch.editing && !ed.radial}
+      {#if ed.sketch.active && ed.pointer !== 'mouse' && ed.sketch.sel.length && ed.sketch.selBox && !ed.sketch.editing && !ed.ring.menu}
         <!-- a pen's or finger's way to what can be done to the selection: the ring, from beside it -->
         {@const b = ed.sketch.pageBox(ed.sketch.selBox)}
         <button
@@ -891,7 +891,7 @@
             // (the pen's side button: its right-click, when it's let go, is no menu)
             if (e.pointerType === 'pen' && (e.button === 2 || (e.buttons & 2) !== 0)) ed.sketch.barrelPressed();
             // (this press opened it: slid to an item, the side button held or not, and let go there, it chooses it)
-            ed.openRadial(r.left + r.width / 2, r.top + r.height / 2, e.pointerId);
+            ed.ring.open(r.left + r.width / 2, r.top + r.height / 2, e.pointerId);
             ed.touch();
           }}>⋯</button>
       {/if}

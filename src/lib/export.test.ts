@@ -20,6 +20,11 @@ function sample() {
 }
 
 describe('LaTeX export', () => {
+  it('a caret, a tilde and LaTeX’s other special characters typed in prose print as themselves', () => {
+    const doc: Doc = { blocks: [block(chars('2^10 ~ 1000, 50% & #1'))], arrows: [], marks: [] };
+    expect(docToLatex(doc)).toBe(String.raw`2\textasciicircum{}10 \textasciitilde{} 1000, 50\% \& \#1` + '\n');
+  });
+
   it('exports plain notes without a preamble note', () => {
     const { doc } = sample();
     expect(docToLatex(doc)).toBe('so $x^{2}+1$ is big\n');

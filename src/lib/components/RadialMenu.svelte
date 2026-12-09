@@ -3,6 +3,7 @@
   import { fade } from 'svelte/transition';
   import type { Editor } from '$lib/editor.svelte';
   import Icon from './Icon.svelte';
+  import { keepInside } from '$lib/geom';
 
   // A ring of choices round the pen or finger (the pen's side button tapped, a finger held
   // down): the tools, or what can be done to what's selected. Tap one, or slide to it and
@@ -14,8 +15,8 @@
 
   const ITEM = 23;
   // (the last one shown, while it goes: it's gone from the editor already)
-  let kept = untrack(() => ed.radial!);
-  const m = $derived.by(() => (ed.radial ? (kept = ed.radial) : kept));
+  let kept = untrack(() => ed.ring.menu!);
+  const m = $derived.by(() => (ed.ring.menu ? (kept = ed.ring.menu) : kept));
   const n = $derived(m.items.length);
   /** How far round the ring is turned (clockwise from the first item at the top): enough to put an item that goes at the bottom there. */
   const turn = $derived.by(() => {
@@ -27,8 +28,8 @@
   /** The middle's radius: as big as fits inside the items, one of them swollen (not so big it's a lot of empty space). */
   const MID = $derived(Math.min(65, R - ITEM * 1.32 - 8));
   // (kept on the screen: a ring at the edge moves in)
-  const cx = $derived(Math.max(R + ITEM + 8, Math.min(window.innerWidth - R - ITEM - 8, m.x)));
-  const cy = $derived(Math.max(R + ITEM + 8, Math.min(window.innerHeight - R - ITEM - 8, m.y)));
+  const cx = $derived(keepInside(m.x - R - ITEM, 2 * (R + ITEM), window.innerWidth, 8) + R + ITEM);
+  const cy = $derived(keepInside(m.y - R - ITEM, 2 * (R + ITEM), window.innerHeight, 8) + R + ITEM);
   /** Where an item sits, and how big, with the one hovered `h` grown and its neighbours
    * pushed aside along the ring (the one hovered stays put, so a tap lands where it aimed). */
   const place = (i: number, h: number | null) => {
@@ -72,10 +73,10 @@
   let last: { x: number; y: number } | null = null;
 
   function pick(i: number | null) {
-    if (i === null || i === -1) return ed.closeRadial();
+    if (i === null || i === -1) return ed.ring.close();
     const it = m.items[i];
     if (!it || it.off) return;
-    ed.pickRadial(it, last ?? undefined);
+    ed.ring.pick(it, last ?? undefined);
     // (a ring of its own, round the pointer: it's in its middle)
     if (it.sub) hover = -1;
   }
@@ -84,7 +85,7 @@
     opener = m.pointer ?? null;
     // (closed, it's still there a moment as it fades: the page has the pointer and keys back at once)
     const move = (e: PointerEvent) => {
-      if (!ed.radial) return;
+      if (!ed.ring.menu) return;
       last = { x: e.clientX, y: e.clientY };
       hover = itemAt(e.clientX, e.clientY);
       if (e.buttons && Math.hypot(e.clientX - from.x, e.clientY - from.y) > 16) slid = true;
@@ -94,7 +95,7 @@
       if (e.buttons && !(e.buttons & 2) && opener === null && !pressed && hover !== null) opener = e.pointerId;
     };
     const down = (e: PointerEvent) => {
-      if (!ed.radial) return;
+      if (!ed.ring.menu) return;
       last = { x: e.clientX, y: e.clientY };
       const i = itemAt(e.clientX, e.clientY);
       // (the press that opened it is over, though its lift went unseen: this one is a tap of its own)
@@ -108,12 +109,12 @@
         hover = i;
         return pick(i);
       }
-      if (i === null) return ed.closeRadial();
+      if (i === null) return ed.ring.close();
       pressed = true;
       hover = i;
     };
     const up = (e: PointerEvent) => {
-      if (!ed.radial) return;
+      if (!ed.ring.menu) return;
       last = { x: e.clientX, y: e.clientY };
       const i = itemAt(e.clientX, e.clientY);
       // the press that opened it, lifted in the middle (or nowhere), or where it opened: stay, to be tapped
@@ -127,7 +128,7 @@
       pick(i);
     };
     const key = (e: KeyboardEvent) => {
-      if (ed.radial && e.key === 'Escape') (e.preventDefault(), e.stopPropagation(), ed.closeRadial());
+      if (ed.ring.menu && e.key === 'Escape') (e.preventDefault(), e.stopPropagation(), ed.ring.close());
     };
     // (before the page sees them: the ring is on top of everything)
     const o = { capture: true, passive: false };
@@ -146,7 +147,7 @@
   const shown = $derived(hover !== null && hover >= 0 ? m.items[hover]?.label : m.title);
 </script>
 
-<div class="radial" class:closing={!ed.radial} style="left: {cx}px; top: {cy}px; --r: {R}px; --rr: {R + ITEM + 8}px; --mid: {MID}px" out:fade={{ duration: 150 }} role="menu" aria-label={m.title}>
+<div class="radial" class:closing={!ed.ring.menu} style="left: {cx}px; top: {cy}px; --r: {R}px; --rr: {R + ITEM + 8}px; --mid: {MID}px" out:fade={{ duration: 150 }} role="menu" aria-label={m.title}>
   <div class="ring"></div>
   <div class="track"></div>
   <div class="middle" class:hot={hover === -1}><span>{shown ?? ''}</span></div>

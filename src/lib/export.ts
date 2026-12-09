@@ -9,7 +9,7 @@ import { BOX_NAME, NUMBERED_BOX, OWN_COUNT, isFigure, isRefItem, itemAt, type Ar
 import { OBJ, itemsText, citationNumbers, contentsBlock, pageBreakBlock, parseInline, ruleBlock, type Cite, type Link, type Ref } from './markdown';
 import { cellSpans, findTables } from './tables';
 import { GIVEN, givenNumber, numberingOf, unnumbered, type Numbering } from './numbering';
-import { toLatex, toLatexWrapped, type Wraps } from './math/latex';
+import { TEXT_ESC, toLatex, toLatexWrapped, type Wraps } from './math/latex';
 import { CMDS } from './math/defs';
 import { noteRuns, noteTex } from './labels';
 import { lineIds, sideBrace } from './marks';
@@ -23,11 +23,6 @@ import { authorYear } from './bib';
 const GEOMETRY_PAPER: Record<Paper, string> = {
   A4: 'a4paper', Letter: 'letterpaper', Legal: 'legalpaper', A5: 'a5paper', A3: 'a3paper', B5: 'b5paper',
   Tabloid: 'paperwidth=11in, paperheight=17in', 'Index card': 'paperwidth=5in, paperheight=3in',
-};
-
-const ESC: Record<string, string> = {
-  '\\': '\\textbackslash{}', '{': '\\{', '}': '\\}', '#': '\\#', $: '\\$', '%': '\\%', '&': '\\&',
-  _: '\\_', '^': '\\^{}', '~': '\\~{}',
 };
 
 /**
@@ -49,7 +44,7 @@ const UNI: Record<string, string> = Object.fromEntries(
   }).map(([c, t]) => [c, `\\ensuremath{${/^[\^_]/.test(t) ? t : '\\' + t}}`]),
 );
 /** A character of prose as LaTeX. */
-const texChar = (c: string) => ESC[c] ?? UNI[c] ?? c;
+const texChar = (c: string) => TEXT_ESC[c] ?? UNI[c] ?? c;
 
 /**
  * The packages a body of LaTeX needs for the commands in it: amsmath's (\text, matrices, cases,

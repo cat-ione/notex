@@ -33,7 +33,8 @@ const CARET = '\\htmlClass{nx-caret}{}';
 const CARET_PRE_SCRIPT = '\\htmlClass{nx-caret nx-caret-script}{}';
 const EMPTY = '\\htmlClass{nx-empty}{\\square}';
 
-const TEXT_ESC: Record<string, string> = {
+/** Characters LaTeX reads as commands, written to print as themselves in text. */
+export const TEXT_ESC: Record<string, string> = {
   '\\': '\\textbackslash{}', '{': '\\{', '}': '\\}', '#': '\\#', $: '\\$', '%': '\\%', '&': '\\&',
   _: '\\_', '^': '\\textasciicircum{}', '~': '\\textasciitilde{}',
 };

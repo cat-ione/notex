@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import { fade } from 'svelte/transition';
   import type { Editor } from '$lib/editor.svelte';
+  import { keepInside } from '$lib/geom';
 
   // One tooltip for the whole app, in place of the browser's. Anything with `data-tip`
   // gets it: the text, `data-tip-key` the keys that do the same ("t / shift+t"), and
@@ -87,7 +88,7 @@
     if (!tip) return { x: 0, y: 0, below: false };
     const w = el?.offsetWidth ?? 160, h = el?.offsetHeight ?? 24;
     const below = tip.r.top - h - 8 < 4;
-    const x = Math.max(4, Math.min(tip.r.left + tip.r.width / 2 - w / 2, window.innerWidth - w - 4));
+    const x = keepInside(tip.r.left + tip.r.width / 2 - w / 2, w, window.innerWidth);
     return { x, y: below ? tip.r.bottom + 7 : tip.r.top - h - 7, below };
   });
 </script>

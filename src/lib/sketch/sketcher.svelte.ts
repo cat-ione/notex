@@ -16,6 +16,7 @@ import { renderLabel } from '../labels';
 import { outline, recognize, scratchPasses } from './recognize';
 import { defsKey, isPlot3d, parsePlot, plotGeometry, rangeLine, valueAt, VIEW, wheelZoom, withRanges, zoom3d, zoomRange } from './plot';
 import { followGraphs, type GraphView } from './ongraph';
+import { svgPoint, svgScale } from '../geom';
 import {
   attachTarget, boundsOf, boxOf, boxShape, centre, cloneShapes, detach, erased, scratched, InkList, inkShape, isBox, labelled, lineShape, lookupIn,
   endOn, lineEnds, moved, movedInk, nearOutline, scaled, shapeAt, shapesIn, shapesInLasso, simplify, WIDTHS, bounds, endsAt, keepJoined, snapEnd, snapMove,
@@ -392,10 +393,8 @@ export class Sketcher {
 
   private rawSurface(e: { clientX: number; clientY: number }, t: Target | null = this.on): Pt {
     if (t?.kind === 'block') {
-      const svg = this.canvas(t.id);
-      const m = svg?.getScreenCTM();
-      if (svg && m) {
-        const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(m.inverse());
+      const p = svgPoint(this.canvas(t.id), e);
+      if (p) {
         const blk = this.blockOf(t.id);
         return { x: Math.max(0, Math.min(blk?.w ?? 1e6, p.x)), y: Math.max(0, p.y) };
       }
@@ -491,8 +490,7 @@ export class Sketcher {
   private tol(type: string): number {
     const t = TOL[type] ?? 5;
     const svg = this.on?.kind === 'block' ? this.canvas(this.on.id) : null;
-    const scale = svg ? (svg.getScreenCTM()?.a ?? 1) : this.ed.zoom;
-    return t / (scale || 1);
+    return t / (svg ? svgScale(svg) : this.ed.zoom || 1);
   }
 
   // ── starting and stopping ──
@@ -877,7 +875,7 @@ export class Sketcher {
       if (this.g?.k !== 'pan' || this.g.id !== id || !this.holdFrom) return;
       this.g = null;
       this.holdFrom = null;
-      this.ed.openRadial(x, y, id);
+      this.ed.ring.open(x, y, id);
       this.ed.touch();
     }, 500);
   }
@@ -988,7 +986,7 @@ export class Sketcher {
       this.barrelDown = null;
       // (in the air the whole time: a short press, however the pen moved as it hovered)
       if (bd.air ? e.timeStamp - bd.t < BARREL_TAP_MS : !bd.moved && Math.hypot(e.clientX - bd.x, e.clientY - bd.y) < 6) {
-        queueMicrotask(() => (this.ed.openRadial(e.clientX, e.clientY), this.ed.touch()));
+        queueMicrotask(() => (this.ed.ring.open(e.clientX, e.clientY), this.ed.touch()));
       }
     }
     const pg = this.g;
@@ -1618,7 +1616,7 @@ export class Sketcher {
     if (g?.k !== 'resize' || this.on?.kind !== 'block') return;
     const blk = this.blockOf(this.on.id), svg = this.canvas(this.on.id);
     if (!blk) return;
-    const scale = svg?.getScreenCTM()?.d || 1;
+    const scale = svgScale(svg);
     const b = boundsOf(blk.shapes ?? []);
     blk.h = Math.round(Math.max(MIN_H, b ? b.y + b.h + 8 : 0, g.h + (e.clientY - g.y) / scale));
     this.ed.forgetBlock(blk);

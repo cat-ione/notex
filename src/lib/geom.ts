@@ -67,6 +67,21 @@ export const relTo = (r: Rect, origin: DOMRect): Rect => ({ x: r.x - origin.left
 
 export const center = (r: Rect) => ({ x: r.x + r.w / 2, y: r.y + r.h / 2 });
 
+/**
+ * Where something `size` long starts, so it's at `at` if that fits in `room` and `margin` from its
+ * ends otherwise (a menu kept inside the window). Round a middle: `keepInside(x - r, 2 * r, …) + r`.
+ */
+export const keepInside = (at: number, size: number, room: number, margin = 4) => Math.max(margin, Math.min(at, room - size - margin));
+
+/** A point on the screen in an svg's (or its part's) own units; null while it isn't laid out. */
+export function svgPoint(el: SVGGraphicsElement | null | undefined, e: { clientX: number; clientY: number }): { x: number; y: number } | null {
+  const m = el?.getScreenCTM();
+  return m ? new DOMPoint(e.clientX, e.clientY).matrixTransform(m.inverse()) : null;
+}
+
+/** How many screen pixels one of an svg's units is (1 while it isn't laid out). */
+export const svgScale = (el: SVGGraphicsElement | null | undefined) => el?.getScreenCTM()?.a || 1;
+
 export const pad = (r: Rect, p: number): Rect => ({ x: r.x - p, y: r.y - p, w: r.w + 2 * p, h: r.h + 2 * p });
 
 /** Group rects by visual line (a rect whose vertical centre falls inside one of a line's rects joins it). */

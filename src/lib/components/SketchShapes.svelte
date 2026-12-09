@@ -33,6 +33,7 @@
   import { onMount } from 'svelte';
   import { cssRgb, GL_N, OPACITY, QUICK_N, gl3d, hold, makeFine, onLook, paint3d, ratio, render3d, type Look3d } from '$lib/sketch/render3d';
   import { plotLineTex, renderLabel } from '$lib/labels';
+  import { svgPoint } from '$lib/geom';
   import {
     diamondPath, HL_PX, isBox, lineEnds, lineLabelBox, lookupIn, movedFrom,
     type Box, type Pt, type Shape,
@@ -202,9 +203,8 @@
     el.setPointerCapture?.(e.pointerId);
     el.focus();
     const at = (ev: PointerEvent, first: boolean) => {
-      const m = el.getScreenCTM();
-      if (!m) return;
-      const x = (ev.clientX - m.e) / m.a;
+      const x = svgPoint(el, ev)?.x;
+      if (x === undefined) return;
       onslide?.(id, sl.name, stepped(sl, sl.lo + ((x - x0) / (x1 - x0)) * (sl.hi - sl.lo)), first);
     };
     at(e, true);

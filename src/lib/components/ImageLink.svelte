@@ -3,15 +3,17 @@
   // caret. Enter puts the image in, Esc or a click elsewhere closes it.
   import { onMount } from 'svelte';
   import type { Editor } from '$lib/editor.svelte';
+  import { keepInside } from '$lib/geom';
 
   let { ed }: { ed: Editor } = $props();
 
   let field: HTMLInputElement | undefined = $state();
   let value = $state('');
+  let w = $state(372), h = $state(72);
   const at = $derived(ed.images.asking!);
   // (kept inside the window)
-  const x = $derived(Math.max(8, Math.min(at.x, window.innerWidth - 380)));
-  const y = $derived(Math.max(8, Math.min(at.y, window.innerHeight - 80)));
+  const x = $derived(keepInside(at.x, w, window.innerWidth, 8));
+  const y = $derived(keepInside(at.y, h, window.innerHeight, 8));
 
   function key(e: KeyboardEvent) {
     e.stopPropagation();
@@ -27,7 +29,7 @@
 </script>
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
-<div class="ilink" style="left: {x}px; top: {y}px;" onmousedown={(e) => e.stopPropagation()}>
+<div class="ilink" style="left: {x}px; top: {y}px;" bind:offsetWidth={w} bind:offsetHeight={h} onmousedown={(e) => e.stopPropagation()}>
   <input bind:this={field} bind:value type="url" placeholder="https://… an image’s address" aria-label="image address" spellcheck="false" onkeydown={key} onpaste={(e) => e.stopPropagation()} onblur={() => (ed.images.asking = null)} />
   <span class="hint">enter puts it in · esc closes</span>
 </div>
