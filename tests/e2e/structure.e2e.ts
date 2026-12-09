@@ -1,7 +1,7 @@
 // Structure for lecture notes: boxes to tick, theorem boxes and quotes, numbered formulas and
 // references to them, links, folding and the outline, find and replace, struck and
 // highlighted text.
-import { test, expect, open, fresh, type, text, kinds, ed, rectOfText, saved } from './helpers';
+import { test, expect, open, fresh, type, text, kinds, ed, rectOfText, saved, until } from './helpers';
 import type { Page } from '@playwright/test';
 
 const B = String.fromCharCode(92);
@@ -76,7 +76,7 @@ test.describe('boxes to tick', () => {
     await type(page, '[x] kept\n[ ] too');
     await saved(page);
     await page.reload();
-    await page.waitForFunction(() => (window as any).__nx);
+    await until(page, () => (window as any).__nx);
     expect((await blocks(page)).map((b) => b.check)).toEqual([true, false]);
   });
 });
@@ -250,7 +250,7 @@ test.describe('boxes: theorems, proofs, quotes', () => {
     await type(page, 'kept');
     await saved(page);
     await page.reload();
-    await page.waitForFunction(() => (window as any).__nx);
+    await until(page, () => (window as any).__nx);
     await expect(page.locator('.boxhead')).toHaveText(['Example 1.']);
   });
 });
@@ -441,7 +441,7 @@ test.describe('folding and the outline', () => {
     await expect(page.locator('.block.folded')).toHaveCount(4);
     await saved(page);
     await page.reload();
-    await page.waitForFunction(() => (window as any).__nx);
+    await until(page, () => (window as any).__nx);
     await expect(page.locator('.block.folded')).toHaveCount(4);
   });
   test('the fold mark sits in the middle of its heading’s line at every level, and a click near its edge still folds', async ({ page }) => {

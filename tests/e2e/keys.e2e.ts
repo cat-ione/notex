@@ -1,6 +1,6 @@
 // Keys you set yourself (settings › keys): any action's key, the drag that draws an arrow, and
 // the help, hints, palette and tooltips saying the keys as you set them.
-import { test, expect, open, fresh, type, ed, text, rectOfText, drag } from './helpers';
+import { test, expect, open, fresh, type, ed, text, rectOfText, drag, until } from './helpers';
 import type { Page } from '@playwright/test';
 
 const B = String.fromCharCode(92);
@@ -33,7 +33,7 @@ test('a key set for an action does it, and the action’s own key does nothing t
   expect(await text(page)).toBe('**some text**');
   // (kept after a reload)
   await page.reload();
-  await page.waitForFunction(() => (window as any).__nx);
+  await until(page, () => (window as any).__nx);
   expect(await ed(page, (e) => e.globalConfig.keys.bound)).toEqual({ bold: ['C-S-b'] });
 });
 

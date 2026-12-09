@@ -1,7 +1,7 @@
 // Tables, as in a word processor: cells with walls you can't type on, select or delete;
 // Tab goes from cell to cell, Enter adds a row; selecting across cells selects whole cells.
 // Outside the editor they're markdown (files, the clipboard, LaTeX).
-import { test, expect, open, fresh, type, ed } from './helpers';
+import { test, expect, open, fresh, type, ed, until } from './helpers';
 import type { Page } from '@playwright/test';
 
 test.beforeEach(async ({ page }) => {
@@ -367,7 +367,7 @@ test('kept and opened again, a table is the same table (with a typed |)', async 
   await type(page, ' | x');
   await expect.poll(() => ed(page, (e) => e.dirty)).toBe(false);
   await page.reload();
-  await page.waitForFunction(() => (window as any).__nx);
+  await until(page, () => (window as any).__nx);
   expect(await view(page)).toEqual(['Above', 'H a | x | b', '  1 | 2', '  3 | 4', 'Below']);
 });
 

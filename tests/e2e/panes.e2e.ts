@@ -1,7 +1,7 @@
 // Panes side by side: notes (each with an editor of its own) and PDFs; the active one takes the
 // keys, a press in another makes it active, ctrl+alt+← → go between them; a note opens in one
 // pane at most; the bar between two shares their room.
-import { test, expect, open, fresh, type, saved, rectOfText } from './helpers';
+import { test, expect, open, fresh, type, saved, rectOfText, until } from './helpers';
 import { jsPDF } from 'jspdf';
 import type { Page } from '@playwright/test';
 
@@ -218,7 +218,7 @@ test('after a reload the panes come back as they were: their notes, a PDF, their
   const before = await widths();
   await page.waitForTimeout(800);
   await page.reload();
-  await page.waitForFunction(() => (window as any).__nx);
+  await until(page, () => (window as any).__nx);
   await expect(page.locator('.pane')).toHaveCount(3);
   await expect(page.locator('.pane').nth(2).locator('.pdf img')).toHaveCount(2);
   expect(await panes(page)).toEqual([
@@ -294,7 +294,7 @@ test('a kept PDF that can’t be opened after a reload: its pane says so, and th
   await kept(true);
   await page.waitForTimeout(800);
   await page.reload();
-  await page.waitForFunction(() => (window as any).__nx);
+  await until(page, () => (window as any).__nx);
   await expect(page.locator('.pane').nth(1)).toContainText('Couldn’t open this PDF');
   expect(await kept(false)).toBe(1);
 });
@@ -351,7 +351,7 @@ test.describe('another view of the same note', () => {
     await expect(page.locator('.pane')).toHaveCount(2);
     await page.waitForTimeout(800);
     await page.reload();
-    await page.waitForFunction(() => (window as any).__nx);
+    await until(page, () => (window as any).__nx);
     await expect(page.locator('.pane')).toHaveCount(2);
     await page.keyboard.press('End');
     await type(page, ' note');

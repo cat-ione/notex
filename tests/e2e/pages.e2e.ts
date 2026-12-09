@@ -1,6 +1,6 @@
 // Notes on paper and the new note's setup: sheets with margins, headers and footers, columns,
 // title blocks, an infinite canvas, what a note allows, presets, page setup and copy as.
-import { test, expect, open, type, text, ed } from './helpers';
+import { test, expect, open, type, text, ed, until } from './helpers';
 import { readPdf, readPdfText } from './pdfread';
 import type { Page } from '@playwright/test';
 
@@ -126,7 +126,7 @@ test('ctrl+n always shows the new-note window, even where an older version was s
     localStorage.setItem('notex.config', JSON.stringify({ ...c, newNote: { ask: false, preset: 'cheatsheet' } }));
   });
   await page.reload();
-  await page.waitForFunction(() => (window as any).__nx);
+  await until(page, () => (window as any).__nx);
   await page.keyboard.press('Control+n');
   await expect(page.locator('[role=dialog][aria-label="new note"]')).toBeVisible();
   await expect(page.locator('.preset.on')).toHaveText('cheat sheet');

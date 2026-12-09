@@ -1,5 +1,5 @@
 // Works offline and installs as an app: the service worker keeps the app on the device.
-import { test, expect, open, fresh, type, text, saved } from './helpers';
+import { test, expect, open, fresh, type, text, saved, until } from './helpers';
 import type { Page } from '@playwright/test';
 
 test.use({ serviceWorkers: 'allow' });
@@ -10,14 +10,14 @@ async function installed(page: Page) {
   await page.evaluate(() => navigator.serviceWorker.ready);
   await page.reload();
   await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true);
-  await page.waitForFunction(() => (window as any).__nx);
+  await until(page, () => (window as any).__nx);
 }
 
 test('once visited, it opens with no connection', async ({ page, context }) => {
   await installed(page);
   await context.setOffline(true);
   await page.reload();
-  await page.waitForFunction(() => (window as any).__nx);
+  await until(page, () => (window as any).__nx);
   await expect(page.locator('.block.h1')).toContainText('notex');
   await expect(page.locator('.math .katex').first()).toBeVisible();
   await expect(page.locator('.nx-err')).toHaveCount(0);
@@ -32,7 +32,7 @@ test('a new version shows on a plain reload (the page is asked of the network fi
     await cache.put('/', new Response(old, { headers: { 'content-type': 'text/html' } }));
   });
   await page.reload();
-  await page.waitForFunction(() => (window as any).__nx);
+  await until(page, () => (window as any).__nx);
   expect(await page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true);
   await expect(page.locator('meta[name="nx-old"]')).toHaveCount(0);
   // (the copy kept to open offline is still the one kept with its own files)
@@ -53,7 +53,7 @@ test('offline, math renders in its own fonts', async ({ page, context }) => {
   await installed(page);
   await context.setOffline(true);
   await page.reload();
-  await page.waitForFunction(() => (window as any).__nx);
+  await until(page, () => (window as any).__nx);
   await page.evaluate(() => document.fonts.ready);
   const katexFonts = await page.evaluate(() => [...document.fonts].filter((f) => f.family.includes('KaTeX') && f.status === 'loaded').length);
   expect(katexFonts).toBeGreaterThan(0);
@@ -63,12 +63,12 @@ test('offline, notes are written and kept as usual', async ({ page, context }) =
   await installed(page);
   await context.setOffline(true);
   await page.reload();
-  await page.waitForFunction(() => (window as any).__nx);
+  await until(page, () => (window as any).__nx);
   await fresh(page);
   await type(page, 'written on the train');
   await saved(page);
   await page.reload();
-  await page.waitForFunction(() => (window as any).__nx);
+  await until(page, () => (window as any).__nx);
   expect(await text(page)).toBe('written on the train');
 });
 
@@ -76,7 +76,7 @@ test('offline, any address in the app opens it', async ({ page, context }) => {
   await installed(page);
   await context.setOffline(true);
   await page.goto('/?lab&library&from=bookmark');
-  await page.waitForFunction(() => (window as any).__nx);
+  await until(page, () => (window as any).__nx);
   await expect(page.locator('.block.h1')).toContainText('notex');
 });
 

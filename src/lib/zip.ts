@@ -80,13 +80,42 @@ export function zip(files: ZipEntry[], when = new Date()): Uint8Array {
   return out;
 }
 
-async function inflate(b: Uint8Array): Promise<Uint8Array> {
-  const s = new Blob([b as BlobPart]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
-  return new Uint8Array(await new Response(s).arrayBuffer());
+/**
+ * The most a zip is unpacked to, its files together: a damaged or hostile one (a few kilobytes that
+ * unpack to gigabytes) can't fill the memory. Counted as it unpacks, as the sizes it says can lie.
+ */
+export const UNZIP_MAX = 1 << 30;
+
+class TooBig extends Error {}
+
+/** Deflated bytes unpacked, up to `room` of them (more: TooBig). */
+async function inflate(b: Uint8Array, room: number): Promise<Uint8Array> {
+  const r = new Blob([b as BlobPart]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader();
+  const parts: Uint8Array[] = [];
+  let n = 0;
+  for (;;) {
+    const { done, value } = await r.read();
+    if (done) break;
+    n += value.length;
+    if (n > room) {
+      void r.cancel().catch(() => {});
+      throw new TooBig();
+    }
+    parts.push(value);
+  }
+  const out = new Uint8Array(n);
+  let at = 0;
+  for (const p of parts) out.set(p, at), (at += p.length);
+  return out;
 }
 
-/** The files in a zip (folders left out); one that's damaged, or compressed in a way notex can't read, is `bad`. Throws if it isn't a zip. */
-export async function unzip(b: Uint8Array): Promise<ZipEntry[]> {
+/**
+ * The files in a zip (folders left out); one that's damaged, or compressed in a way notex can't
+ * read, is `bad`. Throws if it isn't a zip, or if it unpacks to more than `max` bytes.
+ */
+export async function unzip(b: Uint8Array, max = UNZIP_MAX): Promise<ZipEntry[]> {
+  const tooBig = () => new Error(`the zip unpacks to more than ${Math.round(max / 2 ** 20)} MB, more than notex reads`);
+  let left = max;
   const v = new DataView(b.buffer, b.byteOffset, b.byteLength);
   // the end record: the last thing in the file, but for a comment of up to 64k after it
   let end = -1;
@@ -113,7 +142,17 @@ export async function unzip(b: Uint8Array): Promise<ZipEntry[]> {
     // (the local header's own name and extra may differ in length from the directory's)
     const start = at + 30 + v.getUint16(at + 26, true) + v.getUint16(at + 28, true);
     const data = b.subarray(start, start + size);
-    const got = method === 0 ? data : method === 8 ? await inflate(data).catch(() => null) : null;
+    if (method === 0 && data.length > left) throw tooBig();
+    const got =
+      method === 0
+        ? data
+        : method === 8
+          ? await inflate(data, left).catch((e) => {
+              if (e instanceof TooBig) throw tooBig();
+              return null;
+            })
+          : null;
+    if (got) left -= got.length;
     out.push(got && crc32(got) === sum ? { name, data: got } : { name, data: new Uint8Array(), bad: true });
   }
   return out;

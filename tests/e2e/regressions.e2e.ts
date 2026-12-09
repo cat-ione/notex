@@ -1,6 +1,6 @@
 // Bugs found in the review of 8 December 2026 (docs/review-2026-12-08.md): fixed
 // since, and kept from coming back. (Ways to lose a note: dataloss.e2e.ts.)
-import { test, expect, open, fresh, type, text, kinds, ed, saved, rectOfText, drag } from './helpers';
+import { test, expect, open, fresh, type, text, kinds, ed, saved, rectOfText, drag, until } from './helpers';
 import type { Page } from '@playwright/test';
 
 const B = String.fromCharCode(92);
@@ -22,7 +22,7 @@ const openFile = (page: Page, file: object) =>
   }, file);
 const reopened = async (page: Page) => {
   await page.reload();
-  await page.waitForFunction(() => (window as any).__nx);
+  await until(page, () => (window as any).__nx);
   await page.waitForTimeout(300);
 };
 

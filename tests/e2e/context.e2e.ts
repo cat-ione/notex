@@ -1,7 +1,7 @@
 // Commands that fit where the caret is come first: a table's in a table, styles on a
 // selection, a list's or a heading's kinds; in a formula, math (even in a table's cell).
 // In the palette, the right-click menu and the toolbar.
-import { test, expect, open, fresh, type, text, kinds, formulas, ed, rectOfText } from './helpers';
+import { test, expect, open, fresh, type, text, kinds, formulas, ed, rectOfText, until } from './helpers';
 import type { Page } from '@playwright/test';
 
 test.beforeEach(async ({ page }) => {
@@ -333,7 +333,7 @@ test('the palette remembers what you pick: it comes first, and first among match
   await page.keyboard.press('Escape');
   // still remembered after a reload
   await page.reload();
-  await page.waitForFunction(() => (window as any).__nx);
+  await until(page, () => (window as any).__nx);
   await type(page, '\\');
   expect((await names(page))[0]).toBe('theme');
 });

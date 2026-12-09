@@ -1,6 +1,6 @@
 // The toolbar and the status bar: the toolbar's buttons do what their keys do (without
 // taking the caret off the page), it fades while typing, and both bars can be hidden.
-import { test, expect, open, fresh, type, text, ed } from './helpers';
+import { test, expect, open, fresh, type, text, ed, until } from './helpers';
 import type { Page } from '@playwright/test';
 
 const button = (page: Page, id: string) => page.locator(`.toolbar .b-${id}`);
@@ -176,7 +176,7 @@ test('▴ hides the toolbar, \\toolbar brings it back, and it stays as set after
   // the note's name moves to the status bar
   await expect(page.locator('.status .file')).toContainText('New Note');
   await page.reload();
-  await page.waitForFunction(() => (window as any).__nx);
+  await until(page, () => (window as any).__nx);
   await expect(page.locator('.toolbar')).toHaveCount(0);
   await type(page, '\\toolbar');
   await page.keyboard.press('Enter');
@@ -192,7 +192,7 @@ test('the status bar can be hidden; messages then show in the corner', async ({ 
   await expect(page.locator('.toast')).toHaveText('saved somewhere');
   await expect(page.locator('.toast')).toHaveCount(0, { timeout: 6000 });
   await page.reload();
-  await page.waitForFunction(() => (window as any).__nx);
+  await until(page, () => (window as any).__nx);
   await expect(page.locator('.status')).toHaveCount(0);
 });
 

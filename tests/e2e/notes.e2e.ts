@@ -1,6 +1,6 @@
 // Notes kept in the browser: saved as you type, listed with ctrl+o, renamed, deleted, imported
 // and exported (the web version keeps no files of its own on disk: ctrl+s downloads the note).
-import { test, expect, open, fresh, type, text, ed, saved } from './helpers';
+import { test, expect, open, fresh, type, text, ed, saved, until } from './helpers';
 import { unzip, zip } from '../../src/lib/zip';
 import type { Page } from '@playwright/test';
 
@@ -46,7 +46,7 @@ test('a new note is kept as you type and comes back after a reload', async ({ pa
   await saved(page);
   expect((await kept(page)).map((n) => n.title)).toEqual(['Group theory, lecture 1']);
   await page.reload();
-  await page.waitForFunction(() => (window as any).__nx);
+  await until(page, () => (window as any).__nx);
   expect(await text(page)).toBe('Group theory, lecture 1');
 });
 
@@ -143,7 +143,7 @@ test('renaming a note with F2, kept after a reload', async ({ page }) => {
   await page.keyboard.press('Escape');
   expect(await ed(page, (e) => e.file.name)).toBe('Monday');
   await page.reload();
-  await page.waitForFunction(() => (window as any).__nx);
+  await until(page, () => (window as any).__nx);
   expect(await ed(page, (e) => e.file.name)).toBe('Monday');
   expect((await kept(page))[0].name).toBe('Monday');
 });
@@ -510,7 +510,7 @@ test('a note’s pictures are kept once in its history, older versions’ too, a
     };
   }), [first, pic] as const);
   await page.reload();
-  await page.waitForFunction(() => (window as any).__nx);
+  await until(page, () => (window as any).__nx);
   await page.keyboard.press('Control+Home');
   await type(page, 'two ');
   await ed(page, (e) => e.history.keep(false));

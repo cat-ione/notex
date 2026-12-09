@@ -160,5 +160,8 @@ site and releases are built from: merge into it only when asked.
   copying is nearly all the time a PDF takes. Styling the paper layout with a property not in
   that list fails a test in `pdfpages.e2e.ts`; add it there. `patches/` holds a small speed fix
   to html-to-image (see `pnpm-workspace.yaml`).
+- The web version has a security policy (`csp` in `svelte.config.js`; the desktop app's is in
+  `src-tauri/tauri.conf.json`): only its own scripts, and nothing evaluated from a string. So in a
+  browser test `page.waitForFunction` fails; use `until(page, () => …)` from the helpers.
 - Pointer tests send synthetic `PointerEvent`s; real pens and touch screens differ (a long
   press is also a `contextmenu`, the side button a right-click), so handle both.

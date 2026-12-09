@@ -1,7 +1,7 @@
 // A tablet's way: the ring menu round the pen or finger (the pen's side button tapped, a
 // finger held, a long press), the ⋯ beside a selection, fingers tapped together for undo and
 // redo.
-import { test, expect, open, fresh, type, ed, text, rectOfText, drag } from './helpers';
+import { test, expect, open, fresh, type, ed, text, rectOfText, drag, until } from './helpers';
 import type { Page } from '@playwright/test';
 
 const B = String.fromCharCode(92);
@@ -32,7 +32,7 @@ async function ringItem(page: Page, label: string) {
   const item = page.locator(`.radial .item[aria-label="${label}"]`);
   await expect(item).toBeVisible();
   // (where it comes to rest: the ring grows as it opens, and one going away shrinks)
-  await page.waitForFunction(() => [...document.querySelectorAll('.radial')].every((r) => !r.getAnimations({ subtree: true }).length));
+  await until(page, () => [...document.querySelectorAll('.radial')].every((r) => !r.getAnimations({ subtree: true }).length));
   const b = (await item.boundingBox())!;
   return [b.x + b.width / 2, b.y + b.height / 2] as [number, number];
 }
@@ -111,7 +111,7 @@ test('the side button tapped on a shape: it’s picked, and the ring says what i
 test('a finger held still (a pen once used): the ring; sliding to an item and lifting takes it', async ({ page }) => {
   await page.evaluate(() => localStorage.setItem('notex.penSeen', '1'));
   await page.reload();
-  await page.waitForFunction(() => (window as any).__nx);
+  await until(page, () => (window as any).__nx);
   await type(page, 'some text');
   // held, then slid up to where "pen" will be (at the top of the ring) and lifted
   await page.evaluate(() => {
@@ -134,7 +134,7 @@ test('a finger held still (a pen once used): the ring; sliding to an item and li
 test('a ring pushed in from the window’s edge, an item under the finger at once: lifted where it opened, it chooses nothing and stays open', async ({ page }) => {
   await page.evaluate(() => localStorage.setItem('notex.penSeen', '1'));
   await page.reload();
-  await page.waitForFunction(() => (window as any).__nx);
+  await until(page, () => (window as any).__nx);
   await type(page, 'some text');
   const w = await page.evaluate(() => window.innerWidth);
   // (the ring's right-hand item, at the edge: pushed in, it's under the finger)

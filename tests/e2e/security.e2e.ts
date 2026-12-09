@@ -37,3 +37,23 @@ test("the editor's own commands still work: ids on nodes and its classes", async
   await page.keyboard.type('$x');
   await expect(page.locator('.math .nx-caret')).toHaveCount(1);
 });
+
+test('the web version runs only its own scripts: one from another site, or written into the page, is refused', async ({ page }) => {
+  await open(page);
+  const got = await page.evaluate(
+    () =>
+      new Promise<{ ran: boolean; refused: string[] }>((done) => {
+        const refused: string[] = [];
+        document.addEventListener('securitypolicyviolation', (e) => refused.push(e.effectiveDirective));
+        const inline = document.createElement('script');
+        inline.textContent = 'window.__ran = true';
+        document.body.append(inline);
+        const away = document.createElement('script');
+        away.src = 'https://scripts.example/steal.js';
+        document.body.append(away);
+        setTimeout(() => done({ ran: !!(window as any).__ran, refused }), 500);
+      }),
+  );
+  expect(got.ran).toBe(false);
+  expect(got.refused.filter((d) => d.startsWith('script-src'))).toHaveLength(2);
+});

@@ -1,7 +1,7 @@
 // The web version, a preview of the desktop app: one note at a time, kept in the browser for the
 // next visit. Starting or opening another replaces it, asked first while it has changes that
 // weren't downloaded; there's no explorer and no list of notes.
-import { test, expect, open, type, text, ed, saved } from './helpers';
+import { test, expect, open, type, text, ed, saved, until } from './helpers';
 import type { Page } from '@playwright/test';
 
 /** The notes kept in the browser (not deleted), by their text's first line. */
@@ -82,7 +82,7 @@ test('the note comes back on the next visit', async ({ page }) => {
   await type(page, 'my one note');
   await saved(page);
   await page.reload();
-  await page.waitForFunction(() => (window as any).__nx);
+  await until(page, () => (window as any).__nx);
   await expect.poll(() => text(page)).toBe('my one note');
 });
 
@@ -98,7 +98,7 @@ test('a note too big for the backup comes back on the next visit all the same, f
   await type(page, 'a note with big images');
   await saved(page);
   await page.reload();
-  await page.waitForFunction(() => (window as any).__nx);
+  await until(page, () => (window as any).__nx);
   await expect.poll(() => text(page)).toBe('a note with big images');
 });
 
@@ -160,7 +160,7 @@ test('a note the tour of an older version kept aside comes back after a reload, 
   await ed(page, (e) => (e.files.replaceQuietly(), e.files.createNote({ text: '# Trying notex\n\n{{cursor}}' })));
   await expect.poll(() => text(page)).toBe('# Trying notex\n');
   await page.reload();
-  await page.waitForFunction(() => (window as any).__nx);
+  await until(page, () => (window as any).__nx);
   await expect.poll(() => text(page)).toBe('my lecture');
   expect(await ed(page, (e) => e.files.undownloaded)).toBe(true);
   expect(await page.evaluate(() => localStorage.getItem('notex.tourAside'))).toBeNull();

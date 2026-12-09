@@ -1,7 +1,7 @@
 // Diagrams and drawing on the note: the tools with the mouse and the keys, shapes joined by
 // arrows, labels, the selection; a pen (pressure, its eraser end, drawing on the note at any
 // time) and fingers (drawing, or scrolling once a pen has been used; a palm doing nothing).
-import { test, expect, open, fresh, type, ed, text } from './helpers';
+import { test, expect, open, fresh, type, ed, text, until } from './helpers';
 import type { Page } from '@playwright/test';
 
 test.beforeEach(async ({ page }) => {
@@ -696,7 +696,7 @@ test('a diagram is kept with the note (after a reload)', async ({ page }) => {
   await page.keyboard.press('Escape');
   await expect.poll(() => ed(page, (e) => e.dirty), { timeout: 5000 }).toBe(false);
   await page.reload();
-  await page.waitForFunction(() => (window as any).__nx);
+  await until(page, () => (window as any).__nx);
   const list = await shapes(page);
   expect(list).toHaveLength(1);
   expect(list[0].label).toBe('kept');
@@ -886,7 +886,7 @@ test('undo takes back a stroke on the note; it is kept with the note', async ({ 
   await page.keyboard.press('Escape');
   await expect.poll(() => ed(page, (e) => e.dirty), { timeout: 5000 }).toBe(false);
   await page.reload();
-  await page.waitForFunction(() => (window as any).__nx);
+  await until(page, () => (window as any).__nx);
   expect(await ink(page)).toHaveLength(1);
   await expect(page.locator('.note-ink path')).toHaveCount(1);
 });

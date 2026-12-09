@@ -1,6 +1,6 @@
 // Zoom: ctrl+= / ctrl+- / ctrl+0, ctrl+wheel (a trackpad's pinch), two fingers on a touch
 // screen. The page's text, images, diagrams and what's drawn on it grow together.
-import { test, expect, open, fresh, type, ed, rectOfText } from './helpers';
+import { test, expect, open, fresh, type, ed, rectOfText, until } from './helpers';
 import type { Page } from '@playwright/test';
 
 test.beforeEach(async ({ page }) => {
@@ -36,7 +36,7 @@ test('ctrl+= and ctrl+- zoom the page, ctrl+0 back to as it was; the zoom is kep
   await page.keyboard.press('Control+-');
   expect(await fontSize(page)).toBeCloseTo(f0 * 1.1, 0);
   await page.reload();
-  await page.waitForFunction(() => (window as any).__nx);
+  await until(page, () => (window as any).__nx);
   expect(await fontSize(page)).toBeCloseTo(f0 * 1.1, 0);
   await page.keyboard.press('Control+0');
   expect(await fontSize(page)).toBeCloseTo(f0, 1);
@@ -99,7 +99,7 @@ test('two fingers pinch the page bigger and smaller, once a pen has been used', 
   // (a pen seen: fingers are the page's, not the browser's)
   await page.evaluate(() => localStorage.setItem('notex.penSeen', '1'));
   await page.reload();
-  await page.waitForFunction(() => (window as any).__nx);
+  await until(page, () => (window as any).__nx);
   const f0 = await fontSize(page);
   await fingers(page, [[400, 300], [500, 300]], [[350, 300], [550, 300]]);
   await expect.poll(() => fontSize(page)).toBeCloseTo(f0 * 2, 0);

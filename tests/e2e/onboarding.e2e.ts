@@ -2,7 +2,7 @@
 // a small animation (stood in for in the browser with ?onboarding, and the folder picker by the
 // browser's private storage); \tour, the slides again; and resetting notex to as it was newly
 // installed.
-import { test, expect, open, type, text, ed, saved } from './helpers';
+import { test, expect, open, type, text, ed, saved, until } from './helpers';
 import type { Page } from '@playwright/test';
 
 /** A folder picker that hands out a folder in the browser's private storage. */
@@ -18,7 +18,7 @@ const B = String.fromCharCode(92);
 
 async function reloaded(page: Page) {
   await page.reload();
-  await page.waitForFunction(() => (window as any).__nx);
+  await until(page, () => (window as any).__nx);
   await page.waitForTimeout(500);
 }
 
@@ -132,7 +132,7 @@ test('a returning visitor’s own note stays where it is after the first start, 
   await type(page, 'my lecture');
   await saved(page);
   await page.goto(page.url() + '&onboarding');
-  await page.waitForFunction(() => (window as any).__nx);
+  await until(page, () => (window as any).__nx);
   await expect(dialog(page)).toBeVisible();
   for (let i = 0; i < 4; i++) await page.keyboard.press('Enter');
   await expect(dialog(page)).toContainText(`${B}welcome opens the welcome note`);
@@ -168,7 +168,7 @@ test('resetting notex clears the settings and the notes kept, and the first star
   await expect(resetDialog(page)).toBeVisible();
   await page.keyboard.type('reset');
   await page.keyboard.press('Enter');
-  await page.waitForFunction(() => (window as any).__nx && document.querySelector('[role=dialog][aria-label="welcome to notex"]'));
+  await until(page, () => (window as any).__nx && document.querySelector('[role=dialog][aria-label="welcome to notex"]'));
   expect(await ed(page, (e) => e.globalConfig.theme)).toBe('midnight');
   expect(await text(page)).toBe('');
   const kept = await page.evaluate(

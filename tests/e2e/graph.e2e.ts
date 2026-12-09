@@ -1,6 +1,6 @@
 // Graphs of functions: \graph, or the g tool in a diagram; its formulas typed as its label, a
 // formula a line, typed and clicked in as math on the page is.
-import { test, expect, open, fresh, type, ed, saved } from './helpers';
+import { test, expect, open, fresh, type, ed, saved, until } from './helpers';
 import type { Page } from '@playwright/test';
 
 const B = String.fromCharCode(92);
@@ -94,7 +94,7 @@ test('a graph is kept with the note', async ({ page }) => {
   await saved(page);
   const was = await plots(page);
   await page.reload();
-  await page.waitForFunction(() => (window as any).__nx);
+  await until(page, () => (window as any).__nx);
   expect(await plots(page)).toEqual(was);
   await expect(page.locator('svg.canvas .pcurve')).toHaveCount(1);
 });
@@ -217,7 +217,7 @@ test('how a 3D graph is turned is kept with the note', async ({ page }) => {
   await page.keyboard.press('Escape');
   await saved(page);
   await page.reload();
-  await page.waitForFunction(() => (window as any).__nx);
+  await until(page, () => (window as any).__nx);
   expect(await views(page)).toEqual(was);
   await drawn3d(page);
 });
@@ -503,7 +503,7 @@ test('two fingers on a graph zoom and pan it, not the page; a stroke drawn on it
   // (a pen seen: fingers are the page's)
   await page.evaluate(() => localStorage.setItem('notex.penSeen', '1'));
   await page.reload();
-  await page.waitForFunction(() => (window as any).__nx);
+  await until(page, () => (window as any).__nx);
   // a graph drawn with the pen (its formula typed, its window opened for it): the pen's then the tool, to draw on it
   await type(page, B + 'diagram');
   await page.keyboard.press('Enter');
@@ -567,7 +567,7 @@ async function penEvents(page: Page, evs: [string, number, number, number, numbe
 /** Where a part of the page comes to rest (the ring and the dial grow as they open). */
 async function centreOf(page: Page, sel: string) {
   await expect(page.locator(sel)).toBeVisible();
-  await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== 'running'));
+  await until(page, () => document.getAnimations().every((a) => a.playState !== 'running'));
   const b = (await page.locator(sel).boundingBox())!;
   return [b.x + b.width / 2, b.y + b.height / 2] as [number, number];
 }

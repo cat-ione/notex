@@ -2,7 +2,7 @@
 // file, in folders as in notex; what another program does there shows up in notex. (The folder
 // picker is stood in for by the browser's private file storage, which hands out real folders;
 // the notes folder is the desktop app's, and `?notesfolder` lets the browser stand in for it.)
-import { test, expect, open, fresh, type, text, ed, saved } from './helpers';
+import { test, expect, open, fresh, type, text, ed, saved, until } from './helpers';
 import type { Page } from '@playwright/test';
 
 /** A folder picker that hands out a folder in the browser's private storage (`__pickDir`, else "notes"). */
@@ -105,7 +105,7 @@ test('the first ctrl+s asks for a notes folder: every note kept so far goes ther
   await expect(page.locator('.explorer .top .root')).toHaveText('notes');
   // after a reload: the same folder, still written to
   await page.reload();
-  await page.waitForFunction(() => (window as any).__nx);
+  await until(page, () => (window as any).__nx);
   await page.keyboard.press('Control+End');
   await type(page, '!');
   await saved(page);

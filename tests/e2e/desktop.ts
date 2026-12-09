@@ -5,6 +5,7 @@
 // handed over once on the first start (what an older notex had open).
 import type { Page } from '@playwright/test';
 
+import { until } from './helpers';
 type Args = Record<string, any>;
 
 export class Disk {
@@ -200,7 +201,7 @@ export async function openDesktop(page: Page, disk: Disk, root?: string) {
 }
 
 export async function ready(page: Page) {
-  await page.waitForFunction(() => (window as any).__nx);
+  await until(page, () => (window as any).__nx);
   await page.waitForTimeout(200);
 }
 

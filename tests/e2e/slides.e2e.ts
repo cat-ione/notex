@@ -1,6 +1,6 @@
 // Lecture slides to write on: a PDF's pages put in a note, each a diagram with the page behind it
 // (to draw on with the pen, highlighter and shapes), a line for notes after it.
-import { test, expect, open, fresh, type, ed, saved } from './helpers';
+import { test, expect, open, fresh, type, ed, saved, until } from './helpers';
 import { jsPDF } from 'jspdf';
 import type { Page } from '@playwright/test';
 
@@ -53,7 +53,7 @@ test('\loadpdf puts a PDF’s pages in the note: each a slide to draw on, a line
   await type(page, 'the first slide says one');
   await saved(page);
   await page.reload();
-  await page.waitForFunction(() => (window as any).__nx);
+  await until(page, () => (window as any).__nx);
   await expect(page.locator('svg.canvas image.slide')).toHaveCount(2);
 });
 

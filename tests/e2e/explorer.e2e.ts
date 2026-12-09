@@ -1,6 +1,6 @@
 // The notes explorer (ctrl+shift+e): the folders and notes kept in the browser, as a tree down
 // the left of the window.
-import { test, expect, open, fresh, type, text, ed, saved } from './helpers';
+import { test, expect, open, fresh, type, text, ed, saved, until } from './helpers';
 import type { Page } from '@playwright/test';
 
 /** A note made and kept, with this text. */
@@ -33,7 +33,7 @@ test('ctrl+shift+e shows the folders and notes as a tree, the open note marked; 
   await expect(rows(page)).toHaveText(['calculus', 'Groups and rings']);
   await saved(page);
   await page.reload();
-  await page.waitForFunction(() => (window as any).__nx);
+  await until(page, () => (window as any).__nx);
   await expect(rows(page)).toHaveText(['calculus', 'Groups and rings']);
 });
 
