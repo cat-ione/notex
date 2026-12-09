@@ -1,6 +1,5 @@
-// Bugs found in the review of 8 December 2026 (docs/review-2026-12-08.md): each test says what
-// should happen, and fails till it's fixed. `test.fail` keeps the run green, and turns it red
-// once the bug is gone: make it a plain `test` then. (Ways to lose a note: review-dataloss.e2e.ts.)
+// Bugs found in the review of 8 December 2026 (docs/review-2026-12-08.md): fixed
+// since, and kept from coming back. (Ways to lose a note: dataloss.e2e.ts.)
 import { test, expect, open, fresh, type, text, kinds, ed, saved, rectOfText, drag } from './helpers';
 import type { Page } from '@playwright/test';
 

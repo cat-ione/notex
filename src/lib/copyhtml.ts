@@ -41,27 +41,48 @@ export function itemsHtml(items: Item[]): string {
   return out;
 }
 
+/** A line to copy: what it is, and its text (a table's row: its `cells`, `aligns` a column each; `src`: a picture, its text the caption). */
+export type HtmlLine = { kind: BlockKind; items: Item[]; more?: boolean; indent?: number; check?: boolean; src?: string; head?: boolean; cells?: Item[][]; aligns?: ('left' | 'center' | 'right' | null)[] };
+
 /**
  * Lines copied as an HTML fragment: each a paragraph, a heading or a list item (items next to
- * each other in one list, a line going on in one after a <br>), a code line in <pre>.
+ * each other in one list, deeper ones in a list inside the item above, a line going on in one
+ * after a <br>, a box to tick as ☐ or ☑), a code line in <pre>, rows next to each other in one
+ * table, a picture with its caption under it.
  */
-export function blocksHtml(lines: { kind: BlockKind; items: Item[]; more?: boolean }[]): string {
-  const out: string[] = [];
-  let list: 'ul' | 'ol' | null = null;
-  for (const { kind, items, more } of lines) {
-    if (more && list) {
-      out.push(out.pop()!.replace(/<\/li>$/, () => `<br>${itemsHtml(items)}</li>`));
+export function blocksHtml(lines: HtmlLine[]): string {
+  let out = '', table = false, aligns: HtmlLine['aligns'] = [];
+  /** The lists open here, each inside the last one's open item. */
+  const lists: { tag: 'ul' | 'ol'; depth: number }[] = [];
+  const endList = () => void (out += `</li></${lists.pop()!.tag}>`);
+  for (const l of lines) {
+    const { kind, items } = l, depth = l.indent ?? 0;
+    if (table && kind !== 'tr') (out += '</table>'), (table = false);
+    if (l.more && lists.length) {
+      while (lists.length > 1 && lists.at(-1)!.depth > depth) endList();
+      out += `<br>${itemsHtml(items)}`;
       continue;
     }
-    const want = kind === 'li' ? 'ul' : kind === 'ol' ? 'ol' : null;
-    if (list && want !== list) out.push(`</${list}>`), (list = null);
-    if (want && !list) out.push(`<${want}>`), (list = want);
-    const body = itemsHtml(items);
-    if (want) out.push(`<li>${body}</li>`);
-    else if (kind === 'h1' || kind === 'h2' || kind === 'h3') out.push(`<${kind}>${body}</${kind}>`);
-    else if (kind === 'code') out.push(`<pre>${esc(items.map((i) => (i.t === 'c' ? i.ch : `$${toLatex(i.root)}$`)).join(''))}</pre>`);
-    else if (kind !== 'fence') out.push(`<p>${body}</p>`);
+    if (kind === 'li' || kind === 'ol') {
+      const tag = kind === 'li' ? 'ul' : 'ol';
+      while (lists.length && (lists.at(-1)!.depth > depth || (lists.at(-1)!.depth === depth && lists.at(-1)!.tag !== tag))) endList();
+      if (lists.at(-1)?.depth === depth) out += '</li>';
+      else (out += `<${tag}>`), lists.push({ tag, depth });
+      out += `<li>${l.check === undefined ? '' : l.check ? '☑ ' : '☐ '}${itemsHtml(items)}`;
+      continue;
+    }
+    while (lists.length) endList();
+    if (kind === 'tr') {
+      if (table && l.head) (out += '</table>'), (table = false);
+      if (!table) (out += '<table border="1" style="border-collapse: collapse">'), (table = true), (aligns = l.aligns ?? []);
+      const cell = l.head ? 'th' : 'td';
+      out += `<tr>${(l.cells ?? [items]).map((c, k) => `<${cell}${aligns?.[k] ? ` style="text-align: ${aligns[k]}"` : ''}>${itemsHtml(c)}</${cell}>`).join('')}</tr>`;
+    } else if (kind === 'h1' || kind === 'h2' || kind === 'h3') out += `<${kind}>${itemsHtml(items)}</${kind}>`;
+    else if (kind === 'code') out += `<pre>${esc(items.map((i) => (i.t === 'c' ? i.ch : `$${toLatex(i.root)}$`)).join(''))}</pre>`;
+    else if (kind === 'img' && l.src) out += `<p><img src="${esc(l.src)}" alt=""></p>${items.length ? `<p>${itemsHtml(items)}</p>` : ''}`;
+    else if (kind !== 'fence') out += `<p>${itemsHtml(items)}</p>`;
   }
-  if (list) out.push(`</${list}>`);
-  return out.join('');
+  if (table) out += '</table>';
+  while (lists.length) endList();
+  return out;
 }

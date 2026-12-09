@@ -24,6 +24,25 @@ describe('copying as HTML', () => {
   it('puts a line going on in a list item in that item', () => {
     expect(blocksHtml([{ kind: 'li', items: chars('one') }, { kind: 'li', items: chars('more'), more: true }, { kind: 'li', items: chars('two') }])).toBe('<ul><li>one<br>more</li><li>two</li></ul>');
   });
+  it('puts deeper items in a list inside the item above, with boxes to tick', () => {
+    expect(
+      blocksHtml([
+        { kind: 'li', items: chars('a'), check: true },
+        { kind: 'li', items: chars('b'), indent: 1, check: false },
+        { kind: 'ol', items: chars('c'), indent: 1 },
+        { kind: 'li', items: chars('d') },
+      ]),
+    ).toBe('<ul><li>☑ a<ul><li>☐ b</li></ul><ol><li>c</li></ol></li><li>d</li></ul>');
+  });
+  it('puts rows in a table, each column lined up as it is, and a picture over its caption', () => {
+    expect(
+      blocksHtml([
+        { kind: 'tr', items: [], head: true, aligns: [null, 'center'], cells: [chars('x'), chars('y')] },
+        { kind: 'tr', items: [], cells: [chars('1'), chars('2')] },
+        { kind: 'img', items: chars('a graph'), src: 'data:image/png;base64,AA' },
+      ]),
+    ).toBe('<table border="1" style="border-collapse: collapse"><tr><th>x</th><th style="text-align: center">y</th></tr><tr><td>1</td><td style="text-align: center">2</td></tr></table><p><img src="data:image/png;base64,AA" alt=""></p><p>a graph</p>');
+  });
   it('puts list items next to each other in one list, and headings and paragraphs round them', () => {
     const html = blocksHtml([
       { kind: 'h2', items: chars('Limits') },

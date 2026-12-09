@@ -1,6 +1,5 @@
-// Bugs found in the review of 8 December 2026 (docs/review-2026-12-08.md): each test says what
-// should happen, and fails till it's fixed. `it.fails` keeps the run green, and turns it red once
-// the bug is gone: make it a plain `it` then, and move it to the module's own tests.
+// Bugs found in the review of 8 December 2026 (docs/review-2026-12-08.md): fixed
+// since, and kept from coming back.
 import { describe, expect, it } from 'vitest';
 import { block, chars, type Doc } from './model';
 import { deserialize, serialize } from './format';

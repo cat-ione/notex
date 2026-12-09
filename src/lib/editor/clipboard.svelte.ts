@@ -12,7 +12,7 @@ import { block, chars, isFigure, itemAt, uid, type Doc, type Item } from '../mod
 import { likeLine, linesFor, standsAlone, takeLines, type Clip } from '../clip';
 import { InkList } from '../sketch/shapes';
 import { parsePaste, type PastedBlock } from '../paste';
-import { blocksHtml, itemsHtml, mathML } from '../copyhtml';
+import { blocksHtml, itemsHtml, mathML, type HtmlLine } from '../copyhtml';
 import { cellSpans, rowMarkdown, separatorLine } from '../tables';
 import type { Editor } from '../editor.svelte';
 import { NOTE_B } from './shared';
@@ -81,9 +81,17 @@ export class Clipboard {
     }
     e.clipboardData?.setData('text/plain', text);
     // (for Word, OneNote, an email: formatted, formulas as equations; part of a line, as it is in the line)
-    if (this.ed.config.copyEquations && !cs) {
-      const lines = blocks.map((items, i) => ({ kind: this.ed.doc.blocks[r.s.b + i]?.kind ?? 'p', items, more: itemAt(this.ed.doc.blocks, r.s.b + i) !== r.s.b + i }));
-      e.clipboardData?.setData('text/html', lines.length === 1 ? itemsHtml(lines[0].items) : blocksHtml(lines));
+    if (this.ed.config.copyEquations) {
+      const lines = blocks.map((items, i): HtmlLine => {
+        const b = r.s.b + i, blk = this.ed.doc.blocks[b];
+        if (!blk) return { kind: 'p', items };
+        if (blk.kind !== 'tr') return { kind: blk.kind, items, more: itemAt(this.ed.doc.blocks, b) !== b, indent: blk.indent, check: blk.check, src: blk.src };
+        const [from, to] = cs ? [cs.cols[0], cs.cols[1] + 1] : [0, undefined];
+        // (cells from the middle of a table: lined up as its columns are)
+        const top = cs && !i ? this.ed.doc.blocks[cs.table] : blk;
+        return { kind: 'tr', items, head: blk.head, aligns: top.aligns?.slice(from, to), cells: cellSpans(blk.items).slice(from, to).map(([s, e]) => blk.items.slice(s, e)) };
+      });
+      e.clipboardData?.setData('text/html', lines.length === 1 && !cs ? itemsHtml(lines[0].items) : blocksHtml(lines));
     }
     e.preventDefault();
     cut &&= this.ed.allowed('typing');

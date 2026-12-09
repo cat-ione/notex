@@ -59,13 +59,16 @@ browser tests drive the app through real keys and pointer events and read the st
 |---|---|
 | `src/lib/model.ts` | the document: blocks of items (a character or a formula), arrows, marks, ink |
 | `src/lib/editor.svelte.ts` | the Editor class: every key, mode, typing in text and math, the mouse, undo |
-| `src/lib/editor/` | the Editor's parts, each a class holding the editor (`ed.mouse` for clicks, drags and the wheel, `ed.mathEd` for keys in a formula, `ed.tables`, `ed.finder`, `ed.drawings`, `ed.menus`, `ed.noteEd`, `ed.graphEd` for a graph's window, `ed.history` for a note's versions, `ed.pageLayout`, `ed.files`, `ed.paper`, `ed.commands` for the palette, `ed.clipboard` for copy, paste, dropped files and images, `ed.links` for links between notes, `ed.sections` for folding and the outline, `ed.refs` for numbering and references, `ed.reader` for screen reader support, `ed.cites` for citations and sources) |
+| `src/lib/editor/` | the Editor's parts, each a class holding the editor (`ed.mouse` for clicks, drags and the wheel, `ed.mathEd` for keys in a formula, `ed.tables`, `ed.finder`, `ed.drawings`, `ed.menus`, `ed.noteEd`, `ed.graphEd` for a graph's window, `ed.history` for a note's versions, `ed.pageLayout`, `ed.files`, `ed.paper`, `ed.commands` for the palette, `ed.clipboard` for copy, paste and dropped files, `ed.images`, `ed.formatting` for alignment, spacing and colour, `ed.sheets` for a note on pages, `ed.links` for links between notes, `ed.sections` for folding and the outline, `ed.refs` for numbering and references, `ed.reader` for screen reader support, `ed.cites` for citations and sources) |
+| `src/lib/editor/shared.ts` | the types and small helpers the Editor and its parts share |
 | `src/lib/workspace.svelte.ts` | the window's panes (each a note's Editor, or a PDF), the active one, and what they share: the settings, the panels |
 | `src/lib/components/App.svelte` | the window: toolbar, status bar, panels, the panes side by side; keys to the active pane |
 | `src/lib/components/NotesPanel.svelte`, `Explorer.svelte` | the notes kept in the browser, in folders: the ctrl+o list, and the tree at the left (ctrl+shift+e) |
 | `src/lib/components/NotePane.svelte` | a note's pane: blocks, caret, selection, menus, the touch keyboard's field; the pointer's gestures that start in it |
 | `src/lib/teximport.ts`, `zip.ts` | a LaTeX file read in as a note; zip files (backups of the browser's notes) |
 | `src/lib/markdown.ts` | inline markdown (bold, links…), headings, fences, horizontal lines |
+| `src/lib/clip.ts`, `paste.ts`, `copyhtml.ts` | lines cut or copied in notex kept as they are; text from elsewhere read in; what Word gets |
+| `src/lib/mend.ts` | a note put right as it's read (a damaged file, one made by hand) |
 | `src/lib/bib.ts`, `sources.svelte.ts` | BibTeX read in and written out as a source; the sources you cite from, kept in the browser |
 | `src/lib/math/` | the formula tree: typing in it (`edit.ts`), commands (`defs.ts`), LaTeX out (`latex.ts`) and in (`parse.ts`) |
 | `src/lib/sketch/` | diagrams and ink: shapes, the Sketcher (pointer gestures, tools), graphs (`plot.ts`; 3D drawn by WebGL in `gl3d.ts`/`render3d.ts`, finely in `solid.worker.ts`; tracing in `trace.ts`), shape recognition, TikZ |
@@ -75,8 +78,12 @@ browser tests drive the app through real keys and pointer events and read the st
 | `src/lib/files.ts`, `library.ts` | files on desktop and in the browser; notes kept in the browser |
 | `src/lib/vault.svelte.ts` | the notes folder on disk (picked on the first ctrl+s): each note a file in it, kept in step with the notes kept in the browser both ways; `usesLibrary()` says whether notes are kept (the browser, or a desktop with a notes folder) |
 | `src/lib/config.ts` | settings, their defaults, themes |
+| `src/lib/keymap.ts` | every action's keys, and the ones you set yourself |
+| `src/lib/presets.ts`, `starttext.ts` | the new note dialog's presets, and the text a preset starts with |
+| `src/lib/obsidian.ts` | an Obsidian vault read in |
+| `src/lib/updates.ts`, `reset.ts`, `onboarding.ts` | the desktop app's updates; resetting notex; the first start |
 | `src/lib/pdfstore.ts` | the PDFs open in panes, kept in the browser so they come back after a reload |
-| `src/lib/history.ts` | each note's versions (IndexedDB), and which to keep |
+| `src/lib/history.ts` | each note's versions (IndexedDB), and which to keep; a note's pictures are kept once, apart from its versions |
 | `src/lib/slides.ts` | a PDF's pages as slides to write on (pdf.js, loaded when used) |
 | `src/lib/welcome.ts` | the welcome note: shows every feature, so new features go in it |
 | `src-tauri/` | the desktop app (Rust): file access, saving a PDF (by the system on Windows) |
@@ -97,7 +104,11 @@ browser tests drive the app through real keys and pointer events and read the st
 - **Undo snapshots are cached per block** (`blockSnaps`). Any change to a block that isn't the
   one being typed in (a diagram's shapes, a tick, a box) must call `forget(blk)` /
   `forgetBlock(blk)`, or undo restores a stale copy.
+- **A change with no undo step of its own** (a drag going on after the step it began with) calls
+  `ed.changed()`, or it isn't saved.
 - **Drawings anchor to ids**, never positions, so they follow the text as it's edited.
+- **What's drawn on a note is an `InkList`** (`sketch/shapes.ts`), which Svelte doesn't wrap, so
+  thousands of strokes stay quick. Its shapes are never changed in place: put a new one in.
 - **Modes**: `text`, `math`, `palette`, `style` (a drawing selected), `pick` (choosing an
   arrow's ends), `sketch` (drawing). `touch()` after an action recomputes what depends on it.
 - **The palette** (`\` or Ctrl+K, `ed.commands`) lists commands for a context (`math`, `text`, `draw`,
@@ -109,7 +120,8 @@ browser tests drive the app through real keys and pointer events and read the st
 - **Parts of the Editor** (`src/lib/editor/`, and the Sketcher) are classes built with the
   editor (`constructor(private ed: Editor)`) that reach the rest through `this.ed`. The state
   the page reads mostly stays on the Editor (`ed.find`, `ed.palette`, `ed.file`); a part keeps
-  what only it uses. An area with a few hundred lines of its own goes in a part, not the class.
+  what only it uses. An area with a few hundred lines of its own goes in a part, not the class. `size.test.ts`
+  keeps `editor.svelte.ts` and `NotePane.svelte` from growing.
 
 ## Conventions
 

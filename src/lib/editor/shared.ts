@@ -1,6 +1,7 @@
 // What the Editor and its parts share: their types, and small helpers that need no editor.
 
 import { INKS } from '../marks';
+import { itemsText } from '../markdown';
 import { inlineItems } from '../paste';
 import * as C from '../config';
 import type { Rect } from '../geom';
@@ -133,8 +134,8 @@ export const SPACES = new Set(['\\,', '\\:', '\\;', '\\!', '\\ ', '\\quad', '\\q
 export const isSpace = (it: { t: string; ch?: string }) => it.t === 'c' && /\s/.test(it.ch!);
 export const cmpPos = (a: Pos, b: Pos) => a.b - b.b || a.o - b.o;
 
-/** The characters of some items, with anything else as a NUL. */
-export const plainText = (items: Item[]) => items.map((i) => (i.t === 'c' ? i.ch : '\0')).join('');
+/** The characters of some items, as markdown is read from them (a formula is OBJ), here and in the exports alike. */
+export const plainText = (items: Item[]) => itemsText(items);
 
 /** Plain text where `$...$` / `$$...$$` spans become math items. */
 export const textWithMath = inlineItems;
