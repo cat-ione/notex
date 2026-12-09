@@ -8,7 +8,7 @@ import { pickImageFiles } from '../images';
 import * as M from '../math/edit';
 import { toLatex } from '../math/latex';
 import { parseLatex } from '../math/parse';
-import { block, chars, isFigure, itemAt, uid, type Doc, type Item, spliceItems, appendItems } from '../model';
+import { block, chars, isFigure, itemAt, noteId, uid, type Doc, type Item, spliceItems, appendItems } from '../model';
 import { likeLine, linesFor, standsAlone, takeLines, type Clip } from '../clip';
 import { InkList } from '../sketch/shapes';
 import { parsePaste, type PastedBlock } from '../paste';
@@ -170,7 +170,7 @@ export class Clipboard {
       return this.ed.flash(`couldn't open ${f.name}: ${e}`);
     }
     if (!(await this.ed.files.okToReplace())) return;
-    this.ed.load(doc, { path: null, name: F.baseName(f.name), ...(usesLibrary() ? { id: uid() } : {}) });
+    this.ed.load(doc, { path: null, name: F.baseName(f.name), ...(usesLibrary() ? { id: noteId() } : {}) });
     if (usesLibrary()) await this.ed.files.keepInBrowser();
   }
 

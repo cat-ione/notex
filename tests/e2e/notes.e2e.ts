@@ -624,3 +624,15 @@ test('a note deleted more than 30 days ago is gone for good', async ({ page }) =
   );
   expect(left).toBe(0);
 });
+
+test('a note file dropped on the page opens as a note of its own, kept with an id of a note’s length', async ({ page }) => {
+  await open(page);
+  await fresh(page);
+  await page.evaluate(() => {
+    const dt = new DataTransfer();
+    dt.items.add(new File([JSON.stringify({ format: 'notex', version: 3, blocks: [{ kind: 'p', content: ['dropped in'] }], arrows: [] })], 'dropped.ntx'));
+    document.querySelector('.page')!.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }));
+  });
+  await expect.poll(() => text(page)).toBe('dropped in');
+  expect(await ed(page, (e) => e.file.id)).toMatch(/^n[0-9a-z]{14,}$/);
+});
