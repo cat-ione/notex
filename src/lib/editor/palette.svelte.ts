@@ -654,7 +654,7 @@ export class Palette {
       // (a paragraph's alignment, or an image's or a table's place across the page)
       ...(this.ed.tables.tableRow()
         ? ([['left', 'tableleft', 'put this table at the left'], ['center', 'tablecenter', 'put this table in the middle of the page'], ['right', 'tableright', 'put this table at the right']] as const).map(([a, name, desc]): PaletteEntry => ({ name, desc, run: () => this.ed.formatting.placeTable(a), keep: true, early: a === 'center' ? undefined : a, tags: 'table align place format' }))
-        : ([['left', 'flushleft', 'align the paragraph left (an image: at the left)'], ['center', 'center', 'centre the paragraph (an image: in the middle)'], ['right', 'flushright', 'align the paragraph right (an image: at the right)'], ['justify', 'justify', 'justify the paragraph, both edges straight']] as const).map(([a, name, desc]): PaletteEntry => ({ name, desc, run: () => this.ed.formatting.align(a), keep: true, early: a === 'left' || a === 'right' ? a : undefined, tags: 'align alignment paragraph format centre' }))),
+        : ([['left', 'flushleft', 'align the paragraph or image left'], ['center', 'center', 'centre the paragraph or image'], ['right', 'flushright', 'align the paragraph or image right'], ['justify', 'justify', 'justify the paragraph, both edges straight']] as const).map(([a, name, desc]): PaletteEntry => ({ name, desc, run: () => this.ed.formatting.align(a), keep: true, early: a === 'left' || a === 'right' ? a : undefined, tags: 'align alignment paragraph format centre' }))),
       { name: 'image', desc: 'insert an image (or paste / drop one)', run: () => void this.ed.clipboard.chooseImages() },
       { name: 'imagelink', desc: 'insert an image from its address on the web (or type ![caption](address))', run: () => this.ed.images.askLink(), tags: 'image picture url web link' },
       { name: 'inlineimage', desc: 'put an image in the line of text, the height of the text', run: () => void this.ed.images.chooseInline(), tags: 'image picture icon inline' },
@@ -723,7 +723,7 @@ export class Palette {
       { name: 'copymarkdown', desc: 'copy the note as markdown', run: () => this.ed.copyText(docToMarkdown($state.snapshot(this.ed.doc) as Doc, this.ed.numbering).text, 'markdown') },
       { name: 'savepdf', desc: 'save as a PDF file  ctrl+p', run: () => this.ed.paper.askPdf(), tags: 'export print' },
       { name: 'new', desc: `new note  ${keyLabel(F.newNoteKeys()[0])}`, run: () => this.ed.files.newNote() },
-      { name: 'pagesetup', desc: 'page setup: paper, margins, header and footer, columns, and what this note allows', run: () => (this.ed.setup = { mode: 'edit' }), tags: 'page paper size margins header footer columns a4 letter landscape canvas title layout allow typing drawing' },
+      { name: 'pagesetup', desc: 'page setup: paper, margins, header and footer, columns, and which tools are on', run: () => (this.ed.setup = { mode: 'edit' }), tags: 'page paper size margins header footer columns a4 letter landscape canvas title layout allow typing drawing' },
       { name: 'copyas', desc: 'copy as…: a copy of this note set up another way (other paper, another kind of note)', run: () => (this.ed.setup = { mode: 'copy' }), tags: 'duplicate convert format preset' },
       { name: 'savepreset', desc: 'save this note’s setup and text as a preset for new notes', run: () => this.ed.files.saveAsPreset(), tags: 'preset template' },
       { name: 'latex', desc: 'save a copy as LaTeX (.tex)', run: () => void this.ed.files.saveLatexCopy(), tags: 'export tex' },
@@ -748,7 +748,7 @@ export class Palette {
         : [{ name: 'save', desc: 'download the note as a .ntx file  ctrl+s', run: () => this.ed.files.saveNote(), tags: 'download export file share' }]),
       { name: 'welcome', desc: 'open the welcome note', run: () => this.ed.openWelcome() },
       { name: 'tour', desc: 'the basics again: the palette, drawing, the pen and the hints', run: () => this.ed.ws.showTour(), tags: 'tutorial help learn start basics' },
-      { name: 'resetnotex', desc: 'reset notex to as it was newly installed (asked first; note files on disk stay)', run: () => askReset(this.ed.ws), tags: 'reset clear cache data fresh install start over' },
+      { name: 'resetnotex', desc: 'reset notex to a fresh install (asked first; note files on disk stay)', run: () => askReset(this.ed.ws), tags: 'reset clear cache data fresh install start over' },
       ...(canUpdate() ? [{ name: 'checkupdates', desc: `look for a newer ${CHANNEL} build of notex now`, run: () => void checkForUpdate(this.ed.ws, false), tags: 'update upgrade version new' }] : []),
       { name: 'loadpdf', desc: 'insert PDF pages to write on, like lecture slides', run: () => void this.ed.files.insertSlides(), tags: 'open import pages slides lecture', needs: 'pdfpages' },
       { name: 'history', desc: 'note history: past versions of this note', run: () => void this.ed.history.show() },

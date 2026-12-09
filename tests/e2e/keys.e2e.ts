@@ -100,3 +100,38 @@ test('ctrl+alt+drag draws an arrow when set (where alt+drag moves the window), a
   await page.mouse.click(a.cx, a.cy);
   await expect(page.locator('.status .keys')).toContainText('ctrl+alt+drag draws an arrow');
 });
+
+test('alt+enter opens the link at the caret: to a heading, a footnote and back, and says so when there’s none', async ({ page }) => {
+  await open(page);
+  await fresh(page);
+  await type(page, '# Limits\nsee [[#Limits]]');
+  await page.keyboard.press('Alt+Enter');
+  expect(await ed(page, (e) => e.b)).toBe(0);
+  await fresh(page);
+  await type(page, 'so[^1]\n[^1]: because');
+  await page.keyboard.press('Control+Home');
+  for (let k = 0; k < 4; k++) await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Alt+Enter');
+  expect(await ed(page, (e) => e.b)).toBe(1);
+  await page.keyboard.press('End');
+  await page.keyboard.press('Alt+Enter');
+  await expect(page.locator('.status')).toContainText('no link here');
+});
+
+test('Tab stays in an open dialog, and Space presses the button it’s on', async ({ page }) => {
+  await open(page);
+  await fresh(page);
+  await page.keyboard.press('Control+n');
+  const dialog = page.locator('[role=dialog]');
+  await expect(dialog).toBeVisible();
+  const inside = () => page.evaluate(() => !!document.activeElement?.closest('[role=dialog]'));
+  for (const key of ['Tab', 'Shift+Tab']) for (let k = 0; k < 60; k++) {
+    await page.keyboard.press(key);
+    expect(await inside()).toBe(true);
+  }
+  await dialog.getByRole('button', { name: 'cancel' }).focus();
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Tab');
+  await page.keyboard.press(' ');
+  await expect(dialog).toHaveCount(0);
+});

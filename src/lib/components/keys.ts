@@ -6,3 +6,19 @@ export function pressesFocused(e: KeyboardEvent): boolean {
   const t = e.target;
   return t instanceof Element && t.matches('button, a[href], select, summary') && t.matches(':focus-visible');
 }
+
+/** Tab in an open dialog goes round its own buttons and fields, not out to the page behind it (the settings use Tab themselves). True: it was moved here. */
+export function keepTabIn(e: KeyboardEvent): boolean {
+  if (e.ctrlKey || e.altKey || e.metaKey) return false;
+  const dialog = [...document.querySelectorAll<HTMLElement>('[role="dialog"][aria-modal="true"]')].at(-1);
+  if (!dialog || dialog.getAttribute('aria-label') === 'settings') return false;
+  const stops = [...dialog.querySelectorAll<HTMLElement>('button, input, select, textarea, a[href], summary, [tabindex]')].filter((x) => x.tabIndex >= 0 && !(x as HTMLButtonElement).disabled && x.getClientRects().length > 0);
+  const at = document.activeElement, first = stops[0], last = stops.at(-1);
+  if (!first || !last) return false;
+  // (the browser moves it between them)
+  if (dialog.contains(at) && at !== dialog && at !== (e.shiftKey ? first : last)) return false;
+  e.preventDefault();
+  e.stopPropagation();
+  (e.shiftKey ? last : first).focus();
+  return true;
+}

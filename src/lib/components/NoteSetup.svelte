@@ -11,6 +11,7 @@
   import { allPresets, copySettings, describeSetup, GROUP_NAMES, presetOf, withDetails } from '$lib/presets';
   import { FIELD_NAMES, isPaged, sheetGeo } from '$lib/page';
   import { longDate } from '$lib/starttext';
+  import { pressesFocused } from './keys';
 
   let { ed }: { ed: Editor } = $props();
 
@@ -177,7 +178,7 @@
       const j = i < 0 ? (e.key === 'ArrowDown' ? 0 : shown.length - 1) : (i + (e.key === 'ArrowDown' ? 1 : shown.length - 1)) % shown.length;
       choose(shown[j].name);
       tick().then(() => listEl?.querySelector('.preset.on')?.scrollIntoView({ block: 'nearest' }));
-    } else if (!field && e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    } else if (!field && !pressesFocused(e) && e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
       // (a letter finds a preset)
       searchEl?.focus();
       return;

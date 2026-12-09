@@ -8,6 +8,7 @@
   import { NOTE_DRAG, startTries, Workspace } from '$lib/workspace.svelte';
   import { keyName } from '$lib/editor.svelte';
   import { resolve } from '$lib/keymap';
+  import { keepTabIn } from './keys';
   import * as C from '$lib/config';
   import { isDesktop, onWindowClose, setWindowTitle } from '$lib/files';
   import { keepsNotes, vault } from '$lib/vault.svelte';
@@ -93,6 +94,7 @@
     // anything else hears it; the browser's own save, print and open never come up (the page as
     // HTML is no use), while ctrl+p and ctrl+o still go on to whatever has the keys
     const first = (e: KeyboardEvent) => {
+      if (e.key === 'Tab' && !ws.capturingKey && keepTabIn(e)) return;
       // (as the key you set for saving, if you did; none while settings › keys waits for one)
       const pressed = keyName(e);
       if (!pressed || ws.capturingKey) return;
@@ -200,7 +202,7 @@
   });
 
   $effect(() => {
-    setWindowTitle(`${ed.dirty ? '● ' : ''}${ed.shownName} — ${APP_NAME}`);
+    setWindowTitle(`${ed.dirty ? '● ' : ''}${ed.shownName} · ${APP_NAME}`);
   });
 </script>
 

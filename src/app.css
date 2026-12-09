@@ -10,7 +10,7 @@
 [data-theme='midnight'] {
   --bg: #0f1117;
   --fg: #d7dae0;
-  --muted: #6b7280;
+  --muted: #7b8292;
   --heading: #eef0f4;
   --panel: #151821;
   --border: #262b37;
@@ -41,7 +41,7 @@
 [data-theme='phosphor'] {
   --bg: #050a06;
   --fg: #a8f0b4;
-  --muted: #3f7a4b;
+  --muted: #468a54;
   --heading: #c8ffd2;
   --panel: #08120a;
   --border: #143a1d;
@@ -77,7 +77,7 @@
   color-scheme: light;
   --bg: #f7f5ef;
   --fg: #2b2b2b;
-  --muted: #8a8578;
+  --muted: #6e6a5f;
   --heading: #111;
   --panel: #efece3;
   --border: #dcd7ca;

@@ -122,8 +122,9 @@ choose a notes folder; every note is saved there from then on as a `.ntx` file, 
 folders as in the explorer, so you can back them up or sync them with any tool you like, and
 changes made to the folder by other programs show up in notex. If a sync tool changes a note
 while you're editing it here, notex keeps both versions: the other one becomes a note of its own,
-named "(changed elsewhere)". A note you open from a file is saved back to that file. Until you choose a folder, a new note isn't saved to disk, and closing
-it asks first.
+named "(changed elsewhere)". A note you open from a file is saved back to that file. Until you
+choose a folder, a new note isn't saved to disk: closing its pane asks first, and closing notex
+keeps it for the next time you open the app.
 
 **Browser.** The web version holds one note, kept in the browser's storage and there again on
 your next visit. **Ctrl+S** downloads it as a `.ntx` file, and **Ctrl+O** opens a file in its

@@ -175,7 +175,7 @@
     {
       label: 'ring menu…',
       cat: 'drawing',
-      tip: 'What the ring menu holds (a tap of the pen’s side button, or a finger held still), in the order you choose: one ring with nothing selected, one on a graph and one on a selection. Any of the tools, colours, line widths, dashes, fill, snapping, undo and redo, and what can be done to a selection or a graph.',
+      tip: 'Items in the ring menu (a tap of the pen’s side button, or a finger held still), in the order you choose: one ring with nothing selected, one on a graph and one on a selection. Any of the tools, colours, line widths, dashes, fill, snapping, undo and redo, and what can be done to a selection or a graph.',
       act: () => openRing(),
       hint: () => RING_CONTEXTS.map((c) => ringOf(ed.globalConfig.sketch.ring, c.id).length).join(', ') + ' items',
     },
@@ -236,14 +236,14 @@
           {
             label: 'check for updates',
             cat: 'files',
-            tip: `On: notex looks for a newer ${CHANNEL} build now and then, and asks before installing it. Off: it never looks; \checkupdates still looks when you ask.`,
+            tip: `On: notex looks for a newer ${CHANNEL} build now and then, and asks before installing it. Off: it never looks; \\checkupdates still looks when you ask.`,
             value: () => (ed.globalConfig.files.updates ? 'on' : 'off'),
             change: () => ed.updateConfig({ files: { ...ed.globalConfig.files, updates: !ed.globalConfig.files.updates } }),
           } as Row,
         ]
       : []),
     // advanced
-    { label: 'reset notex…', cat: 'advanced', tip: 'Back to as it was newly installed: the settings, the notes kept by notex and their history, and the PDFs open in panes are cleared, and notex starts again. Note files on disk stay. Asked first.', act: () => askReset(ed.ws), hint: '' },
+    { label: 'reset notex…', cat: 'advanced', tip: 'Reset notex to a fresh install: the settings, the notes kept by notex and their history, and the PDFs open in panes are cleared, and notex starts again. Note files on disk stay. Asked first.', act: () => askReset(ed.ws), hint: '' },
     { label: 'edit config file…', cat: 'advanced', tip: 'All settings as JSON, including custom themes, fonts, presets and extra CSS.', act: () => openEditor(), hint: 'themes, css' },
     ...(isDesktop()
       ? [{ label: 'open config in external editor', cat: 'advanced', tip: 'Open the config file in your default editor. Changes apply when you come back to notex.', act: async () => { const p = await openConfigExternally(); if (p) ed.flash(`opened ${p}`); }, hint: '' } as Row]

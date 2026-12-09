@@ -1,7 +1,8 @@
 <script lang="ts">
   import { fly } from 'svelte/transition';
   import { cubicOut } from 'svelte/easing';
-  import type { Editor } from '$lib/editor.svelte';
+  import { keyName, type Editor } from '$lib/editor.svelte';
+  import { resolve } from '$lib/keymap';
 
   // Find (Ctrl+F): a small bar over the page. Enter / Shift+Enter (or F3) go through the
   // matches, which are highlighted on the page; Esc closes it with the match selected.
@@ -26,16 +27,18 @@
   const n = $derived(ed.finder.findMatches.length);
 
   function key(e: KeyboardEvent) {
+    // (as the keys you set for finding, if you did)
+    const pressed = keyName(e), k = pressed && resolve(pressed, 'any', ed.ws.globalConfig.keys.bound);
     if (e.key === 'Escape') {
       e.preventDefault();
       ed.finder.closeFind();
-    } else if (e.key === 'Enter' || e.key === 'F3') {
+    } else if (e.key === 'Enter' || k === 'F3' || k === 'S-F3') {
       e.preventDefault();
-      ed.finder.findGo(e.shiftKey ? -1 : 1);
-    } else if (e.key === 'f' && (e.ctrlKey || e.metaKey)) {
+      ed.finder.findGo(k === 'S-F3' || (e.key === 'Enter' && e.shiftKey) ? -1 : 1);
+    } else if (k === 'C-f') {
       e.preventDefault();
       input?.select();
-    } else if (e.key === 'h' && (e.ctrlKey || e.metaKey)) {
+    } else if (k === 'C-h') {
       e.preventDefault();
       if (ed.find) ed.find.replace = true;
       requestAnimationFrame(() => withInput?.select());

@@ -5,7 +5,7 @@ import * as F from '../files';
 import * as L from '../library';
 import { oneNote, usesLibrary } from '../vault.svelte';
 import { parseInline, type Link } from '../markdown';
-import { block, chars, uid } from '../model';
+import { block, chars, isRefItem, uid } from '../model';
 import type { Editor, Pos } from '../editor.svelte';
 import { plainText } from '../editor.svelte';
 
@@ -27,6 +27,14 @@ export class Links {
     if (l.note) void (this.toNote(l.to) || this.openNoteNamed(l.to));
     else void F.openUrl(l.to);
     return true;
+  }
+
+  /** What's at the caret opened, as ctrl+click does: a link, a footnote, a citation or a reference to a formula. */
+  openAtCaret() {
+    const { b, o } = this.ed, items = this.ed.doc.blocks[b]?.items ?? [];
+    const ref = [items[o], items[o - 1]].find(isRefItem);
+    if (ref) this.ed.refs.followRef(ref.root[0].ref!);
+    else if (!this.openLinkAt({ b, o })) this.ed.flash('no link here: put the caret in one first');
   }
 
   /**

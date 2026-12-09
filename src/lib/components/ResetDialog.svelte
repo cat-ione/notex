@@ -32,7 +32,7 @@
   <div class="panel" role="alertdialog" aria-modal="true" aria-label="reset notex">
     <header><span class="title">reset notex</span></header>
     <section>
-      <h2>Back to as it was newly installed?</h2>
+      <h2>Reset notex to a fresh install?</h2>
       {#if desktop}
         <p>Your settings, the notes folder chosen, the copies of your notes notex keeps (and their history) and the PDFs open in panes are cleared, and notex starts again.</p>
         <p class="stays">The note files in your notes folder stay as they are. Choose the folder again to see them.</p>

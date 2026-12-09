@@ -1904,6 +1904,7 @@ export class Editor {
       case 'C-u': this.toggleStyle('u'); return true;
       case 'C-Enter': this.tickLines(); return true;
       case 'C-.': this.sections.toggleFold(); return true;
+      case 'A-Enter': this.links.openAtCaret(); return true;
       case 'C-S-h': this.toggleStyle('h'); return true;
       case 'Enter': case 'S-Enter': {
         this.checkpoint();

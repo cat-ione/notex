@@ -173,7 +173,7 @@ export class Drawings {
     if (sel) return this.addMark(kind, this.anchorIds(sel));
     this.ed.pick = { phase: 'from', loc: this.pickStart(), purpose: kind };
     this.ed.setMode('pick');
-    this.ed.flash(`choose what to ${MARK_VERB[kind]}`);
+    this.ed.flash(`choose a word or symbol to ${MARK_VERB[kind]}`);
   }
 
   private addMark(kind: MarkKind, at: Id[]) {
