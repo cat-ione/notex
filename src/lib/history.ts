@@ -104,19 +104,20 @@ const HOUR = 3_600_000, DAY = 24 * HOUR;
 /**
  * Which versions to keep, given when each was made (newest first or not): every one from the
  * last day, the newest an hour for the week before, the newest a day before that; 200 at most.
+ * Over that, the newest of each hour and day come first, with room for up to a quarter more
+ * from the last day: a busy day doesn't push out older versions, and a note edited on many days
+ * keeps a version of each (up to 150 days, and the rest of the room if the last day had few).
  */
 export function kept(times: number[], now = Date.now(), most = 200): Set<number> {
   const order = times.map((t, i) => ({ t, i })).sort((a, b) => b.t - a.t);
-  const keep = new Set<number>(), seen = new Set<string>();
-  // (first the newest an hour or a day, however many there are from today, to half the room)
+  const firsts: number[] = [], today: number[] = [], seen = new Set<string>();
   for (const { t, i } of order) {
     const bucket = now - t <= 8 * DAY ? `h${Math.floor(t / HOUR)}` : `d${Math.floor(t / DAY)}`;
-    if (seen.has(bucket) || keep.size >= most / 2) continue;
-    seen.add(bucket);
-    keep.add(i);
+    if (!seen.has(bucket)) seen.add(bucket), firsts.push(i);
+    else if (now - t <= DAY) today.push(i);
   }
-  // (then every one from the last day, the newest first, while there's room)
-  for (const { t, i } of order) if (now - t <= DAY && keep.size < most) keep.add(i);
+  const keep = new Set(firsts.slice(0, most - Math.min(today.length, most / 4)));
+  for (const i of today) if (keep.size < most) keep.add(i);
   return keep;
 }
 

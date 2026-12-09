@@ -15,6 +15,19 @@ describe('which versions are kept', () => {
     const keep = kept([...hours, ...days], now);
     expect([...keep].sort()).toEqual([3, 7]);
   });
+  it('a note edited once a day for 150 days keeps a version from each day', () => {
+    const times = Array.from({ length: 150 }, (_, k) => now + 300 * D - (k + 2) * D);
+    expect(kept(times, now + 300 * D).size).toBe(150);
+  });
+  it('a busy day keeps a version an hour of it, and the newest from it in what room is left', () => {
+    // (a version a minute today; one a day for 180 days before)
+    const today = Array.from({ length: 300 }, (_, k) => now + 300 * D - k * 60_000);
+    const days = Array.from({ length: 180 }, (_, k) => now + 300 * D - (k + 2) * D);
+    const keep = kept([...today, ...days], now + 300 * D);
+    expect(keep.size).toBe(200);
+    expect(keep.has(0) && keep.has(1)).toBe(true);
+    expect(days.filter((_, k) => keep.has(today.length + k)).length).toBeGreaterThanOrEqual(140);
+  });
   it('200 at most, the newest', () => {
     const times = Array.from({ length: 300 }, (_, k) => now - k * 60_000);
     const keep = kept(times, now);
