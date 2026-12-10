@@ -55,6 +55,29 @@
     bar.addEventListener('lostpointercapture', up);
   }
 
+  /** The bars faded while typing (the toolbar, the explorer, the panes' names: see Toolbar). */
+  const faded = $derived(ws.quiet && ed.config.ui.fadeToolbar && ed.config.ui.toolbar);
+  /**
+   * A finger or a pen on a faded bar brings it back, rather than pressing a button no one can
+   * see (a mouse brings it back as it moves there anyway).
+   */
+  let swallow = false;
+  function fadedDown(e: PointerEvent) {
+    if (!faded || e.pointerType === 'mouse' || !(e.target as Element).closest?.('.toolbar, .phead, .explorer')) return;
+    // (no mousedown after it, which is what presses the toolbar's buttons; and no click)
+    e.preventDefault();
+    e.stopPropagation();
+    swallow = true;
+    setTimeout(() => (swallow = false), 800);
+    ws.quiet = false;
+  }
+  function fadedClick(e: MouseEvent) {
+    if (!swallow) return;
+    swallow = false;
+    e.preventDefault();
+    e.stopPropagation();
+  }
+
   /**
    * A note dragged from the explorer over a pane: where it would open, by the pane's third it's
    * over (the left or right one: a new pane on that side; the middle: in that pane; a PDF's
@@ -206,7 +229,8 @@
   });
 </script>
 
-<div class="shell">
+<!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
+<div class="shell" class:faded onpointerdowncapture={fadedDown} onclickcapture={fadedClick}>
   <!-- (the first thing tab reaches, shown only then: how a screen reader user finds the setting) -->
   {#if !ed.config.ui.screenReader}
     <button class="skip" onclick={() => ed.toggleScreenReader()}>turn on screen reader support (alt+shift+z)</button>
@@ -426,6 +450,10 @@
   }
   .phead {
     flex: none;
+    /* (over the page, which reaches up under it while it's faded: see Toolbar) */
+    position: relative;
+    z-index: 1;
+    transition: opacity 400ms ease;
     display: flex;
     align-items: center;
     gap: 7px;
@@ -437,6 +465,11 @@
     color: var(--muted);
     white-space: nowrap;
     overflow: hidden;
+  }
+  /* faded with the toolbar while typing */
+  .shell.faded .phead {
+    opacity: 0;
+    transition-duration: 900ms;
   }
   .pane.active .phead {
     color: var(--fg);

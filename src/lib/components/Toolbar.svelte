@@ -16,6 +16,47 @@
   let bar: HTMLElement | undefined = $state();
 
   /**
+   * Faded out, the bar lets the note show where it was, instead of an empty strip: each pane's
+   * page reaches up under it (and under the pane's name, faded with it), the bar still there,
+   * unseen, till the mouse moves and brings it back. Either way what the panes show stays where
+   * it is on the screen (see under).
+   */
+  let gone = false;
+  $effect(() => {
+    if (!(quiet && ed.config.ui.fadeToolbar)) {
+      if (gone) under(false);
+      return;
+    }
+    // (once it has faded: see .toolbar.quiet)
+    const t = setTimeout(() => under(true), 900);
+    return () => clearTimeout(t);
+  });
+  /**
+   * Each pane's page reaching up to the top of the bar (`away`), or back below it and the pane's
+   * name, scrolled by as much as it moved, or given room at its top for what can't be scrolled
+   * (at the top of a note), so nothing on it moves; the room is taken away again as it goes back.
+   */
+  function under(away: boolean) {
+    gone = away;
+    // (not under a message about the last start, which stays)
+    const top = away && bar && !document.querySelector('.shell > .before') ? bar.getBoundingClientRect().top : null;
+    for (const el of document.querySelectorAll<HTMLElement>('.work .scroller, .work .pdf')) {
+      const was = el.getBoundingClientRect().top;
+      // (from where it is without reaching up)
+      const reach = top === null ? 0 : Math.max(0, was - (parseFloat(el.style.marginTop) || 0) - top);
+      el.style.marginTop = reach ? `${-reach}px` : '';
+      // (what's covered at its top, when the bar and the pane's name come back: see PageLayout's caret)
+      if (reach) el.dataset.under = String(reach);
+      else delete el.dataset.under;
+      const moved = el.getBoundingClientRect().top - was;
+      if (!moved) continue;
+      const to = el.scrollTop - (parseFloat(el.style.getPropertyValue('--bar-room')) || 0) + moved;
+      el.style.setProperty('--bar-room', to < 0 ? `${-to}px` : '');
+      el.scrollTop = Math.max(0, to);
+    }
+  }
+
+  /**
    * The buttons' words shown only while they all fit beside the note's name (else just their
    * symbols): measured with the words in, at once taken out again if they don't fit, before
    * anything is drawn. On a touch screen, where a tooltip needs a hover no finger gives, the
@@ -90,6 +131,8 @@
       window.removeEventListener('keydown', typed, true);
       window.removeEventListener('mousemove', moved, true);
       resized.disconnect();
+      // (hidden while away: the pages back where they go without it)
+      if (gone) under(false);
     };
   });
 </script>

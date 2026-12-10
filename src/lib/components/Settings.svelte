@@ -181,7 +181,7 @@
     },
     // interface
     { label: 'toolbar', cat: 'ui', tip: 'The bar along the top with notes, saving, math, drawing, find and PDF. When it’s hidden, everything is still available from the keyboard (F1) and the \\ commands.', value: () => (ed.globalConfig.ui.toolbar ? 'shown' : 'hidden'), change: () => ed.toggleBar('toolbar') },
-    flag('toolbar while typing', 'ui', 'Fades: the toolbar disappears while you type and comes back when the mouse moves. Stays: always there.', 'ui.fadeToolbar', ['fades', 'stays']),
+    flag('toolbar while typing', 'ui', 'Fades: the toolbar (and the panes’ names) disappear while you type, the note showing where they were, and come back when the mouse moves. Stays: always there.', 'ui.fadeToolbar', ['fades', 'stays']),
     { label: 'status bar', cat: 'ui', tip: 'The bar along the bottom, showing the mode, its shortcuts and the word count. When it’s hidden, messages show briefly in the corner.', value: () => (ed.globalConfig.ui.statusBar ? 'shown' : 'hidden'), change: () => ed.toggleBar('statusBar') },
     flag('focus mode', 'ui', 'Focus mode (ctrl+shift+f or \\focus) hides both bars. Fades: the paragraphs you aren’t typing in are faded too. Bars only: just the bars.', 'ui.focusFade', ['fades', 'bars only']),
     flag('show tips', 'ui', 'Now and then, a short tip in the status bar about a faster way to do what you just did. Each tip shows at most twice.', 'tips'),

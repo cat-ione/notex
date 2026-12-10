@@ -27,6 +27,8 @@
     min-height: 0;
     overflow-y: auto;
     padding: 12px;
+    /* (and room the toolbar gave as it went: see Toolbar's keepPlace) */
+    padding-top: calc(12px + var(--bar-room, 0px));
     display: flex;
     flex-direction: column;
     gap: 12px;

@@ -896,6 +896,8 @@
     flex: 1;
     min-width: 0;
     min-height: 0;
+    /* (room the toolbar gave as it went, where the note can't scroll to fill it: see Toolbar's keepPlace) */
+    padding-top: var(--bar-room, 0px);
     cursor: text;
     overflow-y: auto;
     overflow-x: hidden;

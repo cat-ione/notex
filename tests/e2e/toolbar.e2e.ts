@@ -164,6 +164,101 @@ test('the toolbar fades while typing and comes back when the mouse moves', async
   await expect(page.locator('.toolbar')).not.toHaveClass(/quiet/);
 });
 
+test('faded, the toolbar gives its room to the note, which shows where it was; the text stays put as it goes and comes back', async ({ page }) => {
+  await page.mouse.move(500, 400);
+  for (let i = 0; i < 40; i++) {
+    await type(page, `line ${i}`);
+    await page.keyboard.press('Enter');
+  }
+  const at = () =>
+    page.evaluate(() => {
+      const scroller = document.querySelector('.scroller')!.getBoundingClientRect();
+      const caret = document.querySelector('.caret')!.getBoundingClientRect();
+      // the first line of the note that shows, and where
+      const line = [...document.querySelectorAll('.page .block')].find((b) => b.getBoundingClientRect().bottom > scroller.top)!;
+      return { top: scroller.top, caret: caret.top, line: line.textContent, lineTop: line.getBoundingClientRect().top };
+    });
+  // (typing all along: it's gone already; the mouse brings it back)
+  await page.mouse.move(520, 410);
+  await expect.poll(async () => (await at()).top).toBeGreaterThan(20);
+  await type(page, 'x');
+  await page.waitForTimeout(100);
+  const fading = await at();
+  expect(fading.top).toBeGreaterThan(20);
+  // faded out: the note from the top of the window, as it was on the screen
+  await expect.poll(async () => (await at()).top, { timeout: 3000 }).toBeLessThan(1);
+  const gone = await at();
+  expect(Math.abs(gone.caret - fading.caret)).toBeLessThan(0.5);
+  const lineThen = await page.evaluate((t) => [...document.querySelectorAll('.page .block')].find((b) => b.textContent === t)!.getBoundingClientRect().top, fading.line);
+  expect(Math.abs(lineThen - fading.lineTop)).toBeLessThan(0.5);
+  // (and where the bar was, the lines above)
+  expect(gone.lineTop).toBeLessThan(fading.lineTop);
+  // back: as it was
+  await page.mouse.move(500, 400);
+  await expect.poll(async () => (await at()).top).toBeGreaterThan(20);
+  const back = await at();
+  expect(Math.abs(back.caret - fading.caret)).toBeLessThan(0.5);
+  expect(back.line).toBe(fading.line);
+  expect(Math.abs(back.lineTop - fading.lineTop)).toBeLessThan(0.5);
+});
+
+test('at the top of a note the text stays put too as the toolbar goes and comes back', async ({ page }) => {
+  await page.mouse.move(500, 400);
+  await type(page, 'at the top');
+  const caret = () => page.evaluate(() => document.querySelector('.caret')!.getBoundingClientRect().top);
+  await page.waitForTimeout(300);
+  const was = await caret();
+  await expect.poll(() => page.evaluate(() => document.querySelector('.scroller')!.getBoundingClientRect().top), { timeout: 3000 }).toBeLessThan(1);
+  expect(Math.abs((await caret()) - was)).toBeLessThan(0.5);
+  await page.mouse.move(520, 410);
+  await expect.poll(() => page.evaluate(() => document.querySelector('.scroller')!.getBoundingClientRect().top)).toBeGreaterThan(20);
+  expect(Math.abs((await caret()) - was)).toBeLessThan(0.5);
+});
+
+test('with two panes, their names fade with the toolbar and both pages reach up under them, the text staying put', async ({ page }) => {
+  await page.mouse.move(500, 400);
+  for (let i = 0; i < 30; i++) {
+    await type(page, `line ${i}`);
+    await page.keyboard.press('Enter');
+  }
+  await type(page, String.fromCharCode(92) + 'duplicate');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.pane')).toHaveCount(2);
+  await page.mouse.move(520, 410);
+  const tops = () => page.evaluate(() => [...document.querySelectorAll('.scroller')].map((s) => s.getBoundingClientRect().top));
+  const caret = () => page.evaluate(() => [...document.querySelectorAll('.caret')].map((c) => c.getBoundingClientRect().top));
+  await expect.poll(async () => Math.min(...(await tops()))).toBeGreaterThan(40);
+  await type(page, 'x');
+  await page.waitForTimeout(200);
+  const was = await caret();
+  await expect.poll(async () => Math.max(...(await tops())), { timeout: 3000 }).toBeLessThan(1);
+  await expect(page.locator('.phead').first()).toHaveCSS('opacity', '0');
+  (await caret()).forEach((y, k) => expect(Math.abs(y - was[k])).toBeLessThan(0.5));
+  // back, and a pane's name still closes it where it was
+  await page.mouse.move(500, 400);
+  await expect.poll(async () => Math.min(...(await tops()))).toBeGreaterThan(40);
+  (await caret()).forEach((y, k) => expect(Math.abs(y - was[k])).toBeLessThan(0.5));
+  await page.locator('.pane').nth(1).locator('.phead .close').click();
+  await expect(page.locator('.pane')).toHaveCount(1);
+});
+
+test('a finger on the faded toolbar brings it back rather than pressing the button no one can see', async ({ page }) => {
+  await page.mouse.move(500, 400);
+  await type(page, 'typing along');
+  await expect(page.locator('.toolbar')).toHaveClass(/quiet/);
+  await page.locator('.toolbar .b-find').evaluate((b) => {
+    const r = b.getBoundingClientRect(), at = { clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, bubbles: true, cancelable: true };
+    b.dispatchEvent(new PointerEvent('pointerdown', { ...at, pointerType: 'touch', pointerId: 7, isPrimary: true, buttons: 1 }));
+    b.dispatchEvent(new PointerEvent('pointerup', { ...at, pointerType: 'touch', pointerId: 7, isPrimary: true }));
+    b.dispatchEvent(new MouseEvent('click', at));
+  });
+  await expect(page.locator('.toolbar')).not.toHaveClass(/quiet/);
+  expect(await ed(page, (e) => !!e.find)).toBe(false);
+  // with the toolbar there, a tap presses it
+  await page.locator('.toolbar .b-find').click();
+  expect(await ed(page, (e) => !!e.find)).toBe(true);
+});
+
 test('set to stay, it stays while typing', async ({ page }) => {
   await page.evaluate(() => (window as any).__nx.ed.updateConfig({ ui: { toolbar: true, fadeToolbar: false, statusBar: true } }));
   await type(page, 'typing along');

@@ -304,6 +304,10 @@ test('in a short window the palette shrinks to fit, below the caret or above it'
   await type(page, '\\');
   await page.waitForTimeout(200);
   expect(await fits()).toEqual({ top: true, bottom: true, scrolls: true });
+  // (and once the toolbar has faded away, under where it comes back)
+  await page.waitForTimeout(1200);
+  expect(await page.evaluate(() => document.querySelector('.scroller[data-under]') !== null)).toBe(true);
+  expect(await fits()).toEqual({ top: true, bottom: true, scrolls: true });
   // and the arrows still keep the highlighted one in view
   for (let i = 0; i < 15; i++) await page.keyboard.press('ArrowDown');
   expect(await selInView(page)).toBe(true);

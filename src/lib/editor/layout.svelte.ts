@@ -229,8 +229,10 @@ export class PageLayout {
       // the next render, and scrolling to that would jump back to where the caret was
       const scroller = page.parentElement!;
       const view = scroller.getBoundingClientRect();
+      // (clear of the faded toolbar the page reaches up under, as it comes back: see Toolbar)
+      const vtop = view.top + (Number(scroller.dataset.under) || 0);
       const top = origin.top + caret.r.y, bottom = top + caret.r.h, M = 8;
-      if (top < view.top + M) scroller.scrollTop -= view.top + M - top;
+      if (top < vtop + M) scroller.scrollTop -= vtop + M - top;
       else if (bottom > view.bottom - M) scroller.scrollTop += bottom - (view.bottom - M);
     }
   }
