@@ -52,7 +52,8 @@ const texChar = (c: string) => TEXT_ESC[c] ?? UNI[c] ?? c;
  */
 function packagesFor(tex: string): ('amsmath' | 'amssymb')[] {
   const out: ('amsmath' | 'amssymb')[] = [];
-  if (/\\(text|operatorname|[dt]?binom|[dtc]frac|boxed|i{2,4}nt|overset|underset|sideset|substack|implies|impliedby|[lr][vV]ert|eqref|tag|x(right|left)arrow|genfrac|dddot|begin\{(p|b|B|v|V|small)?matrix\*?\}|begin\{(cases|aligned|gathered|alignedat|split)\})(?![a-zA-Z])/.test(tex)) out.push('amsmath');
+  // (a name, not the start of a longer one; an environment, whatever its first cell starts with)
+  if (/\\((text|operatorname|[dt]?binom|[dtc]frac|boxed|i{2,4}nt|overset|underset|sideset|substack|implies|impliedby|[lr][vV]ert|eqref|tag|x(right|left)arrow|genfrac|dddot)(?![a-zA-Z])|begin\{(p|b|B|v|V|small)?matrix\*?\}|begin\{(cases|aligned|gathered|alignedat|split)\})/.test(tex)) out.push('amsmath');
   if (/\\(mathbb|mathfrak|varnothing|nexists|leqslant|geqslant|lesssim|gtrsim|therefore|because|square|blacksquare|checkmark|boxtimes|nmid|nleq|ngeq|nless|ngtr|nsubseteq|nsupseteq|subsetneq|supsetneq|complement|smallsetminus|twoheadrightarrow|rightsquigarrow|curvearrowright|circlearrowleft|dashrightarrow|ltimes|rtimes|intercal|lozenge|varkappa|digamma|hslash|beth|gimel|eth|mho|approxeq|eqsim|lll|ggg|lneq|gneq|nsim|ncong|nparallel|vDash|Vdash|ulcorner|urcorner|llcorner|lrcorner|upharpoonright|restriction|measuredangle|blacktriangle|triangleq|Bbbk)(?![a-zA-Z])/.test(tex)) out.push('amssymb');
   return out;
 }

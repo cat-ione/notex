@@ -431,6 +431,10 @@ describe('LaTeX export of a note’s setup', () => {
     expect(f(String.raw`x\in\mathbb{R}`)).toContain('\\usepackage{amssymb}');
     expect(f(String.raw`\begin{pmatrix}1&2\\3&4\end{pmatrix}`)).toContain('\\usepackage{amsmath}');
     expect(f(String.raw`\text{if } x`)).toContain('\\usepackage{amsmath}');
+    // (a matrix or cases whose first cell starts with a letter too)
+    expect(f(String.raw`\begin{bmatrix}a&b\\c&d\end{bmatrix}`)).toContain('\\usepackage{amsmath}');
+    expect(f(String.raw`\begin{cases}x & x>0\\0 & x\le 0\end{cases}`)).toContain('\\usepackage{amsmath}');
+    expect(f(String.raw`\textbf{x}`)).not.toContain('\\usepackage{amsmath}');
     expect(f(String.raw`x^2+1`)).not.toContain('\\usepackage');
   });
 
