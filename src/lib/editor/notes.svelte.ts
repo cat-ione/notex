@@ -22,8 +22,10 @@ export class NoteTyping {
    * for it (see blockAt). It keeps its own undo history, and is saved as text with $…$
    * (noteText) when done. `shape`: it's a shape's label in a diagram (or on the note), which
    * may have more than one line; `plot`: what a graph plots, a formula a line.
+   * `w0`: how wide the drawing's note was when typing began; as it's typed it grows to the right
+   * from where its left edge was then, so what's typed doesn't move (see holdRow for a row's).
    */
-  note = $state<{ id: Id; blk: Block; from: Pos; undo: NoteSnap[]; redo: NoteSnap[]; lastKind: string; lastTime: number; shape?: boolean; plot?: boolean } | null>(null);
+  note = $state<{ id: Id; blk: Block; from: Pos; undo: NoteSnap[]; redo: NoteSnap[]; lastKind: string; lastTime: number; shape?: boolean; plot?: boolean; w0?: number } | null>(null);
 
   /** The block at index `b`: the page's, or (NOTE_B) the note being typed. */
   blockAt(b: number): Block {
@@ -42,7 +44,9 @@ export class NoteTyping {
     const d = this.ed.mouse.drawing(this.ed.styling ?? '');
     if (!d) return;
     const { items, index } = noteItems(d.label);
-    this.note = { id: d.id, blk: block(items), from: { b: this.ed.b, o: this.ed.o }, undo: [], redo: [], lastKind: '', lastTime: 0 };
+    const shown = this.ed.page?.querySelector(`.dlabel[data-id="${d.id}"]`);
+    const w0 = shown ? Math.ceil(shown.getBoundingClientRect().width) : 0;
+    this.note = { id: d.id, blk: block(items), from: { b: this.ed.b, o: this.ed.o }, undo: [], redo: [], lastKind: '', lastTime: 0, w0 };
     this.ed.b = NOTE_B;
     this.ed.o = at === undefined ? items.length : index(at);
     this.ed.anchor = null;
@@ -90,6 +94,8 @@ export class NoteTyping {
     if (d && d.label !== text) {
       this.ed.checkpoint();
       d.label = text;
+      // (placed by hand: it stays where it grew to, its left edge where it was)
+      if (d.note && n.w0 !== undefined) d.note = { ...d.note, dx: d.note.dx + (measureLabel(text).w - n.w0) / 2 };
     }
     if (n.blk.items.some((i) => i.t === 'm' && i.root.length)) this.ed.learned('note-math');
   }
@@ -324,6 +330,11 @@ export class NoteTyping {
       }
     }
     return { pos: { b: NOTE_B, o: best.o } };
+  }
+
+  /** How wide drawing `id`'s note was when typing it began (undefined: it isn't being typed): it grows to the right from there. */
+  grownFrom(id: Id): number | undefined {
+    return this.note?.id === id ? this.note.w0 : undefined;
   }
 
   /** The drawing whose note is being typed. */

@@ -79,6 +79,50 @@ describe('layoutRow', () => {
   });
 });
 
+describe('a note being typed', () => {
+  const typing = (id: string, x: number, text: string, edge = 20): RowNote => ({ ...note(id, x, text, edge), key: `\u0000${text}`, typing: true });
+
+  it('grows to the right from where its text starts, instead of staying centred on its shape', () => {
+    const [p0] = layoutRow([note('t1', 300, 'n')], opts);
+    let x = p0.box.x;
+    for (const text of ['ne', 'new', 'new t', 'new text here']) {
+      const [p] = layoutRow([typing('t1', 300, text)], opts);
+      expect(p.box.x).toBe(x);
+      expect(p.box.y).toBe(20);
+      expect(p.leader).toBeNull();
+      x = p.box.x;
+    }
+    // done: centred on its shape again
+    const [done] = layoutRow([note('t1', 300, 'new text here')], opts);
+    expect(centre(done)).toBe(300);
+  });
+
+  it('above its shape, grows up when it wraps, standing where it stood', () => {
+    const [p0] = layoutRow([note('t2', 300, 'n', 60)], { ...opts, below: false });
+    const long = 'a note long enough to be wider than is comfortable to read under a formula';
+    const [p] = layoutRow([typing('t2', 300, long, 60)], { ...opts, below: false });
+    expect(p.box.x).toBe(p0.box.x);
+    expect(p.box.y + p.box.h).toBe(p0.box.y + p0.box.h);
+    expect(p.maxW).toBeLessThanOrEqual(200);
+    expect(p.box.h).toBeGreaterThan(14);
+  });
+
+  it('wraps before the next note in its row rather than running into it, which stays put', () => {
+    const [a0, b0] = layoutRow([note('t3', 300, 'n'), note('t4', 420, 'other')], opts);
+    const [a, b] = layoutRow([typing('t3', 300, 'a much longer note now'), note('t4', 420, 'other')], opts);
+    expect(a.box.x).toBe(a0.box.x);
+    expect(b.box).toEqual(b0.box);
+    expect(a.box.x + a.box.w).toBeLessThanOrEqual(b.box.x);
+    expect(a.box.h).toBeGreaterThan(14);
+  });
+
+  it('slides back from the column’s edge', () => {
+    layoutRow([note('t5', 780, 'n')], opts);
+    const [p] = layoutRow([typing('t5', 780, 'grown')], opts);
+    expect(p.box.x + p.box.w).toBeLessThanOrEqual(800);
+  });
+});
+
 describe('renderLabel', () => {
   // a prose part as drawn: tagged with where it starts in the text
   const w = (o: number, h: string) => `<span data-o="${o}">${h}</span>`;

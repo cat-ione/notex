@@ -13,8 +13,11 @@ export const sideBrace = (kind: MarkKind) => kind === 'leftbrace' || kind === 'r
 export type MarkGeo = {
   d: string;
   filled: boolean;
-  /** Where the note goes; `maxW` wraps it (set by layout). */
-  label: { x: number; y: number; below: boolean; maxW?: number };
+  /**
+   * Where the note goes (`x` its middle); `maxW` wraps it, `left` draws it from its left edge
+   * (the note being typed, which grows from there): both set by layout.
+   */
+  label: { x: number; y: number; below: boolean; maxW?: number; left?: number };
   /** For enclosing shapes, the outline arrows should touch. */
   outline?: { r: Rect; round: boolean };
   /** Extent of the drawn ink (without the label). */

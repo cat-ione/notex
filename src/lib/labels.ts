@@ -220,6 +220,8 @@ export type RowNote = {
   size: (maxW: number) => { w: number; h: number };
   /** Identifies the note's content (its text), for memoising layouts. */
   key?: string;
+  /** Being typed: it stays where it is and grows from there (see `holdRow`). */
+  typing?: boolean;
 };
 
 export type Placed = { id: string; box: Rect; maxW: number; leader: [number, number, number, number] | null };
@@ -417,8 +419,11 @@ export function cost(notes: RowNote[], placed: Placed[], o: Opts): number {
 }
 
 const memo = new Map<string, Placed[]>();
+type Laid = { tips: Map<string, { x: number; y: number }>; res: Placed[] };
 /** The last layout of each set of notes (by id), with the tips it was made for. */
-const last = new Map<string, { tips: Map<string, { x: number; y: number }>; res: Placed[] }>();
+const last = new Map<string, Laid>();
+/** The same, by the notes' ids alone, whatever they say: where a note being typed was. */
+const lastOf = new Map<string, Laid>();
 let provisionals = 0;
 /** How many rows were given a quick layout since the last call (they want solving later). */
 export function provisional() {
@@ -452,19 +457,21 @@ export function layoutRow(notes: RowNote[], o: Opts): Placed[] {
         obstacles.map((r) => [R(r.x - ox), R(r.y - oy), R(r.w), R(r.h)]),
       ]);
   const hit = key !== null ? memo.get(key) : undefined;
-  const shift = (ps: Placed[], dx: number, dy: number): Placed[] =>
-    ps.map((p) => ({
-      ...p,
-      box: { ...p.box, x: p.box.x + dx, y: p.box.y + dy },
-      leader: p.leader && [p.leader[0] + dx, p.leader[1] + dy, p.leader[2] + dx, p.leader[3] + dy],
-    }));
   // (a note's text is part of it: a changed text has to be measured and solved again)
   const ids = notes.map((n) => JSON.stringify([n.id, n.key ?? ''])).sort().join('|');
+  const byId = notes.map((n) => n.id).sort().join('|');
   const remember = (res: Placed[]) => {
     if (last.size > 400) last.clear();
-    last.set(ids, { tips: new Map(notes.map((n) => [n.id, n.tip])), res });
+    if (lastOf.size > 400) lastOf.clear();
+    const laid = { tips: new Map(notes.map((n) => [n.id, n.tip])), res };
+    last.set(ids, laid);
+    lastOf.set(byId, laid);
     return res;
   };
+  // (the note being typed stays where it was, not solved again at every key)
+  const before = notes.some((n) => n.typing) ? lastOf.get(byId) : undefined;
+  const held = before && holdRow(notes, before, { ...o, obstacles });
+  if (held) return remember(held);
   // (a hit may come from another row laid out the same way: results are in the notes' order)
   if (hit) return remember(shift(hit, ox, oy).map((p, k) => ({ ...p, id: notes[k].id })));
   const prev = o.quick ? last.get(ids) : undefined;
@@ -484,6 +491,55 @@ export function layoutRow(notes: RowNote[], o: Opts): Placed[] {
     memo.set(key, shift(res, -ox, -oy));
   }
   return remember(res);
+}
+
+const shift = (ps: Placed[], dx: number, dy: number): Placed[] =>
+  ps.map((p) => ({
+    ...p,
+    box: { ...p.box, x: p.box.x + dx, y: p.box.y + dy },
+    leader: p.leader && [p.leader[0] + dx, p.leader[1] + dy, p.leader[2] + dx, p.leader[3] + dy],
+  }));
+
+/**
+ * A row with a note being typed, from its last layout: each note moved with its shape, and the
+ * one being typed where its text starts, growing to the right, so what's typed doesn't move at
+ * every key. Once it's wider than is comfortable, or than the room before the next note in its
+ * row, it wraps and grows down (up, above its shape); with no room left it slides back. If it
+ * runs into another note all the same, that one moves out of its way; if into anything else
+ * (ink), null: the row is solved again.
+ */
+function holdRow(notes: RowNote[], before: Laid, o: Opts): Placed[] | null {
+  const moved: Placed[] = [];
+  for (const n of notes) {
+    const p = before.res.find((q) => q.id === n.id), a = before.tips.get(n.id);
+    if (!p || !a) return null;
+    moved.push(shift([p], n.tip.x - a.x, n.tip.y - a.y)[0]);
+  }
+  const i = notes.findIndex((n) => n.typing), n = notes[i], p = moved[i];
+  // the room it has in its row: from the note before it to the note after it
+  const edge = (b: Rect) => (o.below ? b.y : b.y + b.h);
+  const row = moved.filter((q, k) => k !== i && Math.abs(edge(q.box) - edge(p.box)) < 2);
+  const lo = Math.max(o.left, ...row.filter((q) => q.box.x < p.box.x).map((q) => q.box.x + q.box.w + TIGHT));
+  const hi = Math.min(o.right, ...row.filter((q) => q.box.x > p.box.x).map((q) => q.box.x - TIGHT));
+  let maxW = p.maxW, s = n.size(maxW);
+  const wrap = Math.min(COMFY, Math.max(60, hi - p.box.x));
+  if (s.w > wrap && maxW > wrap) {
+    // (drawn wrapped from the next frame: about this big till it's measured)
+    s = { w: wrap, h: Math.ceil((s.h * s.w) / wrap) };
+    maxW = wrap;
+  }
+  const x = Math.max(lo, Math.min(p.box.x, hi - s.w));
+  const box = { x, y: o.below ? p.box.y : p.box.y + p.box.h - s.h, w: s.w, h: s.h };
+  // (one at its shape stays so, though the shape is no longer under its middle)
+  const typed: Placed = { ...p, box, maxW, leader: p.leader && leaderFor(n, box, o.below) };
+  const was = clash(moved, o);
+  const held = moved.map((q, k) => (k === i ? typed : q));
+  if (clash(held, o) <= was + 0.5) return held;
+  const others = notes.filter((_, k) => k !== i);
+  if (!others.length) return null;
+  const res = solveRow(others, { ...o, obstacles: [...(o.obstacles ?? []), grow(box, TIGHT)] });
+  const out = notes.map((m, k) => (k === i ? typed : res[others.indexOf(m)]));
+  return clash(out, o) <= was + 0.5 ? out : null;
 }
 
 /**

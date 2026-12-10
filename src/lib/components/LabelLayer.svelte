@@ -10,7 +10,7 @@
   // contain $math$.
   let { ed }: { ed: Editor } = $props();
 
-  type L = { id: string; text: string; noting?: boolean; pinned?: boolean; x: number; y: number; below: boolean; maxW?: number; color?: string; sel: boolean; ghost: boolean };
+  type L = { id: string; text: string; noting?: boolean; pinned?: boolean; x: number; fromLeft?: boolean; y: number; below: boolean; maxW?: number; color?: string; sel: boolean; ghost: boolean };
   const labels = $derived.by(() => {
     const out: L[] = [];
     const ghost = ed.pick?.edit?.id;
@@ -22,9 +22,11 @@
       const g = ed.arrowGeos[a.id];
       const t = text(a.id, a.label);
       if (!g || !(t || editing(a.id))) continue;
+      // (being typed: from its left edge as it was when typing began, as it grows from there)
+      const w0 = ed.noteEd.grownFrom(a.id), x = (w0 === undefined ? 0 : -w0 / 2) + g.mid.x, fromLeft = w0 !== undefined;
       // placed by hand: centred at its offset from the midpoint
-      if (a.note) out.push({ id: a.id, text: t, noting: edit(a.id), pinned: true, x: g.mid.x + a.note.dx, y: g.mid.y + a.note.dy, below: false, color: a.color, sel: ed.styling === a.id, ghost: ghost === a.id });
-      else out.push({ id: a.id, text: t, noting: edit(a.id), x: g.mid.x, y: g.mid.y - 4, below: false, color: a.color, sel: ed.styling === a.id, ghost: ghost === a.id });
+      if (a.note) out.push({ id: a.id, text: t, noting: edit(a.id), pinned: true, x: x + a.note.dx, fromLeft, y: g.mid.y + a.note.dy, below: false, color: a.color, sel: ed.styling === a.id, ghost: ghost === a.id });
+      else out.push({ id: a.id, text: t, noting: edit(a.id), x, fromLeft, y: g.mid.y - 4, below: false, color: a.color, sel: ed.styling === a.id, ghost: ghost === a.id });
     }
     for (const m of ed.doc.marks) {
       const g = ed.markGeos[m.id];
@@ -32,7 +34,9 @@
       if (!g || !(t || editing(m.id))) continue;
       // label.y is a text baseline: shift to the box's top (below) or bottom (above) edge
       const y = g.label.below ? g.label.y - 12 : g.label.y + 3;
-      out.push({ id: m.id, text: t, noting: edit(m.id), x: g.label.x, y, below: g.label.below, maxW: g.label.maxW, color: m.color, sel: ed.styling === m.id, ghost: ghost === m.id });
+      // (the one being typed from its left edge, where layout holds it as it grows)
+      const left = editing(m.id) ? g.label.left : undefined;
+      out.push({ id: m.id, text: t, noting: edit(m.id), x: left ?? g.label.x, fromLeft: left !== undefined, y, below: g.label.below, maxW: g.label.maxW, color: m.color, sel: ed.styling === m.id, ghost: ghost === m.id });
     }
     return out;
   });
@@ -54,6 +58,7 @@
     class:typing={l.noting}
     class:noting={l.noting}
     class:pinned={l.pinned}
+    class:from-left={l.fromLeft}
     class:dragged={ed.draggedNote === l.id}
     class:live
     class:hover={ed.hovered === l.id}
@@ -118,12 +123,23 @@
     background: color-mix(in srgb, var(--ink) 14%, var(--bg));
     box-shadow: 0 0 0 1px color-mix(in srgb, var(--ink) 45%, transparent);
   }
-  /* dragged: on the mouse, not easing after it */
-  :global(.dlabel.dragged) {
+  /* dragged: on the mouse, not easing after it; being typed: where its text starts stays put
+     as it grows (easing, it would slide back and forth at every key) */
+  :global(.dlabel.dragged),
+  :global(.dlabel.typing) {
     transition: none;
   }
   :global(.dlabel.pinned) {
     transform: translate(-50%, -50%);
+  }
+  :global(.dlabel.from-left) {
+    transform: translate(0, -100%);
+  }
+  :global(.dlabel.from-left.below) {
+    transform: none;
+  }
+  :global(.dlabel.pinned.from-left) {
+    transform: translate(0, -50%);
   }
   :global(.dlabel.ghost) {
     opacity: 0.25;
@@ -137,6 +153,8 @@
   }
   :global(.dlabel.typing.wrapped) {
     white-space: break-spaces;
+    /* (centred, the line being typed would shift at every key) */
+    text-align: left;
   }
   /* the note being typed: the page's letters and formulas (and its selections, which on the
      page are drawn behind the text, where the note's background would hide them) */

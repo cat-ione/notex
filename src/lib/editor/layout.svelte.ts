@@ -350,14 +350,15 @@ export class PageLayout {
   private pinnedBox(d: Mark | Arrow, g: MarkGeo | ArrowGeo): Rect {
     const s = this.ed.noteEd.noteSize(d);
     const c = 'bounds' in g ? { x: g.bounds.x + g.bounds.w / 2, y: g.bounds.y + g.bounds.h / 2 } : g.mid;
-    return { x: c.x + d.note!.dx - s.w / 2, y: c.y + d.note!.dy - s.h / 2, w: s.w, h: s.h };
+    // (being typed: from its left edge as it was, not its middle)
+    return { x: c.x + d.note!.dx - (this.ed.noteEd.grownFrom(d.id) ?? s.w) / 2, y: c.y + d.note!.dy - s.h / 2, w: s.w, h: s.h };
   }
 
   /** Place a hand-placed mark note: its label position (as LabelLayer draws it) and leader. */
   private pinNote(m: Mark, g: MarkGeo): Rect {
     const box = this.pinnedBox(m, g);
     const below = box.y + box.h / 2 > g.bounds.y + g.bounds.h / 2;
-    g.label = { x: box.x + box.w / 2, y: below ? box.y + 12 : box.y + box.h - 3, below };
+    g.label = { x: box.x + box.w / 2, y: below ? box.y + 12 : box.y + box.h - 3, below, left: this.ed.noteEd.grownFrom(m.id) !== undefined ? box.x : undefined };
     const ld = pinnedLeader(g.bounds, box);
     g.leader = ld ? `M${ld[0].toFixed(1)},${ld[1].toFixed(1)} L${ld[2].toFixed(1)},${ld[3].toFixed(1)}` : undefined;
     return box;
@@ -497,7 +498,7 @@ export class PageLayout {
           const edge = below ? g.label.y - 12 : g.label.y + 3;
           // (the note being typed has the size it's drawn at)
           const live = this.ed.noteEd.typingLabel === m.id ? this.ed.noteEd.noteSize(m) : null;
-          return { id: m.id, tip: { x: g.label.x, y: below ? edge - 1 : edge + 1 }, edge, size: (maxW: number) => live ?? measureLabel(m.label, maxW), key: live ? `\u0000${live.w}x${live.h}` : m.label };
+          return { id: m.id, tip: { x: g.label.x, y: below ? edge - 1 : edge + 1 }, edge, size: (maxW: number) => live ?? measureLabel(m.label, maxW), key: live ? `\u0000${live.w}x${live.h}` : m.label, typing: !!live };
         });
         // keep off ink on this line, other shapes and notes already placed
         const mine = new Set(row.map((i) => i.m.id));
@@ -512,7 +513,9 @@ export class PageLayout {
           const b = r.box;
           placed.push(b);
           noteOf.set(row[k].m.id, [b]);
-          g.label = { ...g.label, x: b.x + b.w / 2, y: below ? b.y + 12 : b.y + b.h - 3, maxW: r.maxW === Infinity ? undefined : Math.ceil(b.w) + 1 };
+          // (the one being typed wraps where it was laid out to: its width as drawn would widen it at every key)
+          const wrap = r.maxW === Infinity ? undefined : Math.ceil(notes[k].typing ? r.maxW : b.w) + 1;
+          g.label = { ...g.label, x: b.x + b.w / 2, y: below ? b.y + 12 : b.y + b.h - 3, maxW: wrap, left: notes[k].typing ? b.x : undefined };
           const ld = r.leader;
           if (ld) g.leader = `M${ld[0].toFixed(1)},${ld[1].toFixed(1)} L${ld[2].toFixed(1)},${ld[3].toFixed(1)}`;
         });
@@ -711,7 +714,7 @@ export class PageLayout {
       const fromHigher = g.from.y <= g.to.y;
       const top = Math.min(g.from.y, g.to.y), bottom = Math.max(g.from.y + g.from.h, g.to.y + g.to.h);
       const s = a.label ? this.ed.noteEd.noteSize(a) : { w: 4, h: 4 };
-      const r = { x: g.mid.x - s.w / 2 + origin.left, y: (a.label ? g.mid.y - 1 - s.h : g.mid.y - 2) + origin.top, w: s.w, h: s.h };
+      const r = { x: g.mid.x - (this.ed.noteEd.grownFrom(a.id) ?? s.w) / 2 + origin.left, y: (a.label ? g.mid.y - 1 - s.h : g.mid.y - 2) + origin.top, w: s.w, h: s.h };
       if (r.y < top + origin.top - 4) items.push({ anchor: fromHigher ? from : to, side: 'above', r });
       else if (r.y + r.h > bottom + origin.top + 4) items.push({ anchor: fromHigher ? to : from, side: 'below', r });
       // between the lines of its ends: the lower line makes room under the upper one's text

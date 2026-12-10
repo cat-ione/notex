@@ -211,6 +211,42 @@ test('a brace on the right of two selected lines, past the longer one, its note 
   expect(Math.abs(note!.y + note!.height / 2 - (b.y + b.height / 2))).toBeLessThan(3);
 });
 
+test('a note being typed stays where its text starts as it grows, and is centred on its shape once done', async ({ page }) => {
+  await page.keyboard.press('Control+Shift+ArrowLeft');
+  await command(page, 'brace');
+  await page.keyboard.press('l');
+  await type(page, 'n');
+  await page.waitForTimeout(300);
+  // where it's drawn, every frame
+  await page.evaluate(() => {
+    const w = window as any;
+    w.lefts = [];
+    const tick = () => {
+      const l = document.querySelector('.dlabel.noting');
+      if (l) w.lefts.push(l.getBoundingClientRect().left);
+      if (!w.doneTyping) requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  });
+  for (const c of 'ote under the last word') {
+    await page.keyboard.type(c);
+    await page.waitForTimeout(40);
+  }
+  await page.waitForTimeout(200);
+  const lefts: number[] = await page.evaluate(() => ((window as any).doneTyping = true, (window as any).lefts));
+  expect(lefts.length).toBeGreaterThan(10);
+  expect(Math.max(...lefts) - Math.min(...lefts)).toBeLessThan(0.5);
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(400);
+  const centred = await ed(page, (e) => {
+    const m = e.doc.marks[0], g = e.markGeos[m.id];
+    const l = document.querySelector(`.dlabel[data-id="${m.id}"]`)!.getBoundingClientRect(), o = e.page.getBoundingClientRect();
+    return { label: m.label, off: l.left + l.width / 2 - o.left - (g.bounds.x + g.bounds.w / 2) };
+  });
+  expect(centred.label).toBe('note under the last word');
+  expect(Math.abs(centred.off)).toBeLessThan(2);
+});
+
 test('a brace on the left is in the margin, its note under it', async ({ page }) => {
   await page.keyboard.press('Control+a');
   await command(page, 'leftbrace');
