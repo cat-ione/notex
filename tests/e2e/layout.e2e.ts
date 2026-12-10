@@ -365,3 +365,24 @@ test('a note keeps off a box next to its line where the box’s text doesn’t r
   expect(await ed(page, (e) => e.doc.marks.length)).toBe(4);
   expect(await intoBoxes(page)).toEqual([]);
 });
+
+test('a theme with another font has the text measured again for notes to keep clear of, though its lines keep their size', async ({ page }) => {
+  await open(page, '', { welcome: true });
+  // each paragraph's ink as kept, and as the page shows it now
+  const stale = () =>
+    page.evaluate(() => {
+      const e = (window as any).__nx.ed;
+      return e.withFrame(() =>
+        [...document.querySelectorAll<HTMLElement>('.page > .block')].slice(0, 40).filter((el) => {
+          const kept = e.blockInk(el).map((q: any) => Math.round(q.x + q.w)).sort().join();
+          e.frame.ink.delete(el);
+          e.inkCache.delete(el);
+          return kept !== e.blockInk(el).map((q: any) => Math.round(q.x + q.w)).sort().join();
+        }).length,
+      );
+    });
+  await page.evaluate(() => (window as any).__nx.ed.withFrame(() => document.querySelectorAll('.page > .block').forEach((el) => (window as any).__nx.ed.blockInk(el))));
+  await page.evaluate(() => (window as any).__nx.ed.updateConfig({ theme: 'phosphor' }));
+  await page.waitForTimeout(300);
+  expect(await stale()).toBe(0);
+});

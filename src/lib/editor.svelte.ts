@@ -1063,10 +1063,15 @@ export class Editor {
     return r;
   }
 
-  /** What a block's ink depends on: its size, its text, the fonts, and the pictures its text wraps round. */
+  /**
+   * What a block's ink depends on: its size, its text, the fonts (loaded, and its own: a theme
+   * changes it without loading one, its lines often keeping their size), and the pictures its
+   * text wraps round.
+   */
   private inkSig(el: Element, box: DOMRect): string {
     const round = this.floats().filter((r) => r.y < box.bottom && r.y + r.h > box.top).map((r) => [r.x - box.left, r.y - box.top, r.w, r.h].map(Math.round).join());
-    return `${Math.round(box.width)}x${Math.round(box.height)}|${this.fontEpoch}|${round.join()}|${el.textContent}`;
+    const cs = getComputedStyle(el);
+    return `${Math.round(box.width)}x${Math.round(box.height)}|${this.fontEpoch}|${cs.font}|${cs.letterSpacing}|${round.join()}|${el.textContent}`;
   }
 
   /** The pictures text wraps round (viewport coordinates, with the space kept beside them). */
