@@ -300,3 +300,68 @@ test('a heading’s #s and its fold mark never overlap, the window wide or narro
     else if (Math.abs(s.word - s.body) >= 2) expect(s.hash.left - s.body, `${w}px: the # at the line's start`).toBeGreaterThan(-2);
   }
 });
+
+/** The last `n` words before the caret get a shape of `kind` and a note saying `text`. */
+async function noteOn(page: Page, kind: string, n: number, text: string) {
+  for (let i = 0; i < n; i++) await page.keyboard.press('Control+Shift+ArrowLeft');
+  await page.keyboard.type(String.fromCharCode(92) + kind);
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('l');
+  await page.keyboard.type(text);
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+}
+
+/** How far each note runs into a box (a theorem's, a code block) it isn't in, or out of the one it's in. */
+function intoBoxes(page: Page) {
+  return ed(page, (e) => {
+    const out: string[] = [];
+    for (const l of document.querySelectorAll<HTMLElement>('.dlabel[data-id]')) {
+      const n = l.getBoundingClientRect();
+      const m = e.doc.marks.find((x: any) => x.id === l.dataset.id);
+      const home = document.querySelector(`[data-nx="${m.at[0]}"]`)?.closest('.block');
+      for (const b of document.querySelectorAll('.page .block.boxed, .page .block.code, .page .block.fence')) {
+        const r = b.getBoundingClientRect();
+        const by = b === home
+          ? Math.max(0, n.bottom - r.bottom, r.top - n.top)
+          : n.right > r.left && n.left < r.right ? Math.max(0, Math.min(n.bottom, r.bottom) - Math.max(n.top, r.top)) : 0;
+        if (by > 0.5) out.push(`“${m.label}” ${b === home ? 'out of' : 'into'} ${b.className.match(/boxed|code|fence/)![0]} by ${by.toFixed(1)}px`);
+      }
+    }
+    return out;
+  });
+}
+
+test('a note keeps off a box next to its line where the box’s text doesn’t reach, and one in a box stays inside it', async ({ page }) => {
+  await open(page);
+  // a note under a line with a theorem right under it (its text short, clear of the note)
+  await page.keyboard.type('some words to put a note under here and then more');
+  await noteOn(page, 'brace', 3, 'a long note under these words here');
+  await page.keyboard.press('End');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('Theorem. Let x be real.');
+  // a note over a line with the theorem's band over it, past its text
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('more words here and then a note over the last');
+  await noteOn(page, 'circle', 1, 'a note over it');
+  // a note under a definition's last line, and a code block under a note
+  await page.keyboard.press('End');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('Def. some words to put a note under');
+  await noteOn(page, 'brace', 3, 'a note in the box');
+  await page.keyboard.press('End');
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('words to put another note under here and then');
+  await noteOn(page, 'brace', 3, 'a long note over the code under it');
+  await page.keyboard.press('End');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('```');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('x = 1');
+  await settle(page);
+  expect(await ed(page, (e) => e.doc.marks.length)).toBe(4);
+  expect(await intoBoxes(page)).toEqual([]);
+});

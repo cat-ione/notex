@@ -731,6 +731,7 @@ export class PageLayout {
           const e = i >= 0 ? this.ed.blockEl(i) : undefined;
           return e ? this.ed.blockInk(e) : [];
         });
+        r.push(...this.boxEdges(bi));
         near.set(bi, r);
       }
       return r;
@@ -861,6 +862,38 @@ export class PageLayout {
     this.ed.setRoom(next);
     this.roomAsked = true;
     this.again();
+  }
+
+  /**
+   * What a note on block `bi`'s lines keeps clear of, besides ink, for blocks drawn as boxes (a
+   * theorem's or a definition's band, a code block, a table): a box next to it, all of it, as
+   * the box shows even where its text doesn't reach; and the edges of the box it's in, so it
+   * stays inside (a table's each row, as it has lines between its rows). Viewport coordinates.
+   * (An abstract, set in without a band, is plain text.)
+   */
+  private boxEdges(bi: number): Rect[] {
+    const kind = (i: number) => {
+      const el = i >= 0 ? this.ed.blockEl(i) : undefined;
+      return !el ? null : el.matches('.boxed:not([data-box="abstract"])') ? 'box' : el.matches('.code, .fence') ? 'code' : el.matches('.tr') ? 'table' : null;
+    };
+    // (blocks i and i + 1 in the same box)
+    const joined = (i: number) => {
+      const k = kind(i), el = this.ed.blockEl(i);
+      return !!k && kind(i + 1) === k && !el!.matches(k === 'box' ? '.blast' : k === 'code' ? '.clast' : ':not(*)');
+    };
+    const rect = (i: number) => {
+      const r = this.ed.blockEl(i)!.getBoundingClientRect();
+      return r.height ? fromDOM(r) : null;
+    };
+    const out: (Rect | null)[] = [];
+    if (kind(bi - 1) && !joined(bi - 1)) out.push(rect(bi - 1));
+    if (kind(bi + 1) && !joined(bi)) out.push(rect(bi + 1));
+    const own = kind(bi) && rect(bi);
+    if (own) {
+      if (kind(bi) === 'table' || !joined(bi)) out.push({ ...own, y: own.y + own.h, h: 0 });
+      if (kind(bi) === 'table' || !joined(bi - 1)) out.push({ ...own, h: 0 });
+    }
+    return out.filter((r): r is Rect => !!r);
   }
 
   /**
