@@ -8,7 +8,7 @@ import type { Editor } from '../editor.svelte';
 import { type Loc, NOTE_B, type Pos, cmpPos, findNode, groups, isSpace, round } from './shared';
 import { type Arrow, type Id, type Item, type MCmd, type MSym, type Mark, type MarkKind, type MathItem, type NoteAt, isRefItem } from '../model';
 import { CMDS } from '../math/defs';
-import { INKS, MARK_KINDS, sideBrace } from '../marks';
+import { INKS, sideBrace } from '../marks';
 import * as M from '../math/edit';
 import { type MCursor, type Step, slotPath } from '../math/latex';
 import { type Rect, fromDOM, relTo, sharedRange, union } from '../geom';
@@ -486,6 +486,8 @@ export class PointerInput {
     const m = this.ed.doc.marks.find((x) => x.id === id);
     if (!m || m.kind === kind) return;
     this.ed.withFrame(() => { this.ed.checkpoint('style'); this.ed.drawings.setKind(m, kind); this.ed.lastMarkKind = kind; this.ed.touch(); });
+    // (a bare note with nothing to say yet: typed at once, as when it's made)
+    if (kind === 'note' && !m.label) this.ed.noteEd.editNote();
   }
 
   setInk(id: Id, color: string) {
@@ -545,7 +547,7 @@ export class PointerInput {
     this.ed.withFrame(() => {
       this.ed.checkpoint('style');
       if (e.shiftKey) d.color = INKS[(INKS.indexOf((d.color ?? '') as (typeof INKS)[number]) + dir + INKS.length) % INKS.length] || undefined;
-      else if ('kind' in d) this.ed.drawings.setKind(d, MARK_KINDS[(MARK_KINDS.indexOf(d.kind) + dir + MARK_KINDS.length) % MARK_KINDS.length]);
+      else if ('kind' in d) this.ed.drawings.setKind(d, this.ed.drawings.nextKind(d, dir));
       else d.bend = round(d.bend - 0.1 * dir * (this.ed.arrowGeos[d.id]?.dir ?? 1));
       this.ed.touch();
     });

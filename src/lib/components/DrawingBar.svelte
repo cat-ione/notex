@@ -45,6 +45,7 @@
     {:else if k === 'brace'}<path d="M2,5 Q2,8 5,8 H6.5 Q8,8 8,11 Q8,8 9.5,8 H11 Q14,8 14,5" />
     {:else if k === 'leftbrace'}<path d="M11,2 Q8,2 8,5 V6.5 Q8,8 5,8 Q8,8 8,9.5 V11 Q8,14 11,14" />
     {:else if k === 'rightbrace'}<path d="M5,2 Q8,2 8,5 V6.5 Q8,8 11,8 Q8,8 8,9.5 V11 Q8,14 5,14" />
+    {:else if k === 'note'}<text x="8" y="8" text-anchor="middle">a</text><line class="note" x1="3.5" y1="12.5" x2="12.5" y2="12.5" />
     {:else}<text x="8" y="11" text-anchor="middle">a</text><line x1="2.5" y1="8.5" x2="13.5" y2="8.5" />{/if}
   </svg>
 {/snippet}
@@ -171,6 +172,10 @@
     fill: currentColor;
     opacity: 0.3;
     stroke: none;
+  }
+  /* (a bare note's: a line of small writing under the letter) */
+  svg .note {
+    stroke-dasharray: 2 1.2;
   }
   .ink span {
     width: 10px;

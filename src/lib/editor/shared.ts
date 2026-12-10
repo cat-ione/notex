@@ -273,13 +273,14 @@ export const MARK_DESC: Record<MarkKind, string> = {
   leftbrace: 'brace on the left of something, or of several lines',
   rightbrace: 'brace on the right of something, or of several lines',
   strike: 'strike something out',
+  note: 'a note on something, with no shape drawn',
 };
 /** A shape's name as it's read (its command's name is one word). */
 export const MARK_NAME: Record<MarkKind, string> = {
-  box: 'box', circle: 'circle', underline: 'underline', highlight: 'highlight', brace: 'brace', leftbrace: 'left brace', rightbrace: 'right brace', strike: 'strike',
+  box: 'box', circle: 'circle', underline: 'underline', highlight: 'highlight', brace: 'brace', leftbrace: 'left brace', rightbrace: 'right brace', strike: 'strike', note: 'bare note',
 };
 export const MARK_VERB: Record<MarkKind, string> = {
-  box: 'box', circle: 'circle', underline: 'underline', highlight: 'highlight', brace: 'put a brace under', leftbrace: 'put a brace on the left of', rightbrace: 'put a brace on the right of', strike: 'strike out',
+  box: 'box', circle: 'circle', underline: 'underline', highlight: 'highlight', brace: 'put a brace under', leftbrace: 'put a brace on the left of', rightbrace: 'put a brace on the right of', strike: 'strike out', note: 'put a note on',
 };
 
 export const nextInk = (c: string | undefined) => INKS[(INKS.indexOf((c ?? '') as (typeof INKS)[number]) + 1) % INKS.length] || undefined;

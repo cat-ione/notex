@@ -13,7 +13,8 @@ arrows, boxes and annotations directly on the parts of an equation you want to p
   way you'd write them (`a/b`, `x^2`, `a_n`), every LaTeX command is available, and formulas
   render as you type.
 - **Annotations that stay attached.** Draw arrows between symbols, or circle, box, underline
-  and label any part of a formula or sentence. Annotations follow the text as you edit it.
+  and label any part of a formula or sentence, or write a note on it with no shape at all.
+  Annotations follow the text as you edit it.
 - **Markdown built in.** Headings, lists, checklists, tables, links, footnotes and code blocks
   with syntax highlighting. Formatting is read from what you type, so there's no separate
   editing mode. The format menu adds underline, superscript, subscript and colour, and aligns,

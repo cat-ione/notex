@@ -126,6 +126,9 @@ export class Drawings {
 
   /** Leave pick/style mode: back into the formula a drawing was started from, or to text. */
   endDrawing() {
+    // (a bare note left saying nothing: nothing of it shows, so it goes)
+    const bare = this.stylingMark;
+    if (bare?.kind === 'note' && !bare.label) this.ed.doc.marks = this.ed.doc.marks.filter((m) => m.id !== bare.id);
     this.ed.styling = null;
     this.ed.pick = null;
     const r = this.ed.drawReturn;
@@ -185,6 +188,8 @@ export class Drawings {
     this.ed.doc.marks.push(m);
     this.ed.pick = null;
     this.selectDrawing(m.id);
+    // (a bare note is nothing till it says something: typed at once)
+    if (kind === 'note') this.ed.noteEd.editNote();
   }
 
   /** Enter style mode for an arrow or mark. */
@@ -439,6 +444,12 @@ export class Drawings {
   setKind(m: Mark, kind: MarkKind) {
     if (sideBrace(m.kind) !== sideBrace(kind)) m.at = this.targetFor(kind, m.at);
     m.kind = kind;
+  }
+
+  /** The shape after (or before) a shape's own, going round: a bare note only for one with a note to show. */
+  nextKind(m: Mark, dir: number): MarkKind {
+    const kinds = m.label ? MARK_KINDS : MARK_KINDS.filter((k) => k !== 'note' || k === m.kind);
+    return kinds[(kinds.indexOf(m.kind) + dir + kinds.length) % kinds.length];
   }
 
   /** The lines a brace beside them is on, first and last (null: another shape, or only on part of a line). */
@@ -698,7 +709,7 @@ export class Drawings {
       ];
     }
     if (m) {
-      const shape = (d: number) => edit(() => this.setKind(m, MARK_KINDS[(MARK_KINDS.indexOf(m.kind) + d + MARK_KINDS.length) % MARK_KINDS.length]));
+      const shape = (d: number) => edit(() => this.setKind(m, this.nextKind(m, d)));
       return [
         { name: 'shape', desc: `next shape (${MARK_NAME[m.kind]})`, keys: ['t', 'Right', 'Down'], run: (k) => { shape(1)(); if (k) this.ed.tip('wheel', 'scroll over a selected drawing to change it', 2); }, more: 'or scroll over it' },
         { name: 'prevshape', desc: 'previous shape', keys: ['S-t', 'T', 'Left', 'Up'], run: shape(-1), menu: false },

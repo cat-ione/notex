@@ -400,3 +400,51 @@ test('on a phone the bar of a brace is clear of the toolbar, and of the brace', 
   expect(bar.y).toBeGreaterThanOrEqual(30);
   expect(bar.y >= b.y + b.height || bar.y + bar.height <= b.y).toBe(true);
 });
+
+// ── a note with no shape ──
+
+test('\\note puts a note on the selected words with no shape drawn: typed at once, under them once done; the words keep their clicks', async ({ page }) => {
+  await page.keyboard.press('Control+Shift+ArrowLeft');
+  await command(page, 'note');
+  expect(await ed(page, (e) => !!e.noteEd.note)).toBe(true);
+  await type(page, 'many');
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Escape');
+  expect(await ed(page, (e) => e.doc.marks.map((m: any) => [m.kind, m.label]))).toEqual([['note', 'many']]);
+  await page.waitForTimeout(500);
+  const words = await rectOfText(page, 'words');
+  const note = (await page.locator('.dlabel[data-id]', { hasText: 'many' }).boundingBox())!;
+  expect(Math.abs(note.x + note.width / 2 - words.cx)).toBeLessThan(2);
+  expect(note.y).toBeGreaterThanOrEqual(words.y + words.h - 1);
+  expect(note.y).toBeLessThan(words.y + words.h + 12);
+  // nothing drawn round the words
+  expect(await page.locator('svg.marks g.note .line').evaluate((l) => getComputedStyle(l).stroke)).toMatch(/transparent|rgba\(0, 0, 0, 0\)/);
+  // a click on the words' edge puts the caret there; the note selects it
+  await page.mouse.click(words.cx, words.y + 1);
+  expect(await ed(page, (e) => [e.mode, e.styling])).toEqual(['text', null]);
+  await page.locator('.dlabel[data-id]', { hasText: 'many' }).click();
+  expect(await ed(page, (e) => [e.mode, e.styling === e.doc.marks[0].id])).toEqual(['style', true]);
+});
+
+test('a note with no shape left empty goes away, and going through the shapes skips it for a shape with no note', async ({ page }) => {
+  await page.keyboard.press('Control+Shift+ArrowLeft');
+  await command(page, 'note');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  expect(await ed(page, (e) => [e.mode, e.doc.marks.length])).toEqual(['text', 0]);
+  await page.keyboard.press('Control+Shift+ArrowLeft');
+  await command(page, 'box');
+  const kinds: string[] = [];
+  for (let i = 0; i < 8; i++) {
+    await page.keyboard.press('t');
+    kinds.push(await ed(page, (e) => e.doc.marks[0].kind));
+  }
+  expect(kinds).not.toContain('note');
+  expect(kinds[kinds.length - 1]).toBe('box');
+  // with a note, it's one of them
+  await page.keyboard.press('l');
+  await type(page, 'these');
+  await page.keyboard.press('Enter');
+  for (let i = 0; i < 8; i++) await page.keyboard.press('t');
+  expect(await ed(page, (e) => e.doc.marks[0].kind)).toBe('note');
+});

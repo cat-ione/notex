@@ -165,6 +165,8 @@ function markWrap(m: Mark, math: boolean): [string, string] | null {
     case 'highlight': return math ? [`\\colorbox{${hl}}{$`, '$}'] : [`\\colorbox{${hl}}{`, '}'];
     case 'strike': return math ? ['\\cancel{', '}'] : ['\\sout{', '}'];
     case 'brace': return math ? ['\\underbrace{', `}_{\\text{${note}}}`] : ['$\\underbrace{\\text{', `}}_{\\text{${note}}}$`];
+    // (no shape: its note under it)
+    case 'note': return !m.label ? null : math ? [`\\underset{\\text{${note}}}{`, '}'] : [`$\\underset{\\text{${note}}}{\\text{`, '}}$'];
     case 'circle': case 'leftbrace': case 'rightbrace': return null; // drawn in the overlay
   }
 }
@@ -322,13 +324,13 @@ export function docToLatex(doc: Doc, num: Numbering = numberingOf(doc.settings),
       wraps.push({ sp, open: w[0], close: w[1], seq: seq++ });
       if (m.kind === 'highlight' || m.color) need.add('xcolor');
       if (m.kind === 'strike') need.add(sp.math ? 'cancel' : 'ulem');
-      if (m.kind === 'brace' || m.kind === 'box') need.add('amsmath');
+      if (m.kind === 'brace' || m.kind === 'box' || m.kind === 'note') need.add('amsmath');
     }
     const style = `${m.dash ? ', dashed' : ''}${tikzColor(m.color)}`;
     if (m.kind === 'circle') {
       const label = m.label ? `, label={[font=\\scriptsize${tikzColor(m.color)}]above:${escText(m.label)}}` : '';
       overlay(sp.b, `\\node[draw, ellipse, inner sep=1.5pt${style}${label}, fit=(${nodeName(sp)})] {};`);
-    } else if (m.label && m.kind !== 'brace') {
+    } else if (m.label && m.kind !== 'brace' && m.kind !== 'note') {
       const below = m.kind === 'underline';
       overlay(sp.b, `\\node[font=\\scriptsize, ${below ? 'below' : 'above'}=2pt${tikzColor(m.color)}] at (${nodeName(sp)}.${below ? 'south' : 'north'}) {${escText(m.label)}};`);
     }

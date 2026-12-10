@@ -1924,7 +1924,9 @@ export class Editor {
     this.drawings.followLines();
     // (a brace beside lines that are all blank now has nothing to be beside)
     const blank = new Set(this.doc.blocks.filter((b) => !lineIds(b).length).map((b) => b.id));
-    const marks = this.doc.marks.filter((m) => m.at.some((i) => ids.has(i) && !(sideBrace(m.kind) && blank.has(i))));
+    // (and a bare note saying nothing, unless it's being worked on: nothing of it shows)
+    const bare = (m: Mark) => m.kind === 'note' && !m.label && m.id !== this.styling && m.id !== this.noteEd.note?.id;
+    const marks = this.doc.marks.filter((m) => m.at.some((i) => ids.has(i) && !(sideBrace(m.kind) && blank.has(i))) && !bare(m));
     if (marks.length !== this.doc.marks.length) this.doc.marks = marks;
   }
 

@@ -73,6 +73,7 @@ export function welcomeDoc(touch = touchFirst()): Doc {
   arrows.push(arrow([command(density, 'frac')], word(normal, 'normalized'), { bend: 0.45, dash: true, label: 'makes total mass 1' }));
   marks.push(mark('highlight', [command(density, 'sup')], { color: 'green' }));
   marks.push(mark('brace', [total.id], { color: 'blue', label: 'total probability' }));
+  marks.push(mark('note', word(normal, 'standard normal'), { color: 'blue', label: 'mean 0, variance 1' }));
 
   const quadratic = M('x=\\frac{-b\\pm\\sqrt{b^2-4ac}}{2a}', true);
   const quadIntro = P('The quadratic formula, and the part that decides how many roots there are:');
@@ -85,8 +86,8 @@ export function welcomeDoc(touch = touchFirst()): Doc {
   marks.push(mark('strike', square.root.slice(eq).map((x) => x.id), { color: 'red', label: '+2ab' }));
 
   const how = P(K(
-    'To draw an arrow, hold Alt and drag from one word or symbol to another. Alt+Shift+drag draws a shape, starting with a box and then using whichever shape you drew last. Click a drawing to select it (a highlight is selected by its edge), then drag its ends to change what it covers. Press C to change its colour, D for a dashed line and L to add a label. Select several lines and use \\rightbrace or \\leftbrace to put a brace beside them. Drawings stay attached to what they point at as you edit.',
-    'To draw an arrow from one word or symbol to another, choose \\arrow in \\ commands in the toolbar, then tap where it starts and where it ends. \\circle, \\box, \\underline and \\highlight work the same way. Tap a drawing to select it (a highlight is selected by its edge) and drag its ends to change what it covers, and the bar over it changes its colour, makes it dashed or adds a label. Select several lines and use \\rightbrace or \\leftbrace to put a brace beside them. Drawings stay attached to what they point at as you edit.',
+    'To draw an arrow, hold Alt and drag from one word or symbol to another. Alt+Shift+drag draws a shape, starting with a box and then using whichever shape you drew last. Click a drawing to select it (a highlight is selected by its edge), then drag its ends to change what it covers. Press C to change its colour, D for a dashed line and L to add a label. Select several lines and use \\rightbrace or \\leftbrace to put a brace beside them, and \\note to write a note on something without drawing a shape. Drawings stay attached to what they point at as you edit.',
+    'To draw an arrow from one word or symbol to another, choose \\arrow in \\ commands in the toolbar, then tap where it starts and where it ends. \\circle, \\box, \\underline and \\highlight work the same way. Tap a drawing to select it (a highlight is selected by its edge) and drag its ends to change what it covers, and the bar over it changes its colour, makes it dashed or adds a label. Select several lines and use \\rightbrace or \\leftbrace to put a brace beside them, and \\note to write a note on something without drawing a shape. Drawings stay attached to what they point at as you edit.',
   ));
   marks.push(mark('highlight', word(how, 'stay attached to what they point at'), { color: 'blue' }));
 

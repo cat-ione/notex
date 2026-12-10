@@ -6,7 +6,7 @@
 import { union, type Rect } from './geom';
 import { isFigure, type Block, type Id, type Item, type MarkKind } from './model';
 
-export const MARK_KINDS: MarkKind[] = ['box', 'circle', 'underline', 'highlight', 'brace', 'leftbrace', 'rightbrace', 'strike'];
+export const MARK_KINDS: MarkKind[] = ['box', 'circle', 'underline', 'highlight', 'brace', 'leftbrace', 'rightbrace', 'strike', 'note'];
 /** Braces standing beside what they cover (often several lines), their note at the tip. */
 export const sideBrace = (kind: MarkKind) => kind === 'leftbrace' || kind === 'rightbrace';
 
@@ -34,7 +34,7 @@ const f = (n: number) => Math.round(n * 10) / 10;
 /** Geometry for a mark over `lines` (one rect per visual line the target spans). */
 export function markGeo(kind: MarkKind, lines: Rect[]): MarkGeo | null {
   if (!lines.length) return null;
-  if (kind === 'underline' || kind === 'strike' || kind === 'highlight') {
+  if (kind === 'underline' || kind === 'strike' || kind === 'highlight' || kind === 'note') {
     // Line-based marks follow the text across line wraps.
     const parts = lines.map((r) => shape(kind, r));
     return { d: parts.map((p) => p.d).join(' '), filled: parts[0].filled, label: parts[parts.length - 1].label, bounds: union(parts.map((p) => p.bounds))! };
@@ -89,6 +89,12 @@ function path(kind: MarkKind, r: Rect): Omit<MarkGeo, 'bounds'> {
     }
     case 'strike':
       return { d: `M${f(r.x - 2)},${f(cy)} H${f(r.x + r.w + 2)}`, filled: false, label: above };
+    case 'note': {
+      // No shape: what it's on, outlined only while it's hovered or selected (see MarkLayer);
+      // its note right under it.
+      const x = r.x - 1, y = r.y - 1, w = r.w + 2, h = r.h + 2;
+      return { d: `M${f(x)},${f(y)} H${f(x + w)} V${f(y + h)} H${f(x)} Z`, filled: false, label: { ...below, y: r.y + r.h + 14 } };
+    }
     case 'highlight': {
       const x = r.x - 2, y = r.y, w = r.w + 4, h = r.h;
       return { d: `M${f(x)},${f(y)} H${f(x + w)} V${f(y + h)} H${f(x)} Z`, filled: true, label: above };

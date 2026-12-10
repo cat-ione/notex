@@ -112,6 +112,21 @@
   :is(.brace, .leftbrace, .rightbrace) .line {
     stroke-width: 1.3;
   }
+  /* a bare note: nothing drawn, what it's on outlined while it's hovered or selected */
+  .note .line {
+    stroke: transparent;
+  }
+  /* (its outline is on the text itself, which keeps its clicks: its note is what selects it) */
+  .clickable .note .hit {
+    pointer-events: none;
+  }
+  .note.sel .line,
+  .clickable .note.hover .line {
+    stroke: color-mix(in srgb, var(--ink) 55%, transparent);
+    stroke-width: 1;
+    stroke-dasharray: 1.5 3;
+    filter: none;
+  }
   .strike .line {
     stroke-width: 1.8;
   }

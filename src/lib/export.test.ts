@@ -38,6 +38,17 @@ describe('LaTeX export', () => {
     expect(tex).toContain('is \\underline{big}');
   });
 
+  it('puts a bare note’s note under what it is on, and leaves one saying nothing out', () => {
+    const { doc, x, sq, word } = sample();
+    doc.marks.push(mark('note', [x.id, sq.id], { label: 'squared' }), { ...mark('note', word, { label: 'large' }), id: 'k2' });
+    const tex = docToLatex(doc);
+    expect(tex).toContain(String.raw`$\underset{\text{squared}}{x^{2}}+1$`);
+    expect(tex).toContain(String.raw`is $\underset{\text{large}}{\text{big}}$`);
+    expect(tex).toContain(String.raw`\usepackage{amsmath}`);
+    doc.marks = [mark('note', word)];
+    expect(docToLatex(doc)).toBe('so $x^{2}+1$ is big\n');
+  });
+
   it('turns a brace into an underbrace with its note', () => {
     const { doc, m } = sample();
     doc.marks.push(mark('brace', [m.id], { label: 'the sum' }));

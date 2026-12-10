@@ -98,6 +98,13 @@ export class NoteTyping {
       if (d.note && n.w0 !== undefined) d.note = { ...d.note, dx: d.note.dx + (measureLabel(text).w - n.w0) / 2 };
     }
     if (n.blk.items.some((i) => i.t === 'm' && i.root.length)) this.ed.learned('note-math');
+    this.dropBare(n.id);
+  }
+
+  /** A bare note (no shape) left saying nothing: nothing of it shows, so it goes. */
+  private dropBare(id: Id) {
+    const m = this.ed.doc.marks.find((x) => x.id === id);
+    if (m?.kind === 'note' && !m.label && this.ed.styling === id) this.ed.drawings.endDrawing();
   }
 
   /** Keep the label being typed (a box grows to hold it), back to drawing. */
@@ -128,7 +135,10 @@ export class NoteTyping {
 
   /** Drop what was typed in the note, back to its drawing. */
   private cancelNote() {
-    if (this.note) this.endNote();
+    const n = this.note;
+    if (!n) return;
+    this.endNote();
+    this.dropBare(n.id);
   }
 
   private endNote() {

@@ -35,6 +35,17 @@ describe('markGeo', () => {
     expect(markGeo('brace', [r(0, 0, 50)])!.label.below).toBe(true);
     expect(markGeo('circle', [r(0, 0, 50)])!.label.below).toBe(false);
   });
+
+  it('a bare note has its note right under what it is on, on the last of its lines, and only an outline of the text (shown when selected)', () => {
+    const lines = [r(100, 0, 200), r(0, 30, 80)];
+    const g = markGeo('note', lines)!;
+    expect(g.label).toMatchObject({ x: 40, below: true });
+    expect(g.label.y).toBeGreaterThan(46);
+    expect(g.label.y).toBeLessThan(62);
+    expect(g.filled).toBe(false);
+    expect(g.outline).toBeUndefined();
+    expect(g.bounds).toEqual({ x: 0, y: 0, w: 300, h: 46 });
+  });
 });
 
 describe('arrows to outlined targets', () => {

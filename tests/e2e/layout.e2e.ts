@@ -129,7 +129,7 @@ test('every drawing in the welcome note is drawn', async ({ page }) => {
   expect(counts.drawnMarks).toBe(counts.marks);
   // every kind of shape is shown off
   const kinds = await ed(page, (e) => [...new Set(e.doc.marks.map((m: any) => m.kind))].sort());
-  expect(kinds).toEqual(['box', 'brace', 'circle', 'highlight', 'rightbrace', 'strike', 'underline']);
+  expect(kinds).toEqual(['box', 'brace', 'circle', 'highlight', 'note', 'rightbrace', 'strike', 'underline']);
   await expect(page.locator('.nx-err')).toHaveCount(0);
   await expect(page.locator('.math .katex-error')).toHaveCount(0);
   // (its commutative diagram read as one, not as an array)
