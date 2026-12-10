@@ -4,7 +4,7 @@
   import type { Editor } from '$lib/editor.svelte';
   import { isPlot3d } from '$lib/sketch/plot';
   import { vault } from '$lib/vault.svelte';
-  import { LABEL, HINTS, SKETCH_SEL, TURN, PAN, MOUSE, pointerHint, forPointer } from '$lib/hints';
+  import { LABEL, HINTS, SKETCH_SEL, TURN, PAN, MOUSE, PICK_GRID, PICK_CELLS, pointerHint, forPointer } from '$lib/hints';
 
   let { ed }: { ed: Editor } = $props();
 
@@ -35,6 +35,8 @@
     : ed.input === 'mouse' && ed.mode === 'text' && !ed.config.allow.annotations ? forPointer('right-click for more', ed.pointer)
     : ed.input === 'mouse' && MOUSE[ed.mode] ? pointerHint(ed.mode, ed.pointer)
     : ed.mode === 'style' ? styleHint
+    : ed.mode === 'pick' && ed.pick?.loc.k === 'cells' ? PICK_CELLS
+    : ed.mode === 'pick' && ed.pick && ed.drawings.cellOf(ed.pick.loc) ? PICK_GRID
     : ed.mode === 'sketch' && ed.sketch.sel.length ? SKETCH_SEL
     : HINTS[ed.mode],
   );

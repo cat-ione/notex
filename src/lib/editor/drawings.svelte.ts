@@ -8,10 +8,10 @@ import * as L from '../library';
 import * as C from '../config';
 import { relTo, type Rect } from '../geom';
 import * as M from '../math/edit';
-import { type MCursor } from '../math/latex';
-import { block, cmd, isFigure, math, sym, uid, type Attach, type Arrow, type Mark, type MarkKind, type Id, type MathItem } from '../model';
+import { type MCursor, type Step } from '../math/latex';
+import { block, cmd, isFigure, math, sym, uid, type Attach, type Arrow, type Mark, type MarkKind, type Id, type MathItem, type MCmd, type MRow } from '../model';
 import type { Editor } from '../editor.svelte';
-import { type Loc, type Pos, type DrawingAction, isSpace, findNode, round, groups, MARK_NAME, MARK_VERB, nextInk, cmpLoc, hintLabels } from './shared';
+import { type Loc, type CellsLoc, type Pos, type DrawingAction, isSpace, isGrid, findNode, round, groups, MARK_NAME, MARK_VERB, nextInk, cmpLoc, hintLabels } from './shared';
 
 export class Drawings {
   constructor(private ed: Editor) {}
@@ -53,6 +53,145 @@ export class Drawings {
         const m = blk.items[l.o] as MathItem;
         return M.nodeIds(M.rowAt(m.root, l.path), l.i, l.j);
       }
+      case 'cells': {
+        const n = this.gridNode(l);
+        if (!n) return [];
+        const { r0, r1, c0, c1 } = this.cellBox(l), out: Id[] = [];
+        for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) out.push(...(n.slots[r * n.cols + c] ?? []).map((x) => x.id));
+        return out;
+      }
+    }
+  }
+
+  // ── blocks of a grid's cells ──
+
+  /** The grid a block of cells is in (null: it's gone). */
+  private gridNode(l: CellsLoc): (MCmd & { cols: number }) | null {
+    const it = this.ed.doc.blocks[l.b]?.items[l.o];
+    if (it?.t !== 'm') return null;
+    try {
+      const n = M.rowAt(it.root, l.path)[l.i];
+      return isGrid(n) ? n : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /** A block of cells' first and last rows and columns. */
+  cellBox(l: CellsLoc) {
+    return { r0: Math.min(l.from[0], l.to[0]), r1: Math.max(l.from[0], l.to[0]), c0: Math.min(l.from[1], l.to[1]), c1: Math.max(l.from[1], l.to[1]) };
+  }
+
+  /** The cell of the innermost grid a piece of formula is in, as a block of one cell (null: it's in none). */
+  cellOf(l: Loc): CellsLoc | null {
+    if (l.k === 'cells') return { ...l, from: l.to, to: l.to };
+    if (l.k !== 'node') return null;
+    const it = this.ed.doc.blocks[l.b]?.items[l.o];
+    if (it?.t !== 'm') return null;
+    for (let d = l.path.length - 1; d >= 0; d--) {
+      const st = l.path[d], n = M.rowAt(it.root, l.path.slice(0, d))[st.i];
+      if (isGrid(n)) {
+        const cell: [number, number] = [Math.floor(st.s / n.cols), st.s % n.cols];
+        return { k: 'cells', b: l.b, o: l.o, path: l.path.slice(0, d), i: st.i, from: cell, to: cell };
+      }
+    }
+    return null;
+  }
+
+  /**
+   * The block of cells from one piece of a grid to another in another of its cells (`a`'s
+   * corner stays where it is); null when they aren't in two cells of one grid.
+   */
+  private cellSpan(a: Loc, b: Loc): CellsLoc | null {
+    if (!('o' in a) || !('o' in b) || a.b !== b.b || a.o !== b.o) return null;
+    const it = this.ed.doc.blocks[a.b]?.items[a.o];
+    if (it?.t !== 'm') return null;
+    // (a block of cells: as the path into its corner's cell)
+    const steps = (l: Loc, corner: 'from' | 'to'): Step[] | null => {
+      if (l.k === 'node') return l.path;
+      if (l.k !== 'cells') return null;
+      const n = this.gridNode(l);
+      return n && [...l.path, { i: l.i, s: l[corner][0] * n.cols + l[corner][1] }];
+    };
+    const pa = steps(a, 'from'), pb = steps(b, 'to');
+    if (!pa || !pb) return null;
+    let d = 0;
+    while (d < pa.length && d < pb.length && pa[d].i === pb[d].i && pa[d].s === pb[d].s) d++;
+    // (one in the other's cell: that cell)
+    if (d >= pa.length || d >= pb.length) return a.k === 'cells' && d >= pa.length ? { ...a, to: a.from } : b.k === 'cells' && d >= pb.length ? { ...b, from: b.to } : null;
+    if (pa[d].i !== pb[d].i) return null;
+    const path = pa.slice(0, d), n = M.rowAt(it.root, path)[pa[d].i];
+    if (!isGrid(n)) return null;
+    const cell = (s: number): [number, number] => [Math.floor(s / n.cols), s % n.cols];
+    return { k: 'cells', b: a.b, o: a.o, path, i: pa[d].i, from: cell(pa[d].s), to: cell(pb[d].s) };
+  }
+
+  /**
+   * Keys on a block of cells: the arrows move it, shift+arrows its far corner, c and r take in
+   * its whole columns or rows, alt+up the grid, alt+down the first cell's contents.
+   */
+  private cellsKey(l: CellsLoc, k: string): Loc | null {
+    const n = this.gridNode(l);
+    if (!n) return null;
+    const rows = n.slots.length / n.cols, cols = n.cols, { r0, r1, c0, c1 } = this.cellBox(l);
+    const steps: Record<string, [number, number]> = { Left: [0, -1], h: [0, -1], Right: [0, 1], l: [0, 1], Up: [-1, 0], k: [-1, 0], Down: [1, 0], j: [1, 0] };
+    const grows: Record<string, [number, number]> = { 'S-Left': [0, -1], H: [0, -1], 'S-Right': [0, 1], L: [0, 1], 'S-Up': [-1, 0], 'S-Down': [1, 0] };
+    if (steps[k]) {
+      const dr = Math.max(-r0, Math.min(rows - 1 - r1, steps[k][0])), dc = Math.max(-c0, Math.min(cols - 1 - c1, steps[k][1]));
+      return { ...l, from: [l.from[0] + dr, l.from[1] + dc], to: [l.to[0] + dr, l.to[1] + dc] };
+    }
+    if (grows[k]) return { ...l, to: [Math.max(0, Math.min(rows - 1, l.to[0] + grows[k][0])), Math.max(0, Math.min(cols - 1, l.to[1] + grows[k][1]))] };
+    if (k === 'c') return { ...l, from: [0, c0], to: [rows - 1, c1] };
+    if (k === 'r') return { ...l, from: [r0, 0], to: [r1, cols - 1] };
+    if (k === 'K' || k === 'A-Up') return this.parentLoc(l);
+    if (k === 'J' || k === 'A-Down') return this.childLoc(l);
+    return null;
+  }
+
+  /** A block of cells moved so that its cell `grab` (counted from its first) is on `to`, keeping its size. */
+  moveCells(l: CellsLoc, to: CellsLoc, grab: [number, number]): CellsLoc | null {
+    const n = this.gridNode(l);
+    if (!n || to.b !== l.b || to.o !== l.o || to.i !== l.i || to.path.length !== l.path.length || to.path.some((s, d) => s.i !== l.path[d].i || s.s !== l.path[d].s)) return null;
+    const rows = n.slots.length / n.cols, { r0, r1, c0, c1 } = this.cellBox(l);
+    const r = Math.max(0, Math.min(rows - 1 - (r1 - r0), to.to[0] - grab[0])), c = Math.max(0, Math.min(n.cols - 1 - (c1 - c0), to.to[1] - grab[1]));
+    return { ...l, from: [r, c], to: [r + r1 - r0, c + c1 - c0] };
+  }
+
+  /**
+   * Keep the drawings on cells of a grid on whole cells, as their contents are edited: one on
+   * pieces of two cells or more is on all of each cell between them.
+   */
+  followCells() {
+    if (!this.ed.doc.marks.length && !this.ed.doc.arrows.length) return;
+    // each piece of a cell (at its top level): its grid and its cell
+    const at = new Map<Id, { grid: MCmd & { cols: number }; s: number }>();
+    const walk = (row: MRow) => {
+      for (const n of row) {
+        if (n.k !== 'cmd') continue;
+        if (isGrid(n)) n.slots.forEach((sl, s) => sl.forEach((x) => at.set(x.id, { grid: n, s })));
+        n.slots.forEach(walk);
+      }
+    };
+    for (const blk of this.ed.doc.blocks) for (const it of blk.items) if (it.t === 'm' && it.root.some((n) => n.k === 'cmd')) walk(it.root);
+    if (!at.size) return;
+    const follow = (ids: Id[]): Id[] => {
+      const got = ids.map((id) => at.get(id));
+      const g = got[0]?.grid;
+      if (!g || got.some((x) => x?.grid !== g) || new Set(got.map((x) => x!.s)).size < 2) return ids;
+      const rs = got.map((x) => Math.floor(x!.s / g.cols)), cs = got.map((x) => x!.s % g.cols);
+      const out: Id[] = [];
+      for (let r = Math.min(...rs); r <= Math.max(...rs); r++)
+        for (let c = Math.min(...cs); c <= Math.max(...cs); c++) out.push(...g.slots[r * g.cols + c].map((x) => x.id));
+      return out.join() === ids.join() ? ids : out;
+    };
+    for (const m of this.ed.doc.marks) {
+      const ids = follow(m.at);
+      if (ids !== m.at) m.at = ids;
+    }
+    for (const a of this.ed.doc.arrows) {
+      const from = follow(a.from), to = follow(a.to);
+      if (from !== a.from) a.from = from;
+      if (to !== a.to) a.to = to;
     }
   }
 
@@ -238,6 +377,11 @@ export class Drawings {
         if (next) pk.loc = next;
       }
     };
+    // (in a grid: c and r take in a cell's whole column or row, and a block of cells has keys of its own)
+    const cell = (k === 'c' || k === 'r') && l.k === 'node' ? this.cellOf(l) : null;
+    const inCells = cell ?? (l.k === 'cells' ? l : null);
+    const moved = inCells && this.cellsKey(inCells, k);
+    if (moved) return (pk.loc = moved), true;
     switch (k) {
       case 'Escape':
         if (pk.edit) return this.selectDrawing(pk.edit.id), (this.ed.pick = null), true;
@@ -289,11 +433,21 @@ export class Drawings {
   }
 
   private parentLoc(l: Loc): Loc {
+    if (l.k === 'cells') {
+      const g = groups(M.rowAt((this.ed.doc.blocks[l.b].items[l.o] as MathItem).root, l.path)).find(([i, j]) => l.i >= i && l.i <= j);
+      return g ? { k: 'node', b: l.b, o: l.o, path: l.path, i: g[0], j: g[1] } : l;
+    }
     if (l.k === 'node') {
       if (l.path.length) {
         const st = l.path[l.path.length - 1];
         const path = l.path.slice(0, -1);
         const row = M.rowAt((this.ed.doc.blocks[l.b].items[l.o] as MathItem).root, path);
+        // (in a grid's cell: the cell, which shift+arrows can take more cells into)
+        const n = row[st.i];
+        if (isGrid(n)) {
+          const cell: [number, number] = [Math.floor(st.s / n.cols), st.s % n.cols];
+          return { k: 'cells', b: l.b, o: l.o, path, i: st.i, from: cell, to: cell };
+        }
         const g = groups(row).find(([i, j]) => st.i >= i && st.i <= j)!;
         return { ...l, path, i: g[0], j: g[1] };
       }
@@ -305,6 +459,11 @@ export class Drawings {
 
   private childLoc(l: Loc): Loc {
     if (l.k === 'block') return this.level0().find((x) => x.b === l.b) ?? l;
+    if (l.k === 'cells') {
+      const n = this.gridNode(l), { r0, c0 } = this.cellBox(l), s = r0 * (n?.cols ?? 0) + c0;
+      const g = n && groups(n.slots[s] ?? [])[0];
+      return g ? { k: 'node', b: l.b, o: l.o, path: [...l.path, { i: l.i, s }], i: g[0], j: g[1] } : l;
+    }
     if (l.k === 'item') {
       const m = this.ed.doc.blocks[l.b].items[l.o] as MathItem;
       const g = groups(m.root)[0];
@@ -341,14 +500,18 @@ export class Drawings {
       const row = M.rowAt((this.ed.doc.blocks[fixed.b].items[fixed.o] as MathItem).root, fixed.path);
       cands = groups(row).map(([i, j]) => ({ ...fixed, i, j }));
     }
+    // (in a grid: the pieces of all its cells too, to drag across to another)
+    const cell = this.cellOf(fixed), grid = cell && this.gridNode(cell);
+    if (cell && grid)
+      grid.slots.forEach((sl, s) => cands.push(...groups(sl).map(([i, j]): Loc => ({ k: 'node', b: cell.b, o: cell.o, path: [...cell.path, { i: cell.i, s }], i, j }))));
     let best: Loc | null = null, bestD = Infinity;
     for (const c of cands) {
       const r = this.ed.rectOfIds(this.anchorIds(c));
       if (!r) continue;
       const dy = y < r.y ? r.y - y : y > r.y + r.h ? y - (r.y + r.h) : 0;
       const dx = x < r.x ? r.x - x : x > r.x + r.w ? x - (r.x + r.w) : 0;
-      // a display formula's pieces share one line: only sideways counts there
-      const d = (fixed.k === 'node' ? 0 : dy * 1000) + dx;
+      // a display formula's pieces share one line: only sideways counts there (but a grid has rows)
+      const d = grid ? Math.hypot(dx, dy) : (fixed.k === 'node' ? 0 : dy * 1000) + dx;
       if (d < bestD) (bestD = d), (best = c);
     }
     return best;
@@ -361,6 +524,10 @@ export class Drawings {
 
   /** The first / last single target (a word, a math group) of a range. */
   edgeUnit(l: Loc, end: 'start' | 'end'): Loc {
+    if (l.k === 'cells') {
+      const b = this.cellBox(l), c: [number, number] = end === 'start' ? [b.r0, b.c0] : [b.r1, b.c1];
+      return { ...l, from: c, to: c };
+    }
     if (l.k === 'word') {
       const ws = this.wordsIn(l.b).filter((w) => w.s >= l.s && w.e <= l.e);
       return (end === 'start' ? ws[0] : ws[ws.length - 1]) ?? l;
@@ -379,6 +546,9 @@ export class Drawings {
    * stands for the structure). Null when they can't make one range.
    */
   spanLoc(a: Loc, b: Loc): Loc | null {
+    // (in two cells of a grid: the block of cells between them)
+    const cells = this.cellSpan(a, b);
+    if (cells) return cells;
     if (a.k === 'word' && b.k === 'word' && a.b === b.b) {
       const s = Math.min(a.s, b.s), e = Math.max(a.e, b.e);
       return this.ed.doc.blocks[a.b].items.slice(s, e + 1).some((i) => i.t === 'm') ? null : { k: 'word', b: a.b, s, e };
@@ -495,6 +665,13 @@ export class Drawings {
         const g = d < 0 ? gs.findLast(([, j]) => j < l.i) : gs.find(([i]) => i > l.i && i <= l.j);
         if (g) next = { ...l, i: g[0] };
       }
+    } else if (l.k === 'cells' && this.gridNode(l)) {
+      // a column more or less (a row, for a shape on whole rows)
+      const n = this.gridNode(l)!, rows = n.slots.length / n.cols, b = this.cellBox(l);
+      const byRows = b.c0 === 0 && b.c1 === n.cols - 1 && !(b.r0 === 0 && b.r1 === rows - 1);
+      const [lo, hi, max] = byRows ? [b.r0, b.r1, rows - 1] : [b.c0, b.c1, n.cols - 1];
+      const nlo = end === 'start' ? Math.min(hi, Math.max(0, lo + d)) : lo, nhi = end === 'end' ? Math.max(lo, Math.min(max, hi + d)) : hi;
+      if (nlo !== lo || nhi !== hi) next = byRows ? { ...l, from: [nlo, b.c0], to: [nhi, b.c1] } : { ...l, from: [b.r0, nlo], to: [b.r1, nhi] };
     } else if (on === undefined) return this.ed.flash("this shape can't be resized");
     if (!next) return on === undefined ? undefined : byLines([on, on]);
     this.ed.checkpoint('style');
@@ -594,6 +771,11 @@ export class Drawings {
         span = span && l ? this.spanLoc(span, l) : null;
       }
       if (span && this.anchorIds(span).join() === key) return span;
+      // (a block of cells: all of them in it, and what's been put in its cells since)
+      if (span?.k === 'cells') {
+        const all = new Set(this.anchorIds(span));
+        if (ids.every((id) => all.has(id))) return span;
+      }
     }
     const pos = ids.map((id) => this.ed.mouse.findItem(id));
     if (pos.length && pos.every((p) => p && p.b === pos[0]!.b)) {

@@ -8,7 +8,7 @@ import { inBrowserTab, isDesktop } from './files';
 import { touchFirst } from './onboarding';
 import { parseLatex } from './math/parse';
 import { boxShape, inkShape, lineShape, type Shape } from './sketch/shapes';
-import { block, chars, math, uid, type Arrow, type Block, type BlockKind, type BoxKind, type Doc, type Id, type Item, type Mark, type MarkKind, type MathItem, type MNode, type MRow } from './model';
+import { block, chars, math, uid, type Arrow, type Block, type BlockKind, type BoxKind, type Doc, type Id, type Item, type Mark, type MarkKind, type MathItem, type MCmd, type MNode, type MRow } from './model';
 
 /** A formula from LaTeX. */
 const M = (tex: string, display = false) => math(parseLatex(tex).row, display);
@@ -90,6 +90,15 @@ export function welcomeDoc(touch = touchFirst()): Doc {
     'To draw an arrow from one word or symbol to another, choose \\arrow in \\ commands in the toolbar, then tap where it starts and where it ends. \\circle, \\box, \\underline and \\highlight work the same way. Tap a drawing to select it (a highlight is selected by its edge) and drag its ends to change what it covers, and the bar over it changes its colour, makes it dashed or adds a label. Select several lines and use \\rightbrace or \\leftbrace to put a brace beside them, and \\note to write a note on something without drawing a shape. Drawings stay attached to what they point at as you edit.',
   ));
   marks.push(mark('highlight', word(how, 'stay attached to what they point at'), { color: 'blue' }));
+
+  // a shape round a matrix's column
+  const echelon = M('\\begin{pmatrix}1 & 2 & 3\\\\ 0 & 1 & 4\\\\ 0 & 0 & 0\\end{pmatrix}', true);
+  const cellsHow = P(K(
+    'Shapes go round parts of a matrix too. Alt+Shift+drag from one entry to another takes in the cells between them, and when you choose what to circle, C takes in the column of an entry, R its row and Shift+arrows more cells:',
+    'Shapes go round parts of a matrix too. Circle an entry, then drag the end of the circle to another entry to take in the cells between them:',
+  ));
+  const grid = echelon.root[0] as MCmd;
+  marks.push(mark('circle', [2, 5, 8].flatMap((s) => grid.slots[s].map((x) => x.id)), { color: 'green', label: 'no pivot' }));
 
   // ── a diagram ──
   const A = boxShape('rect', { x: 16, y: 34, w: 200, h: 56 }, { label: 'f continuous on $[a,b]$' });
@@ -211,6 +220,8 @@ export function welcomeDoc(touch = touchFirst()): Doc {
       T([quadratic]),
       slip,
       how,
+      cellsHow,
+      T([echelon]),
 
       P('Typing math', 'h2'),
       P('Formulas are written the way you would say them. Some examples:'),

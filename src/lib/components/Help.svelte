@@ -88,6 +88,7 @@
       ['alt+drag', 'draw an arrow'], ['alt+shift+drag', 'draw the most recent shape'],
       ['\\rightbrace  \\leftbrace', 'a brace beside the selection, which can be several lines; shift+← → or its handles add and remove lines'],
       ['\\note', 'a note on the selection with no shape drawn, under it (one left empty goes away)'],
+      ['in a matrix', 'alt+shift+drag from one entry to another takes in the cells between; choosing, c takes in the column, r the row, shift+arrows more cells, alt+↑ the whole matrix'],
     ]],
     ['editing a drawing  (click it, or \\drawings)', [
       ['drag handles', "move an arrow's ends or reshape it"], ['↑ ↓  ← →', 'bend / shift the curve'], ['0', 'straighten'], ['t', 'arrowheads / next shape'], ['d', 'dashed'], ['b', 'draw boxes around the ends'],

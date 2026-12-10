@@ -1,7 +1,7 @@
 // Matrices (and cases, aligned): made at a size, typed cell by cell, clicked into (empty
 // cells too), rows and columns added and taken away by the palette, the right-click menu
 // and Backspace.
-import { test, expect, open, fresh, type, formulas, ed } from './helpers';
+import { test, expect, open, fresh, type, formulas, ed, drag } from './helpers';
 import type { Page } from '@playwright/test';
 
 const B = String.fromCharCode(92);
@@ -202,4 +202,108 @@ test('a commutative diagram: \\cd, objects and the arrows between them typed cel
   await page.keyboard.press('Escape');
   await expect(page.locator('.math .katex-error')).toHaveCount(0);
   await expect(page.locator('.math .katex .x-arrow')).toHaveCount(2);
+});
+
+// ── shapes on a matrix's cells ──
+
+/** A 3×3 matrix of a…i, and the text after it. */
+async function letters(page: Page) {
+  await matrix(page, 'pmatrix3x3');
+  await type(page, 'a&b&c');
+  await page.keyboard.press('Enter');
+  await type(page, 'd&e&f');
+  await page.keyboard.press('Enter');
+  await type(page, 'g&h&i');
+  await page.keyboard.press('Escape');
+  await type(page, ' is M.');
+}
+const letter = async (page: Page, t: string) => (await boxes(page)).find((b) => b.t === t)!;
+/** Each shape's kind and the cells it's on (counted row by row). */
+const shapes = (page: Page) =>
+  ed(page, (e) => {
+    const grid = e.doc.blocks[0].items.find((i: any) => i.t === 'm').root.find((n: any) => n.k === 'cmd');
+    const cell = new Map(grid.slots.flatMap((sl: any[], s: number) => sl.map((n: any) => [n.id, s])));
+    return e.doc.marks.map((m: any) => [m.kind, [...new Set(m.at.map((id: string) => cell.get(id) ?? id))].sort()]);
+  });
+
+test('alt+shift+drag from an entry of a matrix down to another draws the shape round that column; shift+→ takes in the next; typed in, it stays round the whole cells', async ({ page }) => {
+  await letters(page);
+  const b = await letter(page, 'b'), h = await letter(page, 'h');
+  await drag(page, b, h, ['Alt', 'Shift']);
+  expect(await shapes(page)).toEqual([['box', [1, 4, 7]]]);
+  // round all three, and not round the columns beside it
+  const r = (await page.locator('svg.marks .line').first().boundingBox())!;
+  const [a, c] = [await letter(page, 'a'), await letter(page, 'c')];
+  expect(r.y).toBeLessThan(b.y - 4);
+  expect(r.y + r.height).toBeGreaterThan(h.y + 4);
+  expect(r.x).toBeGreaterThan(a.x);
+  expect(r.x + r.width).toBeLessThan(c.x);
+  await page.keyboard.press('Shift+ArrowRight');
+  expect(await shapes(page)).toEqual([['box', [1, 2, 4, 5, 7, 8]]]);
+  await page.keyboard.press('Shift+ArrowLeft');
+  expect(await shapes(page)).toEqual([['box', [1, 4, 7]]]);
+  // typed in (after e), the shape takes in what's typed
+  await page.keyboard.press('Escape');
+  await page.mouse.click((await letter(page, 'e')).x + 3, (await letter(page, 'e')).y);
+  await type(page, '+10');
+  await page.keyboard.press('Escape');
+  await expect.poll(() => ed(page, (e) => e.doc.marks[0].at.length)).toBe(6);
+  expect(await shapes(page)).toEqual([['box', [1, 4, 7]]]);
+});
+
+test('choosing what to circle in a matrix, c takes in the column, the arrows move it, shift+arrows take in more cells, and r a whole row', async ({ page }) => {
+  await letters(page);
+  // into the formula, after h
+  await page.mouse.click((await letter(page, 'h')).x + 3, (await letter(page, 'h')).y);
+  await page.keyboard.press('Control+d');
+  await type(page, 'circle');
+  await page.keyboard.press('Enter');
+  expect(await ed(page, (e) => e.mode)).toBe('pick');
+  const loc = () => ed(page, (e) => { const l = e.pick.loc; return l.k === 'cells' ? [l.from, l.to] : l.k; });
+  await page.keyboard.press('c');
+  expect(await loc()).toEqual([[0, 1], [2, 1]]);
+  await ed(page, (e) => (e.message = ''));
+  await expect(page.locator('footer.status')).toContainText('c whole columns');
+  await page.keyboard.press('ArrowRight');
+  expect(await loc()).toEqual([[0, 2], [2, 2]]);
+  await page.keyboard.press('Shift+ArrowLeft');
+  expect(await loc()).toEqual([[0, 2], [2, 1]]);
+  await page.keyboard.press('r');
+  expect(await loc()).toEqual([[0, 0], [2, 2]]);
+  await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('Alt+ArrowUp');
+  expect(await loc()).toBe('node');
+  await page.keyboard.press('Alt+ArrowDown');
+  expect(await loc()).toBe('node');
+  await page.keyboard.press('Shift+ArrowUp');
+  expect(await loc()).toEqual([[0, 0], [0, 0]]);
+  await page.keyboard.press('Shift+ArrowDown');
+  await page.keyboard.press('Shift+ArrowDown');
+  await page.keyboard.press('Enter');
+  expect(await shapes(page)).toEqual([['circle', [0, 3, 6]]]);
+  // and the LaTeX circles those cells
+  const tex = await ed(page, () => (window as any).__nx.tex());
+  expect(tex).not.toContain('could not be exported');
+  expect(tex).toMatch(/node\[draw, ellipse[^\]]*fit=\(nx\d\)\(nx\d\)\(nx\d\)\]/);
+});
+
+test('a shape on one entry, its end dragged down to the entry below, is round both cells; dragged sideways, a shape on a column goes to the next column', async ({ page }) => {
+  await letters(page);
+  // a circle on b (by a click, as a finger or a pen would)
+  await page.keyboard.press('Control+d');
+  await type(page, 'circle');
+  await page.keyboard.press('Enter');
+  const b = await letter(page, 'b');
+  await page.mouse.click(b.x, b.y);
+  expect(await shapes(page)).toEqual([['circle', [1]]]);
+  // its end handle, dragged to e
+  const end = (await page.locator('svg.marks .handle').last().boundingBox())!;
+  const e = await letter(page, 'e');
+  await drag(page, { x: end.x + end.width / 2, y: end.y + end.height / 2 }, e);
+  expect(await shapes(page)).toEqual([['circle', [1, 4]]]);
+  // the shape dragged by its edge over to c's column
+  const r = (await page.locator('svg.marks .line').first().boundingBox())!;
+  const c = await letter(page, 'c');
+  await drag(page, { x: r.x + 1, y: r.y + r.height / 2 }, c);
+  expect(await shapes(page)).toEqual([['circle', [2, 5]]]);
 });

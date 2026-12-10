@@ -5,7 +5,7 @@
 
 import { innerHeight, innerWidth } from 'svelte/reactivity/window';
 import type { Editor } from '../editor.svelte';
-import { type Loc, NOTE_B, type Pos, cmpPos, findNode, groups, isSpace, round } from './shared';
+import { type Loc, type CellsLoc, NOTE_B, type Pos, cmpPos, findNode, groups, isSpace, round } from './shared';
 import { type Arrow, type Id, type Item, type MCmd, type MSym, type Mark, type MarkKind, type MathItem, type NoteAt, isRefItem } from '../model';
 import { CMDS } from '../math/defs';
 import { INKS, sideBrace } from '../marks';
@@ -25,6 +25,21 @@ export class PointerInput {
   /** The text or formula element at a point, looking through drawings (their click targets catch the pointer). */
   private under(x: number, y: number): Element | undefined {
     return document.elementsFromPoint(x, y).find((e) => !e.closest('svg.marks, svg.arrows, .dlabel'));
+  }
+
+  /**
+   * The id of the piece of text or formula at a point, to draw on: the innermost one whose box
+   * holds it (a matrix's column is laid over its lower entries, which it would hide).
+   */
+  private idAt(x: number, y: number): Id | undefined {
+    const el = this.under(x, y)?.closest<HTMLElement>('[data-nx]');
+    if (!el) return undefined;
+    let best = el, area = Infinity;
+    for (const d of el.querySelectorAll<HTMLElement>('[data-nx]')) {
+      const r = d.getBoundingClientRect();
+      if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom && r.width * r.height < area) (best = d), (area = r.width * r.height);
+    }
+    return best.dataset.nx;
   }
 
   hitTest(x: number, y: number): { pos: Pos; math?: { item: MathItem; id: Id | null; after: boolean } } | null {
@@ -155,7 +170,7 @@ export class PointerInput {
     if (this.ed.mode === 'sketch') this.ed.sketch.exit();
     if (dragHeld(e, this.ed.globalConfig.keys.drag) && (this.ed.mode === 'text' || this.ed.mode === 'math' || this.ed.mode === 'style') && this.beginAltDraw(e)) return;
     if (this.ed.mode === 'pick') {
-      const id = (this.under(e.clientX, e.clientY)?.closest('[data-nx]') as HTMLElement | null)?.dataset.nx;
+      const id = this.idAt(e.clientX, e.clientY);
       const loc = id ? this.ed.drawings.locFromId(id) : null;
       if (loc) {
         this.ed.pick!.loc = loc;
@@ -373,7 +388,7 @@ export class PointerInput {
   }
 
   /** A drag on a drawing itself: a shape moves to what's under the mouse, an arrow bends. */
-  private bodyDrag: { id: Id; x: number; y: number; moved: boolean; count: number; grab: number; lines?: { first: number; last: number; at: number } } | null = null;
+  private bodyDrag: { id: Id; x: number; y: number; moved: boolean; count: number; grab: number; lines?: { first: number; last: number; at: number }; cells?: { at: CellsLoc; grab: [number, number] } } | null = null;
 
   /**
    * A press on a drawing's outline: select it; a drag from there moves a shape onto
@@ -388,9 +403,15 @@ export class PointerInput {
       if (this.ed.styling !== id || this.ed.mode !== 'style') this.ed.drawings.selectDrawing(id);
       // which of the shape's pieces was grabbed: it stays under the mouse
       const m = this.ed.doc.marks.find((x) => x.id === id);
-      let count = 1, grab = 0;
-      if (m) {
-        const us = this.unitsOf(this.ed.drawings.locForIds(m.at));
+      let count = 1, grab = 0, cells: { at: CellsLoc; grab: [number, number] } | undefined;
+      const on = m && this.ed.drawings.locForIds(m.at);
+      // (on a block of cells: which cell of it, to move it by)
+      const under = on?.k === 'cells' ? this.cellUnder(e) : null;
+      if (on?.k === 'cells') {
+        const b = this.ed.drawings.cellBox(on), c = under?.to ?? [b.r0, b.c0];
+        cells = { at: on, grab: [Math.max(0, Math.min(b.r1 - b.r0, c[0] - b.r0)), Math.max(0, Math.min(b.c1 - b.c0, c[1] - b.c0))] };
+      } else if (m) {
+        const us = this.unitsOf(on!);
         count = us.length;
         let best = Infinity;
         us.forEach((u, k) => {
@@ -402,7 +423,7 @@ export class PointerInput {
       // (a brace beside whole lines: which of them it was grabbed at)
       const ls = m && this.ed.drawings.bracedLines(m);
       const lines = ls ? { first: ls[0], last: ls[1], at: Math.max(ls[0], Math.min(ls[1], this.lineAt(ls[0], e) ?? ls[0])) } : undefined;
-      this.bodyDrag = { id, x: e.clientX, y: e.clientY, moved: false, count, grab, lines };
+      this.bodyDrag = { id, x: e.clientX, y: e.clientY, moved: false, count, grab, lines, cells };
       this.ed.touch();
     });
   }
@@ -410,6 +431,13 @@ export class PointerInput {
   /** The line (its block) nearest the mouse, of those around `b`. */
   private lineAt(b: number, e: MouseEvent): number | undefined {
     return this.ed.drawings.resizeTargetAt({ k: 'block', b }, e.clientX, e.clientY)?.b;
+  }
+
+  /** The grid cell under the mouse (null: none, or not in a grid). */
+  private cellUnder(e: MouseEvent): CellsLoc | null {
+    const id = this.idAt(e.clientX, e.clientY);
+    const l = id ? this.ed.drawings.locFromId(id) : null;
+    return l && this.ed.drawings.cellOf(l);
   }
 
   /** The single targets (words, math groups) a range is made of. */
@@ -453,8 +481,15 @@ export class PointerInput {
       if (l) m!.at = this.ed.drawings.anchorIds(l);
       return this.ed.touch();
     }
+    // a shape on cells of a grid goes along them, as many as before
+    if (bd.cells) {
+      const to = this.cellUnder(e), l = to && this.ed.drawings.moveCells(bd.cells.at, to, bd.cells.grab);
+      const ids = l ? this.ed.drawings.anchorIds(l) : [];
+      if (ids.length && ids.join() !== m!.at.join()) this.ed.drawings.retargetTo(m!, ids);
+      return this.ed.touch();
+    }
     // the shape lands on what's under the mouse, the grabbed piece there, as many pieces as before
-    const id = (this.under(e.clientX, e.clientY)?.closest('[data-nx]') as HTMLElement | null)?.dataset.nx;
+    const id = this.idAt(e.clientX, e.clientY);
     const t = id ? this.ed.drawings.locFromId(id) : null;
     if (!t) return;
     const around = this.unitsAround(t);
@@ -689,7 +724,7 @@ export class PointerInput {
    * draws a shape around it (the kind drawn last). The pick highlights show it as it goes.
    */
   private beginAltDraw(e: MouseEvent): boolean {
-    const id = (this.under(e.clientX, e.clientY)?.closest('[data-nx]') as HTMLElement | null)?.dataset.nx;
+    const id = this.idAt(e.clientX, e.clientY);
     const loc = id ? this.ed.drawings.locFromId(id) : null;
     if (!loc) return false;
     if (this.ed.noteEd.note) this.ed.noteEd.commitNote();
@@ -709,7 +744,7 @@ export class PointerInput {
   private dragAltDraw(e: MouseEvent) {
     const ad = this.altDraw!, pk = this.ed.pick;
     if (!pk) return void (this.altDraw = null);
-    const id = (this.under(e.clientX, e.clientY)?.closest('[data-nx]') as HTMLElement | null)?.dataset.nx;
+    const id = this.idAt(e.clientX, e.clientY);
     const loc = id ? this.ed.drawings.locFromId(id) : null;
     // (a brace beside the text, dragged down over more lines: beside all of them)
     const lines = () => (loc && pk.purpose !== 'arrow' && sideBrace(pk.purpose) ? this.ed.drawings.linesLoc(ad.start.b, loc.b) : null);
@@ -758,7 +793,7 @@ export class PointerInput {
       return;
     }
     const l = this.ed.drawings.locForIds(m.at);
-    if (l.k !== 'word' && l.k !== 'node' && !(sideBrace(m.kind) && l.k === 'item')) return this.ed.flash("this shape can't be resized");
+    if (l.k !== 'word' && l.k !== 'node' && l.k !== 'cells' && !(sideBrace(m.kind) && l.k === 'item')) return this.ed.flash("this shape can't be resized");
     this.ed.checkpoint();
     this.ed.dragBusy = true;
     this.ed.handleDrag = { id, part: end, fixed: this.ed.drawings.edgeUnit(l, end === 'end' ? 'start' : 'end') };
@@ -786,7 +821,7 @@ export class PointerInput {
       const fr = this.ed.rectOfIds(a.from), tr = this.ed.rectOfIds(a.to);
       if (fr && tr) this.setCurve(a, curveThrough(fr, tr, { x: e.clientX, y: e.clientY }, { from: a.fromAt, to: a.toAt }));
     } else if (this.ed.pick) {
-      const id = (this.under(e.clientX, e.clientY)?.closest('[data-nx]') as HTMLElement | null)?.dataset.nx;
+      const id = this.idAt(e.clientX, e.clientY);
       const loc = id ? this.ed.drawings.locFromId(id) : null;
       if (loc) this.ed.pick.loc = loc;
       // where on that target it would attach (shown in the preview, kept on drop)

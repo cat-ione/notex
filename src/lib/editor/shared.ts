@@ -10,7 +10,7 @@ import { label } from '../keymap';
 import { toLatex, type MCursor, type Step } from '../math/latex';
 import type { GraphState } from './graph.svelte';
 import type { IconName } from '../icons';
-import { block, ch, cmd, math, sym, type BoxKind, type MarkKind, type Doc, type Id, type Item, type MCmd, type MRow } from '../model';
+import { block, ch, cmd, math, sym, type BoxKind, type MarkKind, type Doc, type Id, type Item, type MCmd, type MNode, type MRow } from '../model';
 
 export type Mode = 'text' | 'math' | 'pick' | 'style' | 'hint' | 'palette' | 'sketch';
 
@@ -43,7 +43,13 @@ export type Loc =
   | { k: 'item'; b: number; o: number }
   | { k: 'node'; b: number; o: number; path: Step[]; i: number; j: number }
   | { k: 'block'; b: number }
-  | { k: 'ids'; b: number; ids: Id[] };
+  | { k: 'ids'; b: number; ids: Id[] }
+  /** A block of a grid's cells (a matrix's column, say): the grid is node `i` of the formula row at `path`; `from` the cell it began at, `to` the far corner, each [row, column]. */
+  | { k: 'cells'; b: number; o: number; path: Step[]; i: number; from: [number, number]; to: [number, number] };
+export type CellsLoc = Extract<Loc, { k: 'cells' }>;
+
+/** A grid (a matrix, an array, a commutative diagram): its slots are its cells, row by row. */
+export const isGrid = (n: MNode | undefined): n is MCmd & { cols: number } => n?.k === 'cmd' && !!CMDS[n.name]?.grid && !!n.cols;
 
 export type Pos = { b: number; o: number };
 
@@ -290,6 +296,6 @@ export const idKey = (ids: Id[]) => [...ids].sort().join(' ');
 
 /** Reading order of two locations (block, then first offset). */
 export function cmpLoc(a: Loc, b: Loc): number {
-  const off = (l: Loc) => (l.k === 'word' ? l.s : l.k === 'item' || l.k === 'node' ? l.o : 0);
+  const off = (l: Loc) => (l.k === 'word' ? l.s : l.k === 'item' || l.k === 'node' || l.k === 'cells' ? l.o : 0);
   return a.b - b.b || off(a) - off(b);
 }

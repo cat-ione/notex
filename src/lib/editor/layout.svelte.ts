@@ -182,9 +182,11 @@ export class PageLayout {
       const inMath = !!mk?.at.length && !!mk.at.map((id) => this.ed.el(id)).find((e) => e && !e.classList.contains('block'))?.closest('.math');
       // (a brace beside its target: the target's own ends)
       const all = union(ls)!, side = !!mk && sideBrace(mk.kind), on = side && this.blocksOf(mk);
+      // (on cells of a matrix: its first cell and its last, by the rows they're on)
+      const cells = inMath && ls.length > 1 && this.ed.drawings.locForIds(mk!.at).k === 'cells';
       this.ed.markEnds = on && inMath && on[0] === on[1]
         ? { id: sm, a: { x: all.x - 2, y: all.y + all.h / 2 }, b: { x: all.x + all.w + 2, y: all.y + all.h / 2 } }
-        : (ls.length === 1 || inMath) && !side
+        : (ls.length === 1 || inMath) && !side && !cells
         ? { id: sm, a: { x: b.x - 1, y: b.y + b.h / 2 }, b: { x: b.x + b.w + 1, y: b.y + b.h / 2 } }
         : { id: sm, a: { x: first.x - 2, y: y(first) }, b: { x: last.x + last.w + 2, y: y(last) } };
     } else if (this.ed.markEnds) this.ed.markEnds = null;

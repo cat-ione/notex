@@ -788,6 +788,7 @@ export class Editor {
 
   private pushUndo(kind: string) {
     this.drawings.followLines();
+    this.drawings.followCells();
     // an edit follows: lookups made before it may not hold afterwards
     if (this.frame) this.frame.blockOfs = undefined;
     this.dirty = true;
@@ -1927,6 +1928,7 @@ export class Editor {
     const keep = this.doc.arrows.filter((a) => a.from.some((i) => ids.has(i)) && a.to.some((i) => ids.has(i)));
     if (keep.length !== this.doc.arrows.length) this.doc.arrows = keep;
     this.drawings.followLines();
+    this.drawings.followCells();
     // (a brace beside lines that are all blank now has nothing to be beside)
     const blank = new Set(this.doc.blocks.filter((b) => !lineIds(b).length).map((b) => b.id));
     // (and a bare note saying nothing, unless it's being worked on: nothing of it shows)

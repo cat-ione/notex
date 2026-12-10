@@ -313,9 +313,70 @@ export function docToLatex(doc: Doc, num: Numbering = numberingOf(doc.settings),
   let braces = 0;
   const margins = new Map<number, string[]>(); // block -> points at the left margin, made in it
 
+  /** What's in two cells of a grid or more (a matrix's column, say): a range of each cell's row (null: it isn't that). */
+  const gridCells = (ids: Id[]): Span[] | null => {
+    const rows = new Map<string, Id[]>();
+    for (const id of ids) {
+      const n = ix.nodes.get(id);
+      if (!n || n.inText) return null;
+      rows.set(n.rowKey, [...(rows.get(n.rowKey) ?? []), id]);
+    }
+    // (rows of one structure's slots: `<row>.<node>:<slot>`)
+    const of = [...rows.keys()].map((k) => /^(.*\.\d+):\d+$/.exec(k)?.[1]);
+    if (rows.size < 2 || of.some((k) => !k || k !== of[0])) return null;
+    const sps = [...rows.values()].map((ids) => locate(doc, ix, ids));
+    return sps.every((sp): sp is Span => !!sp) ? sps : null;
+  };
+  const takeAll = (sps: Span[]) => {
+    if (!sps.every((sp) => drawable(sp.b) && fits(taken, sp))) return false;
+    taken.push(...sps);
+    return true;
+  };
+  let fitted = 0;
+  /** A node round all of them, to draw from (a brace, a note, an arrow's end). */
+  const fitNode = (sps: Span[]) => {
+    const name = `nxc${fitted++}`;
+    overlay(sps[0].b, `\\node[inner sep=1pt, fit=${sps.map((sp) => `(${nodeName(sp)})`).join('')}] (${name}) {};`);
+    return name;
+  };
+  /** A shape on cells of a grid: drawn to fit round them all (an underline, a highlight or a strike on each). */
+  const onCells = (m: Mark, sps: Span[]): boolean => {
+    if (!takeAll(sps)) return false;
+    const b = sps[0].b, style = `${m.dash ? ', dashed' : ''}${tikzColor(m.color)}`, note = escText(m.label);
+    const above = m.label ? `, label={[font=\\scriptsize${tikzColor(m.color)}]above:${note}}` : '';
+    if (m.color) need.add('xcolor');
+    const fit = () => sps.map((sp) => `(${nodeName(sp)})`).join('');
+    switch (m.kind) {
+      case 'circle': overlay(b, `\\node[draw, ellipse, inner sep=1.5pt${style}${above}, fit=${fit()}] {};`); break;
+      case 'box': overlay(b, `\\node[draw, rounded corners=2pt, inner sep=2pt${style}${above}, fit=${fit()}] {};`); break;
+      case 'brace': {
+        const name = fitNode(sps);
+        need.add('braces');
+        overlay(b, `\\draw[decorate, decoration={brace, mirror, amplitude=4pt}${style}] (${name}.south west) -- (${name}.south east)${m.label ? ` node[midway, below=5pt, font=\\scriptsize] {${note}}` : ''};`);
+        break;
+      }
+      case 'note':
+        if (m.label) overlay(b, `\\node[font=\\scriptsize, below=1pt${tikzColor(m.color)}] at (${fitNode(sps)}.south) {${note}};`);
+        break;
+      default:
+        for (const sp of sps) {
+          const w = markWrap(m, true);
+          if (w) wraps.push({ sp, open: w[0], close: w[1], seq: seq++ });
+        }
+        if (m.kind === 'highlight') need.add('xcolor');
+        if (m.kind === 'strike') need.add('cancel');
+    }
+    return true;
+  };
+
   for (const m of doc.marks) {
     if (sideBrace(m.kind)) {
       if (!braceBeside(m)) skipped++;
+      continue;
+    }
+    const cells = gridCells(m.at);
+    if (cells) {
+      if (!onCells(m, cells)) skipped++;
       continue;
     }
     const sp = locate(doc, ix, m.at);
@@ -341,8 +402,12 @@ export function docToLatex(doc: Doc, num: Numbering = numberingOf(doc.settings),
     const f = locate(doc, ix, a.from), t = locate(doc, ix, a.to);
     // An arrow end may share a range with a mark (circle it, then point at it).
     const ok = (sp: Span | null) => !!sp && (taken.some((x) => spanId(x) === spanId(sp)) || accept(sp));
-    if (!f || !t || !ok(f) || !ok(t)) { skipped++; continue; }
-    overlay(Math.max(f.b, t.b), arrowCmd(a, nodeName(f), nodeName(t)));
+    // (or be on cells of a grid: from a node round them)
+    const fc = f ? null : gridCells(a.from), tc = t ? null : gridCells(a.to);
+    const shared = (sps: Span[]) => sps.every((sp) => taken.some((x) => spanId(x) === spanId(sp))) || takeAll(sps);
+    if (!(f ? ok(f) : fc && shared(fc)) || !(t ? ok(t) : tc && shared(tc))) { skipped++; continue; }
+    const from = f ? nodeName(f) : fitNode(fc!), to = t ? nodeName(t) : fitNode(tc!);
+    overlay(Math.max((f ?? fc![0]).b, (t ?? tc![0]).b), arrowCmd(a, from, to));
   }
 
   // A node inside another one: tikzmark can't place them (in a formula the outer one goes to the

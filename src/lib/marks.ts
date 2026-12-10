@@ -73,8 +73,11 @@ function path(kind: MarkKind, r: Rect): Omit<MarkGeo, 'bounds'> {
       // Neighbouring symbols are closer than neighbouring lines, so reach out
       // only a little sideways and more up and down (capped: a hand-drawn
       // circle may clip a corner of the ink box, which is rarely inked).
-      const hw = r.w / 2 + 1.5, hh = r.h / 2 + 1.5;
-      const rx = hw + Math.max(3.5, Math.min(10, hw * 0.2));
+      // (A tall, narrow one, a matrix's column, has the room sideways it'd have up and down,
+      // or the ellipse grazes the corners of its first and last entries.)
+      const tall = r.h > 2.5 * r.w;
+      const hw = r.w / 2 + (tall ? 3 : 1.5), hh = r.h / 2 + 1.5;
+      const rx = hw + (tall ? Math.max(4, Math.min(10, hh * 0.15)) : Math.max(3.5, Math.min(10, hw * 0.2)));
       const ry = Math.min(hh / Math.sqrt(1 - (hw * hw) / (rx * rx)), hh * 1.45 + 3);
       return {
         d: `M${f(cx - rx)},${f(cy)} A${f(rx)},${f(ry)} 0 1 1 ${f(cx + rx)},${f(cy)} A${f(rx)},${f(ry)} 0 1 1 ${f(cx - rx)},${f(cy)}`,

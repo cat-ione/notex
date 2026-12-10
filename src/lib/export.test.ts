@@ -49,6 +49,28 @@ describe('LaTeX export', () => {
     expect(docToLatex(doc)).toBe('so $x^{2}+1$ is big\n');
   });
 
+  it('draws a shape on a matrix’s column round the column’s cells, and an arrow to them from a node round them', () => {
+    const m = math(parseLatex(String.raw`\begin{pmatrix}a & b \\ c & d+1\end{pmatrix}`).row, true);
+    const grid = m.root[0] as Extract<(typeof m.root)[0], { k: 'cmd' }>;
+    const col = [grid.slots[1], grid.slots[3]].flatMap((sl) => sl.map((n) => n.id));
+    const words = block(chars('the second'));
+    const doc: Doc = { blocks: [words, block([m])], arrows: [], marks: [mark('circle', col, { label: 'second column' })] };
+    let tex = docToLatex(doc);
+    expect(tex).not.toContain('could not be exported');
+    expect(tex).toContain(String.raw`\begin{pmatrix}a & \tikzmarknode{nx0}{b} \\ c & \tikzmarknode{nx1}{d+1}\end{pmatrix}`);
+    expect(tex).toContain(String.raw`\node[draw, ellipse, inner sep=1.5pt, label={[font=\scriptsize]above:second column}, fit=(nx0)(nx1)] {};`);
+    // highlighted, each cell is
+    doc.marks = [mark('highlight', col)];
+    expect(docToLatex(doc)).toContain(String.raw`a & \colorbox{yellow!40}{$b$} \\ c & \colorbox{yellow!40}{$d+1$}`);
+    // an arrow to the column
+    doc.marks = [];
+    doc.arrows = [{ id: 'a1', from: words.items.slice(4).map((i) => i.id), to: col, bend: 0, head: 'end', dash: false, boxed: false, label: '' }];
+    tex = docToLatex(doc);
+    expect(tex).not.toContain('could not be exported');
+    expect(tex).toContain(String.raw`\node[inner sep=1pt, fit=(nx1)(nx2)] (nxc0) {};`);
+    expect(tex).toMatch(/\(nx0\)[^;]*\(nxc0\)/);
+  });
+
   it('turns a brace into an underbrace with its note', () => {
     const { doc, m } = sample();
     doc.marks.push(mark('brace', [m.id], { label: 'the sum' }));
