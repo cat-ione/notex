@@ -70,6 +70,25 @@ test('headings, bullets, numbered lists and nesting', async ({ page }) => {
   expect(nums).toEqual(['1.', '2.']);
 });
 
+test('a list starts at the number typed; \\restart numbers an item 1 again, and again counts it on; LaTeX sets its count', async ({ page }) => {
+  await type(page, '5. five');
+  await page.keyboard.press('Enter');
+  await type(page, 'six');
+  await page.keyboard.press('Enter');
+  await type(page, 'seven');
+  const nums = () => page.locator('.block.ol').evaluateAll((els) => els.map((e) => e.getAttribute('data-n')));
+  expect(await nums()).toEqual(['5.', '6.', '7.']);
+  await type(page, String.fromCharCode(92) + 'restart');
+  await page.keyboard.press('Enter');
+  expect(await nums()).toEqual(['5.', '6.', '1.']);
+  const tex: string = await page.evaluate(() => (window as any).__nx.tex());
+  expect(tex).toContain('\\setcounter{enumi}{4}');
+  expect(tex).toContain('\\setcounter{enumi}{0}');
+  await type(page, String.fromCharCode(92) + 'restart');
+  await page.keyboard.press('Enter');
+  expect(await nums()).toEqual(['5.', '6.', '7.']);
+});
+
 test('spaces before a list’s marker nest the item, as in markdown, as deep as one under the item above', async ({ page }) => {
   await type(page, '- a\n  - b\nc\n\n\n');
   await type(page, '1. one\n   1. sub\n\n\n');

@@ -4,7 +4,7 @@
 
 import type { Editor } from '../editor.svelte';
 import { ANSWER_BOX, OWN_COUNT, isFigure, isListKind, itemAt, itemLines, MAX_INDENT, uid, type Block, type BoxKind, spliceItems, appendItems } from '../model';
-import { parseMarker } from '../numbering';
+import { listCounts, parseMarker } from '../numbering';
 import { BOX_WORDS } from './shared';
 
 export class Lists {
@@ -101,14 +101,19 @@ export class Lists {
     const item = this.ed.doc.blocks[itemAt(this.ed.doc.blocks, this.ed.b - 1)];
     const prev = item?.kind === 'ol' && (item.indent ?? 0) === depth ? (item.marker ?? '1.') : undefined;
     const mk = listable && /^\S{2,5} $/.test(text) ? parseMarker(text.trim(), prev) : null;
-    if (mk && (mk.n === 1 || (prev && (mk.marker ?? '1.') === prev))) {
+    // (a number of its own, 5. or 3), starts a list there; letters and Roman numerals only from a, i)
+    const digits = !!mk && (!mk.marker || mk.marker === '1)');
+    if (mk && (mk.n === 1 || (prev && (mk.marker ?? '1.') === prev) || digits)) {
       spliceItems(blk, 0, this.ed.o);
       blk.kind = 'ol';
       delete blk.more;
       delete blk.check;
+      delete blk.start;
       if (mk.marker) blk.marker = mk.marker;
       else delete blk.marker;
       nest();
+      // (not the number it would have counting on: the count starts again from it)
+      if (listCounts(this.ed.doc.blocks)[this.ed.b] !== mk.n) blk.start = mk.n;
       this.ed.o = 0;
       return true;
     }
@@ -177,6 +182,17 @@ export class Lists {
   }
 
   /** Lines `a`..`z` (or the caret's): each a list item with a box to tick, or not any more. */
+  /** The numbered item the caret is in counted from 1 again; one already restarted counts on from the items above it. */
+  restartNumbering() {
+    const b = itemAt(this.ed.doc.blocks, this.ed.b), blk = this.ed.doc.blocks[b];
+    if (blk?.kind !== 'ol') return this.ed.flash('not in a numbered list');
+    this.ed.checkpoint();
+    if (blk.start !== undefined) delete blk.start;
+    else blk.start = 1;
+    this.ed.forgetBlock(blk);
+    this.ed.flash(blk.start ? 'numbered from 1 again' : 'counts on from the items above');
+  }
+
   toggleTasks() {
     if (!this.ed.allowed('checklists')) return;
     const [a, z] = this.ed.lineRange;

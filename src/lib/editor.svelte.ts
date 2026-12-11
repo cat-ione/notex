@@ -18,7 +18,7 @@
 import { tick, untrack } from 'svelte';
 import type { ArrowGeo } from './arrows';
 import { lineIds, sideBrace, type MarkGeo } from './marks';
-import { BOLD, CITE, CODE, FOOT, HIGHLIGHT, ITALIC, LINK, MARK, STRIKE, SUB, SUP, UNDER, closesFence, contentsBlock, fenceOf, headingOf, headingText, pageBreakBlock, parseInline, ruleBlock, tableCaptionOf, unnumberedOf } from './markdown';
+import { BOLD, CITE, CODE, FOOT, HIGHLIGHT, ITALIC, LINK, MARK, STRIKE, SUB, SUP, UNDER, closesFence, contentsBlock, contentsKind, fenceOf, headingOf, headingText, pageBreakBlock, parseInline, ruleBlock, tableCaptionOf, unnumberedOf } from './markdown';
 import { rawInk, serialize, settingsOf, withMarkdown, type FileParts } from './format';
 import { welcomeDoc } from './welcome';
 import * as F from './files';
@@ -1666,7 +1666,8 @@ export class Editor {
    * numbered box's `Theorem 2` (theorems, lemmas… definitions and examples count together),
    * or `(2.5)` and `Theorem 2.3` when the note numbers within its headings.
    */
-  labels = $derived(numberLabels(this.doc.blocks, this.config.numbering === 'heading', { figures: this.config.page.figureNumbers, sections: this.config.headings }));
+  // (figures and tables numbered when asked, or when the note lists them)
+  labels = $derived(numberLabels(this.doc.blocks, this.config.numbering === 'heading', { figures: this.config.page.figureNumbers || this.doc.blocks.some((b) => (contentsKind(b) ?? 'toc') !== 'toc'), sections: this.config.headings }));
 
   /** How this note is numbered (its settings over the settings for all notes), for the exports. */
   get numbering(): Numbering {

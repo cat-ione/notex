@@ -88,7 +88,7 @@ test('the welcome note: every sheet as the screen shows it for paper, on A4 page
   await paperPicture(page);
   const pages = await makePdf(page);
   // a page for each sheet's worth, and no more
-  expect(pages.length).toBe(Math.ceil(bottom / text));
+  expect(pages.length).toBe(Math.ceil((bottom - 1) / text));
   for (const p of pages) {
     expect(p.box.map(Math.round)).toEqual([0, 0, Math.round(w * 72), Math.round(h * 72)]);
     // the picture in the margins (0.7in), filling the text's width and height; at 2.5 pixels a CSS pixel of the page
@@ -117,7 +117,8 @@ test('a long note in another theme, on Letter, zoomed and scrolled: every drawin
   const bottom = await extent(page);
   await paperPicture(page);
   const pages = await makePdf(page);
-  expect(pages.length).toBe(Math.ceil(bottom / text));
+  // (a pixel past a sheet's end is rounding, not another sheet)
+  expect(pages.length).toBe(Math.ceil((bottom - 1) / text));
   expect(pages.length).toBeGreaterThan(5);
   expect(pages.every((p) => Math.round(p.box[2]) === Math.round(w * 72))).toBe(true);
   // the theme's dark background, the margins the colour of the picture's

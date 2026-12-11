@@ -679,6 +679,7 @@ export class Palette {
       { name: 'clearformatting', desc: 'take every style off the selected text (bold, italic, colour…)', run: () => this.ed.formatting.clear(), keep: true, tags: 'style format text plain remove' },
       { name: 'texthighlight', desc: 'highlight text, a text style ==…==  ctrl+shift+h', run: () => this.ed.formatting.toggleStyle('h'), keep: true },
       { name: 'todo', desc: 'checkbox (ctrl+enter ticks it)', run: () => this.ed.lists.toggleTasks(), keep: true, needs: 'checklists' },
+      { name: 'restart', desc: 'number this item 1 again (or, restarted, count on from the items above)', run: () => this.ed.lists.restartNumbering(), keep: true, tags: 'list numbered numbering start continue count' },
       ...BOX_KINDS.map((k): PaletteEntry => ({ name: k, desc: BOX_DESC[k], run: () => this.ed.lists.setBox(k), keep: true, tags: 'box environment structure', short: BOX_SHORT[k] })),
       { name: 'study', desc: this.ed.config.study ? 'study mode off: show the hints and solutions' : 'study mode: hide the hints and solutions until tapped (this note only)', run: () => this.ed.study.toggle(), tags: 'exercise problem hint solution answer hide quiz review revise' },
       { name: 'number', desc: 'number this display formula (1), (2)…', run: () => this.ed.refs.toggleEqNumber() },

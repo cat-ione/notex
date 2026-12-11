@@ -7,7 +7,7 @@ import { chars, math, type BlockKind, type Item, type ListMarker } from './model
 import { parseMarker } from './numbering';
 import { parseLatex } from './math/parse';
 
-export type PastedBlock = { kind: BlockKind; indent?: number; marker?: ListMarker; more?: true; items: Item[] };
+export type PastedBlock = { kind: BlockKind; indent?: number; marker?: ListMarker; start?: number; more?: true; items: Item[] };
 
 /**
  * One line of text as items: formulas from $…$ / $$…$$ (not prices: `$5 and $10` stays
@@ -64,6 +64,7 @@ export function parsePaste(text: string): PastedBlock[] {
   const out: PastedBlock[] = [];
   // each depth's numbering style so far (an item's v) is Roman after iv), a letter after u))
   const styles: (ListMarker | '1.' | undefined)[] = [];
+  const counts: number[] = [];
   // the list items so far that a line can go on in, by depth: where each one's text starts
   const open: { col: number; blk: PastedBlock }[] = [];
   for (const raw of lines) {
@@ -82,9 +83,12 @@ export function parsePaste(text: string): PastedBlock[] {
     const mk = item && !bullet ? parseMarker(item[2], styles[indent]) : null;
     if ((m = /^\s*(#{1,6})\s+(.*)$/.exec(line))) out.push({ kind: 'p', items: inlineItems(`${m[1]} ${m[2]}`) });
     else if (item && (bullet || mk)) {
-      out.push({ kind: mk ? 'ol' : 'li', ...(indent ? { indent } : {}), ...(mk?.marker ? { marker: mk.marker } : {}), items: inlineItems(item[3]) });
-      styles.length = indent + 1;
-      styles[indent] = mk ? (mk.marker ?? '1.') : undefined;
+      // (a number that isn't the next one, 5. first or 1. again: the count starts from it)
+      const style = mk ? (mk.marker ?? '1.') : undefined, next = style && styles[indent] === style ? (counts[indent] ?? 0) + 1 : 1;
+      out.push({ kind: mk ? 'ol' : 'li', ...(indent ? { indent } : {}), ...(mk?.marker ? { marker: mk.marker } : {}), ...(mk && mk.n !== next ? { start: mk.n } : {}), items: inlineItems(item[3]) });
+      styles.length = counts.length = indent + 1;
+      styles[indent] = style;
+      counts[indent] = mk?.n ?? 0;
       while (open.length && (open[open.length - 1].blk.indent ?? 0) >= indent) open.pop();
       open.push({ col: item[1].length + item[2].length + 1, blk: out[out.length - 1] });
       continue;

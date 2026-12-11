@@ -7,7 +7,7 @@
   const sections: [string, [string, string][]][] = [
     ['writing', [
       ['$', 'inline math ($$ for display math)'], ['\\  or  ctrl+k', 'command palette, also \\ commands in the toolbar (↑ ↓ choose; ← → home end, shift, ctrl and the mouse move and select in what you typed; words apart, like “new note”, find a command by what it does)'], ['\\frac  \\alpha …', 'in text, a math command starts a formula with it'],
-      ['# ␣   ## ␣   - ␣', 'heading, subheading, bullet list'], ['shift+enter', 'a new line in the same list item, without a new bullet or number; in a box, a new line that stays in the box even after an empty one'], ['1. ␣   tab  shift+tab', 'numbered list, indent / outdent (or two spaces before - or 1. for each level, as in markdown)'], ['a) ␣  (a) ␣  a. ␣  i. ␣  (i) ␣', 'lettered or Roman-numeral list; enter continues with b), (ii)'],
+      ['# ␣   ## ␣   - ␣', 'heading, subheading, bullet list'], ['shift+enter', 'a new line in the same list item, without a new bullet or number; in a box, a new line that stays in the box even after an empty one'], ['1. ␣   tab  shift+tab', 'numbered list, indent / outdent (or two spaces before - or 1. for each level, as in markdown); start with another number, like 5., to count from it'], ['\\restart','in a numbered list: number this item 1 again; again, it counts on from the items above'], ['a) ␣  (a) ␣  a. ␣  i. ␣  (i) ␣', 'lettered or Roman-numeral list; enter continues with b), (ii)'],
       ['ctrl+b  ctrl+i', 'bold, italic (or **bold**, *italic*)'], ['ctrl+shift+x  h', 'strikethrough, highlight (or ~~struck~~, ==highlighted==)'], ['x^2  a_n', 'converted to math automatically, with the math around it: f(x) = x^2 + 1 is one formula'],
       ['`code`  ctrl+e', 'inline code'], ['```py  enter', 'code block (the closing ``` is added for you)'],
       ['\\table   | a | b |', 'table: tab next cell, enter new row, ↓ on the last row leaves the table'],
@@ -41,6 +41,7 @@
       ['---', 'a horizontal line (alone on a line; *** and ___ too)'],
       ['\\pagebreak', 'page break in the PDF (written \\newpage, as in LaTeX)'],
       ['[toc]', 'a table of contents of the headings after it (alone on a line), with page numbers on paper; click one to go there'],
+      ['[lof]  [lot]', 'a list of figures (pictures and diagrams with a caption) or of tables (by their captions), numbered, alone on a line; \\listoffigures and \\listoftables work too'],
       ['\\abstract   > [!abstract]', 'an abstract, as at the top of a paper'],
       ['\\number', 'number the display formula (1), (2)…'],
       ['\\tag', 'give the display formula a tag of its own, like (1a) or (*), in place of its number (typed in the formula too, as in LaTeX)'],

@@ -271,6 +271,7 @@ export function welcomeDoc(touch = touchFirst()): Doc {
       { ...P('Press Enter to continue with b), (ii) and so on', 'ol', 1), marker: 'a)' },
       P('Press Shift+Enter for a new line in the same item,', 'ol'),
       { ...P('like this one', 'ol'), more: true },
+      { ...P('Start with another number, such as 5., to count from it, and type \\restart in an item to number it 1 again', 'ol'), start: 5 },
       P('Use - for a bullet list, # for a heading and ``` for a code block with syntax highlighting:', 'ol'),
       { ...P('def mean(xs):', 'code'), lang: 'py' },
       P('    return sum(xs) / len(xs)', 'code'),
@@ -342,7 +343,7 @@ export function welcomeDoc(touch = touchFirst()): Doc {
         '\\pane opens another note in a new pane, and \\pdfpane opens a PDF, such as a problem set, beside your notes. You can also drag a note from the explorer to either side of a pane. \\duplicate opens the same note in a second pane, and a tap in a pane switches to it.',
       ), 'li'),
       P(`${K(newKey, '“New note” in the file menu')} asks what kind of note to start: lecture notes, a problem set, an essay, a report, a cheat sheet, a whiteboard and more, or a preset of your own. Change anything before you ${K('press Enter', 'start it')}, such as the paper, the header or whether you can type in it. Essays, papers and reports start without the notebook tools (drawing, annotations, note links, checklists, PDF slides), so the palette and toolbar only offer what writing one needs. Page setup turns any of them back on.`, 'li'),
-      P('\\pagesetup lays this note out on pages (A4, Letter and more), shown separately or as one continuous page, with margins, a header and footer, page numbers and columns, or makes it an infinite canvas to draw on in every direction. \\copyas makes a copy set up another way. A line with just [toc] lists the headings after it.', 'li'),
+      P('\\pagesetup lays this note out on pages (A4, Letter and more), shown separately or as one continuous page, with margins, a header and footer, page numbers and columns, or makes it an infinite canvas to draw on in every direction. \\copyas makes a copy set up another way. A line with just [toc] lists the headings after it, [lof] the figures and [lot] the tables.', 'li'),
       P('\\savepreset saves the current note as a preset of your own: its setup and its text, for new notes to start from.', 'li'),
       P('\\history shows past versions of this note, saved every few minutes, and lets you restore one.', 'li'),
 

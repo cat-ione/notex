@@ -71,6 +71,17 @@ describe('numbered list items', () => {
     const blocks = [ol(), ol('a)', 1), ol('a)', 1), ol(), ol('(i)', 1), ol('a)', 1), block(chars('p')), ol('a)')];
     expect(listLabels(blocks)).toEqual(['1.', 'a)', 'b)', '2.', '(i)', 'a)', undefined, 'a)']);
   });
+  it('an item with a number of its own starts the count again from it, in its style', () => {
+    const blocks = [ol(), ol(), { ...ol(), start: 1 }, ol(), { ...ol('a)'), start: 4 }, ol('a)')];
+    expect(listLabels(blocks)).toEqual(['1.', '2.', '1.', '2.', 'd)', 'e)']);
+  });
+  it('pasted, a list starting past 1, or going back to 1, keeps its numbers', async () => {
+    const { parsePaste } = await import('./paste');
+    const got = parsePaste('5. five\n6. six\n1. one\n2. two\n');
+    expect(got.map((p) => p.start)).toEqual([5, undefined, 1, undefined]);
+    const blocks = got.map((p) => Object.assign(block(p.items, p.kind), p.start ? { start: p.start } : {}));
+    expect(listLabels(blocks)).toEqual(['5.', '6.', '1.', '2.']);
+  });
   it('read a marker as typed: letters, Roman numerals, numbers', () => {
     expect(parseMarker('a)')).toEqual({ marker: 'a)', n: 1 });
     expect(parseMarker('(b)')).toEqual({ marker: '(a)', n: 2 });

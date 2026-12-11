@@ -246,6 +246,7 @@ export class Clipboard {
       delete blk.more;
       if (blocks[0].indent) blk.indent = blocks[0].indent;
       if (blocks[0].marker) blk.marker = blocks[0].marker;
+      if (blocks[0].start !== undefined) blk.start = blocks[0].start;
     }
     const tail = spliceItems(blk, this.ed.o, Infinity);
     appendItems(blk, blocks[0].items);
@@ -253,7 +254,7 @@ export class Clipboard {
       this.ed.o += blocks[0].items.length;
       appendItems(blk, tail);
     } else {
-      const rest = blocks.slice(1).map((p) => Object.assign(block(p.items, p.kind), p.indent ? { indent: p.indent } : {}, p.marker ? { marker: p.marker } : {}, p.more ? { more: true as const } : {}));
+      const rest = blocks.slice(1).map((p) => Object.assign(block(p.items, p.kind), p.indent ? { indent: p.indent } : {}, p.marker ? { marker: p.marker } : {}, p.start !== undefined ? { start: p.start } : {}, p.more ? { more: true as const } : {}));
       const last = rest[rest.length - 1];
       this.ed.o = last.items.length;
       appendItems(last, tail);

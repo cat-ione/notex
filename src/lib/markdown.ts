@@ -16,12 +16,26 @@ export type Span = { start: number; end: number; open: number; close: number; st
  * note by name (`note`) or a web address.
  */
 export type Link = { start: number; end: number; open: number; close: number; to: string; note: boolean };
-/** A table of contents: `[toc]` (as many markdown editors write it), `[[toc]]` or `\tableofcontents` alone on a line. */
-export const isContents = (text: string) => /^\s*(?:\[toc\]|\[\[toc\]\]|\\tableofcontents)\s*$/i.test(text);
+/** What a list of contents lists: the headings, the figures or the tables. */
+export type ContentsKind = 'toc' | 'lof' | 'lot';
+/**
+ * A list of contents alone on a line: a table of contents, `[toc]` (as many markdown editors write
+ * it), `[[toc]]` or `\tableofcontents`; a list of figures, `[lof]` or `\listoffigures`; of tables,
+ * `[lot]` or `\listoftables`. Null: not one.
+ */
+export function contentsOf(text: string): ContentsKind | null {
+  const m = /^\s*(?:\[(toc|lof|lot)\]|\[\[toc\]\]|\\(tableofcontents|listoffigures|listoftables))\s*$/i.exec(text);
+  if (!m) return null;
+  const k = (m[1] ?? m[2] ?? 'toc').toLowerCase();
+  return k === 'lof' || k === 'listoffigures' ? 'lof' : k === 'lot' || k === 'listoftables' ? 'lot' : 'toc';
+}
+export const isContents = (text: string) => contentsOf(text) !== null;
 
-/** A paragraph that is a table of contents (its text one: see isContents). */
-export const contentsBlock = (blk: { kind: string; items: { t: string; ch?: string }[] }) =>
-  blk.kind === 'p' && blk.items.length >= 5 && blk.items.length < 20 && blk.items.every((i) => i.t === 'c') && isContents(blk.items.map((i) => i.ch).join(''));
+/** What a paragraph that is a list of contents lists (see contentsOf), or null. */
+export const contentsKind = (blk: { kind: string; items: { t: string; ch?: string }[] }): ContentsKind | null =>
+  blk.kind === 'p' && blk.items.length >= 5 && blk.items.length < 20 && blk.items.every((i) => i.t === 'c') ? contentsOf(blk.items.map((i) => i.ch).join('')) : null;
+/** A paragraph that is a list of contents: of headings, figures or tables. */
+export const contentsBlock = (blk: { kind: string; items: { t: string; ch?: string }[] }) => contentsKind(blk) !== null;
 
 /**
  * A footnote ([^1], pandoc's) or a citation ([@rudin]): items start..end, its key, and whether

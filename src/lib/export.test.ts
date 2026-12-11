@@ -176,6 +176,14 @@ describe('lists', () => {
       ['\\begin{enumerate}', '  \\item a', '  \\begin{enumerate}', '    \\item b', '    \\begin{itemize}', '      \\item c', '    \\end{itemize}', '  \\end{enumerate}', '  \\item d', '\\end{enumerate}', 'end', ''].join('\n'),
     );
   });
+
+  it('an item with a number of its own sets the count to come to it, at its depth', () => {
+    const li = (s: string, indent = 0, start?: number) => Object.assign(block(chars(s), 'ol'), indent ? { indent } : {}, start ? { start } : {});
+    const doc: Doc = { blocks: [li('a', 0, 5), li('b', 1, 3)], arrows: [], marks: [] };
+    const tex = docToLatex(doc);
+    expect(tex).toContain('  \\setcounter{enumi}{4}\n  \\item a');
+    expect(tex).toContain('    \\setcounter{enumii}{2}\n    \\item b');
+  });
 });
 
 describe('bold and italic', () => {
@@ -538,6 +546,14 @@ describe('LaTeX export of a note’s setup', () => {
     expect(tex).toContain('\\citep{rudin}');
     expect(tex).toContain('\\bibitem[Rudin(1976)]{rudin}');
     expect(tex).toContain('%   \\usepackage[authoryear]{natbib}');
+  });
+
+  it('writes a list of figures and of tables, however they were typed', async () => {
+    const { contentsOf } = await import('./markdown');
+    expect(['[toc]', '[[toc]]', '\\tableofcontents', '[LOF]', '\\listoffigures', '[lot]', '\\listoftables', '[lox]'].map(contentsOf)).toEqual(['toc', 'toc', 'toc', 'lof', 'lof', 'lot', 'lot', null]);
+    const tex = docToLatex(note('[lof]\n\n\\listoftables', {}));
+    expect(tex).toContain('\\listoffigures\n');
+    expect(tex).toContain('\\listoftables\n');
   });
 
   it('writes a table of contents and an abstract', () => {

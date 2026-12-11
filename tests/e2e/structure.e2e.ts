@@ -619,6 +619,29 @@ test.describe('folding and the outline', () => {
     await page.keyboard.press('Control+Shift+O');
     await expect(page.locator('.outline')).toHaveCount(0);
   });
+  test('[lot] lists the tables by their captions, numbering them; [lof] the captioned figures, none yet; a click goes there; LaTeX lists them', async ({ page }) => {
+    await type(page, '[lot]\n[lof]\n');
+    await type(page, '| a | b |');
+    await page.keyboard.press('Enter');
+    await type(page, '| --- | --- |');
+    await page.keyboard.press('Enter');
+    await type(page, '1');
+    await page.keyboard.press('ArrowDown');
+    await type(page, 'Table: the sizes');
+    const lists = page.locator('.tocbody');
+    await expect(lists.nth(0).locator('.tochead')).toHaveText('Tables');
+    await expect(lists.nth(0).locator('.tocrow .tt')).toHaveText(['Table 1  the sizes']);
+    await expect(lists.nth(1).locator('.tochead')).toHaveText('Figures');
+    await expect(lists.nth(1).locator('.none')).toHaveCount(1);
+    // (the caption numbered on the page too, as the list says it)
+    await expect(page.locator('.page > .block.tcap .fignum')).toHaveText('Table 1.');
+    await page.keyboard.press('Control+Home');
+    await lists.nth(0).locator('.tocrow').dispatchEvent('mousedown');
+    expect(await ed(page, (e) => e.blk.items.map((c: any) => c.ch).join(''))).toBe('Table: the sizes');
+    const tex: string = await page.evaluate(() => (window as any).__nx.tex());
+    expect(tex).toContain('\\listoftables');
+    expect(tex).toContain('\\listoffigures');
+  });
   test('[toc] on a line of its own lists the headings after it, deeper ones set in; a click goes there', async ({ page }) => {
     await type(page, '[toc]\n');
     await sections(page);

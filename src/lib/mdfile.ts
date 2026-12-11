@@ -97,6 +97,7 @@ function readLines(lines: string[]): Block[] {
       const blk = block(p.items, p.kind);
       if (p.indent) blk.indent = p.indent;
       if (p.marker) blk.marker = p.marker;
+      if (p.start !== undefined) blk.start = p.start;
       if (p.more) blk.more = true;
       // - [ ] / - [x]: a box to tick
       const head = p.items.slice(0, 4).map((i) => (i.t === 'c' ? i.ch : '')).join('');

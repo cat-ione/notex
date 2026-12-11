@@ -80,6 +80,8 @@ export type Block = {
   box?: Box;
   fold?: true;
   marker?: ListMarker;
+  /** A numbered item's own number: the count starts again from it (5. typed, or restarted at 1). */
+  start?: number;
   more?: true;
   align?: Align;
   before?: number;

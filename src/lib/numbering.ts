@@ -104,26 +104,31 @@ export function listLabel(n: number, marker?: ListMarker): string {
  * isn't a list starts again (going back out keeps the outer count).
  */
 export function listLabels(blocks: Block[]): (string | undefined)[] {
-  const out: (string | undefined)[] = [];
+  return listCounts(blocks).map((n, b) => (n ? listLabel(n, blocks[b].marker) : undefined));
+}
+
+/** Each numbered item's number (0 for anything else), counting on in a list of one style, or from an item's own start. */
+export function listCounts(blocks: Block[]): number[] {
+  const out: number[] = [];
   const count: number[] = [], style: (ListMarker | '1.' | '')[] = [];
   for (let b = 0; b < blocks.length; b++) {
     const blk = blocks[b];
     if (blk.kind !== 'li' && blk.kind !== 'ol') {
       count.length = style.length = 0;
-      out.push(undefined);
+      out.push(0);
       continue;
     }
     // (a line going on in an item: no number, and the count goes on after it)
     if (itemAt(blocks, b) !== b) {
       count.length = style.length = (blk.indent ?? 0) + 1;
-      out.push(undefined);
+      out.push(0);
       continue;
     }
     const d = blk.indent ?? 0, s = blk.kind === 'ol' ? (blk.marker ?? '1.') : '';
     count.length = style.length = d + 1;
-    count[d] = s && style[d] === s ? count[d] + 1 : s ? 1 : 0;
+    count[d] = s && blk.start !== undefined ? blk.start : s && style[d] === s ? count[d] + 1 : s ? 1 : 0;
     style[d] = s;
-    out.push(s ? listLabel(count[d], blk.marker) : undefined);
+    out.push(s ? count[d] : 0);
   }
   return out;
 }

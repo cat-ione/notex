@@ -48,6 +48,13 @@ describe('a note file put right as it’s read', () => {
     expect(m).toMatchObject({ tip: 'none', mid: 'dot', dash: 'dot' });
   });
 
+  it('a numbered item’s own number is kept when saved, and only a whole number from 1', () => {
+    const kept = deserialize(serialize({ blocks: [Object.assign(block(chars('x'), 'ol'), { start: 5 })], arrows: [], marks: [] }));
+    expect(kept.blocks[0].start).toBe(5);
+    const bad = open([{ kind: 'ol', content: [], start: 0 }, { kind: 'ol', content: [], start: 'x' }, { kind: 'p', content: [], start: 3 }]);
+    expect(bad.blocks.map((b) => b.start)).toEqual([undefined, undefined, undefined]);
+  });
+
   it('a formula’s grid lines are numbers, and an array’s columns only letters', () => {
     const m = { k: 'cmd', id: 'm', name: 'array', cols: 2, align: 'c}x{l', vlines: [0, 'x', -1], hlines: 'all', slots: [[], [], [], []] };
     const doc = open([{ kind: 'p', content: [{ m: [m], id: 'f' }] }]);
