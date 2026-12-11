@@ -115,11 +115,12 @@ export class PointerInput {
       const r = this.ed.stopRect(bi, o);
       if (!r) continue;
       const dy = y < r.top ? r.top - y : y > r.bottom ? y - r.bottom : 0;
-      const d = dy * 1000 + Math.abs(r.left - x);
+      // (before an item, its left; its right if it runs right to left)
+      const d = dy * 1000 + Math.abs(this.ed.formatting.leadX(bi, o, r) - x);
       if (d < best.d) best = { o, d };
-      // the right edge of the last item on a line is also a stop
+      // the far edge of the last item on a line is also a stop
       if (o < items.length) {
-        const d2 = dy * 1000 + Math.abs(r.right - x);
+        const d2 = dy * 1000 + Math.abs(this.ed.formatting.trailX(bi, o, r) - x);
         if (d2 < best.d) best = { o: o + 1, d: d2 };
       }
     }

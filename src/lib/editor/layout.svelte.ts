@@ -82,7 +82,9 @@ export class PageLayout {
         const nextIsMath = blk.items[this.ed.o]?.t === 'm';
         // (before a cell wall: the end of the cell, right after its text or at its start)
         const useprev = pr && (blk.items[this.ed.o]?.t !== 'c' || isWall(blk.items[this.ed.o]) || Math.abs(pr.top - r.top) > 4);
-        const x = useprev ? pr!.right : r.left;
+        // (at the side the text runs from: a character running right to left has it at its right)
+        const f = this.ed.formatting;
+        const x = useprev ? f.trailX(this.ed.b, this.ed.o - 1, pr!) : f.leadX(this.ed.b, this.ed.o, r);
         const h = useprev ? pr!.height : nextIsMath ? 22 : r.height;
         const y = useprev ? pr!.top : nextIsMath ? r.top + r.height / 2 - h / 2 : r.top;
         caret = { r: relTo({ x, y, w: 2, h }, origin), shape: 'bar' };

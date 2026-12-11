@@ -8,6 +8,7 @@ import { isDesktop } from './files';
 import { SUB_DEFAULTS, SUB_GROUPS } from './math/defs';
 import { cleanBound, DRAG_KEYS, type Bound, type DragKey } from './keymap';
 import { SPELL_LANGS, SPELL_SETTINGS, type SpellSetting } from './spell';
+import { DIRECTIONS, DIRECTION_NAMES, type Direction } from './bidi';
 
 export type ThemeDef = { base?: string; colors: Record<string, string> };
 
@@ -71,6 +72,8 @@ export type Config = {
    * `off`: none), and the words you've added to the dictionary.
    */
   spell: { lang: SpellSetting; words: string[] };
+  /** Which way paragraphs run: each by its first letter (Hebrew or Arabic, right to left), or all one way. */
+  direction: Direction;
   /** Colours you've chosen for text and highlights in the colour picker, the latest first. */
   recentColours: string[];
   /** Copying gives apps that read formatted text (Word, OneNote) the formulas as equations (MathML), as well as the plain text. */
@@ -275,6 +278,7 @@ export const DEFAULT_CONFIG: Config = {
   suggestNotes: true,
   suggestSources: true,
   spell: { lang: 'auto', words: [] },
+  direction: 'auto',
   recentColours: [],
   copyEquations: true,
   linkImages: true,
@@ -330,6 +334,7 @@ export function withDefaults(user: Partial<Config> | null | undefined): Config {
       lang: SPELL_SETTINGS.includes(u.spell?.lang as SpellSetting) ? (u.spell!.lang as SpellSetting) : 'auto',
       words: Array.isArray(u.spell?.words) ? u.spell!.words.filter((w): w is string => typeof w === 'string') : [],
     },
+    direction: DIRECTIONS.includes(u.direction as Direction) ? (u.direction as Direction) : 'auto',
     recentColours: Array.isArray(u.recentColours) ? u.recentColours.filter((c): c is string => typeof c === 'string' && /^#[0-9a-f]{6}$/.test(c)).slice(0, 8) : [],
     allow: { ...DEFAULT_CONFIG.allow, ...(u.allow ?? {}) },
     // (an older version's “ask when making a note”: the new-note window always shows now)
@@ -483,7 +488,7 @@ export const NOTE_KEYS = [
   'page.firstHeader', 'page.numberStyle', 'page.numberFrom',
   'details.author', 'details.course', 'details.instructor', 'details.date',
   'allow.typing', 'allow.drawing', 'allow.annotations', 'allow.links', 'allow.checklists', 'allow.pdfpages', 'cites', 'latexClass',
-  'spell.lang',
+  'spell.lang', 'direction',
 ] as const;
 export type NoteKey = (typeof NOTE_KEYS)[number];
 
@@ -588,6 +593,7 @@ export const NOTE_LABEL: Record<NoteKey, string> = {
   'allow.typing': 'typing', 'allow.drawing': 'drawing', 'allow.annotations': 'annotations',
   'allow.links': 'note links', 'allow.checklists': 'checklists', 'allow.pdfpages': 'PDF slides', cites: 'citations', latexClass: 'LaTeX class',
   'spell.lang': 'spell check',
+  direction: 'text direction',
 };
 
 /** A PDF's margins in words: in inches, and centimetres. */
@@ -612,6 +618,7 @@ export function showSetting(key: NoteKey, v: unknown): string {
   if (key === 'page.numberFrom' || key === 'page.columns') return String(v);
   if (key.startsWith('page.margins.')) return showMargin(Number(v));
   if (key === 'cites') return v === 'author-year' ? 'author and year' : 'numbers';
+  if (key === 'direction') return DIRECTION_NAMES[v as Direction] ?? String(v);
   if (key === 'spell.lang') return v === 'auto' ? 'system language' : v === 'off' ? 'off' : (SPELL_LANGS[v as keyof typeof SPELL_LANGS] ?? String(v));
   if (typeof v === 'string' && (key.startsWith('page.') || key.startsWith('details.'))) return v ? `“${v}”` : 'empty';
   if (typeof v === 'boolean') return v ? 'on' : 'off';

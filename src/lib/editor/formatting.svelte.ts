@@ -2,8 +2,9 @@
 // place across the page), and the format menu (the toolbar's, and the right-click menu's)
 // that lists it with the text's styles. Part of the Editor (see editor.svelte.ts).
 
-import { MAX_INDENT, SPACINGS, TEXT_COLOURS, chars, isFigure, isListKind, isTextColour, itemAt, itemLines, type Align, type Block, type Id, spliceItems, setItem, charWith, itemList } from '../model';
+import { MAX_INDENT, SPACINGS, TEXT_COLOURS, chars, isFigure, isListKind, isTextColour, itemAt, itemLines, type Align, type Block, type Id, type Item, spliceItems, setItem, charWith, itemList } from '../model';
 import { MORE_COLOURS, MORE_HIGHLIGHTS } from '../textcolour';
+import { firstStrong, itemDirs, type Dir } from '../bidi';
 import { findTables } from '../tables';
 import { OBJ, parseInline } from '../markdown';
 import type { Editor } from '../editor.svelte';
@@ -11,6 +12,8 @@ import { MARKER, cmpPos, plainText, type DrawingAction } from './shared';
 
 /** Kinds of block that line up their text: paragraphs and headings. */
 const TEXTUAL = new Set(['p', 'h1', 'h2', 'h3']);
+/** Kinds of block whose text can run right to left: paragraphs, headings and list items. */
+const RUNS = new Set(['p', 'h1', 'h2', 'h3', 'li', 'ol']);
 
 export class Formatting {
   constructor(private ed: Editor) {}
@@ -306,6 +309,47 @@ export class Formatting {
       { name: 'spacebefore', desc: `space before: ${this.spaceWords('before')}`, keys: ['\\spacebefore'], run: () => this.space('before') },
       { name: 'spaceafter', desc: `space after: ${this.spaceWords('after')}`, keys: ['\\spaceafter'], run: () => this.space('after') },
     ];
+  }
+
+  // ── which way text runs ──
+
+  /** Each block's items' directions, worked out for the direction it runs (see bidi.ts). */
+  private itemDirs = new WeakMap<readonly Item[], { base: Dir; dirs: Dir[] }>();
+
+  /**
+   * Which way block `b` runs: as the note says, or by its first letter (with none, as the
+   * paragraph above, up to a few back). Code and tables always left to right.
+   */
+  dirOf(b: number): Dir {
+    const blocks = this.ed.doc.blocks, blk = blocks[b];
+    if (!blk || !RUNS.has(blk.kind)) return 'ltr';
+    const set = this.ed.config.direction;
+    if (set !== 'auto') return set;
+    for (let k = b; k >= 0 && k > b - 40 && RUNS.has(blocks[k].kind); k--) {
+      const d = firstStrong(blocks[k].items);
+      if (d) return d;
+    }
+    return 'ltr';
+  }
+
+  /** Whether item `o` of block `b` runs right to left, so a caret before it is at its right. */
+  rtlAt(b: number, o: number): boolean {
+    const items = this.ed.noteEd.blockAt(b)?.items;
+    if (!items || o >= items.length) return false;
+    const base = this.dirOf(b);
+    let c = this.itemDirs.get(items);
+    if (c?.base !== base) this.itemDirs.set(items, (c = { base, dirs: itemDirs(items, base) }));
+    return c.dirs[o] === 'rtl';
+  }
+
+  /** Where a caret before item `o` of block `b` is across the page, its box `r`: at its left, or its right if it runs right to left. */
+  leadX(b: number, o: number, r: { left: number; right: number }): number {
+    return this.rtlAt(b, o) ? r.right : r.left;
+  }
+
+  /** Where a caret after item `o` of block `b` is across the page, its box `r`. */
+  trailX(b: number, o: number, r: { left: number; right: number }): number {
+    return this.rtlAt(b, o) ? r.left : r.right;
   }
 
   /**

@@ -85,7 +85,7 @@ export class Clipboard {
       const lines = blocks.map((items, i): HtmlLine => {
         const b = r.s.b + i, blk = this.ed.doc.blocks[b];
         if (!blk) return { kind: 'p', items };
-        if (blk.kind !== 'tr') return { kind: blk.kind, items, more: itemAt(this.ed.doc.blocks, b) !== b, indent: blk.indent, check: blk.check, src: blk.src };
+        if (blk.kind !== 'tr') return { kind: blk.kind, items, more: itemAt(this.ed.doc.blocks, b) !== b, indent: blk.indent, check: blk.check, src: blk.src, ...(this.ed.formatting.dirOf(b) === 'rtl' ? { rtl: true } : {}) };
         const [from, to] = cs ? [cs.cols[0], cs.cols[1] + 1] : [0, undefined];
         // (cells from the middle of a table: lined up as its columns are)
         const top = cs && !i ? this.ed.doc.blocks[cs.table] : blk;

@@ -33,6 +33,8 @@ const DIGIT = /^[\p{N}_]$/u;
 const APOS = /^['’]$/;
 /** A capital after a word's first letter: a name or an abbreviation rather than a word (NASA, iPhone, McDonald). */
 const INNER_CAPS = /^.\p{Ll}*\p{Lu}/u;
+/** A letter of another script than English's (Hebrew, Greek, Chinese…): not for an English dictionary. */
+const OTHER_SCRIPT = /[^\p{Script=Latin}\p{M}']/u;
 
 /** A character of plain text: not markdown's markers, code, a link, a citation, a footnote's mark, a cell wall or a picture. */
 const plain = (it: Item | undefined): it is Item & { t: 'c' } => it?.t === 'c' && !it.m && !it.c && !it.l && !it.cn && !it.fn && !it.src && !it.cell;
@@ -41,8 +43,8 @@ const plain = (it: Item | undefined): it is Item & { t: 'c' } => it?.t === 'c' &
  * The words in `items` worth checking: letters, with apostrophes between them (don't, it’s),
  * in plain text. Left out: a single letter (a variable named in a sentence), a word touching a
  * digit, an underscore or a formula (x2, 2nd, $n$th), one with capitals after its first letter
- * (NASA, iPhone), and one right after a backslash, #, @ or full stop (a command, a tag, a
- * citation key, a file's extension).
+ * (NASA, iPhone), one right after a backslash, #, @ or full stop (a command, a tag, a
+ * citation key, a file's extension), and one in another script (Hebrew, Arabic, Greek…).
  */
 export function spellWords(items: readonly Item[]): Word[] {
   const out: Word[] = [];
@@ -68,7 +70,7 @@ export function spellWords(items: readonly Item[]): Word[] {
     const before = items[s - 1], after = items[o];
     const touches = (x: Item | undefined) => !!x && (x.t === 'm' || DIGIT.test(x.ch));
     const prefixed = before?.t === 'c' && /^[\\#@.]$/.test(before.ch);
-    if ([...w].length > 1 && !touches(before) && !touches(after) && !prefixed && !INNER_CAPS.test(w)) out.push({ s, e: o, w });
+    if ([...w].length > 1 && !touches(before) && !touches(after) && !prefixed && !INNER_CAPS.test(w) && !OTHER_SCRIPT.test(w)) out.push({ s, e: o, w });
   }
   return out;
 }

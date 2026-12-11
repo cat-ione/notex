@@ -276,6 +276,7 @@ export function welcomeDoc(touch = touchFirst()): Doc {
         P(K('Text can be any colour, and so can a ==highlight==: more colours… and highlight colour… in the format menu open the colour picker, where you can also type a colour as #rrggbb.', 'Text can be any colour, and so can a ==highlight==: more colours… and highlight colour… in the format menu open the colour picker, and a long press on selected text has them in the ring menu.')),
         [['any colour', { k: '#e8871e' }], ['highlight', { hk: '#80deea' }]],
       ),
+      P('A paragraph that starts in Hebrew or Arabic runs right to left, with its formulas still left to right. Text direction in settings sets a note to run one way throughout.'),
       { ...P('This line is centred (\\center).'), align: 'center' as const },
 
       P('Theorems, references and citations', 'h2'),

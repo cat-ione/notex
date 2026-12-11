@@ -26,6 +26,10 @@ describe('copying as HTML', () => {
     expect(itemsHtml(items)).toBe('<span style="color: #c92a2a">red</span> <mark style="background: #ffd54f">lit</mark><span style="color: #e8871e"><b>own</b></span>');
   });
 
+  it('marks a line running right to left so', () => {
+    expect(blocksHtml([{ kind: 'p', items: chars('שלום'), rtl: true }, { kind: 'li', items: chars('פריט'), rtl: true }, { kind: 'p', items: chars('hi') }])).toBe('<p dir="rtl">שלום</p><ul><li dir="rtl">פריט</li></ul><p>hi</p>');
+  });
+
   it('puts a line going on in a list item in that item', () => {
     expect(blocksHtml([{ kind: 'li', items: chars('one') }, { kind: 'li', items: chars('more'), more: true }, { kind: 'li', items: chars('two') }])).toBe('<ul><li>one<br>more</li><li>two</li></ul>');
   });

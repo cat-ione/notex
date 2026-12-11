@@ -18,7 +18,8 @@ arrows, boxes and annotations directly on the parts of an equation you want to p
 - **Markdown built in.** Headings, lists, checklists, tables, links, footnotes and code blocks
   with syntax highlighting. Formatting is read from what you type, so there's no separate
   editing mode. The format menu adds underline, superscript, subscript, and any colour for text
-  and highlights, and aligns, indents and spaces paragraphs, images and tables. Images come from a file, a link or
+  and highlights, and aligns, indents and spaces paragraphs, images and tables. A paragraph in
+  Hebrew or Arabic runs right to left. Images come from a file, a link or
   `![caption](address)`, on their own line, in a line of text, or with the text wrapping round.
 - **Spell check.** Words spelled wrong are underlined, with suggestions on right-click (F7 goes
   to the next one). Formulas, code and the words of mathematics are left alone.

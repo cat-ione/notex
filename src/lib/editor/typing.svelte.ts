@@ -71,7 +71,7 @@ export class Typing {
     const edge = dir === 1 ? { b: nb - 1, o: this.ed.doc.blocks[nb - 1].items.length } : { b: 0, o: 0 };
     const cur = this.ed.stopRect(this.ed.b, Math.min(this.ed.o, this.ed.blk.items.length));
     if (!cur) return edge;
-    if (this.ed.goalX === null) this.ed.goalX = cur.left;
+    if (this.ed.goalX === null) this.ed.goalX = this.ed.formatting.leadX(this.ed.b, this.ed.o, cur);
     const gx = this.ed.goalX;
     let line: { top: number; bottom: number } | null = null;
     let best: { b: number; o: number; d: number } | null = null;
@@ -91,7 +91,7 @@ export class Typing {
           if (dir === 1 ? r.top > line.bottom : r.bottom < line.top) break outer;
           continue;
         }
-        const d = Math.abs(r.left - gx);
+        const d = Math.abs(this.ed.formatting.leadX(b, o, r) - gx);
         if (!best || d < best.d) best = { b, o, d };
       }
     }
@@ -125,6 +125,8 @@ export class Typing {
 
   textKey(k: string): boolean {
     const blk = this.ed.blk;
+    // (in a paragraph running right to left, ← goes on through the text and → back)
+    if (/^(C-)?(S-)?(Left|Right)$/.test(k) && this.ed.formatting.dirOf(this.ed.b) === 'rtl') k = k.endsWith('Left') ? k.slice(0, -4) + 'Right' : k.slice(0, -5) + 'Left';
     const shift = k.startsWith('S-') || k.startsWith('C-S-');
     const bare = k.replace(/^(C-)?S-/, '$1');
     if (bare !== 'Up' && bare !== 'Down' && bare !== 'PageUp' && bare !== 'PageDown') this.ed.goalX = null;

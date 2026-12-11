@@ -796,6 +796,7 @@
           data-nx={isFigure(blk.kind) ? undefined : blk.id}
           data-bid={blk.id}
           data-depth={blk.indent || undefined}
+          dir={ed.formatting.dirOf(b) === 'rtl' ? 'rtl' : undefined}
           data-n={blk.kind === 'ol' ? listNums[b] : undefined}
           data-lang={blk.kind === 'fence' ? blk.lang : undefined}
           style:--indent={blk.indent || undefined}
@@ -994,17 +995,18 @@
   .block.h1::before, .block.h2::before, .block.h3::before { top: 0.4em; bottom: 0.4em; }
   .block.li,
   .block.ol {
-    padding-left: calc(var(--bx, 0px) + 1.4em + var(--indent, 0) * 1.4em);
+    padding-inline-start: calc(var(--bx, 0px) + 1.4em + var(--indent, 0) * 1.4em);
   }
   /* (a display formula in an item: as much room at its right as the marker takes, so it's centred on the page) */
   .block:is(.li, .ol) :global(.math.display) {
-    padding-right: calc(2px + 1.4em + var(--indent, 0) * 1.4em);
+    padding-inline-end: calc(2px + 1.4em + var(--indent, 0) * 1.4em);
   }
-  /* markers: the text's own size and line height (so they sit on its line), drawn smaller */
+  /* markers: the text's own size and line height (so they sit on its line), drawn smaller (at
+     the text's start: the right, in a paragraph running right to left) */
   .block.li::after {
     content: '▸';
     position: absolute;
-    left: calc(var(--bx, 0px) + 0.2em + var(--indent, 0) * 1.4em);
+    inset-inline-start: calc(var(--bx, 0px) + 0.2em + var(--indent, 0) * 1.4em);
     top: 0;
     color: var(--accent);
     transform: scale(0.85);
@@ -1022,7 +1024,7 @@
     content: attr(data-n);
     position: absolute;
     /* (its right edge where the text starts: a long one, (viii), reaches further left) */
-    right: calc(100% - var(--bx, 0px) - var(--indent, 0) * 1.4em - 1.2em);
+    inset-inline-end: calc(100% - var(--bx, 0px) - var(--indent, 0) * 1.4em - 1.2em);
     top: 0;
     white-space: nowrap;
     font-family: var(--mono);
@@ -1038,7 +1040,7 @@
   }
   .tick {
     position: absolute;
-    left: calc(var(--bx, 0px) + 0.15em + var(--indent, 0) * 1.4em);
+    inset-inline-start: calc(var(--bx, 0px) + 0.15em + var(--indent, 0) * 1.4em);
     top: calc(1.05em - 0.5em);
     width: 0.92em;
     height: 0.92em;
@@ -1084,7 +1086,7 @@
   /* (a list in a box: its own room for its markers, past the box's line) */
   .block.boxed.li,
   .block.boxed.ol {
-    padding-left: calc(var(--bx) + 1.4em + var(--indent, 0) * 1.4em);
+    padding-inline-start: calc(var(--bx) + 1.4em + var(--indent, 0) * 1.4em);
   }
   .block.boxed[data-box='definition'] {
     --box-c: var(--ink-green);
@@ -1422,7 +1424,7 @@
   }
   /* a paragraph indented (Tab, or the format menu): a step at a time, past a box's line */
   .block.p[data-depth] {
-    padding-left: calc(var(--bx, 0px) + var(--indent, 0) * 2em);
+    padding-inline-start: calc(var(--bx, 0px) + var(--indent, 0) * 2em);
   }
   /* room above and below a paragraph, in its lines, in place of its kind's own (padding, which
      stays where it is on paper, as margins at a page break don't) */

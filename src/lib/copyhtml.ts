@@ -55,8 +55,8 @@ export function itemsHtml(items: Item[]): string {
   return out;
 }
 
-/** A line to copy: what it is, and its text (a table's row: its `cells`, `aligns` a column each; `src`: a picture, its text the caption). */
-export type HtmlLine = { kind: BlockKind; items: Item[]; more?: boolean; indent?: number; check?: boolean; src?: string; head?: boolean; cells?: Item[][]; aligns?: ('left' | 'center' | 'right' | null)[] };
+/** A line to copy: what it is, and its text (a table's row: its `cells`, `aligns` a column each; `src`: a picture, its text the caption; `rtl`: it runs right to left). */
+export type HtmlLine = { kind: BlockKind; items: Item[]; more?: boolean; indent?: number; check?: boolean; src?: string; head?: boolean; cells?: Item[][]; aligns?: ('left' | 'center' | 'right' | null)[]; rtl?: boolean };
 
 /**
  * Lines copied as an HTML fragment: each a paragraph, a heading or a list item (items next to
@@ -70,7 +70,7 @@ export function blocksHtml(lines: HtmlLine[]): string {
   const lists: { tag: 'ul' | 'ol'; depth: number }[] = [];
   const endList = () => void (out += `</li></${lists.pop()!.tag}>`);
   for (const l of lines) {
-    const { kind, items } = l, depth = l.indent ?? 0;
+    const { kind, items } = l, depth = l.indent ?? 0, dir = l.rtl ? ' dir="rtl"' : '';
     if (table && kind !== 'tr') (out += '</table>'), (table = false);
     if (l.more && lists.length) {
       while (lists.length > 1 && lists.at(-1)!.depth > depth) endList();
@@ -82,7 +82,7 @@ export function blocksHtml(lines: HtmlLine[]): string {
       while (lists.length && (lists.at(-1)!.depth > depth || (lists.at(-1)!.depth === depth && lists.at(-1)!.tag !== tag))) endList();
       if (lists.at(-1)?.depth === depth) out += '</li>';
       else (out += `<${tag}>`), lists.push({ tag, depth });
-      out += `<li>${l.check === undefined ? '' : l.check ? '☑ ' : '☐ '}${itemsHtml(items)}`;
+      out += `<li${dir}>${l.check === undefined ? '' : l.check ? '☑ ' : '☐ '}${itemsHtml(items)}`;
       continue;
     }
     while (lists.length) endList();
@@ -91,10 +91,10 @@ export function blocksHtml(lines: HtmlLine[]): string {
       if (!table) (out += '<table border="1" style="border-collapse: collapse">'), (table = true), (aligns = l.aligns ?? []);
       const cell = l.head ? 'th' : 'td';
       out += `<tr>${(l.cells ?? [items]).map((c, k) => `<${cell}${aligns?.[k] ? ` style="text-align: ${aligns[k]}"` : ''}>${itemsHtml(c)}</${cell}>`).join('')}</tr>`;
-    } else if (kind === 'h1' || kind === 'h2' || kind === 'h3') out += `<${kind}>${itemsHtml(items)}</${kind}>`;
+    } else if (kind === 'h1' || kind === 'h2' || kind === 'h3') out += `<${kind}${dir}>${itemsHtml(items)}</${kind}>`;
     else if (kind === 'code') out += `<pre>${esc(items.map((i) => (i.t === 'c' ? i.ch : `$${toLatex(i.root)}$`)).join(''))}</pre>`;
     else if (kind === 'img' && l.src) out += `<p><img src="${esc(l.src)}" alt=""></p>${items.length ? `<p>${itemsHtml(items)}</p>` : ''}`;
-    else if (kind !== 'fence') out += `<p>${itemsHtml(items)}</p>`;
+    else if (kind !== 'fence') out += `<p${dir}>${itemsHtml(items)}</p>`;
   }
   if (table) out += '</table>';
   while (lists.length) endList();

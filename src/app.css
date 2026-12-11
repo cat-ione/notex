@@ -162,3 +162,9 @@ html.nx-still *::after {
   transition-delay: 0s !important;
   scroll-behavior: auto !important;
 }
+
+/* A formula is laid out left to right, in a paragraph running right to left too (KaTeX leaves
+   its direction to what's round it, and its pieces would come in the other order). */
+.katex {
+  direction: ltr;
+}

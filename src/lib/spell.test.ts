@@ -14,6 +14,9 @@ describe('the words of a paragraph that are checked', () => {
   it('words of letters, with apostrophes between letters', () => {
     expect(words(text("Teh students' proof doesn’t work."))).toEqual(['Teh', 'students', 'proof', "doesn't", 'work']);
   });
+  it('words in another script are left out (an English dictionary has none of them)', () => {
+    expect(words(text('the משפט of Fermat, نظرية and the λόγος'))).toEqual(['the', 'of', 'Fermat', 'and', 'the']);
+  });
   it('a single letter, a word touching a digit and an abbreviation are left out', () => {
     expect(words(text('let x be 2nd in NASA and x2 iPhone ok'))).toEqual(['let', 'be', 'in', 'and', 'ok']);
   });

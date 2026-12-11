@@ -15,6 +15,7 @@
       ['ctrl+u', 'underline (or ++underlined++)'],
       ['^raised^  ~lowered~', 'superscript and subscript in text (or \\superscript, \\subscript), as 2^nd^ or H~2~O'],
       ['\\redtext  \\clearformatting', 'colour the selected text (red, green, blue, purple; \\nocolour takes it off), or take every style off it'],
+      ['Hebrew, Arabic', 'a paragraph that starts in a script written right to left runs right to left, and ← → go along it that way; text direction in settings sets a note to run one way throughout'],
       ['\\colours  \\highlightcolour', 'colour the selected text, or highlight it, in any colour: pick one or type #rrggbb (also in the format menu, and in the ring menu on a long press on selected text)'],
       ['format (toolbar)', 'the text styles, and alignment; right-click and choose format for the same menu'],
       ['\\center  \\justify', 'centre or justify the paragraph (\\flushleft, \\flushright for left and right); on an image, place it'],
