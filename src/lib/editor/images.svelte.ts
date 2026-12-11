@@ -15,9 +15,6 @@ const MD_IMAGE = /!\[([^\]\n]*)\]\(([^)\s]+)\)$/;
 export class NoteImages {
   constructor(private ed: Editor) {}
 
-  /** The field asking for an image's link, where it opens (null: closed). */
-  asking = $state<{ x: number; y: number } | null>(null);
-
   /**
    * Images put in at the caret, each a block of its own (an empty line becomes them; a line
    * with text is split around them), and typing goes on after them. Their blocks.
@@ -102,12 +99,12 @@ export class NoteImages {
   /** \imagelink: the field asking for an image's address, under the caret (or where it's opened from). */
   askLink(at?: { x: number; y: number }) {
     const c = this.ed.caret?.r, page = this.ed.page?.getBoundingClientRect();
-    this.asking = at ?? (c && page ? { x: page.left + c.x, y: page.top + c.y + c.h + 6 } : { x: 120, y: 120 });
+    const where = at ?? (c && page ? { x: page.left + c.x, y: page.top + c.y + c.h + 6 } : { x: 120, y: 120 });
+    this.ed.menus.ask = { ...where, label: 'image address', placeholder: 'https://… an image’s address', hint: 'enter puts it in · esc closes', url: true, done: (v) => this.fromLink(v) };
   }
 
   /** An image from its address, put in at the caret as a block (kept in the note if it can be fetched). */
   fromLink(address: string) {
-    this.asking = null;
     const url = address.trim();
     if (!isImageSrc(url)) return this.ed.flash('that isn’t a link to an image (it starts https://)');
     const [img] = this.place([{ src: url }]);

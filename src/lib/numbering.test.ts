@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { block, chars, math, sym, type Block, type BoxKind, type ListMarker } from './model';
-import { headingNumbers, listLabel, listLabels, numberLabels, parseMarker } from './numbering';
+import { headingNumbers, isTableCaption, listLabel, listLabels, numberLabels, parseMarker } from './numbering';
 
 describe('numberLabels', () => {
   const eq = () => Object.assign(math([sym('E')], true), { num: true as const });
@@ -14,6 +14,25 @@ describe('numberLabels', () => {
   });
   it('within headings, starts again at each # heading and puts its number first (plain before the first)', () => {
     expect(names(note(), true)).toEqual(['(1)', '(1.1)', 'Theorem 1.1', 'Definition 1.2', '(1.2)', '(2.1)', 'Lemma 2.1']);
+  });
+  it('numbers figures with a caption and tables with one through the note, and headings as sections, when asked', () => {
+    const img = (cap: string) => Object.assign(block(chars(cap), 'img'), { src: 'data:image/png;base64,AA' });
+    const row = (t: string) => block(chars(t), 'tr');
+    const blocks = [H('A'), img('a cat'), img(''), row('|a|'), block(chars('Table: sizes')), block(chars('Table: not one (no table next to it)')), block(chars('Table: data')), row('|b|'), block(chars('## sub'), 'h2'), block([], 'diagram')];
+    blocks[9].items = chars('a graph');
+    const all = numberLabels(blocks, false, { figures: true, sections: true });
+    expect(blocks.map((b) => all.get(b.id) ?? '-')).toEqual(['Section 1', 'Figure 1', '-', '-', 'Table 1', '-', 'Table 2', '-', 'Section 1.1', 'Figure 2']);
+    // (without being asked: none of them)
+    expect(blocks.some((b) => numberLabels(blocks).has(b.id))).toBe(false);
+    // (a caption only with its capital T and colon)
+    expect(isTableCaption([row('|a|'), block(chars('table: x'))], 1)).toBe(false);
+    expect(isTableCaption([row('|a|'), block(chars('Table:x'))], 1)).toBe(true);
+  });
+  it('calls a formula with a tag of its own by it, and it takes no number', () => {
+    const tagged = (tag: string) => Object.assign(math([sym('F')], true), { tag });
+    expect(names([block([eq()]), block([tagged('1a')]), block([eq()]), block([tagged('*')])], false)).toEqual(['(1)', '(1a)', '(2)', '(*)']);
+    // (an inline formula has no tag to show)
+    expect(names([block([Object.assign(math([sym('F')]), { tag: 'x' })])], false)).toEqual([]);
   });
   it('leaves out unnumbered formulas and boxes', () => {
     expect(names([block([math([sym('x')], true)]), boxed('proof', 'p'), boxed('remark', 'r')], true)).toEqual([]);

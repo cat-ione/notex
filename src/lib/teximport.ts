@@ -182,7 +182,9 @@ function display(tex: string, numbered: boolean, st: State, env = ''): string {
   let label: string | null = null;
   tex = tex.replace(/\\label\s*\{([^}]*)\}/g, (_, l: string) => ((label ??= l.trim()), ''));
   if (/\\(nonumber|notag)\b/.test(tex) && !/\\\\/.test(tex)) numbered = false;
-  tex = tex.replace(/\\(nonumber|notag)\b/g, '').replace(/\\tag\*?\s*\{[^}]*\}/g, () => ((numbered = true), ''));
+  // (a tag of its own kept, for the formula's: see mdfile.ts)
+  let tag = '';
+  tex = tex.replace(/\\(nonumber|notag)\b/g, '').replace(/\\tag\*?\s*\{([^}]*)\}/g, (_, t: string) => ((numbered = true), (tag = t.trim().replace(/^\$(.*)\$$/, '$1')), ''));
   // several lines: aligned (gathered for gather), in the one formula
   if (/^(align|flalign|alignat|eqnarray|multline|split)/.test(env) || (/\\\\/.test(tex) && !/\\begin\{/.test(tex))) {
     if (env.startsWith('alignat')) tex = tex.replace(/^\s*\{[^}]*\}/, '');
@@ -190,7 +192,7 @@ function display(tex: string, numbered: boolean, st: State, env = ''): string {
     tex = `\\begin{${env.startsWith('gather') || env.startsWith('multline') ? 'gathered' : 'aligned'}}${tex}\\end{${env.startsWith('gather') || env.startsWith('multline') ? 'gathered' : 'aligned'}}`;
   }
   if (numbered) st.eqLabels.push(label);
-  return `$$${tex.replace(/\s*\n\s*/g, ' ').trim()}${numbered ? ' \\tag{}' : ''}$$`;
+  return `$$${tex.replace(/\s*\n\s*/g, ' ').trim()}${numbered ? ` \\tag{${tag}}` : ''}$$`;
 }
 
 /** A tabular as markdown's table rows. */

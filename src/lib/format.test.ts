@@ -119,6 +119,13 @@ describe('lists in the file', () => {
 });
 
 describe('boxes, numbered formulas and references', () => {
+  it('a display formula keeps its tag; one too long or on an inline formula is cut or dropped', () => {
+    const t = Object.assign(math([sym('E')], true), { tag: '1a' }), n = Object.assign(math([sym('F')], true), { num: true as const });
+    const back = deserialize(serialize({ blocks: [block([t]), block([n])], arrows: [], marks: [] }));
+    expect(back.blocks.map((b) => (b.items[0].t === 'm' ? [b.items[0].tag, b.items[0].num] : null))).toEqual([['1a', undefined], [undefined, true]]);
+    const odd = decode({ format: 'notex', version: 3, blocks: [{ kind: 'p', content: [{ m: [], id: 'a', d: 1, tag: ' (' + 'x'.repeat(30) + ') ' }] }, { kind: 'p', content: [{ m: [], id: 'b', tag: 'q' }] }, { kind: 'p', content: [{ m: [], id: 'c', d: 1, tag: 7 as any }] }], arrows: [] });
+    expect(odd.blocks.map((b) => (b.items[0].t === 'm' ? b.items[0].tag : '?'))).toEqual(['x'.repeat(20), undefined, undefined]);
+  });
   it('a numbered list item keeps its style; a bullet keeps none', () => {
     const a = Object.assign(block(chars('part'), 'ol'), { marker: '(a)' as const }), b = Object.assign(block(chars('dot'), 'li'), { marker: 'a)' as const });
     const back = deserialize(serialize({ blocks: [a, b, block(chars('n'), 'ol')], arrows: [], marks: [] }));

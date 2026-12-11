@@ -23,8 +23,9 @@ arrows, boxes and annotations directly on the parts of an equation you want to p
   `![caption](address)`, on their own line, in a line of text, or with the text wrapping round.
 - **Spell check.** Words spelled wrong are underlined, with suggestions on right-click (F7 goes
   to the next one). Formulas, code and the words of mathematics are left alone.
-- **Structured lecture notes.** Theorem, definition and proof boxes, numbered equations, and
-  cross-references that stay up to date. Cite sources from a BibTeX file.
+- **Structured lecture notes.** Theorem, definition and proof boxes, numbered equations (or
+  tagged ones), captions on figures and tables, and references to any of them that stay up to
+  date. Cite sources from a BibTeX file.
 - **Diagrams and graphs.** Sketch flowcharts and figures whose lines snap together, and plot
   functions, equations, inequalities, and parametric or polar curves in 2D and 3D.
 - **Pen and touch support.** Write and draw with a stylus, open tools from a menu that appears

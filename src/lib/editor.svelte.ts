@@ -18,7 +18,7 @@
 import { tick, untrack } from 'svelte';
 import type { ArrowGeo } from './arrows';
 import { lineIds, sideBrace, type MarkGeo } from './marks';
-import { BOLD, CITE, CODE, FOOT, HIGHLIGHT, ITALIC, LINK, MARK, STRIKE, SUB, SUP, UNDER, closesFence, contentsBlock, fenceOf, headingOf, headingText, pageBreakBlock, parseInline, ruleBlock, unnumberedOf } from './markdown';
+import { BOLD, CITE, CODE, FOOT, HIGHLIGHT, ITALIC, LINK, MARK, STRIKE, SUB, SUP, UNDER, closesFence, contentsBlock, fenceOf, headingOf, headingText, pageBreakBlock, parseInline, ruleBlock, tableCaptionOf, unnumberedOf } from './markdown';
 import { rawInk, serialize, settingsOf, withMarkdown, type FileParts } from './format';
 import { welcomeDoc } from './welcome';
 import * as F from './files';
@@ -61,7 +61,7 @@ import { Spell } from './editor/spell.svelte';
 import { InkList, type Placed } from './sketch/shapes';
 import { rememberRecent } from './recent';
 import { block, chars, cmd, isFigure, math, plainCopy, OWN_COUNT, noteId, type Attach, type Char, type Block, type Mark, type MarkKind, type BlockKind, type Doc, type Id, type Item, type MathItem, type MRow, spliceItems, appendItems, editItems, charWith, ItemList, itemList } from './model';
-import { GIVEN, headingNumbers, numberLabels, type Numbering } from './numbering';
+import { GIVEN, headingNumbers, isTableCaption, numberLabels, type Numbering } from './numbering';
 import { EXPLORER_LEAVES, EXPLORER_STAYS, KEEP_BROWSER, MD_PAIRS, NOTE_B, PAIRS, STORAGE_KEY, ZOOM_MAX, ZOOM_MIN, cmpPos, keyName, plainText, readZoom, type Hint, type Loc, type Mode, type NoteFile, type PaletteCtx, type PaletteItem, type Pos, type Reveal, type Snap, type Spacer } from './editor/shared';
 
 export * from './editor/shared';
@@ -1524,7 +1524,8 @@ export class Editor {
         if (lang !== null) blk.lang = lang;
         else if (blk.lang !== undefined) delete blk.lang;
       }
-      const edited = (bi >= from && bi <= to) || !this.blockSnaps.has(blk) || blk.kind !== was;
+      // (and a line `Table: …`, which is a caption or not as the lines next to it are a table or not)
+      const edited = (bi >= from && bi <= to) || !this.blockSnaps.has(blk) || blk.kind !== was || ((blk.items[0] as Char | undefined)?.ch === 'T' && blk.kind === 'p');
       if (edited && this.deriveBlock(blk, this.givenAt(bi)) || blk.kind !== was) this.forget(blk);
     }
   }
@@ -1537,10 +1538,12 @@ export class Editor {
 
   /**
    * How many characters at the start of block `b` give a problem (or an exercise) its number,
-   * `(4.12) ` on its box's first line: markers, as the box's name says the number.
+   * `(4.12) ` on its box's first line: markers, as the box's name says the number. And a table's
+   * caption's `Table: `, as its number says it.
    */
   givenAt(b: number): number {
     const blk = this.doc.blocks[b];
+    if (isTableCaption(this.doc.blocks, b)) return tableCaptionOf(plainText(blk.items));
     if (!blk?.box || !OWN_COUNT.has(blk.box.k) || this.doc.blocks[b - 1]?.box?.id === blk.box.id) return 0;
     return GIVEN.exec(plainText(blk.items))?.[0].length ?? 0;
   }
@@ -1660,7 +1663,7 @@ export class Editor {
    * numbered box's `Theorem 2` (theorems, lemmas… definitions and examples count together),
    * or `(2.5)` and `Theorem 2.3` when the note numbers within its headings.
    */
-  labels = $derived(numberLabels(this.doc.blocks, this.config.numbering === 'heading'));
+  labels = $derived(numberLabels(this.doc.blocks, this.config.numbering === 'heading', { figures: this.config.page.figureNumbers, sections: this.config.headings }));
 
   /** How this note is numbered (its settings over the settings for all notes), for the exports. */
   get numbering(): Numbering {

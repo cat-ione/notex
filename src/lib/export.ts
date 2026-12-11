@@ -6,9 +6,9 @@
 // \tikzmarknode{...}{...} and is drawn in a tikz overlay after the paragraph.
 
 import { BOX_NAME, NUMBERED_BOX, OWN_COUNT, isFigure, isRefItem, itemAt, type Arrow, type Block, type Align, type Box, type BoxKind, type Doc, type Id, type Item, type ListMarker, type Mark, type MRow, type MSym } from './model';
-import { OBJ, itemsText, citationNumbers, contentsBlock, pageBreakBlock, parseInline, ruleBlock, type Cite, type Link, type Ref } from './markdown';
+import { OBJ, itemsText, citationNumbers, contentsBlock, pageBreakBlock, parseInline, ruleBlock, tableCaptionOf, type Cite, type Link, type Ref } from './markdown';
 import { cellSpans, findTables } from './tables';
-import { GIVEN, givenNumber, numberingOf, unnumbered, type Numbering } from './numbering';
+import { GIVEN, givenNumber, isTableCaption, numberingOf, unnumbered, type Numbering } from './numbering';
 import { TEXT_ESC, toLatex, toLatexWrapped, type Wraps } from './math/latex';
 import { CMDS } from './math/defs';
 import { noteRuns, noteTex } from './labels';
@@ -186,6 +186,7 @@ const PKG = {
   amsthm: '\\usepackage{amsthm}',
   hyperref: '\\usepackage{hyperref}',
   enumitem: '\\usepackage{enumitem}',
+  caption: '\\usepackage{caption}',
 };
 /** A numbered list's style as enumitem's label. */
 const ENUM_LABEL: Record<ListMarker, string> = {
@@ -499,6 +500,11 @@ export function docToLatex(doc: Doc, num: Numbering = numberingOf(doc.settings),
   const defBlocks = new Set([...written.values()].map((w) => w.b));
   // numbered formulas and boxes: labelled, for references to them
   const labelOf = (id: Id) => `nx:${id}`;
+  // (figures, tables and headings referred to: labelled, and only those)
+  const referred = new Set<Id>(doc.blocks.flatMap((blk) => blk.items.flatMap((it) => (isRefItem(it) ? [(it.root[0] as MSym).ref!] : []))));
+  const labelIf = (id: Id) => (referred.has(id) ? `\\label{${labelOf(id)}}` : '');
+  // a figure's caption: numbered (and labelled) when the note numbers figures, else \caption*
+  const captionTex = (text: string, id: Id) => (figures ? `  \\caption{${text}}${labelIf(id)}` : (need.add('caption'), `  \\caption*{${text}}`));
   let refs = false;
   // highlighted / struck / bold / italic runs as \hl / \sout / \textbf / \emph, code as
   // \texttt (closed around a drawing's wrapper, so they nest)
@@ -591,8 +597,8 @@ export function docToLatex(doc: Doc, num: Numbering = numberingOf(doc.settings),
       out +=
         it.t === 'c'
           ? it.src ? (need.add('graphicx'), `\\includegraphics[height=1em]{image${++images}.${extOf(it.src)}}`) : it.m || marker ? '' : bare ? urlChar(it.ch) : texChar(it.ch)
-          : it.display && it.num
-            ? `\n\\begin{equation} ${toLatexWrapped(it.root, mathWraps)} \\label{${labelOf(it.id)}} \\end{equation}\n`
+          : it.display && (it.num || it.tag)
+            ? `\n\\begin{equation} ${toLatexWrapped(it.root, mathWraps)}${it.tag ? ` \\tag{${escText(it.tag)}}` : ''} \\label{${labelOf(it.id)}} \\end{equation}\n`
             : it.display ? `\n\\[ ${toLatexWrapped(it.root, mathWraps)} \\]\n` : `$${toLatexWrapped(it.root, mathWraps)}$`;
       if (post) (out += CLOSE(cur)), (cur = ''), (out += post), letGo(o);
     });
@@ -637,20 +643,41 @@ export function docToLatex(doc: Doc, num: Numbering = numberingOf(doc.settings),
     const env = ALIGN_ENV[doc.blocks[t].align ?? 'left'];
     return env === 'flushleft' ? undefined : env;
   };
+  // each table's caption (Table: … right below it, or right above it and not below another): by its first row
+  const tableCaps = new Map<number, number>();
+  for (const [r, row] of tables) {
+    if (row.role !== 'head') continue;
+    let l = r;
+    while (tables.get(l + 1)?.table === r) l++;
+    if (isTableCaption(doc.blocks, l + 1)) tableCaps.set(r, l + 1);
+    else if (isTableCaption(doc.blocks, r - 1) && doc.blocks[r - 2]?.kind !== 'tr') tableCaps.set(r, r - 1);
+  }
+  const captions = new Set(tableCaps.values());
+  const tableCaption = (c: number) => {
+    const blk = doc.blocks[c], p = tableCaptionOf(itemsText(blk.items));
+    return captionTex(inline(blk.items.slice(p), c, p).trim(), blk.id);
+  };
   const emit = (blk: Block, b: number) => {
-    // a table row: a tabular's row, its cells between the walls
+    // a table's caption: with its table (see below)
+    if (captions.has(b)) return;
+    // a table row: a tabular's row, its cells between the walls (a table with a caption: in a
+    // table float, the caption above or below it as it is on the page)
     const row = tables.get(b);
     if (row) {
       const cells = cellSpans(blk.items).map(([s, e]) => inline(blk.items.slice(s, e), b, s).trim());
+      const cap = tableCaps.get(row.table);
       if (row.role === 'head') {
         const n = Math.max(cells.length, row.aligns.length);
         const cols = Array.from({ length: n }, (_, c) => ({ left: 'l', center: 'c', right: 'r' })[row.aligns[c] ?? 'left'] ?? 'l').join(' ');
         const place = tablePlace(row.table);
-        out.push(...(place ? [`\\begin{${place}}`] : []), `\\begin{tabular}{${cols}}`, `  ${cells.join(' & ')} \\\\ \\hline`);
+        if (cap !== undefined) out.push('\\begin{table}[h]', `  ${ALIGN_FIG[doc.blocks[row.table].align ?? 'left'] ?? '\\centering'}`, ...(cap < b ? [tableCaption(cap)] : []));
+        else if (place) out.push(`\\begin{${place}}`);
+        out.push(`\\begin{tabular}{${cols}}`, `  ${cells.join(' & ')} \\\\ \\hline`);
       } else out.push(`  ${cells.join(' & ')} \\\\`);
       if (row.last) {
         const place = tablePlace(row.table);
-        out.push(place ? `\\end{tabular}\n\\end{${place}}\n` : '\\end{tabular}\n');
+        if (cap !== undefined) out.push('\\end{tabular}', ...(cap > b ? [tableCaption(cap)] : []), '\\end{table}\n');
+        else out.push(place ? `\\end{tabular}\n\\end{${place}}\n` : '\\end{tabular}\n');
       }
       return;
     }
@@ -664,12 +691,12 @@ export function docToLatex(doc: Doc, num: Numbering = numberingOf(doc.settings),
         need.add('wrapfig');
         const w = blk.w ? `${Math.round(blk.w * 0.75)}pt` : '0.4\\linewidth';
         out.push(`\\begin{wrapfigure}{${blk.float === 'left' ? 'l' : 'r'}}{${w}}`, `  \\includegraphics[width=${w}]{image${++images}.${ext}}`);
-        if (caption) out.push(`  \\caption${figures ? '' : '*'}{${caption}}`);
+        if (caption) out.push(captionTex(caption, blk.id));
         out.push('\\end{wrapfigure}\n');
         return;
       }
       out.push('\\begin{figure}[h]', `  ${ALIGN_FIG[blk.align ?? 'center'] ?? '\\centering'}`, `  \\includegraphics[width=${blk.w ? `${Math.round(blk.w * 0.75)}pt` : '\\linewidth'}]{image${++images}.${ext}}`);
-      if (caption) out.push(`  \\caption${figures ? '' : '*'}{${caption}}`);
+      if (caption) out.push(captionTex(caption, blk.id));
       out.push('\\end{figure}\n');
       return;
     }
@@ -679,7 +706,7 @@ export function docToLatex(doc: Doc, num: Numbering = numberingOf(doc.settings),
       if (blk.shapes?.some((x) => x.color)) need.add('xcolor');
       const caption = inline(blk.items, b);
       out.push('\\begin{figure}[h]', `  ${ALIGN_FIG[blk.align ?? 'center'] ?? '\\centering'}`, ...diagramTikz(blk.shapes ?? [], blk.w ?? 720, (c) => INK_TEX[c] ?? c, escText, blk.shapes?.some((sh) => sh.k === 'plot') ? defsOf() : undefined).map((l) => '  ' + l));
-      if (caption) out.push(`  \\caption${figures ? '' : '*'}{${caption}}`);
+      if (caption) out.push(captionTex(caption, blk.id));
       out.push('\\end{figure}\n');
       return;
     }
@@ -736,7 +763,7 @@ export function docToLatex(doc: Doc, num: Numbering = numberingOf(doc.settings),
       if (blk.kind === 'h1' && pg.breakHeadings && paged && !chapters && out.length) out.push('\\clearpage');
       const level = chapters ? { h1: 'chapter', h2: 'section', h3: 'subsection' }[blk.kind] : `${{ h1: '', h2: 'sub', h3: 'subsub' }[blk.kind]}section`;
       const env = blk.align && ALIGN_ENV[blk.align];
-      out.push(...(env ? [`\\begin{${env}}`] : []), `\\${level}${star}{${body}}${step}`, ...(env ? [`\\end{${env}}`] : []));
+      out.push(...(env ? [`\\begin{${env}}`] : []), `\\${level}${star}{${body}}${step}${star ? '' : labelIf(blk.id)}`, ...(env ? [`\\end{${env}}`] : []));
     }
     else if (goesOn) out.push(`${pad(depth)}\\par ${body}`);
     else if (list && blk.kind === 'li' && blk.check !== undefined) (need.add('amssymb'), out.push(`${pad(depth)}\\item[$${blk.check ? '\\boxtimes' : '\\square'}$] ${body}`));

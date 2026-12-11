@@ -269,6 +269,7 @@ export function welcomeDoc(touch = touchFirst()): Doc {
       T(['| ratio | ', M('\\lim_{n\\to\\infty} \\left|\\frac{a_{n+1}}{a_n}\\right| < 1'), ' |']),
       T(['| root | ', M('\\limsup_{n\\to\\infty} \\sqrt[n]{\\left|a_n\\right|} < 1'), ' |']),
       T(['| integral | ', M('\\int_1^\\infty f(x)\\,dx < \\infty'), ' |']),
+      P('Table: Tests for a series to converge'),
       P('Three dashes on a line of their own make a horizontal line:'),
       P('---'),
       P(K('The format menu, in the toolbar or by right-clicking, has the text styles (underline, ctrl+u, superscript, subscript, colours and clear formatting too), aligns a paragraph left, centred, right or justified, indents it (Tab does too) and sets the space above and below it.', 'The format menu in the toolbar has the text styles (underline, superscript, subscript, colours and clear formatting too), aligns a paragraph left, centred, right or justified, indents it and sets the space above and below it.') + ' With the caret on an image it places the image, and in a table it places the table.'),
@@ -285,7 +286,7 @@ export function welcomeDoc(touch = touchFirst()): Doc {
       ...inBox('proof', T(['The exponentials are orthonormal, so both sides of ', ref, ' are the length of f squared.'])),
       ...inBox('problem', T(['(3) Find the Fourier coefficients of ', M('f(x)=x'), ' on ', M('[-\\pi,\\pi]'), '.'])),
       P('\\theorem, \\definition, \\proof and similar commands put text in a numbered box, as in a textbook, and so does starting a line with Theorem. , Def. or Proof. and a space. \\problem and \\exercise are numbered separately, and starting one with a number in brackets, such as (3), uses that number instead. Press Enter for a new line in a box, and Enter on an empty line to leave it. Shift+Enter always stays in the box. Start a line with > for a quote.'),
-      P('\\number numbers a formula, and \\ref refers to a numbered formula or box. Numbers update automatically. In long notes, \\numberwithin restarts the numbering at each # heading, giving (2.5) and Theorem 2.3, and \\numberheadings numbers the headings themselves. End a heading with {-} to leave it unnumbered.'),
+      P('\\number numbers a formula, and \\tag gives it a tag of its own instead, like (*). \\ref refers to a numbered formula or box, and also to a figure, a table or a heading, numbering it. Numbers update automatically. In long notes, \\numberwithin restarts the numbering at each # heading, giving (2.5) and Theorem 2.3, and \\numberheadings numbers the headings themselves. End a heading with {-} to leave it unnumbered. A line starting with Table: right under a table is its caption, like the one under the table above.'),
       done,
       todo,
       P(K(

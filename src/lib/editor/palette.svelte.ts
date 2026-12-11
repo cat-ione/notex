@@ -86,7 +86,9 @@ export class Palette {
       const gridItems = find(grid.map(([, n]) => n), (n) => grid.find(([, m]) => m === n)![2]).map((n) => ({ name: n, desc: grid.find(([, m]) => m === n)![2] }));
       // (a matrix of any size, as typed: pmatrix2x3)
       const sized = q && !names.includes(q) && sizedMatrix(q) ? [{ name: q, desc: `\\${q.replace(/\d+x\d+$/, '')}  ${q.replace(/^\D+/, '').replace('x', '×')}` }] : [];
-      return [...sized, ...gridItems, ...math.filter((m) => !grid.some(([, n]) => n === m.name)), ...extra];
+      // (in a display formula: \tag, as in LaTeX, a tag of its own for it)
+      const tag = q === 'tag' && this.ed.mathItem?.display ? [{ name: 'tag', desc: 'a tag of its own for this formula, (1a) or (*), in place of its number' }] : [];
+      return [...sized, ...tag, ...gridItems, ...math.filter((m) => !grid.some(([, n]) => n === m.name)), ...extra];
     }
     const cmds = this.listable(this.textCommands());
     // what fits where the caret is comes first (as typed, an exact name still wins)
@@ -534,6 +536,7 @@ export class Palette {
       const at = M.gridAt(item.root, this.ed.mc), acts = at ? gridActions(at.node.name) : [];
       const ga = acts.find(([, n]) => n === q) ?? acts.find(([, n]) => n === name);
       if (ga) return picks(ga[1]), this.ed.menus.matrixCommand(ga[0]);
+      if (item.display && (name === 'tag' || q === 'tag') && !MATH_PALETTE.tag) return picks('tag'), this.ed.refs.askTag();
       this.ed.checkpoint();
       // Exact names win over the highlighted suggestion; user snippets win over built-ins.
       const user = this.ed.config.snippets.math;
@@ -671,13 +674,14 @@ export class Palette {
       { name: 'subscript', desc: 'lower text ~…~ (H~2~O)', run: () => this.ed.formatting.toggleStyle('sub'), keep: true, tags: 'style format text lowered' },
       ...TEXT_COLOURS.map((k): PaletteEntry => ({ name: `${k}text`, desc: `colour the selected text ${k}`, run: () => this.ed.formatting.colour(k), keep: true, tags: 'colour color style format text' })),
       { name: 'nocolour', desc: 'the selected text back in the usual colour', run: () => this.ed.formatting.colour(null), keep: true, tags: 'colour color style format text' },
-      { name: 'colours', desc: 'colour the selected text: any colour, or #rrggbb', run: () => this.ed.formatting.openPicker('text'), tags: 'colour color colours colors picker hex style format text font' },
+      { name: 'colours', desc: 'colour the selected text: any colour, or #rrggbb', run: () => this.ed.formatting.openPicker('text'), tags: 'colour color colours colors picker hex style format text' },
       { name: 'highlightcolour', desc: 'highlight the selected text in a colour', run: () => this.ed.formatting.openPicker('highlight'), tags: 'colour color highlighter marker background picker hex style format text' },
       { name: 'clearformatting', desc: 'take every style off the selected text (bold, italic, colour…)', run: () => this.ed.formatting.clear(), keep: true, tags: 'style format text plain remove' },
       { name: 'texthighlight', desc: 'highlight text, a text style ==…==  ctrl+shift+h', run: () => this.ed.formatting.toggleStyle('h'), keep: true },
       { name: 'todo', desc: 'checkbox (ctrl+enter ticks it)', run: () => this.ed.lists.toggleTasks(), keep: true, needs: 'checklists' },
       ...BOX_KINDS.map((k): PaletteEntry => ({ name: k, desc: BOX_DESC[k], run: () => this.ed.lists.setBox(k), keep: true, tags: 'box environment structure', short: BOX_SHORT[k] })),
       { name: 'number', desc: 'number this display formula (1), (2)…', run: () => this.ed.refs.toggleEqNumber() },
+      { name: 'tag', desc: 'a tag of its own for this display formula, (1a) or (*), in place of its number', run: () => this.ed.refs.askTag(), tags: 'number label equation' },
       { name: 'ref', desc: 'reference a numbered formula or theorem, like (3) or Theorem 2', run: () => this.openPalette('ref') },
       {
         name: 'numberwithin',

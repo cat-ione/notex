@@ -353,6 +353,12 @@ Next.`);
     expect(tex).toContain('\\item[$\\boxtimes$] eggs');
     expect(tex).toContain('\\usepackage{amssymb}');
   });
+  it('a formula with a tag of its own is an equation with \\tag, its text made safe', () => {
+    const eq = Object.assign(math([sym('E')], true), { tag: '1a' }), odd = Object.assign(math([sym('F')], true), { tag: '50%' });
+    const tex = docToLatex(doc([block([eq]), block([odd])]));
+    expect(tex).toContain(`\\begin{equation} E \\tag{1a} \\label{nx:${eq.id}} \\end{equation}`);
+    expect(tex).toContain('\\tag{50\\%}');
+  });
   it('a numbered formula is an equation with a label, and a reference to it \\eqref', () => {
     const eq = Object.assign(math([sym('E')], true), { num: true as const });
     const ref = math([{ k: 'sym', id: 'r', v: '(1)', ref: eq.id }]);
@@ -560,6 +566,36 @@ describe('alignment', () => {
     expect(tex).toContain(String.raw`a \uline{u} x\textsuperscript{2} H\textsubscript{2}O \textcolor{red!80!black}{red}`);
     expect(tex).toContain(String.raw`\usepackage[normalem]{ulem}`);
     expect(tex).toContain('xcolor');
+  });
+
+  it('a table with a caption is a table float, its caption where it is; a figure or a table referred to is labelled', () => {
+    const P = (s: string) => block(chars(s));
+    const blocks = structureTables([P('| a | b |'), P('| - | - |'), P('| 1 | 2 |'), P('Table: the sizes'), P('see '), P('Table: above'), P('| c |'), P('| - |'), P('| 3 |')]);
+    const doc: Doc = { blocks, arrows: [], marks: [], settings: { page: { figureNumbers: true } } as any };
+    const cap = blocks.findIndex((b) => b.items.map((i: any) => i.ch).join('') === 'Table: the sizes');
+    // (a reference to the first table, in the line after it)
+    blocks[cap + 1].items = [...blocks[cap + 1].items, math([{ k: 'sym', id: 'r1', v: 'Table 1', ref: blocks[cap].id }])];
+    const tex = docToLatex(doc);
+    expect(tex).toContain(['\\begin{table}[h]', '  \\raggedright', '\\begin{tabular}{l l}', '  a & b \\\\ \\hline', '  1 & 2 \\\\', '\\end{tabular}', `  \\caption{the sizes}\\label{nx:${blocks[cap].id}}`, '\\end{table}'].join('\n'));
+    expect(tex).toContain(`see Table~\\ref{nx:${blocks[cap].id}}`);
+    // (above it: first; not referred to, no label)
+    expect(tex).toContain(['\\begin{table}[h]', '  \\raggedright', '  \\caption{above}', '\\begin{tabular}{l}'].join('\n'));
+    // (the captions aren't lines of their own as well)
+    expect(tex).not.toContain('Table: ');
+    // figures not numbered: \caption*, from the caption package
+    const img = Object.assign(block(chars('a cat'), 'img'), { src: 'data:image/png;base64,AA' });
+    const plain = docToLatex({ blocks: [img], arrows: [], marks: [] });
+    expect(plain).toContain('\\caption*{a cat}');
+    expect(plain).toContain('\\usepackage{caption}');
+  });
+
+  it('a heading referred to is labelled, and the reference says Section', () => {
+    // (its # left out: the editor marks it a marker, which LaTeX leaves out)
+    const h = block(chars('Groups'), 'h1');
+    const p = block([...chars('see '), math([{ k: 'sym', id: 'r1', v: 'Section 1', ref: h.id }])]);
+    const tex = docToLatex({ blocks: [h, p], arrows: [], marks: [], settings: { headings: true } }, { within: false, headings: true });
+    expect(tex).toContain(`\\section{Groups}\\label{nx:${h.id}}`);
+    expect(tex).toContain(`see Section~\\ref{nx:${h.id}}`);
   });
 
   it('text in any colour, and a highlight in a colour, as LaTeX writes them', () => {

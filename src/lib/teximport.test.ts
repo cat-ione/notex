@@ -63,6 +63,15 @@ describe('LaTeX import', () => {
     expect(lines(d)).toEqual(['$$E=mc^{2}$$#', '$$a$$', '$$\\begin{aligned}a & =b \\\\ c & =d\\end{aligned}$$#']);
   });
 
+  it('keeps a \\tag of its own on a formula, and a reference to it says it', () => {
+    const d = doc('\\begin{equation}\\label{s} x \\tag{$*$} \\end{equation}\n\\begin{equation} y \\end{equation}\n\\[ z \\tag{1a} \\]\nBy \\eqref{s}.');
+    const tags = d.blocks.map((b) => (b.items[0]?.t === 'm' ? (b.items[0].tag ?? '#') : '-'));
+    expect(tags).toEqual(['*', '#', '1a', '-']);
+    expect(lines(d)[3]).toBe('By [ref].');
+    const ref = d.blocks[3].items.find(isRefItem)!;
+    expect((ref.root[0] as MSym).v).toBe('(*)');
+  });
+
   it('reads bold, italic, code and links as markdown', () => {
     const d = doc('\\textbf{bold} and \\emph{this} and \\texttt{code} at \\href{https://a.b}{a site} or \\url{https://c.d}');
     expect(lines(d)).toEqual(['**bold** and *this* and `code` at [a site](https://a.b) or https://c.d']);

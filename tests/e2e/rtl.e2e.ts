@@ -22,8 +22,9 @@ const type = async (page: Page, s: string) => {
       }, c);
 };
 
-/** The caret's place on the screen. */
-const caret = (page: Page) => page.locator('.caret').first().boundingBox().then((b) => b!);
+/** The caret comes to rest at `x` across the screen (it slides from place to place). */
+const caretAt = (page: Page, x: number) =>
+  expect.poll(async () => Math.abs((await page.locator('.caret').first().boundingBox())!.x - x), { timeout: 3000 }).toBeLessThan(3);
 /** Where a character is on the screen (the `n`th of them in the note). */
 const charBox = (page: Page, n: number) => page.locator('.page .ch').nth(n).boundingBox().then((b) => b!);
 
@@ -37,11 +38,11 @@ test('a paragraph typed in Hebrew runs right to left: at the right, the caret at
   expect(first.x).toBeGreaterThan(last.x);
   expect(bb.x + bb.width - (first.x + first.width)).toBeLessThan(40);
   // the caret after the last letter: at its left
-  expect(Math.abs((await caret(page)).x - last.x)).toBeLessThan(3);
+  await caretAt(page, last.x);
   // ← goes back through the text no more than → does in English: here to the start, where the caret is at the first letter's right
   await page.keyboard.press('Home');
   expect(await ed(page, (e) => e.o)).toBe(0);
-  expect(Math.abs((await caret(page)).x - (first.x + first.width))).toBeLessThan(3);
+  await caretAt(page, first.x + first.width);
   await page.keyboard.press('ArrowLeft');
   await page.keyboard.press('ArrowLeft');
   expect(await ed(page, (e) => e.o)).toBe(2);
@@ -76,7 +77,7 @@ test('an English word in a Hebrew paragraph runs left to right inside it, and an
   for (let i = 0; i < 9; i++) await page.keyboard.press('ArrowLeft');
   expect(await ed(page, (e) => [e.b, e.o])).toEqual([0, 9]);
   const f = await charBox(page, 9);
-  expect(Math.abs((await caret(page)).x - f.x)).toBeLessThan(3);
+  await caretAt(page, f.x);
   // (a letter typed at the very start decides which way the line runs)
   await page.keyboard.press('Home');
   await type(page, 'x');

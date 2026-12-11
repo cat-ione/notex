@@ -323,6 +323,105 @@ test.describe('numbered formulas and references', () => {
     await expect(page.locator('.eqn')).toHaveText(['(1)', '(2)']);
     await expect(page.locator('.math.ref')).toHaveText('(2)');
   });
+  test('\\tag gives a display formula a tag of its own, (1a) in place of its number; references follow, and an empty tag gives the number back', async ({ page }) => {
+    await display(page, 'a');
+    await command(page, 'number');
+    await type(page, '\n');
+    await display(page, 'b');
+    await command(page, 'number');
+    await type(page, '\nsee ');
+    await command(page, 'ref');
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Enter');
+    await expect(page.locator('.eqn')).toHaveText(['(1)', '(2)']);
+    await expect(page.locator('.math.ref')).toHaveText('(2)');
+    // the first one tagged: the second is (1) now, and so is the reference to it
+    await page.keyboard.press('Control+Home');
+    await command(page, 'tag');
+    const field = page.getByRole('textbox', { name: 'tag' });
+    await expect(field).toBeFocused();
+    await page.keyboard.type('(1a)');
+    await page.keyboard.press('Enter');
+    await expect(field).toHaveCount(0);
+    await expect(page.locator('.eqn')).toHaveText(['(1a)', '(1)']);
+    await expect(page.locator('.math.ref')).toHaveText('(1)');
+    expect(await ed(page, (e) => e.doc.blocks[0].items[0].tag)).toBe('1a');
+    expect(await page.evaluate(() => (window as any).__nx.tex())).toContain(String.raw`\tag{1a}`);
+    // asked again, the field has it; emptied, the number comes back
+    await command(page, 'tag');
+    await expect(field).toHaveValue('1a');
+    await page.keyboard.press('Control+a');
+    await page.keyboard.press('Backspace');
+    await page.keyboard.press('Enter');
+    await expect(page.locator('.eqn')).toHaveText(['(1)', '(2)']);
+    // undo puts the tag back; esc in the field changes nothing
+    await page.keyboard.press('Control+z');
+    await expect(page.locator('.eqn')).toHaveText(['(1a)', '(1)']);
+    await command(page, 'tag');
+    await page.keyboard.type('zz');
+    await page.keyboard.press('Escape');
+    await expect(field).toHaveCount(0);
+    await expect(page.locator('.eqn')).toHaveText(['(1a)', '(1)']);
+  });
+  test('\\tag typed in a display formula asks for its tag, as in LaTeX', async ({ page }) => {
+    await type(page, '$$');
+    await type(page, 'x');
+    await command(page, 'tag');
+    await page.keyboard.type('*');
+    await page.keyboard.press('Enter');
+    await expect(page.locator('.eqn')).toHaveText('(*)');
+    // (the formula as it was, with no \tag typed into it)
+    expect(await page.evaluate(() => (window as any).__nx.formulas())).toEqual(['x']);
+  });
+  test('a line “Table: …” right under a table is its caption, in the middle; \\ref to it numbers figures and tables and says Table 1', async ({ page }) => {
+    await type(page, '| a | b |');
+    await page.keyboard.press('Enter');
+    await type(page, '| --- | --- |');
+    await page.keyboard.press('Enter');
+    await type(page, '1');
+    await page.keyboard.press('ArrowDown'); // out of the table: a line under it
+    await type(page, 'Table: the sizes');
+    const cap = page.locator('.page > .block.tcap');
+    await expect(cap).toHaveCount(1);
+    expect(await cap.evaluate((el) => getComputedStyle(el).textAlign)).toBe('center');
+    // (its Table: is markers, as its number says it; no number while figures aren't numbered)
+    expect(await ed(page, (e) => e.blk.items.slice(0, 7).every((i: any) => i.m))).toBe(true);
+    await expect(cap.locator('.fignum')).toHaveCount(0);
+    await page.keyboard.press('Enter');
+    await type(page, 'see ');
+    await command(page, 'ref');
+    await type(page, 'table');
+    await page.keyboard.press('Enter');
+    await expect(page.locator('.math.ref')).toHaveText('Table 1');
+    await expect(cap.locator('.fignum')).toHaveText('Table 1.');
+    expect(await ed(page, (e) => e.config.page.figureNumbers)).toBe(true);
+    // ctrl+click on the reference goes to the caption
+    const r = (await page.locator('.math.ref').boundingBox())!;
+    await page.keyboard.down('Control');
+    await page.mouse.click(r.x + r.width / 2, r.y + r.height / 2);
+    await page.keyboard.up('Control');
+    expect(await ed(page, (e) => e.b)).toBe(await ed(page, (e) => e.doc.blocks.findIndex((b: any) => b.items.map((i: any) => i.ch).join('') === 'Table: the sizes')));
+    // a line that isn't next to a table is only text
+    await page.keyboard.press('Control+End');
+    await type(page, '\nTable: not a caption');
+    await expect(cap).toHaveCount(1);
+  });
+  test('a reference to a heading numbers the headings and says Section 1, and follows it as headings come', async ({ page }) => {
+    await type(page, '# Groups\nsee ');
+    await command(page, 'ref');
+    await type(page, 'section');
+    await page.keyboard.press('Enter');
+    await expect(page.locator('.math.ref')).toHaveText('Section 1');
+    expect(await ed(page, (e) => e.config.headings)).toBe(true);
+    // a heading moved up above it (alt+↑ twice)
+    await page.keyboard.press('End');
+    await type(page, '\n# Sets');
+    await expect(page.locator('.math.ref')).toHaveText('Section 1');
+    await page.keyboard.press('Alt+ArrowUp');
+    await page.keyboard.press('Alt+ArrowUp');
+    expect((await text(page)).split('\n')[0]).toBe('# Sets');
+    await expect(page.locator('.math.ref')).toHaveText('Section 2');
+  });
   test('a reference to a theorem says Theorem 1; ctrl+click goes there; arrows step over it', async ({ page }) => {
     await command(page, 'theorem');
     await type(page, 'big\n\n');

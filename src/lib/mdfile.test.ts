@@ -31,6 +31,12 @@ describe('a note as markdown', () => {
     const d = doc([block([...chars('so '), math([sym('x'), sym('+'), sym('1')]), ...chars('.')]), block([eq]), block([math([sym('F')], true)])]);
     expect(md(d)).toBe('so $x+1$.\n\n$$\nE \\tag{1}\n$$\n\n$$\nF\n$$\n');
   });
+  it('a formula with a tag of its own written with it, and read back so; a number read as numbered', () => {
+    const eq = Object.assign(math([sym('E')], true), { tag: '1a' });
+    expect(md(doc([block([eq])]))).toBe('$$\nE \\tag{1a}\n$$\n');
+    const back = markdownToDoc('$$E \\tag{1a}$$\n\n$$F \\tag{2}$$\n\n$$G \\tag{2.1}$$');
+    expect(back.blocks.map((b) => (b.items[0].t === 'm' ? [b.items[0].tag ?? '', !!b.items[0].num] : null))).toEqual([['1a', true], ['', true], ['', true]]);
+  });
   it('a numbered display formula tagged as the note numbers it, within headings too', () => {
     const eq = () => Object.assign(math([sym('E')], true), { num: true as const });
     const d: Doc = { ...doc([block([eq()]), block(chars('# A'), 'h1'), block([eq()]), block(chars('# B'), 'h1'), block([eq()])]), settings: { numbering: 'heading' } };

@@ -2,7 +2,7 @@
 // numbered boxes (Theorem 2), through the note or within its # headings (NoteSettings). The
 // page, the outline, the exports and the LaTeX import all count here, so they agree.
 
-import { itemsText, unnumberedOf } from './markdown';
+import { itemsText, tableCaptionOf, unnumberedOf } from './markdown';
 import { BOX_NAME, NUMBERED_BOX, OWN_COUNT, itemAt, type Block, type Id, type ListMarker, type NoteSettings } from './model';
 
 const textOf = (blk: Block) => itemsText(blk.items);
@@ -33,6 +33,10 @@ export function headingNumbers(blocks: Block[]): Map<Id, string> {
   return out;
 }
 
+/** A paragraph `Table: …` right above or below a table: its caption. */
+export const isTableCaption = (blocks: Block[], b: number) =>
+  blocks[b]?.kind === 'p' && (blocks[b - 1]?.kind === 'tr' || blocks[b + 1]?.kind === 'tr') && tableCaptionOf(textOf(blocks[b])) > 0;
+
 /** How a problem's or an exercise's own number is given: `(4.12)` at its first line's start. */
 export const GIVEN = /^\s*\((\d+(?:\.\d+)*[a-z]?)\)\s*/;
 /** The number a box's first line gives it (a problem's or an exercise's), if any. */
@@ -43,13 +47,18 @@ export const givenNumber = (blk: Block) => (blk.box && OWN_COUNT.has(blk.box.k) 
  * box's `Theorem 2` (formulas count on their own, boxes together, but problems and exercises
  * each by themselves). `within`: each # heading starts the counts again and comes first, (2.5)
  * and Theorem 2.3 (before the first, plain). A problem given its number, (4.12), is Problem
- * 4.12, and a whole number given is counted on from: the next is Problem 5.
+ * 4.12, and a whole number given is counted on from: the next is Problem 5. With `figures`,
+ * pictures and diagrams with a caption are `Figure 1` and tables' captions `Table 1` (through
+ * the note, by their block's id); with `sections`, numbered headings are `Section 2.1`.
  */
-export function numberLabels(blocks: Block[], within = false): Map<Id, string> {
+export function numberLabels(blocks: Block[], within = false, more: { figures?: boolean; sections?: boolean } = {}): Map<Id, string> {
   const out = new Map<Id, string>();
-  let eq = 0, bx = 0, h = 0, own: Record<string, number> = {};
+  let eq = 0, bx = 0, h = 0, own: Record<string, number> = {}, fig = 0, tab = 0;
+  if (more.sections) for (const [id, n] of headingNumbers(blocks)) out.set(id, `Section ${n}`);
   for (let b = 0; b < blocks.length; b++) {
     const blk = blocks[b], box = blk.box;
+    if (more.figures && (blk.kind === 'img' || blk.kind === 'diagram') && blk.items.length) out.set(blk.id, `Figure ${++fig}`);
+    else if (more.figures && blk.kind === 'p' && isTableCaption(blocks, b)) out.set(blk.id, `Table ${++tab}`);
     if (within && startsSection(blk)) (h++), (eq = bx = 0), (own = {});
     const pre = h ? `${h}.` : '';
     if (box && NUMBERED_BOX.has(box.k) && blocks[b - 1]?.box?.id !== box.id) {
@@ -58,9 +67,10 @@ export function numberLabels(blocks: Block[], within = false): Map<Id, string> {
       const n = given ?? (OWN_COUNT.has(box.k) ? pre + (own[box.k] = (own[box.k] ?? 0) + 1) : pre + ++bx);
       out.set(box.id, `${BOX_NAME[box.k]} ${n}`);
     }
-    // (a display formula is a line of its own)
+    // (a display formula is a line of its own; one with a tag of its own is called that, and counts for nothing)
     const m = blk.items[0];
-    if (m?.t === 'm' && m.display && m.num) out.set(m.id, `(${pre}${++eq})`);
+    if (m?.t === 'm' && m.display && m.tag) out.set(m.id, `(${m.tag})`);
+    else if (m?.t === 'm' && m.display && m.num) out.set(m.id, `(${pre}${++eq})`);
   }
   return out;
 }

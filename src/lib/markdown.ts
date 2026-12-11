@@ -222,6 +222,12 @@ export const isRule = (text: string) => /^ {0,3}(?:-{3,}|\*{3,}|_{3,}) *$/.test(
 export const ruleBlock = (blk: { kind: string; items: { t: string; ch?: string }[] }) =>
   blk.kind === 'p' && blk.items.length >= 3 && blk.items.length < 40 && blk.items.every((i) => i.t === 'c') && isRule(blk.items.map((i) => i.ch).join(''));
 
+/**
+ * A table's caption as pandoc writes it, `Table: Results`: how many characters at the start of a
+ * line say so (0 if none). It's one only right above or below a table (see numbering.ts).
+ */
+export const tableCaptionOf = (text: string) => /^Table: ?/.exec(text)?.[0].length ?? 0;
+
 /** A page break: `\newpage` (LaTeX's and pandoc's), `\pagebreak` or `\clearpage` alone on a line. */
 export const isPageBreak = (text: string) => /^\s*\\(?:newpage|pagebreak|clearpage)\s*$/.test(text);
 

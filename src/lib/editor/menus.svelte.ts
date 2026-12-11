@@ -72,6 +72,11 @@ export class Menus {
 
   /** Where the menu last opened, for one opened from it in its place (the format menu). */
   menuAt = { x: 0, y: 0 };
+  /**
+   * A line asked for in a small field (see AskField.svelte), where it opens: an image's address,
+   * a formula's tag. `done` gets what's typed when enter is pressed; esc or a click elsewhere closes it.
+   */
+  ask = $state<{ x: number; y: number; label: string; placeholder: string; hint: string; value?: string; url?: boolean; width?: number; done: (v: string) => void } | null>(null);
 
   /** The format menu: under the toolbar's button, or where the right-click menu was. */
   openFormatMenu(at: { x: number; y: number } | DOMRect) {

@@ -56,7 +56,7 @@ export class Sections {
   // ── folding: a heading's section out of sight ──
 
   /** Heading level of a block (0: not a heading). */
-  private level = (blk: Block | undefined) => (blk?.kind === 'h1' ? 1 : blk?.kind === 'h2' ? 2 : blk?.kind === 'h3' ? 3 : 0);
+  level = (blk: Block | undefined) => (blk?.kind === 'h1' ? 1 : blk?.kind === 'h2' ? 2 : blk?.kind === 'h3' ? 3 : 0);
 
   /** The end (exclusive) of heading `h`'s section: the next heading as high or higher. */
   sectionEnd(h: number): number {

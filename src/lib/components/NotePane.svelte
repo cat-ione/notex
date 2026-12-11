@@ -16,7 +16,7 @@
   import LabelLayer from './LabelLayer.svelte';
   import DrawingMenu from './DrawingMenu.svelte';
   import ColourPicker from './ColourPicker.svelte';
-  import ImageLink from './ImageLink.svelte';
+  import AskField from './AskField.svelte';
   import DrawingBar from './DrawingBar.svelte';
   import FindBar from './FindBar.svelte';
   import Outline from './Outline.svelte';
@@ -29,7 +29,7 @@
   import CommandPalette from './CommandPalette.svelte';
   import GraphDial from './GraphDial.svelte';
   import { BOX_NAME, isFigure, itemAt, type Block, type Char, type Item } from '$lib/model';
-  import { listLabels } from '$lib/numbering';
+  import { isTableCaption, listLabels } from '$lib/numbering';
   import { highlight, preload, whenReady, type Tk } from '$lib/highlight';
   import { cellSpans, findTables } from '$lib/tables';
   import { touchFirst } from '$lib/onboarding';
@@ -593,14 +593,6 @@
   });
   const titled = $derived(ed.sheets.titleStyle !== 'none' && ed.sheets.titleIsFirst);
 
-  /** Pictures and diagrams with a caption, numbered (when the note numbers figures): Figure 1. */
-  const figNums = $derived.by(() => {
-    const out = new Map<string, number>();
-    if (!ed.config.page.figureNumbers) return out;
-    for (const blk of ed.doc.blocks) if ((blk.kind === 'img' || blk.kind === 'diagram') && blk.items.length) out.set(blk.id, out.size + 1);
-    return out;
-  });
-
   /** A table of contents at block `b`: the headings after it (all of them, with none after), each with its page on paper. */
   function contentsAt(b: number) {
     const hs = ed.sections.outline.filter((it) => !it.box);
@@ -634,7 +626,7 @@
 <!-- One item of a block: a character, or a formula (with what makes room for drawings).
      (Whether a character has room made after it is part of the one choice each item makes:
      a choice of its own would cost every character of a long note.) -->
-{#snippet item(blk: Block, b: number, it: Item, o: number)}{#if it.t === 'c' && !ed.spacers[it.id]}{@render ch(blk, it, o)}{:else if it.t === 'c'}{@render ch(blk, it, o)}{@render spacer(it.id)}{:else}<MathView item={it} cursor={editingMath(b, o) ? ed.mc : null} sel={editingMath(b, o) ? ed.mathSelRange : null} pad={it.display ? ed.spacers[it.id] : undefined} eqn={it.display && it.num ? ed.labels.get(it.id) : undefined} />{#if !it.display && ed.spacers[it.id]}{@render spacer(it.id)}{/if}{/if}{/snippet}
+{#snippet item(blk: Block, b: number, it: Item, o: number)}{#if it.t === 'c' && !ed.spacers[it.id]}{@render ch(blk, it, o)}{:else if it.t === 'c'}{@render ch(blk, it, o)}{@render spacer(it.id)}{:else}<MathView item={it} cursor={editingMath(b, o) ? ed.mc : null} sel={editingMath(b, o) ? ed.mathSelRange : null} pad={it.display ? ed.spacers[it.id] : undefined} eqn={it.display && (it.num || it.tag) ? ed.labels.get(it.id) : undefined} />{#if !it.display && ed.spacers[it.id]}{@render spacer(it.id)}{/if}{/if}{/snippet}
 
 <!-- The title block's details (author, course, instructor, date), from the note's settings. -->
 {#snippet details()}{#if ed.sheets.push.details}<div class="push" style:height="{ed.sheets.push.details}px"></div>{/if}<div class="tdetails {ed.sheets.titleStyle}" style:transform={ed.sheets.transformOf('details')} aria-label="details">{#each ed.sheets.detailLines as line, i (i)}<div>{line}</div>{/each}</div>{/snippet}
@@ -665,12 +657,12 @@
       {#if !blk.shapes?.length && !on && !blk.src}<span class="dhint">{ed.input === 'mouse' ? 'an empty diagram: click it to draw' : 'an empty diagram: ctrl+shift+d to draw'}</span>{/if}
       <!-- svelte-ignore a11y_no_static_element_interactions -->
       <span class="dgrip" data-dgrip={blk.id} data-tip="drag to make it taller or shorter"></span>
-    </div>{/if}{#if figNums.has(blk.id)}<span class="fignum">Figure {figNums.get(blk.id)}.</span>{/if}{/snippet}
+    </div>{/if}{#if !level(blk) && ed.labels.has(blk.id)}<span class="fignum">{ed.labels.get(blk.id)}.</span>{/if}{/snippet}
 
 <div class="pane-note" class:active={ed.ws.ed === ed} bind:this={root}>
   <DrawingMenu {ed} />
   <ColourPicker {ed} />
-  {#if ed.images.asking}<ImageLink {ed} />{/if}
+  {#if ed.menus.ask}{#key ed.menus.ask}<AskField {ed} />{/key}{/if}
   <FindBar {ed} />
   {#if ed.ring.menu}
     <RadialMenu {ed} />
@@ -784,6 +776,7 @@
           class:rule={ruleBlock(blk)}
           class:pagebreak={pageBreakBlock(blk)}
           class:refdef={refDefBlock(blk)}
+          class:tcap={blk.kind === 'p' && isTableCaption(ed.doc.blocks, b)}
           class:task={blk.kind === 'li' && blk.check !== undefined}
           class:more={itemAt(ed.doc.blocks, b) !== b}
           class:done={blk.more ? ticked(ed.doc.blocks[itemAt(ed.doc.blocks, b)]) : ticked(blk)}
@@ -1404,6 +1397,12 @@
     font-size: 0.9em;
     color: var(--muted);
     contain-intrinsic-size: auto 200px;
+  }
+  /* a table's caption (Table: … right above or below it), as a figure's */
+  .block.tcap {
+    text-align: center;
+    font-size: 0.9em;
+    color: var(--muted);
   }
   .figure {
     white-space: normal;

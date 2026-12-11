@@ -14,7 +14,7 @@
 // Anchor forms: `c<block>.<offset>` a character, `b<block>` a whole block,
 // anything else a math item / math node id.
 
-import { ALIGNS, isTextColour, block, ch, chars, spliceItems, type Align, type Arrow, type Box, type Mark, type Block, type BlockKind, type Doc, type Id, type Item, type ListMarker, type MRow, type NoteSettings } from './model';
+import { ALIGNS, cleanTag, isTextColour, block, ch, chars, spliceItems, type Align, type Arrow, type Box, type Mark, type Block, type BlockKind, type Doc, type Id, type Item, type ListMarker, type MRow, type NoteSettings } from './model';
 import { moved, type Placed, type Shape } from './sketch/shapes';
 import { headingOf } from './markdown';
 import { isImageSrc } from './images';
@@ -23,7 +23,7 @@ import { mendDoc } from './mend';
 
 /** Plain text, styled text (bold / italic / inline code), or a formula. */
 /** (`k`: coloured text, its colour; `img`: an image in the line, its address) */
-type Content = string | { s: string; b?: 1; i?: 1; c?: 1; k?: string; hk?: string; img?: string } | { m: MRow; id: Id; d?: 1; n?: 1 };
+type Content = string | { s: string; b?: 1; i?: 1; c?: 1; k?: string; hk?: string; img?: string } | { m: MRow; id: Id; d?: 1; n?: 1; tag?: string };
 /**
  * A table row (`tr`) is its text with | for each cell wall; `lit` lists the | that are typed
  * text, not walls. Its table's header has `head` and the columns' alignment.
@@ -102,7 +102,7 @@ function encodeBlock(b: Block): FileBlock {
       run += it.ch;
     } else {
       flush();
-      content.push({ m: it.root, id: it.id, ...(it.display ? { d: 1 as const } : {}), ...(it.num ? { n: 1 as const } : {}) });
+      content.push({ m: it.root, id: it.id, ...(it.display ? { d: 1 as const } : {}), ...(it.num ? { n: 1 as const } : {}), ...(it.display && it.tag ? { tag: it.tag } : {}) });
     }
   }
   flush();
@@ -146,7 +146,7 @@ export function decode(file: NoteFile): Doc {
           if (isImageSrc(c.img)) x.src = c.img;
           items.push(x);
         }
-      else items.push({ t: 'm', id: c.id, root: c.m, display: !!c.d, ...(c.n ? { num: true as const } : {}) });
+      else items.push({ t: 'm', id: c.id, root: c.m, display: !!c.d, ...(c.n ? { num: true as const } : {}), ...(c.d && cleanTag(c.tag) ? { tag: cleanTag(c.tag) } : {}) });
     }
     // a row's | are cell walls, but those typed as text (marked before they're the block's, as
     // block() makes its own copies of them)

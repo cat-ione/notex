@@ -1,10 +1,11 @@
-// Numbered formulas and boxes, and references to them: numbering on or off, within headings
-// or through the note, a reference put in or followed, and references kept up to date. Part of
-// the Editor (see editor.svelte.ts); what each thing is called is ed.labels.
+// Numbered formulas, boxes, figures, tables and sections, and references to them: numbering on
+// or off, within headings or through the note, a reference put in or followed, and references
+// kept up to date. Part of the Editor (see editor.svelte.ts); what each thing is called is ed.labels.
 
-import { OBJ } from '../markdown';
+import { OBJ, headingText, tableCaptionOf } from '../markdown';
+import { isTableCaption } from '../numbering';
 import { toLatex } from '../math/latex';
-import { isRefItem, math, NUMBERED_BOX, uid, type Id, type MathItem, type MSym, spliceItems } from '../model';
+import { cleanTag, isFigure, isRefItem, math, NUMBERED_BOX, uid, type Id, type MathItem, type MSym, setItem, spliceItems } from '../model';
 import type { Editor } from '../editor.svelte';
 import { plainText } from './shared';
 
@@ -44,17 +45,53 @@ export class References {
 
   /** Number the display formula at the caret (or take its number off). */
   toggleEqNumber() {
-    const m = this.ed.mathItem ?? (this.ed.blk.items[0]?.t === 'm' ? (this.ed.blk.items[0] as MathItem) : null);
-    if (!m || !m.display) return this.ed.flash('put the caret on a display formula ($$) to number it');
+    const m = this.displayAt();
+    if (!m) return this.ed.flash('put the caret on a display formula ($$) to number it');
     this.ed.checkpoint();
     if (m.num) delete m.num;
     else m.num = true;
     this.ed.forgetBlock(this.ed.blk);
   }
 
-  /** Everything a reference can point at, in the note's order: numbered boxes and display formulas. */
+  /** The display formula at the caret (in it, or on its line). */
+  private displayAt(): MathItem | null {
+    const m = this.ed.mathItem ?? (this.ed.blk.items[0]?.t === 'm' ? (this.ed.blk.items[0] as MathItem) : null);
+    return m?.display ? m : null;
+  }
+
+  /** \tag: the field asking for a tag of its own for the display formula at the caret, (1a) or (*), in place of its number. */
+  askTag() {
+    const m = this.displayAt();
+    if (!m) return this.ed.flash('put the caret on a display formula ($$) to tag it');
+    const b = this.ed.b, r = this.ed.el(m.id, b)?.getBoundingClientRect();
+    this.ed.menus.ask = {
+      x: r ? r.right - 240 : 120, y: r ? r.bottom + 4 : 120, width: 240, label: 'tag', value: m.tag ?? '',
+      placeholder: '1a, *, or nothing for its number', hint: 'enter tags it · esc closes',
+      done: (v) => this.setTag(m.id, v),
+    };
+  }
+
+  /** A display formula's tag set (empty: its number again, if it's numbered). */
+  setTag(id: Id, typed: string) {
+    const b = this.ed.doc.blocks.findIndex((x) => x.items[0]?.id === id);
+    const m = this.ed.doc.blocks[b]?.items[0];
+    if (!m || m.t !== 'm') return;
+    const tag = cleanTag(typed);
+    if ((m.tag ?? '') === tag) return;
+    this.ed.checkpoint();
+    const { tag: _, ...rest } = m;
+    setItem(this.ed.doc.blocks[b], 0, tag ? { ...rest, tag } : rest);
+    this.ed.forgetBlock(this.ed.doc.blocks[b]);
+    this.ed.flash(tag ? `tagged (${tag})` : m.num ? 'numbered again' : 'tag taken off');
+  }
+
+  /**
+   * Everything a reference can point at, in the note's order: numbered boxes, display formulas,
+   * pictures and diagrams with a caption, tables with one, and headings (last, while headings
+   * aren't numbered: a long note has many).
+   */
   refTargets(): { id: Id; name: string; desc: string; b: number }[] {
-    const out: { id: Id; name: string; desc: string; b: number }[] = [];
+    const out: { id: Id; name: string; desc: string; b: number }[] = [], later: typeof out = [];
     const labels = this.ed.labels, seen = new Set<string>();
     const unique = (n: string) => {
       let k = n, i = 2;
@@ -71,16 +108,29 @@ export class References {
         const tex = toLatex(m.root).replace(/\s+/g, ' ').trim();
         out.push({ id: m.id, name: unique(labels.get(m.id) ?? 'formula'), desc: tex.slice(0, 60) + (m.num ? '' : '  (numbers it)'), b });
       }
+      // (unnumbered, figures and tables are numbered when one is referred to, and headings too)
+      const what = isFigure(blk.kind) && blk.items.length ? 'figure' : isTableCaption(this.ed.doc.blocks, b) ? 'table' : this.ed.sections.level(blk) ? 'section' : null;
+      if (what) {
+        const text = (what === 'section' ? headingText(blk.items) : plainText(blk.items).slice(what === 'table' ? tableCaptionOf(plainText(blk.items)) : 0)).replace(OBJ, '…').trim();
+        const numbered = labels.has(blk.id);
+        (what === 'section' && !numbered ? later : out).push({ id: blk.id, name: unique(numbered ? labels.get(blk.id)!.toLowerCase() : what), desc: text.slice(0, 60) + (numbered ? '' : what === 'section' ? '  (numbers headings)' : '  (numbers figures and tables)'), b });
+      }
     });
-    return out;
+    return [...out, ...later];
   }
 
-  /** A reference to `id` at the caret (an unnumbered formula gets its number). */
+  /** A reference to `id` at the caret (an unnumbered formula gets its number; a figure, a table or a heading, the note numbers them). */
   insertRef(id: Id) {
     this.ed.checkpoint();
     for (const blk of this.ed.doc.blocks) {
       const m = blk.items[0];
       if (m?.t === 'm' && m.id === id && !m.num) (m.num = true), this.ed.forgetBlock(blk);
+    }
+    const b = this.ed.doc.blocks.findIndex((x) => x.id === id);
+    if (b >= 0 && !this.ed.labels.has(id)) {
+      const heading = !!this.ed.sections.level(this.ed.doc.blocks[b]);
+      this.ed.switchNoteSetting(heading ? 'headings' : 'page.figureNumbers', true);
+      this.ed.flash(heading ? 'headings are numbered now, so references to them have a number' : 'figures and tables are numbered now, so references to them have a number');
     }
     const label = this.ed.labels.get(id) ?? '?';
     this.ed.deleteSelection();
@@ -90,8 +140,8 @@ export class References {
 
   /** Go to what a reference points at. */
   followRef(id: Id) {
-    const b = this.ed.doc.blocks.findIndex((x) => x.box?.id === id || x.items[0]?.id === id);
-    if (b < 0) return this.ed.flash('the formula or theorem it refers to was deleted');
+    const b = this.ed.doc.blocks.findIndex((x) => x.box?.id === id || x.items[0]?.id === id || x.id === id);
+    if (b < 0) return this.ed.flash('the formula, theorem, figure, table or heading it refers to was deleted');
     this.ed.sections.unfoldTo(b);
     this.ed.anchor = null;
     this.ed.setMode('text');
