@@ -5,6 +5,7 @@
   import { speak } from '$lib/math/speech';
   import { trust } from '$lib/math/preview';
   import { escapeHtml } from '$lib/escape';
+  import { cdDiagonals, type CdLines } from '$lib/math/cdview';
 
   let {
     item,
@@ -31,13 +32,27 @@
       return `<span class="nx-err">${escapeHtml(String(e))}</span>`;
     }
   });
+  // a commutative diagram's diagonal arrows, drawn over it once it's laid out (and again when its size changes)
+  let el: HTMLSpanElement | undefined = $state();
+  let lines: CdLines | null = $state(null);
+  $effect(() => {
+    if (!el || !html.includes('data-nxfrom')) return void (lines = null);
+    const at = el;
+    const draw = () => (lines = cdDiagonals(at));
+    draw();
+    const seen = new ResizeObserver(draw);
+    seen.observe(at);
+    return () => seen.disconnect();
+  });
   // (for a screen reader: the formula in words, as KaTeX's boxes say nothing)
   const said = $derived(ref !== null ? ref : speak(toLatex(item.root)) + (eqn ? `, equation ${eqn}` : ''));
 </script>
 
 <span
+  bind:this={el}
   class="math"
   class:display={item.display}
+  class:diagram={!!lines}
   class:editing={!!cursor}
   class:selected
   class:ref={ref !== null}
@@ -45,7 +60,7 @@
   role="img"
   aria-label={said}
   style={pad ? `padding-top: ${pad.above ?? 0}px; padding-bottom: ${pad.below ?? 0}px` : undefined}
->{#if ref !== null}<span class="nx-ref">{ref}</span>{:else}{@html html}{/if}{#if eqn}<span class="eqn">{eqn}</span>{/if}</span>
+>{#if ref !== null}<span class="nx-ref">{ref}</span>{:else}{@html html}{/if}{#if lines}<svg class="cdarrows" aria-hidden="true">{#each lines.paths as d}<path {d} fill="none" stroke="currentColor" stroke-width={lines.width} stroke-linecap="round" stroke-linejoin="round" />{/each}</svg>{/if}{#if eqn}<span class="eqn">{eqn}</span>{/if}</span>
 
 <style>
   .math {
@@ -61,6 +76,19 @@
     text-align: var(--display-align, center);
     margin: 0.4em 0;
     padding-left: var(--display-indent, 2px);
+  }
+  .math.diagram {
+    position: relative;
+  }
+  /* (over the formula, in its own pixels: see cdDiagonals) */
+  .cdarrows {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+    pointer-events: none;
   }
   /* a numbered formula's number, at the right as in a book (or the left: "formula numbers") */
   .eqn {

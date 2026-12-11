@@ -9,6 +9,7 @@ import { escapeRegex } from './escape';
 import { headingOf } from './markdown';
 import { markdownToDoc } from './mdfile';
 import { BOX_KINDS, BOX_NAME, NUMBERED_BOX, ch, math, uid, type BoxKind, type Doc, type Id, type Item, type NoteSettings } from './model';
+import { tikzcdToArray } from './math/tikzcd';
 import { numberLabels, parseMarker } from './numbering';
 
 /** Characters escaped in the LaTeX (\$ \_ …), kept apart from markdown till the note is read. */
@@ -31,7 +32,7 @@ const DISPLAY = new Set(['equation', 'equation*', 'displaymath', 'math', 'align'
 /** Environments only kept for what's in them. */
 const UNWRAP = new Set(['document', 'center', 'flushleft', 'flushright', 'minipage', 'abstract', 'small', 'footnotesize', 'large', 'Large', 'samepage', 'multicols', 'frame', 'block', 'raggedright']);
 /** Environments left out (a note has no place for them). */
-const DROP = new Set(['tikzpicture', 'tikzcd', 'comment', 'filecontents', 'titlepage']);
+const DROP = new Set(['tikzpicture', 'comment', 'filecontents', 'titlepage']);
 /** Code, as it is. */
 const VERBATIM = new Set(['verbatim', 'verbatim*', 'lstlisting', 'minted', 'Verbatim', 'alltt', 'code']);
 
@@ -177,9 +178,23 @@ function envBody(s: string, i: number, name: string): [string, number] {
   return [s.slice(i), s.length];
 }
 
+/**
+ * Each tikzcd environment in `tex` as the array notex draws a commutative diagram as (see
+ * tikzcd.ts), which the formula reader takes for one; what it couldn't keep goes in `dropped`.
+ */
+function cdArrays(tex: string, st: State): string {
+  return tex.replace(/\\begin\s*\{tikzcd\}(\s*\[(?:[^[\]]|\[[^\]]*\])*\])?([^]*?)\\end\s*\{tikzcd\}/g, (_, opts: string | undefined, body: string) => {
+    // (with ampersand replacement=\&, the columns are split at \&)
+    const r = tikzcdToArray(/ampersand replacement/.test(opts ?? '') ? body.replace(/\\&/g, '&') : body);
+    for (const l of r.lost) st.dropped.add(l);
+    return r.tex;
+  });
+}
+
 /** A display formula as markdown's $$ … $$: numbered with \tag; its \label noted. */
 function display(tex: string, numbered: boolean, st: State, env = ''): string {
   let label: string | null = null;
+  tex = cdArrays(tex, st);
   tex = tex.replace(/\\label\s*\{([^}]*)\}/g, (_, l: string) => ((label ??= l.trim()), ''));
   if (/\\(nonumber|notag)\b/.test(tex) && !/\\\\/.test(tex)) numbered = false;
   // (a tag of its own kept, for the formula's: see mdfile.ts)
@@ -358,6 +373,8 @@ function environment(env: string, body: string, st: State, depth: number, inBox:
     const [spec, after] = braced(rest, 0);
     return table(spec, rest.slice(after), st);
   }
+  // a commutative diagram outside math: a display formula
+  if (base === 'tikzcd') return [display(`\\begin{tikzcd}${body}\\end{tikzcd}`, false, st)];
   if (base === 'table' || base === 'figure') {
     if (/\\includegraphics/.test(body)) st.dropped.add('images');
     if (/\\begin\{tikzpicture\}/.test(body)) st.dropped.add('tikz pictures');
@@ -445,7 +462,7 @@ function environment(env: string, body: string, st: State, depth: number, inBox:
     ];
   }
   if (DROP.has(base)) {
-    st.dropped.add(base === 'tikzpicture' || base === 'tikzcd' ? 'tikz pictures' : base === 'thebibliography' ? 'the bibliography' : base);
+    st.dropped.add(base === 'tikzpicture' ? 'tikz pictures' : base === 'thebibliography' ? 'the bibliography' : base);
     return [];
   }
   // anything else (center, abstract, an environment of the file's own…): what's in it
@@ -464,7 +481,7 @@ function inline(s: string, st: State): string {
       const close = c === '$' ? open : '\\)';
       let e = i + open.length;
       while (e < s.length && !s.startsWith(close, e)) e += s[e] === '\\' ? 2 : 1;
-      const tex = s.slice(i + open.length, e).replace(/\\label\s*\{[^}]*\}/g, '').replace(/\s*\n\s*/g, ' ').trim();
+      const tex = cdArrays(s.slice(i + open.length, e), st).replace(/\\label\s*\{[^}]*\}/g, '').replace(/\s*\n\s*/g, ' ').trim();
       if (tex) out += dbl ? `\n\n$$${tex}$$\n\n` : `$${tex}$`;
       i = e + close.length;
       continue;

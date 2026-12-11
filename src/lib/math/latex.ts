@@ -5,7 +5,8 @@
 // arrow endpoints). KaTeX treats these wrappers as transparent for spacing.
 
 import type { MCmd, MNode, MRow } from '../model';
-import { BIG_OPS, CMDS } from './defs';
+import { BIG_OPS, CMDS, cdLatex } from './defs';
+import { cdToTikz } from './tikzcd';
 
 export type Step = { i: number; s: number };
 /**
@@ -26,7 +27,8 @@ export type MSelRange = { path: Step[]; s: number; e: number };
 /** Extra LaTeX to emit right before / after particular nodes (used by export to wrap drawn-on ranges). */
 export type Wraps = { before: Map<string, string>; after: Map<string, string> };
 
-type Opts = { anchors: boolean; cursor: MCursor | null; sel: MSelRange | null; wraps?: Wraps };
+/** (`tikzcd`: commutative diagrams as tikz-cd writes them, for a LaTeX file; KaTeX draws them as arrays) */
+type Opts = { anchors: boolean; cursor: MCursor | null; sel: MSelRange | null; wraps?: Wraps; tikzcd?: boolean };
 
 const SEL_OPEN = '\\htmlClass{nx-sel}{';
 const CARET = '\\htmlClass{nx-caret}{}';
@@ -43,9 +45,9 @@ export function toLatex(root: MRow, anchors = false, cursor: MCursor | null = nu
   return row(root, [], { anchors, cursor, sel }, false);
 }
 
-/** Plain LaTeX with `wraps` inserted around the given nodes. */
-export function toLatexWrapped(root: MRow, wraps: Wraps): string {
-  return row(root, [], { anchors: false, cursor: null, sel: null, wraps }, false);
+/** Plain LaTeX with `wraps` inserted around the given nodes (`tikzcd`: commutative diagrams as tikz-cd, for a LaTeX file). */
+export function toLatexWrapped(root: MRow, wraps: Wraps, tikzcd = false): string {
+  return row(root, [], { anchors: false, cursor: null, sel: null, wraps, tikzcd }, false);
 }
 
 const pathEq = (a: Step[], b: Step[]) => a.length === b.length && a.every((x, i) => x.i === b[i].i && x.s === b[i].s);
@@ -71,7 +73,8 @@ function symLatex(v: string) {
   return /\\[a-zA-Z]+$/.test(v) ? v + ' ' : v;
 }
 
-function row(r: MRow, path: Step[], o: Opts, text: boolean): string {
+/** Row `r` as LaTeX (`from`: leave out the nodes before it, keeping the others' paths). */
+function row(r: MRow, path: Step[], o: Opts, text: boolean, from = 0): string {
   const hasCaret = !!o.cursor && pathEq(o.cursor.path, path);
   const off = hasCaret ? o.cursor!.off : -1;
   const sel = o.anchors && o.sel && pathEq(o.sel.path, path) ? o.sel : null;
@@ -85,7 +88,7 @@ function row(r: MRow, path: Step[], o: Opts, text: boolean): string {
   }
 
   let out = '';
-  let i = 0;
+  let i = from;
   while (i < r.length) {
     const n = r[i];
     if (sel && i === sel.e) out += '}';
@@ -152,6 +155,11 @@ function cmdLatex(n: MCmd, path: Step[], i: number, o: Opts, inText: boolean): s
   if (def.text && n.slots[0].length === 0 && o.anchors && !inText) {
     const hasCaret = !!o.cursor && pathEq(o.cursor.path, [...path, { i, s: 0 }]);
     return (hasCaret ? CARET : '') + EMPTY;
+  }
+  // a commutative diagram: its arrows' labels written apart, after the arrow typed (see cdLatex)
+  if (n.name === 'cd') {
+    const rest = (s: number) => (n.slots[s].length > 1 ? row(n.slots[s], [...path, { i, s }], o, false, 1) : '');
+    return o.tikzcd ? cdToTikz(n, slots, rest) : cdLatex(n, slots, rest, { editing: !!o.cursor, page: o.anchors });
   }
   const tall = n.slots.some((sl) => sl.some((x) => x.k === 'cmd' && !CMDS[x.name]?.text));
   return def.latex(slots, n.cols, tall, n);

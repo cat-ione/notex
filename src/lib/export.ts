@@ -54,7 +54,7 @@ function packagesFor(tex: string): ('amsmath' | 'amssymb')[] {
   const out: ('amsmath' | 'amssymb')[] = [];
   // (a name, not the start of a longer one; an environment, whatever its first cell starts with)
   if (/\\((text|operatorname|[dt]?binom|[dtc]frac|boxed|i{2,4}nt|overset|underset|sideset|substack|implies|impliedby|[lr][vV]ert|eqref|tag|x(right|left)arrow|genfrac|dddot)(?![a-zA-Z])|begin\{(p|b|B|v|V|small)?matrix\*?\}|begin\{(cases|aligned|gathered|alignedat|split)\})/.test(tex)) out.push('amsmath');
-  if (/\\(mathbb|mathfrak|varnothing|nexists|leqslant|geqslant|lesssim|gtrsim|therefore|because|square|blacksquare|checkmark|boxtimes|nmid|nleq|ngeq|nless|ngtr|nsubseteq|nsupseteq|subsetneq|supsetneq|complement|smallsetminus|twoheadrightarrow|rightsquigarrow|curvearrowright|circlearrowleft|dashrightarrow|ltimes|rtimes|intercal|lozenge|varkappa|digamma|hslash|beth|gimel|eth|mho|approxeq|eqsim|lll|ggg|lneq|gneq|nsim|ncong|nparallel|vDash|Vdash|ulcorner|urcorner|llcorner|lrcorner|upharpoonright|restriction|measuredangle|blacktriangle|triangleq|Bbbk)(?![a-zA-Z])/.test(tex)) out.push('amssymb');
+  if (/\\(mathbb|mathfrak|varnothing|nexists|leqslant|geqslant|lesssim|gtrsim|therefore|because|square|blacksquare|checkmark|boxtimes|nmid|nleq|ngeq|nless|ngtr|nsubseteq|nsupseteq|subsetneq|supsetneq|complement|smallsetminus|twoheadrightarrow|rightsquigarrow|curvearrowright|circlearrowleft|dash(right|left)arrow|ltimes|rtimes|intercal|lozenge|varkappa|digamma|hslash|beth|gimel|eth|mho|approxeq|eqsim|lll|ggg|lneq|gneq|nsim|ncong|nparallel|vDash|Vdash|ulcorner|urcorner|llcorner|lrcorner|upharpoonright|restriction|measuredangle|blacktriangle|triangleq|Bbbk)(?![a-zA-Z])/.test(tex)) out.push('amssymb');
   return out;
 }
 
@@ -187,6 +187,7 @@ const PKG = {
   hyperref: '\\usepackage{hyperref}',
   enumitem: '\\usepackage{enumitem}',
   caption: '\\usepackage{caption}',
+  tikzcd: '\\usepackage{tikz-cd}',
 };
 /** A numbered list's style as enumitem's label. */
 const ENUM_LABEL: Record<ListMarker, string> = {
@@ -457,6 +458,12 @@ export function docToLatex(doc: Doc, num: Numbering = numberingOf(doc.settings),
   const mathWraps: Wraps = { before: new Map(), after: new Map() };
   for (const [k, ws] of before) if (!k.includes(':')) mathWraps.before.set(k, opens(ws));
   for (const [k, ws] of after) if (!k.includes(':')) mathWraps.after.set(k, closes(ws));
+  /** A formula as LaTeX, its commutative diagrams as tikz-cd draws them. */
+  const mathTex = (root: MRow) => {
+    const t = toLatexWrapped(root, mathWraps, true);
+    if (t.includes('\\begin{tikzcd}')) need.add('tikzcd');
+    return t;
+  };
 
   // links: a web address as \url / \href (its text as it is: no escapes in an address), a
   // note's name as its text
@@ -598,8 +605,8 @@ export function docToLatex(doc: Doc, num: Numbering = numberingOf(doc.settings),
         it.t === 'c'
           ? it.src ? (need.add('graphicx'), `\\includegraphics[height=1em]{image${++images}.${extOf(it.src)}}`) : it.m || marker ? '' : bare ? urlChar(it.ch) : texChar(it.ch)
           : it.display && (it.num || it.tag)
-            ? `\n\\begin{equation} ${toLatexWrapped(it.root, mathWraps)}${it.tag ? ` \\tag{${escText(it.tag)}}` : ''} \\label{${labelOf(it.id)}} \\end{equation}\n`
-            : it.display ? `\n\\[ ${toLatexWrapped(it.root, mathWraps)} \\]\n` : `$${toLatexWrapped(it.root, mathWraps)}$`;
+            ? `\n\\begin{equation} ${mathTex(it.root)}${it.tag ? ` \\tag{${escText(it.tag)}}` : ''} \\label{${labelOf(it.id)}} \\end{equation}\n`
+            : it.display ? `\n\\[ ${mathTex(it.root)} \\]\n` : `$${mathTex(it.root)}$`;
       if (post) (out += CLOSE(cur)), (cur = ''), (out += post), letGo(o);
     });
     letGo(Infinity);

@@ -191,6 +191,20 @@ See \ref{t}, \eqref{a} and \eqref{b}.`;
     expect(d.dropped).toEqual(['images', 'tikz pictures']);
   });
 
+  it('reads a tikz-cd diagram as a commutative diagram, in math or on its own, and says what it could not keep', () => {
+    const d = doc(String.raw`\[\begin{tikzcd}[column sep=large] A \arrow[r, "f"] \arrow[d] & B \\ C \end{tikzcd}\]` + '\n\n' + String.raw`\begin{tikzcd} X \arrow[r] \arrow[rr, bend left] & Y & Z \end{tikzcd}`);
+    const one = (d: Doc) => lines(d).map((l) => l.replace(/\s+/g, ' '));
+    // (no arrow from B or C, as there's no object below B or right of C; none between Y and Z)
+    expect(one(d)).toEqual([
+      String.raw`$$\begin{array}{ccc}A & \xrightarrow{\;f\;} & B \\ \Big\downarrow & & \\ C & & \end{array}$$`,
+      String.raw`$$\begin{array}{ccccc}X & \xrightarrow{\quad} & Y & \quad & Z\end{array}$$`,
+    ]);
+    expect(d.blocks.map((b) => b.items[0])).toMatchObject([{ root: [{ k: 'cmd', name: 'cd' }] }, { root: [{ k: 'cmd', name: 'cd' }] }]);
+    expect(d.dropped).toEqual(['the bends of curved arrows', 'arrows longer than one step']);
+    // (an ampersand of its own for the columns)
+    expect(one(doc(String.raw`\[\begin{tikzcd}[ampersand replacement=\&] A \arrow[r] \& B\end{tikzcd}\]`))).toEqual([String.raw`$$\begin{array}{ccc}A & \xrightarrow{\quad} & B\end{array}$$`]);
+  });
+
   it('reads a matrix in inline math as part of the formula', () => {
     expect(lines(doc('so $A = \\begin{pmatrix} 1 & 0 \\\\ 0 & 1 \\end{pmatrix}$ here'))).toEqual(['so $A=\\begin{pmatrix}1 & 0 \\\\ 0 & 1\\end{pmatrix}$ here']);
   });

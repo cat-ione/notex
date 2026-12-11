@@ -6,7 +6,7 @@
 // where the caret should land.
 
 import { cmd, sym, type MCmd, type MNode, type MRow } from '../model';
-import { BIG_OPS, CMDS, OWN_ARROW } from './defs';
+import { BIG_OPS, CD_ACROSS, CD_BLANK, CD_DIAGONAL, CD_DOWN, CMDS, OWN_ARROW } from './defs';
 import type { MCursor, Step } from './latex';
 
 /** LaTeX command → [editor cmd name, number of braced args]. */
@@ -225,11 +225,19 @@ export function parseLatex(src: string): Parsed {
   return { row: row([], []), cursor };
 }
 
+/** The stretching arrows a diagram's cells across are written with, and the arrow typed for each (the first that draws it). */
+const X_TYPED = new Map<string, string>();
+for (const [typed, [, , x]] of Object.entries(CD_ACROSS)) if (x && !X_TYPED.has(x)) X_TYPED.set(x, typed);
+/** The same for the big arrows down the page. */
+const BIG_TYPED = new Map<string, string>();
+for (const [typed, [, , big]] of Object.entries(CD_DOWN)) if (!BIG_TYPED.has(big)) BIG_TYPED.set(big, typed);
+
 /**
- * An array written as a commutative diagram is (see cdCell in defs.ts): one of centred columns,
- * an odd number each way, whose cells between objects are arrows (\xrightarrow{\;f\;} across,
- * \Big\downarrow\rlap{$\scriptstyle g$} down, or an arrow of their own). The diagram, its arrows'
- * labels taken out of them; else null.
+ * An array written as a commutative diagram is (see cdLatex in defs.ts): one of centred columns,
+ * an odd number each way, whose cells between objects are arrows (\xrightarrow{\;f\;} or another
+ * stretching arrow across, \Big\downarrow\rlap{$\scriptstyle g$} or another big arrow down, or an
+ * arrow as typed), \quad, or empty. The diagram, with each arrow as it's typed there (nothing
+ * typed for the usual one, its label alone); else null.
  */
 function asDiagram(node: MCmd): MCmd | null {
   const cols = node.cols ?? 1, rows = node.slots.length / cols;
@@ -241,18 +249,30 @@ function asDiagram(node: MCmd): MCmd | null {
     const row = Math.floor(s / cols), col = s % cols;
     let cell = node.slots[s];
     const across = row % 2 === 0 && col % 2 === 1, down = row % 2 === 1 && col % 2 === 0;
-    if (across && v(cell[0]) === '\\xrightarrow') {
+    const typed = across ? X_TYPED.get(v(cell[0])) : down && v(cell[0]) === '\\Big' ? BIG_TYPED.get(v(cell[1])) : undefined;
+    if (across && typed) {
       cell = cell.slice(1);
       if (v(cell[0]) === '\\;' && v(cell.at(-1)) === '\\;') cell = cell.slice(1, -1);
       else if (cell.length === 1 && v(cell[0]) === '\\quad') cell = [];
+      // (the usual arrow, to the right, has nothing typed for it: its label alone)
+      if (typed !== '\\rightarrow') cell = [sym(typed), ...cell];
       arrows++;
-    } else if (down && v(cell[0]) === '\\Big' && v(cell[1]) === '\\downarrow') {
+    } else if (down && typed) {
       cell = cell.slice(2);
       if (v(cell[0]) === '\\rlap' && v(cell[1]) === '$' && v(cell[2]) === '\\scriptstyle' && v(cell.at(-1)) === '$') cell = cell.slice(3, -1);
+      if (typed !== '\\downarrow') cell = [sym(typed), ...cell];
       arrows++;
-    } else if ((across || down) && !OWN_ARROW.test(v(cell[0]))) return null;
+    } else if ((across || down) && !cell.length) {
+      // (no arrow between two objects is \quad as typed: an empty cell there is an arrow)
+      const [a, b] = across ? [s - 1, s + 1] : [s - cols, s + cols];
+      if (node.slots[a].length && node.slots[b].length) cell = [sym('\\quad')];
+    } else if (across || down) {
+      if (OWN_ARROW.test(v(cell[0]))) arrows += +/arrow|^\\(to|gets|mapsto)$/.test(v(cell[0]));
+      else if (!(cell.length === 1 && CD_BLANK.test(v(cell[0])))) return null;
+    } else if (row % 2 === 1 && CD_DIAGONAL[v(cell[0])]) arrows++;
     slots.push(cell);
   }
+  // (one arrow at least: = and | between objects alone could be a table's)
   return arrows ? cmd('cd', slots, cols) : null;
 }
 

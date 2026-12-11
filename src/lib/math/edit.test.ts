@@ -472,9 +472,17 @@ describe('matrices', () => {
     expect(m.tex()).toBe(
       String.raw`\begin{array}{ccc}A & \xrightarrow{\;f\;} & B \\ \Big\downarrow\rlap{$\scriptstyle g$} & & \Big\downarrow\rlap{$\scriptstyle h$} \\ C & \xrightarrow{\;k\;} & D\end{array}`,
     );
-    // (an arrow cell left empty: an arrow without a label; one starting with an arrow of its own: that one)
+    // (an arrow cell left empty: an arrow without a label; one starting with an arrow of its own:
+    // that one, stretched under its label like the usual one)
     const n = matrix('A&&B|&&|C&<-k&D', 'cd');
-    expect(n.tex()).toBe(String.raw`\begin{array}{ccc}A & \xrightarrow{\quad} & B \\ \Big\downarrow & & \Big\downarrow \\ C & \leftarrow k & D\end{array}`);
+    expect(n.tex()).toBe(String.raw`\begin{array}{ccc}A & \xrightarrow{\quad} & B \\ \Big\downarrow & & \Big\downarrow \\ C & \xleftarrow{\;k\;} & D\end{array}`);
+  });
+
+  it('a commutative diagram has no arrow next to an empty spot unless it has a label', () => {
+    const m = matrix('A&&|&&|C&k&D', 'cd');
+    expect(m.tex()).toBe(String.raw`\begin{array}{ccc}A & & \\ \Big\downarrow & & \\ C & \xrightarrow{\;k\;} & D\end{array}`);
+    const n = matrix('A&f&', 'cd');
+    expect(n.tex()).toMatch(/^\\begin\{array\}\{ccc\}A & \\xrightarrow\{\\;f\\;\} & \\\\/);
   });
 
   it('a commutative diagram grows and shrinks a row of objects with its row of arrows, so they keep taking turns', () => {
@@ -483,7 +491,8 @@ describe('matrices', () => {
     expect(M.gridAt(m.root, m.cur)).toMatchObject({ rows: 5, cols: 3, row: 4 });
     M.typeChar(m.root, m.cur, 'E');
     // (in the caret's column, as with a matrix)
-    expect(m.tex()).toMatch(/C & \\xrightarrow\{\\;k\\;\} & D \\\\ \\Big\\downarrow & & \\Big\\downarrow \\\\ & \\xrightarrow\{\\quad\} & E\\end\{array\}$/);
+    // (no arrows to the empty spot beside it, nor down from C)
+    expect(m.tex()).toMatch(/C & \\xrightarrow\{\\;k\\;\} & D \\\\ & & \\Big\\downarrow \\\\ & & E\\end\{array\}$/);
     M.gridEdit(m.root, m.cur, 'row-');
     expect(M.gridAt(m.root, m.cur)).toMatchObject({ rows: 3, cols: 3 });
     expect(m.tex()).not.toContain('E');

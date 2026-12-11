@@ -92,15 +92,13 @@ export const CMDS: Record<string, CmdDef> = {
   cases: env('cases'),
   aligned: env('aligned'),
   // A commutative diagram: objects in the even rows' even columns, the arrows between them in
-  // the cells between (see cdCell); an array, so every cell shows, and diagonals can be drawn.
+  // the cells between (see cdLatex); an array, so every cell shows, and diagonals can be drawn.
+  // (latex.ts writes it with cdLatex itself, the arrows' labels apart: this is it as typed)
   cd: {
     slots: 0,
     grid: true,
     linear: true,
-    latex: (s, cols = 1, _t, n) => {
-      const rows = gridRows(s, cols, (r, i) => r.map((x, k) => cdCell(x, i, k, n?.slots[i * cols + k])).join(' & '));
-      return `\\begin{array}{${'c'.repeat(cols)}}${rows}\\end{array}`;
-    },
+    latex: (s, _cols, _t, n) => cdLatex(n!, s, () => '', { editing: true, page: false }),
   },
   // (columns lined up each as chosen: left to start with)
   array: {
@@ -113,21 +111,94 @@ export const CMDS: Record<string, CmdDef> = {
   },
 };
 
-/** What a cell of a commutative diagram can start with to draw its own arrow (or =) in place of the usual one. */
-export const OWN_ARROW = /^(\\(leftarrow|gets|rightarrow|to|longrightarrow|longleftarrow|leftrightarrow|hookrightarrow|hookleftarrow|mapsto|twoheadrightarrow|Rightarrow|Leftarrow|Leftrightarrow|uparrow|downarrow|updownarrow|Uparrow|Downarrow|nearrow|searrow|swarrow|nwarrow|rightleftarrows|leftrightarrows|xrightarrow|xleftarrow|\|)|=|\|)$/;
+/**
+ * What a cell of a commutative diagram can start with to draw its own arrow (or =) in place of the
+ * usual one, or a relation shown as typed between the objects (A ≅ B).
+ */
+export const OWN_ARROW = /^(\\(leftarrow|gets|rightarrow|to|longrightarrow|longleftarrow|leftrightarrow|hookrightarrow|hookleftarrow|mapsto|twoheadrightarrow|Rightarrow|Leftarrow|Leftrightarrow|uparrow|downarrow|updownarrow|Uparrow|Downarrow|nearrow|searrow|swarrow|nwarrow|rightleftarrows|leftrightarrows|xrightarrow|xleftarrow|dashrightarrow|dashleftarrow|cong|simeq|sim|approx|equiv|subseteq|subset|supseteq|supset|in|ni|\|)|=|\|)$/;
 
 /**
- * A cell of a commutative diagram as LaTeX (`tex`, its slot's; `slot`, what's in it): an object
- * as it is; between two objects across, an arrow to the right with what's typed over it; between
- * two down the page, an arrow down with it beside. One that starts with an arrow of its own (or
- * =), and a diagonal one, show as typed.
+ * The arrows a cell between two objects across can start with: whether it points back (to the
+ * left), its tikz-cd style, and the stretching arrow it's drawn as, with its label over it.
  */
-export function cdCell(tex: string, row: number, col: number, slot: MRow | undefined): string {
+export const CD_ACROSS: Record<string, [back: boolean, style: string, x?: string]> = {
+  '\\rightarrow': [false, '', '\\xrightarrow'], '\\to': [false, '', '\\xrightarrow'], '\\longrightarrow': [false, '', '\\xrightarrow'], '\\xrightarrow': [false, ''],
+  '\\leftarrow': [true, '', '\\xleftarrow'], '\\gets': [true, '', '\\xleftarrow'], '\\longleftarrow': [true, '', '\\xleftarrow'], '\\xleftarrow': [true, ''],
+  '\\hookrightarrow': [false, 'hook', '\\xhookrightarrow'], '\\hookleftarrow': [true, 'hook', '\\xhookleftarrow'],
+  '\\twoheadrightarrow': [false, 'two heads', '\\xtwoheadrightarrow'], '\\mapsto': [false, 'maps to', '\\xmapsto'],
+  '\\Rightarrow': [false, 'Rightarrow', '\\xRightarrow'], '\\Leftarrow': [true, 'Rightarrow', '\\xLeftarrow'],
+  '\\leftrightarrow': [false, 'leftrightarrow', '\\xleftrightarrow'], '\\Leftrightarrow': [false, 'Leftrightarrow', '\\xLeftrightarrow'],
+  '=': [false, 'equal', '\\xlongequal'], '\\dashrightarrow': [false, 'dashed'], '\\dashleftarrow': [true, 'dashed'],
+};
+/** The arrows a cell between two objects down the page can start with, and the big one it's drawn as. */
+export const CD_DOWN: Record<string, [back: boolean, style: string, big: string]> = {
+  '\\downarrow': [false, '', '\\downarrow'], '\\uparrow': [true, '', '\\uparrow'], '\\Downarrow': [false, 'Rightarrow', '\\Downarrow'], '\\Uparrow': [true, 'Rightarrow', '\\Uparrow'],
+  '\\updownarrow': [false, 'leftrightarrow', '\\updownarrow'], '\\|': [false, 'equal', '\\Vert'], '|': [false, 'equal', '\\Vert'], '=': [false, 'equal', '\\Vert'],
+};
+/** The arrows a cell between four objects (a diagonal) can start with, and which way they go. */
+export const CD_DIAGONAL: Record<string, [rows: 1 | -1, cols: 1 | -1]> = { '\\searrow': [1, 1], '\\swarrow': [1, -1], '\\nearrow': [-1, 1], '\\nwarrow': [-1, -1] };
+/** A cell with only a space in it: no arrow there (\quad, typed in a cell between two objects). */
+export const CD_BLANK = /^\\(quad|qquad|[ ,;:])$/;
+
+/** An arrow of a commutative diagram, between the objects in cells `from` and `to`; its label is what follows it in its cell (`own`) or the whole cell. */
+export type CdArrow = { from: number; to: number; style: string; own: boolean };
+
+/**
+ * What cell `s` of commutative diagram `n` draws: an arrow between two objects (see CdArrow),
+ * nothing ('none': an empty cell next to an empty object, or one with only a space), or null for
+ * an object's cell, or one shown as typed (a diagonal cell with no diagonal arrow in it, an arrow
+ * across that isn't one of CD_ACROSS…).
+ */
+export function cdArrow(n: MCmd, s: number): CdArrow | 'none' | null {
+  const cols = n.cols ?? 1, row = Math.floor(s / cols), col = s % cols, rows = n.slots.length / cols;
+  const slot = n.slots[s], first = slot[0], v = first?.k === 'sym' ? first.v : '';
   const across = row % 2 === 0 && col % 2 === 1, down = row % 2 === 1 && col % 2 === 0;
-  const first = slot?.[0];
-  if ((!across && !down) || (first?.k === 'sym' && OWN_ARROW.test(first.v))) return tex;
-  if (across) return `\\xrightarrow{${tex ? `\\;${tex}\\;` : '\\quad'}}`;
-  return `\\Big\\downarrow${tex ? `\\rlap{$\\scriptstyle ${tex}$}` : ''}`;
+  if (slot.length === 1 && CD_BLANK.test(v)) return across || down ? 'none' : null;
+  const at = (r: number, c: number) => (r >= 0 && c >= 0 && r < rows && c < cols ? r * cols + c : -1);
+  const empty = (t: number) => t < 0 || !n.slots[t].length;
+  if (across || down) {
+    const [a, b] = across ? [s - 1, s + 1] : [s - cols, s + cols];
+    const own = across ? CD_ACROSS[v] : CD_DOWN[v];
+    if (own) return { from: own[0] ? b : a, to: own[0] ? a : b, style: own[1], own: true };
+    if (OWN_ARROW.test(v)) return null;
+    return !slot.length && (empty(a) || empty(b)) ? 'none' : { from: a, to: b, style: '', own: false };
+  }
+  const diag = row % 2 === 1 && col % 2 === 1 ? CD_DIAGONAL[v] : undefined;
+  if (!diag) return null;
+  const [dr, dc] = diag;
+  return { from: at(row - dr, col - dc), to: at(row + dr, col + dc), style: '', own: true };
+}
+
+/**
+ * A commutative diagram as LaTeX, an array (`tex`, its cells' LaTeX; `rest(s)`, cell `s` without
+ * the arrow it starts with): an object as it is; between two objects across, an arrow to the
+ * right with what's typed over it, between two down the page, an arrow down with it beside (none
+ * next to an empty object, or for \quad). A cell starting with an arrow of its own draws that
+ * one, stretched like the usual one, and on the page (`page`) a diagonal one is a line from object
+ * to object drawn over it (see MathView): the cell holds its label, the objects say where they are.
+ * While it's being edited (`editing`), arrows of its own show as typed.
+ */
+export function cdLatex(n: MCmd, tex: string[], rest: (s: number) => string, o: { editing: boolean; page: boolean }): string {
+  const cols = n.cols ?? 1;
+  const cell = (x: string, s: number) => {
+    const row = Math.floor(s / cols), col = s % cols, a = cdArrow(n, s);
+    if (row % 2 === 0 && col % 2 === 0) return o.page ? `\\htmlData{nxcd=${n.id}-${s}}{${x}}` : x;
+    if (a === null || a === 'none') return x;
+    const f = n.slots[s][0], v = f?.k === 'sym' ? f.v : '';
+    if (row % 2 === 1 && col % 2 === 1) {
+      if (!o.page || o.editing || a.from < 0 || a.to < 0) return x;
+      const label = rest(s);
+      return `\\htmlData{nxfrom=${n.id}-${a.from}, nxto=${n.id}-${a.to}}{\\htmlClass{nx-diag}{${label ? `\\scriptstyle ${label}` : '\\phantom{x}'}}}`;
+    }
+    if (a.own && o.editing) return x;
+    if (row % 2 === 0) {
+      const xa = a.own ? CD_ACROSS[v][2] : '\\xrightarrow', label = a.own ? rest(s) : x;
+      return xa ? `${xa}{${label ? `\\;${label}\\;` : '\\quad'}}` : x;
+    }
+    const big = a.own ? CD_DOWN[v][2] : '\\downarrow', label = a.own ? rest(s) : x;
+    return `\\Big${big}${label ? `\\rlap{$\\scriptstyle ${label}$}` : ''}`;
+  };
+  return `\\begin{array}{${'c'.repeat(cols)}}${gridRows(tex.map(cell), cols, (r) => r.join(' & '))}\\end{array}`;
 }
 
 /** Big operators: their limits must stay attached, so they are anchored together with their scripts. */
@@ -244,6 +315,22 @@ export const MATH_PALETTE: Record<string, Inserter> = {
   infty: s('\\infty'),
   to: s('\\to'),
   mapsto: s('\\mapsto'),
+  // (arrows a commutative diagram's cells start with, to draw that arrow: see CD_ACROSS…)
+  leftarrow: s('\\leftarrow'),
+  uparrow: s('\\uparrow'),
+  downarrow: s('\\downarrow'),
+  leftrightarrow: s('\\leftrightarrow'),
+  Rightarrow: s('\\Rightarrow'),
+  Leftarrow: s('\\Leftarrow'),
+  hookrightarrow: s('\\hookrightarrow'),
+  hookleftarrow: s('\\hookleftarrow'),
+  twoheadrightarrow: s('\\twoheadrightarrow'),
+  dashrightarrow: s('\\dashrightarrow'),
+  dashleftarrow: s('\\dashleftarrow'),
+  searrow: s('\\searrow'),
+  swarrow: s('\\swarrow'),
+  nearrow: s('\\nearrow'),
+  nwarrow: s('\\nwarrow'),
   implies: s('\\implies'),
   iff: s('\\iff'),
   in: s('\\in'),
@@ -319,6 +406,10 @@ export const MATH_WORDS: Record<string, string> = {
   bigcup: 'union big', bigcap: 'intersection big',
   R: 'real numbers reals', N: 'natural numbers', Z: 'integers', Q: 'rational numbers rationals', C: 'complex numbers',
   inf: 'infinity', infty: 'infinity', to: 'arrow tends maps right', mapsto: 'maps arrow function', implies: 'then arrow therefore',
+  leftarrow: 'arrow left', uparrow: 'arrow up', downarrow: 'arrow down', leftrightarrow: 'arrow both ways', Rightarrow: 'double arrow right',
+  Leftarrow: 'double arrow left', hookrightarrow: 'arrow hook inclusion injective embedding', hookleftarrow: 'arrow hook left inclusion',
+  twoheadrightarrow: 'arrow two heads surjective onto', dashrightarrow: 'arrow dashed', dashleftarrow: 'arrow dashed left',
+  searrow: 'arrow diagonal down right diagram', swarrow: 'arrow diagonal down left diagram', nearrow: 'arrow diagonal up right diagram', nwarrow: 'arrow diagonal up left diagram',
   iff: 'if and only if equivalent arrow', in: 'element member belongs', notin: 'not element member',
   subset: 'subset contained', subseteq: 'subset equal contained', supset: 'superset contains',
   cup: 'union or', cap: 'intersection and', setminus: 'difference minus without', empty: 'empty set null',

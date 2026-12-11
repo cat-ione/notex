@@ -204,6 +204,55 @@ test('a commutative diagram: \\cd, objects and the arrows between them typed cel
   await expect(page.locator('.math .katex .x-arrow')).toHaveCount(2);
 });
 
+test('a commutative diagram with a diagonal arrow: drawn from object to object with its label at its side, shown as typed while edited, and written to LaTeX with tikz-cd', async ({ page }) => {
+  await type(page, '$$');
+  await type(page, `${B}cd `);
+  for (const [k, v] of [['A', '&'], ['f', '&'], ['B', 'Enter'], ['', '&'], [`${B}searrow h`, '&'], ['g', 'Enter'], ['', '&'], ['', '&'], ['C', '']] as const) {
+    if (k) await type(page, k);
+    if (v) await page.keyboard.press(v);
+  }
+  expect((await formulas(page))[0].replace(/\s+/g, ' ')).toBe(
+    String.raw`\begin{array}{ccc}A & \xrightarrow{\;f\;} & B \\ & \searrow h & \Big\downarrow\rlap{$\scriptstyle g$} \\ & & C\end{array}`,
+  );
+  // (while it's edited, the arrow is as typed: nothing drawn over it)
+  await expect(page.locator('svg.cdarrows')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('svg.cdarrows path')).toHaveCount(1);
+  await expect(page.locator('.math .katex-error')).toHaveCount(0);
+  const at = await page.evaluate(() => {
+    const rect = (el: Element) => {
+      const r = el.getBoundingClientRect();
+      return { l: r.left, t: r.top, r: r.right, b: r.bottom, x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    };
+    const svg = document.querySelector('svg.cdarrows')!.getBoundingClientRect();
+    const [x1, y1, x2, y2] = document.querySelector('svg.cdarrows path')!.getAttribute('d')!.match(/-?[\d.]+/g)!.slice(0, 4).map(Number);
+    const objects = [...document.querySelectorAll('[data-nxcd]')].filter((el) => el.textContent!.trim());
+    return {
+      line: { x1: x1 + svg.left, y1: y1 + svg.top, x2: x2 + svg.left, y2: y2 + svg.top },
+      a: rect(objects.find((el) => el.textContent!.includes('A'))!),
+      c: rect(objects.find((el) => el.textContent!.includes('C'))!),
+      h: rect(document.querySelector('[data-nxfrom]')!),
+    };
+  });
+  // from just outside A, down and right, to just outside C
+  const { a, c } = at;
+  expect([at.line.x1 > a.x && at.line.y1 > a.y, at.line.x1 >= a.r - 1 || at.line.y1 >= a.b - 1]).toEqual([true, true]);
+  expect([at.line.x2 < c.x && at.line.y2 < c.y, at.line.x2 <= c.l + 1 || at.line.y2 <= c.t + 1]).toEqual([true, true]);
+  expect(at.line.x2 - at.line.x1).toBeGreaterThan(20);
+  // the label above and to the right of the line's middle, off it
+  const { x1, y1, x2, y2 } = at.line;
+  const side = (x2 - x1) * (at.h.y - y1) - (y2 - y1) * (at.h.x - x1);
+  expect(side).toBeLessThan(0);
+  expect(at.h.b).toBeLessThan(y1 + ((at.h.l - x1) * (y2 - y1)) / (x2 - x1) + 1);
+  // clicked into, it's as typed again
+  await page.locator('.math.display').click();
+  await expect(page.locator('svg.cdarrows')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  // in LaTeX, a tikzcd environment
+  const tex = await page.evaluate(() => (window as any).__nx.tex());
+  expect(tex).toContain('\\begin{tikzcd}\nA \\arrow[r, "f"] \\arrow[dr, "h"] & B \\arrow[d, "g"] \\\\\n & C\n\\end{tikzcd}');
+});
+
 // ── shapes on a matrix's cells ──
 
 /** A 3×3 matrix of a…i, and the text after it. */

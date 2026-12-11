@@ -479,6 +479,13 @@ describe('LaTeX export of a note’s setup', () => {
     expect(f(String.raw`x^2+1`)).not.toContain('\\usepackage');
   });
 
+  it('writes a commutative diagram with tikz-cd, diagonal arrows and all, and loads it', () => {
+    const cd = math(parseLatex(String.raw`\begin{array}{ccc}A & \xrightarrow{\;f\;} & B \\ & \searrow h & \Big\downarrow \\ & & C\end{array}`).row, true);
+    const tex = docToLatex({ blocks: [block([cd])], arrows: [], marks: [] }, undefined, undefined, true);
+    expect(tex).toContain('\\usepackage{tikz-cd}');
+    expect(tex).toContain('\\[ \\begin{tikzcd}\nA \\arrow[r, "f"] \\arrow[dr, "h"] & B \\arrow[d] \\\\\n & C\n\\end{tikzcd} \\]');
+  });
+
   it('writes symbols in prose as LaTeX names them, which pdflatex can print', () => {
     const tex = docToLatex({ blocks: [block(chars('f: ℝ → ℝ, θ ≤ 2π'))], arrows: [], marks: [] });
     expect(tex).toContain('f: \\ensuremath{\\mathbb{R}} \\ensuremath{\\to} \\ensuremath{\\mathbb{R}}, \\ensuremath{\\theta} \\ensuremath{\\le} 2\\ensuremath{\\pi}');
