@@ -4,7 +4,7 @@
 
 import { OBJ, headingText, tableCaptionOf } from '../markdown';
 import { isTableCaption } from '../numbering';
-import { toLatex } from '../math/latex';
+import { alignedOf, toLatex } from '../math/latex';
 import { cleanTag, isFigure, isRefItem, math, NUMBERED_BOX, uid, type Id, type MathItem, type MSym, setItem, spliceItems } from '../model';
 import type { Editor } from '../editor.svelte';
 import { plainText } from './shared';
@@ -48,9 +48,21 @@ export class References {
     const m = this.displayAt();
     if (!m) return this.ed.flash('put the caret on a display formula ($$) to number it');
     this.ed.checkpoint();
-    if (m.num) delete m.num;
+    if (m.num) delete m.num, delete m.rows;
     else m.num = true;
     this.ed.forgetBlock(this.ed.blk);
+  }
+
+  /** Number each row of the display formula at the caret (equations lined up with \aligned), or number it as one again. */
+  toggleRows() {
+    const m = this.displayAt();
+    if (!m) return this.ed.flash('put the caret on a display formula ($$) to number its rows');
+    if (!m.rows && !alignedOf(m.root)) return this.ed.flash('only equations lined up with \\aligned have rows to number');
+    this.ed.checkpoint();
+    if (m.rows) delete m.rows;
+    else (m.rows = true), (m.num = true), delete m.tag;
+    this.ed.forgetBlock(this.ed.blk);
+    this.ed.flash(m.rows ? 'each row numbered' : 'numbered as one');
   }
 
   /** The display formula at the caret (in it, or on its line). */

@@ -29,7 +29,7 @@
   import CommandPalette from './CommandPalette.svelte';
   import GraphDial from './GraphDial.svelte';
   import { ANSWER_BOX, BOX_NAME, isFigure, itemAt, type Block, type Char, type Item } from '$lib/model';
-  import { isTableCaption, listLabels } from '$lib/numbering';
+  import { isTableCaption, listLabels, rowTags } from '$lib/numbering';
   import { highlight, preload, whenReady, type Tk } from '$lib/highlight';
   import { cellSpans, findTables } from '$lib/tables';
   import { touchFirst } from '$lib/onboarding';
@@ -603,7 +603,7 @@
 <!-- One item of a block: a character, or a formula (with what makes room for drawings).
      (Whether a character has room made after it is part of the one choice each item makes:
      a choice of its own would cost every character of a long note.) -->
-{#snippet item(blk: Block, b: number, it: Item, o: number)}{#if it.t === 'c' && !ed.spacers[it.id]}{@render ch(blk, it, o)}{:else if it.t === 'c'}{@render ch(blk, it, o)}{@render spacer(it.id)}{:else}<MathView item={it} cursor={editingMath(b, o) ? ed.mc : null} sel={editingMath(b, o) ? ed.mathSelRange : null} pad={it.display ? ed.spacers[it.id] : undefined} eqn={it.display && (it.num || it.tag) ? ed.labels.get(it.id) : undefined} />{#if !it.display && ed.spacers[it.id]}{@render spacer(it.id)}{/if}{/if}{/snippet}
+{#snippet item(blk: Block, b: number, it: Item, o: number)}{#if it.t === 'c' && !ed.spacers[it.id]}{@render ch(blk, it, o)}{:else if it.t === 'c'}{@render ch(blk, it, o)}{@render spacer(it.id)}{:else}<MathView item={it} cursor={editingMath(b, o) ? ed.mc : null} sel={editingMath(b, o) ? ed.mathSelRange : null} pad={it.display ? ed.spacers[it.id] : undefined} eqn={it.display && (it.num || it.tag) && !rowTags(it, ed.labels) ? ed.labels.get(it.id) : undefined} tags={rowTags(it, ed.labels)} />{#if !it.display && ed.spacers[it.id]}{@render spacer(it.id)}{/if}{/if}{/snippet}
 
 <!-- The title block's details (author, course, instructor, date), from the note's settings. -->
 {#snippet details()}{#if ed.sheets.push.details}<div class="push" style:height="{ed.sheets.push.details}px"></div>{/if}<div class="tdetails {ed.sheets.titleStyle}" style:transform={ed.sheets.transformOf('details')} aria-label="details">{#each ed.sheets.detailLines as line, i (i)}<div>{line}</div>{/each}</div>{/snippet}

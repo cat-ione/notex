@@ -377,3 +377,31 @@ test('a shape on one entry, its end dragged down to the entry below, is round bo
   await drag(page, { x: r.x + 1, y: r.y + r.height / 2 }, c);
   expect(await shapes(page)).toEqual([['circle', [2, 5]]]);
 });
+
+test('\\numberrows numbers each row of lined-up equations, the next formula counting on; again numbers them as one', async ({ page }) => {
+  await type(page, '$$');
+  await type(page, `${B}aligned `);
+  for (const [k, v] of [['a', '&'], ['=b', 'Enter'], ['', '&'], ['=c', '']] as const) {
+    if (k) await type(page, k);
+    if (v) await page.keyboard.press(v);
+  }
+  await type(page, `${B}numberrows`);
+  await page.keyboard.press('Enter');
+  expect(await ed(page, (e) => e.mathItem && [e.mathItem.num, e.mathItem.rows])).toEqual([true, true]);
+  await page.keyboard.press('Escape');
+  // a number on each row, inside the formula, and none beside it
+  const shown = page.locator('.math.display').first();
+  await expect(shown).toContainText('(1)');
+  await expect(shown).toContainText('(2)');
+  await expect(shown.locator('.eqn')).toHaveCount(0);
+  await expect(page.locator('.math .katex-error')).toHaveCount(0);
+  // (LaTeX: an align, numbering each row itself)
+  const tex: string = await page.evaluate(() => (window as any).__nx.tex());
+  expect(tex).toContain(String.raw`\begin{align}`);
+  // again: numbered as one
+  await page.keyboard.press('ArrowUp');
+  await type(page, `${B}numberrows`);
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.math.display .eqn').first()).toHaveText('(1)');
+});

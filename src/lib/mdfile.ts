@@ -8,8 +8,8 @@
 // markdown: they're counted, to say so.
 
 import { block, chars, cleanTag, isRefItem, itemAt, math, uid, type Block, type BoxKind, type Doc, type Item, type MSym, spliceItems } from './model';
-import { listLabels, numberLabels, numberingOf, type Numbering } from './numbering';
-import { toLatex } from './math/latex';
+import { listLabels, numberLabels, numberingOf, rowTags, type Numbering } from './numbering';
+import { alignedOf, toLatex } from './math/latex';
 import { parseLatex } from './math/parse';
 import { parsePaste } from './paste';
 import { findTables, rowMarkdown, separatorLine } from './tables';
@@ -55,7 +55,9 @@ export function docToMarkdown(doc: Doc, num: Numbering = numberingOf(doc.setting
       out.push(`<!-- a diagram: not in markdown${blk.items.length ? ` (${lineText(blk.items)})` : ''} -->`);
     } else if (blk.items.length === 1 && blk.items[0].t === 'm' && blk.items[0].display) {
       const m = blk.items[0];
-      out.push('$$', toLatex(m.root).trim() + (m.num || m.tag ? ` \\tag{${nums.get(m.id)?.slice(1, -1) ?? ''}}` : ''), '$$');
+      // (numbered row by row: an align*, each row tagged)
+      const tags = rowTags(m, nums);
+      out.push('$$', tags ? toLatex(m.root, false, null, null, tags).trim() : toLatex(m.root).trim() + (m.num || m.tag ? ` \\tag{${nums.get(m.id)?.slice(1, -1) ?? ''}}` : ''), '$$');
     } else if (blk.kind === 'li' || blk.kind === 'ol') {
       const d = blk.indent ?? 0;
       // (a line going on in an item: under the item's text)
@@ -142,6 +144,8 @@ function readLines(lines: string[]): Block[] {
       const m = math(parseLatex(src.replace(/\\tag\*?\{[^}]*\}/g, '').trim()).row, true);
       if (tagged) m.num = true;
       if (tagged && cleanTag(tagged[1]) && !/^\d+(\.\d+)*$/.test(cleanTag(tagged[1]))) m.tag = cleanTag(tagged[1]);
+      // (lined-up equations with a number on more than one row: numbered row by row)
+      else if ((src.match(/\\tag\*?\{/g)?.length ?? 0) > 1 && alignedOf(m.root)) m.rows = true;
       out.push(block([m]));
       i = j;
       // (text after a closing $$ lines below: a line of its own)

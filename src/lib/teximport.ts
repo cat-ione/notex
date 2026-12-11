@@ -197,6 +197,8 @@ function display(tex: string, numbered: boolean, st: State, env = ''): string {
   tex = cdArrays(tex, st);
   tex = tex.replace(/\\label\s*\{([^}]*)\}/g, (_, l: string) => ((label ??= l.trim()), ''));
   if (/\\(nonumber|notag)\b/.test(tex) && !/\\\\/.test(tex)) numbered = false;
+  // (an align numbering every one of its rows, none left out: numbered row by row, two \tag{} saying so to mdfile.ts)
+  const each = /^(align|flalign|alignat|eqnarray)$/.test(env) && /\\\\/.test(tex) && !/\\(nonumber|notag|tag)\b/.test(tex);
   // (a tag of its own kept, for the formula's: see mdfile.ts)
   let tag = '';
   tex = tex.replace(/\\(nonumber|notag)\b/g, '').replace(/\\tag\*?\s*\{([^}]*)\}/g, (_, t: string) => ((numbered = true), (tag = t.trim().replace(/^\$(.*)\$$/, '$1')), ''));
@@ -207,7 +209,7 @@ function display(tex: string, numbered: boolean, st: State, env = ''): string {
     tex = `\\begin{${env.startsWith('gather') || env.startsWith('multline') ? 'gathered' : 'aligned'}}${tex}\\end{${env.startsWith('gather') || env.startsWith('multline') ? 'gathered' : 'aligned'}}`;
   }
   if (numbered) st.eqLabels.push(label);
-  return `$$${tex.replace(/\s*\n\s*/g, ' ').trim()}${numbered ? ` \\tag{${tag}}` : ''}$$`;
+  return `$$${tex.replace(/\s*\n\s*/g, ' ').trim()}${numbered ? (each ? ' \\tag{} \\tag{}' : ` \\tag{${tag}}`) : ''}$$`;
 }
 
 /** A tabular as markdown's table rows. */

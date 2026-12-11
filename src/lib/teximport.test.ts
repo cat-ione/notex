@@ -58,6 +58,12 @@ describe('LaTeX import', () => {
     ]);
   });
 
+  it('an align numbering each of its rows is numbered row by row; one with a row left out, as one', () => {
+    const d = doc('\\begin{align} a &= b \\\\ c &= d \\end{align}\n\\begin{align} a &= b \\nonumber \\\\ c &= d \\end{align}\n\\begin{align*} a &= b \\\\ c &= d \\end{align*}');
+    const ms = d.blocks.map((b) => b.items[0]).filter((i) => i?.t === 'm') as { num?: true; rows?: true }[];
+    expect(ms.map((m) => [!!m.num, !!m.rows])).toEqual([[true, true], [true, false], [false, false]]);
+  });
+
   it('numbers equation environments, not starred ones; align as aligned', () => {
     const d = doc('\\begin{equation} E = mc^2 \\end{equation}\n\\begin{equation*} a \\end{equation*}\n\\begin{align} a &= b \\\\ c &= d \\end{align}');
     expect(lines(d)).toEqual(['$$E=mc^{2}$$#', '$$a$$', '$$\\begin{aligned}a & =b \\\\ c & =d\\end{aligned}$$#']);

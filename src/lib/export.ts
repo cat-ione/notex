@@ -8,8 +8,8 @@
 import { ANSWER_BOX, BOX_NAME, NUMBERED_BOX, OWN_COUNT, isFigure, isRefItem, itemAt, type Arrow, type Block, type Align, type Box, type BoxKind, type Doc, type Id, type Item, type ListMarker, type Mark, type MRow, type MSym } from './model';
 import { OBJ, itemsText, citationNumbers, contentsKind, linesBlock, pageBreakBlock, parseInline, ruleBlock, tableCaptionOf, type Cite, type Link, type Ref } from './markdown';
 import { cellSpans, findTables } from './tables';
-import { GIVEN, givenNumber, isTableCaption, numberingOf, unnumbered, type Numbering } from './numbering';
-import { TEXT_ESC, toLatex, toLatexWrapped, type Wraps } from './math/latex';
+import { GIVEN, givenNumber, isTableCaption, numberedRows, numberingOf, unnumbered, type Numbering } from './numbering';
+import { TEXT_ESC, alignedRows, toLatex, toLatexWrapped, type Wraps } from './math/latex';
 import { CMDS } from './math/defs';
 import { noteRuns, noteTex } from './labels';
 import { lineIds, sideBrace } from './marks';
@@ -606,6 +606,9 @@ export function docToLatex(doc: Doc, num: Numbering = numberingOf(doc.settings),
       out +=
         it.t === 'c'
           ? it.src ? (need.add('graphicx'), `\\includegraphics[height=1em]{image${++images}.${extOf(it.src)}}`) : it.m || marker ? '' : bare ? urlChar(it.ch) : texChar(it.ch)
+          : it.display && it.num && !it.tag && numberedRows(it) > 1
+            // (numbered row by row: an align, LaTeX numbering each row as the page does; references go to the first)
+            ? `\n\\begin{align} ${alignedRows(it.root, mathWraps)!.map((r, k) => (k ? r : `${r} \\label{${labelOf(it.id)}}`)).join(' \\\\\n  ')} \\end{align}\n`
           : it.display && (it.num || it.tag)
             ? `\n\\begin{equation} ${mathTex(it.root)}${it.tag ? ` \\tag{${escText(it.tag)}}` : ''} \\label{${labelOf(it.id)}} \\end{equation}\n`
             : it.display ? `\n\\[ ${mathTex(it.root)} \\]\n` : `$${mathTex(it.root)}$`;

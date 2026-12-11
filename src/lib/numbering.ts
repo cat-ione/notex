@@ -3,7 +3,7 @@
 // page, the outline, the exports and the LaTeX import all count here, so they agree.
 
 import { itemsText, tableCaptionOf, unnumberedOf } from './markdown';
-import { BOX_NAME, NUMBERED_BOX, OWN_COUNT, itemAt, type Block, type Id, type ListMarker, type NoteSettings } from './model';
+import { BOX_NAME, NUMBERED_BOX, OWN_COUNT, itemAt, type Block, type Id, type ListMarker, type MathItem, type NoteSettings } from './model';
 
 const textOf = (blk: Block) => itemsText(blk.items);
 const LEVEL: Record<string, number> = { h1: 0, h2: 1, h3: 2 };
@@ -51,6 +51,18 @@ export const givenNumber = (blk: Block) => (blk.box && OWN_COUNT.has(blk.box.k) 
  * pictures and diagrams with a caption are `Figure 1` and tables' captions `Table 1` (through
  * the note, by their block's id); with `sections`, numbered headings are `Section 2.1`.
  */
+/** How many numbers a display formula numbered row by row takes: one for each row of the aligned block it is (1: it isn't one, or has one row). */
+export function numberedRows(m: MathItem): number {
+  const n = m.rows && m.root.length === 1 && m.root[0].k === 'cmd' && m.root[0].name === 'aligned' ? m.root[0] : null;
+  return n ? Math.max(1, Math.ceil(n.slots.length / (n.cols || 1))) : 1;
+}
+
+/** Each row's number, without its brackets, for a formula numbered row by row (undefined: it isn't). */
+export function rowTags(m: MathItem, labels: Map<Id, string>): string[] | undefined {
+  const k = m.display && m.num && !m.tag ? numberedRows(m) : 1;
+  return k > 1 ? Array.from({ length: k }, (_, r) => (labels.get(r ? `${m.id}:${r}` : m.id) ?? '').replace(/^\((.*)\)$/, '$1')) : undefined;
+}
+
 export function numberLabels(blocks: Block[], within = false, more: { figures?: boolean; sections?: boolean } = {}): Map<Id, string> {
   const out = new Map<Id, string>();
   let eq = 0, bx = 0, h = 0, own: Record<string, number> = {}, fig = 0, tab = 0;
@@ -70,7 +82,11 @@ export function numberLabels(blocks: Block[], within = false, more: { figures?: 
     // (a display formula is a line of its own; one with a tag of its own is called that, and counts for nothing)
     const m = blk.items[0];
     if (m?.t === 'm' && m.display && m.tag) out.set(m.id, `(${m.tag})`);
-    else if (m?.t === 'm' && m.display && m.num) out.set(m.id, `(${pre}${++eq})`);
+    else if (m?.t === 'm' && m.display && m.num) {
+      // (numbered row by row: each row after the first by the formula's id and its row, id:1, id:2…)
+      out.set(m.id, `(${pre}${++eq})`);
+      for (let r = 1; r < numberedRows(m); r++) out.set(`${m.id}:${r}`, `(${pre}${++eq})`);
+    }
   }
   return out;
 }

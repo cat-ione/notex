@@ -45,6 +45,7 @@
       ['[lof]  [lot]', 'a list of figures (pictures and diagrams with a caption) or of tables (by their captions), numbered, alone on a line; \\listoffigures and \\listoftables work too'],
       ['\\abstract   > [!abstract]', 'an abstract, as at the top of a paper'],
       ['\\number', 'number the display formula (1), (2)…'],
+      ['\\numberrows', 'number each row of equations lined up with \\aligned, (1), (2), (3) down the right (again numbers them as one); LaTeX gets an align'],
       ['\\tag', 'give the display formula a tag of its own, like (1a) or (*), in place of its number (typed in the formula too, as in LaTeX)'],
       ['\\picture  \\savepicture  \\savepng', 'in a formula: copy it as a picture, or save it as an SVG or a PNG picture, as it looks on the page (a diagram’s right-click menu does the same for it)'],
       ['\\ref', 'reference a formula, theorem, figure, table or heading, like (3), Theorem 2, Figure 1 or Section 2 (what isn’t numbered yet gets a number)'],

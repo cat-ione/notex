@@ -38,7 +38,8 @@ export const TEXT_COLOURS = ['red', 'green', 'blue', 'purple'] as const;
 export const isTextColour = (k: unknown): k is string => typeof k === 'string' && ((TEXT_COLOURS as readonly string[]).includes(k) || /^#[0-9a-f]{6}$/.test(k));
 /** A formula; `num`: a display formula with a number, (1), (2)… */
 /** A formula: `display` on a line of its own, then numbered (`num`), or with a `tag` of its own in place of a number, (1a) or (*). */
-export type MathItem = { t: 'm'; id: Id; root: MRow; display: boolean; num?: true; tag?: string };
+/** (`rows`: a numbered display formula that is one aligned block, numbered row by row) */
+export type MathItem = { t: 'm'; id: Id; root: MRow; display: boolean; num?: true; tag?: string; rows?: true };
 /** A tag as it's kept: what's typed, without brackets round it, at most 20 characters (empty: none). */
 export const cleanTag = (s: unknown) => (typeof s === 'string' ? s.trim().replace(/^\((.*)\)$/, '$1').trim().slice(0, 20) : '');
 export type Item = Char | MathItem;

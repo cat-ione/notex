@@ -97,7 +97,9 @@ export class Palette {
       const tag = q === 'tag' && this.ed.mathItem?.display ? [{ name: 'tag', desc: 'a tag of its own for this formula, (1a) or (*), in place of its number' }] : [];
       // (the formula as a picture, copied or saved: asked for by name, or by picture, image, svg, png)
       const pics = q.length >= 2 ? PICTURES.filter(([n, , d]) => n.startsWith(q) || d.includes(q)).map(([n, , d]) => ({ name: n, desc: d })) : [];
-      return [...sized, ...tag, ...pics, ...gridItems, ...math.filter((m) => !grid.some(([, n]) => n === m.name)), ...extra];
+      // (in lined-up equations shown apart: \numberrows, a number on each row)
+      const rows = q.length >= 3 && 'numberrows'.startsWith(q) && this.ed.mathItem?.display ? [{ name: 'numberrows', desc: 'number each row of these equations (again, the whole as one)' }] : [];
+      return [...sized, ...tag, ...rows, ...pics, ...gridItems, ...math.filter((m) => !grid.some(([, n]) => n === m.name)), ...extra];
     }
     const cmds = this.listable(this.textCommands());
     // what fits where the caret is comes first (as typed, an exact name still wins)
@@ -546,6 +548,7 @@ export class Palette {
       const ga = acts.find(([, n]) => n === q) ?? acts.find(([, n]) => n === name);
       if (ga) return picks(ga[1]), this.ed.menus.matrixCommand(ga[0]);
       if (item.display && (name === 'tag' || q === 'tag') && !MATH_PALETTE.tag) return picks('tag'), this.ed.refs.askTag();
+      if (item.display && (name === 'numberrows' || q === 'numberrows')) return picks('numberrows'), this.ed.refs.toggleRows();
       const pic = PICTURES.find(([n]) => n === q) ?? PICTURES.find(([n]) => n === name);
       if (pic) return picks(pic[0]), void picture(this.ed, 'formula', pic[1]);
       this.ed.checkpoint();
@@ -695,6 +698,7 @@ export class Palette {
       ...BOX_KINDS.map((k): PaletteEntry => ({ name: k, desc: BOX_DESC[k], run: () => this.ed.lists.setBox(k), keep: true, tags: 'box environment structure', short: BOX_SHORT[k] })),
       { name: 'study', desc: this.ed.config.study ? 'study mode off: show the hints and solutions' : 'study mode: hide the hints and solutions until tapped (this note only)', run: () => this.ed.study.toggle(), tags: 'exercise problem hint solution answer hide quiz review revise' },
       { name: 'number', desc: 'number this display formula (1), (2)…', run: () => this.ed.refs.toggleEqNumber() },
+      { name: 'numberrows', desc: 'number each row of these equations, lined up with \\aligned (again, the whole as one)', run: () => this.ed.refs.toggleRows(), tags: 'align equation rows lines numbers' },
       { name: 'tag', desc: 'a tag of its own for this display formula, (1a) or (*), in place of its number', run: () => this.ed.refs.askTag(), tags: 'number label equation' },
       { name: 'ref', desc: 'reference a numbered formula or theorem, like (3) or Theorem 2', run: () => this.openPalette('ref') },
       {

@@ -14,14 +14,16 @@
     selected = false,
     pad,
     eqn,
-  }: { item: MathItem; cursor?: MCursor | null; sel?: MSelRange | null; selected?: boolean; pad?: { above?: number; below?: number }; eqn?: string } = $props();
+    tags,
+  }: { item: MathItem; cursor?: MCursor | null; sel?: MSelRange | null; selected?: boolean; pad?: { above?: number; below?: number }; eqn?: string; tags?: string[] } = $props();
 
   // a reference: its label as text in the page's own font (no formula to typeset)
   const ref = $derived(item.root.length === 1 && item.root[0].k === 'sym' && item.root[0].ref ? item.root[0].v : null);
   const html = $derived.by(() => {
     if (ref !== null) return '';
     try {
-      return katex.renderToString(toLatex(item.root, true, cursor, sel), {
+      // (numbered row by row: each row's number in it, `tags`)
+      return katex.renderToString(toLatex(item.root, true, cursor, sel, tags), {
         displayMode: item.display,
         throwOnError: false,
         trust,
@@ -126,6 +128,19 @@
   }
   .math :global(.katex-display > .katex) {
     text-align: var(--display-align, center);
+  }
+  /* (a formula numbered row by row: its numbers at the right as a formula's number is, however
+     deep in the formula's own wrappers KaTeX's column of them is) */
+  .math.display :global(.katex-tag) {
+    position: absolute;
+    left: var(--eqn-left, auto);
+    right: var(--eqn-right, 0);
+    color: var(--muted);
+  }
+  /* (placed in the whole formula's width, not in the wrapper round it) */
+  .math.display :global(.enclosing:has(> .katex-tag)),
+  .math.display :global(.katex-base:has(.katex-tag)) {
+    position: static;
   }
   .math :global(.nx-empty) {
     color: var(--muted);

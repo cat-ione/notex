@@ -134,3 +134,46 @@ describe('a markdown file as a note', () => {
     expect(back.blocks[3].items[0]).toMatchObject({ display: true, num: true });
   });
 });
+
+describe('equations numbered row by row', () => {
+  const B = String.fromCharCode(92);
+  const rows = async () => {
+    const { parseLatex } = await import('./math/parse');
+    const m = Object.assign(math(parseLatex(`${B}begin{aligned}a &= b ${B}${B} &= c ${B}${B} &= d${B}end{aligned}`).row, true), { num: true as const, rows: true as const });
+    const next = Object.assign(math([sym('E')], true), { num: true as const });
+    return { m, next, doc: { blocks: [block([m]), block([next])], arrows: [], marks: [] } as Doc };
+  };
+
+  it('take a number for each row, the next formula counting on after them', async () => {
+    const { numberLabels, rowTags } = await import('./numbering');
+    const { m, next, doc } = await rows();
+    const labels = numberLabels(doc.blocks);
+    expect(rowTags(m, labels)).toEqual(['1', '2', '3']);
+    expect(labels.get(next.id)).toBe('(4)');
+    // (on the page: an align*, each row tagged; KaTeX draws it)
+    const tex = toLatex(m.root, false, null, null, ['1', '2', '3']);
+    expect(tex).toContain(`${B}begin{align*}`);
+    expect(tex.match(/\\tag\{\d\}/g)).toEqual([`${B}tag{1}`, `${B}tag{2}`, `${B}tag{3}`]);
+    const katex = (await import('katex')).default;
+    expect(() => katex.renderToString(tex, { displayMode: true, throwOnError: true })).not.toThrow();
+  });
+
+  it('are an align in LaTeX, the label on the first row, and an align* tagged row by row in markdown, read back the same', async () => {
+    const { docToLatex } = await import('./export');
+    const { doc } = await rows();
+    const tex = docToLatex(doc);
+    expect(tex).toContain(`\n${B}begin{align} a & =b ${B}label{`);
+    expect(tex.replace(/\s+/g, ' ')).toContain(` ${B}${B} & =c ${B}${B} & =d ${B}end{align}`);
+    const md = docToMarkdown(doc).text;
+    expect(md).toContain(`${B}tag{3}`);
+    const back = markdownToDoc(md).blocks[0].items[0];
+    expect(back).toMatchObject({ t: 'm', num: true, rows: true });
+  });
+
+  it('are kept so in the file', async () => {
+    const { serialize, deserialize } = await import('./format');
+    const { doc } = await rows();
+    const kept = deserialize(serialize(doc)).blocks[0].items[0];
+    expect(kept).toMatchObject({ num: true, rows: true });
+  });
+});

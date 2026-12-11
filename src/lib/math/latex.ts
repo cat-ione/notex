@@ -28,7 +28,8 @@ export type MSelRange = { path: Step[]; s: number; e: number };
 export type Wraps = { before: Map<string, string>; after: Map<string, string> };
 
 /** (`tikzcd`: commutative diagrams as tikz-cd writes them, for a LaTeX file; KaTeX draws them as arrays) */
-type Opts = { anchors: boolean; cursor: MCursor | null; sel: MSelRange | null; wraps?: Wraps; tikzcd?: boolean };
+// (`tags`: a formula that is one aligned block numbered row by row, each row's number)
+type Opts = { anchors: boolean; cursor: MCursor | null; sel: MSelRange | null; wraps?: Wraps; tikzcd?: boolean; tags?: string[] };
 
 const SEL_OPEN = '\\htmlClass{nx-sel}{';
 const CARET = '\\htmlClass{nx-caret}{}';
@@ -41,8 +42,20 @@ export const TEXT_ESC: Record<string, string> = {
   _: '\\_', '^': '\\textasciicircum{}', '~': '\\textasciitilde{}',
 };
 
-export function toLatex(root: MRow, anchors = false, cursor: MCursor | null = null, sel: MSelRange | null = null): string {
-  return row(root, [], { anchors, cursor, sel }, false);
+export function toLatex(root: MRow, anchors = false, cursor: MCursor | null = null, sel: MSelRange | null = null, tags?: string[]): string {
+  return row(root, [], { anchors, cursor, sel, tags }, false);
+}
+
+/** The one aligned block a formula is (lined-up equations), or null. */
+export const alignedOf = (root: MRow): MCmd | null => (root.length === 1 && root[0].k === 'cmd' && root[0].name === 'aligned' ? root[0] : null);
+
+/** A formula that is one aligned block: each of its rows as LaTeX (its cells between &), for an align numbering each row; null if it isn't one. */
+export function alignedRows(root: MRow, wraps?: Wraps): string[] | null {
+  const n = alignedOf(root);
+  if (!n) return null;
+  const o: Opts = { anchors: false, cursor: null, sel: null, wraps };
+  const cols = n.cols ?? 1, cells = n.slots.map((sl, s) => row(sl, [{ i: 0, s }], o, false));
+  return Array.from({ length: Math.ceil(cells.length / cols) }, (_, r) => cells.slice(r * cols, (r + 1) * cols).join(' & '));
 }
 
 /** Plain LaTeX with `wraps` inserted around the given nodes (`tikzcd`: commutative diagrams as tikz-cd, for a LaTeX file). */
@@ -160,6 +173,11 @@ function cmdLatex(n: MCmd, path: Step[], i: number, o: Opts, inText: boolean): s
   if (n.name === 'cd') {
     const rest = (s: number) => (n.slots[s].length > 1 ? row(n.slots[s], [...path, { i, s }], o, false, 1) : '');
     return o.tikzcd ? cdToTikz(n, slots, rest) : cdLatex(n, slots, rest, { editing: !!o.cursor, page: o.anchors });
+  }
+  // a formula numbered row by row: an align, each row with its number
+  if (o.tags && !path.length && n.name === 'aligned') {
+    const cols = n.cols ?? 1, rows = Array.from({ length: Math.ceil(slots.length / cols) }, (_, r) => slots.slice(r * cols, (r + 1) * cols).join(' & '));
+    return `\\begin{align*}${rows.map((r, k) => `${r} \\tag{${o.tags![k] ?? ''}}`).join(' \\\\ ')}\\end{align*}`;
   }
   const tall = n.slots.some((sl) => sl.some((x) => x.k === 'cmd' && !CMDS[x.name]?.text));
   return def.latex(slots, n.cols, tall, n);
