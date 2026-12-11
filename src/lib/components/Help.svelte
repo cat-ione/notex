@@ -93,14 +93,14 @@
     ['editing a drawing  (click it, or \\drawings)', [
       ['drag handles', "move an arrow's ends or reshape it"], ['↑ ↓  ← →', 'bend / shift the curve'], ['0', 'straighten'], ['t', 'arrowheads / next shape'], ['d', 'dashed'], ['b', 'draw boxes around the ends'],
       ['c', 'colour'], ['l', 'add a note'], ['s  e', 'move the start / end (e for a shape)'], ['shift+s  shift+e', 'choose which side the start / end attaches to'], ['r', 'reverse'], ['del', 'delete'],
-      ['shift+← →', 'resize a shape (ctrl+shift resizes from the start)'], ['alt+arrows', 'move a note (shift moves by 1px)'], ['alt+0', 'reset note position'],
+      ['shift+← →', 'resize a shape (ctrl+shift resizes from the start)'], ['alt+arrows', 'move a note (shift moves by 1px)'], ['alt+0', 'reset note position'], ['alt+r', 'make room in the text for a note you moved, or lay it over the text again'],
       ['shift+f10', 'all actions'], ['\\', 'search actions'],
     ]],
     ['mouse', [
       ['click / right-click', 'select / context menu'], ['right-click the page', 'copy, paste, draw, undo'], ['double-click', 'edit note'],
       ['drag a shape', 'move it'], ['drag an arrow', 'bend it'], ['drag an end handle', 'move it; drop on a side to anchor'],
       ['scroll over it', 'next shape or bend (with shift, colour)'], ['middle-click', 'delete'],
-      ['drag a note', 'move it; it lies over the text, which stays where it is (alt+0 puts it back)'], ["drag a shape's ends", 'resize'],
+      ['drag a note', 'move it; it lies over the text, which stays where it is (alt+r makes room for it, alt+0 puts it back)'], ["drag a shape's ends", 'resize'],
     ]],
     ['diagrams and the pen  (\\diagram  \\sketch)', [
       ['ctrl+shift+d', 'draw in the diagram at the caret, or on the note; press again to stop'],

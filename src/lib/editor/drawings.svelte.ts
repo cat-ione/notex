@@ -842,7 +842,8 @@ export class Drawings {
       ({ name: 'note', desc: d.label ? 'edit the note' : 'add a note', keys: ['l', 'i', '"'], run: () => this.ed.noteEd.editNote(), more: 'or double-click' });
     const remove = (f: () => void): DrawingAction =>
       ({ name: 'delete', desc: 'delete', keys: ['x', 'Delete', 'Backspace'], run: () => { this.ed.checkpoint(); f(); this.endDrawing(); }, more: 'or middle-click', sep: true });
-    // a note can be moved by hand: Alt+arrows (Shift: by a pixel), Alt+0 puts it back
+    // a note can be moved by hand: Alt+arrows (Shift: by a pixel), Alt+0 puts it back; moved,
+    // it lies over the text, or Alt+R has the lines make room for it
     const d = a ?? m;
     const placing: DrawingAction[] = d?.label
       ? [
@@ -854,10 +855,21 @@ export class Drawings {
               if (!o) return;
               const step = k!.includes('S-') ? 1 : 4;
               this.ed.checkpoint('style');
-              d.note = { dx: o.dx + (dir === 'Left' ? -step : dir === 'Right' ? step : 0), dy: o.dy + (dir === 'Up' ? -step : dir === 'Down' ? step : 0) };
+              d.note = { ...o, dx: o.dx + (dir === 'Left' ? -step : dir === 'Right' ? step : 0), dy: o.dy + (dir === 'Up' ? -step : dir === 'Down' ? step : 0) };
             },
           },
-          ...(d.note ? [{ name: 'autonote', desc: 'reset note position', keys: ['A-0'], run: () => { this.ed.checkpoint(); delete d.note; } }] : []),
+          ...(d.note
+            ? [
+                {
+                  name: 'room', desc: d.note.room ? 'lay the note over the text' : 'make room in the text for the note', keys: ['A-r'],
+                  run: edit(() => {
+                    const { room, ...at } = d.note!;
+                    d.note = room ? at : { ...at, room: true };
+                  }),
+                },
+                { name: 'autonote', desc: 'reset note position', keys: ['A-0'], run: () => { this.ed.checkpoint(); delete d.note; } },
+              ]
+            : []),
         ]
       : [];
     const menu: DrawingAction = { name: 'menu', desc: 'show menu', keys: ['S-F10', 'ContextMenu'], run: () => this.ed.menus.openDrawingMenu(id), menu: false };

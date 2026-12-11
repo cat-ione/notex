@@ -706,16 +706,21 @@ export class PointerInput {
   /**
    * The offset of the note being dragged from its drawing's middle `c` (as laid out now), kept
    * so the note stays under the pointer even when the drawing moves: once a note is placed by
-   * hand the lines don't make room for it any more, and its own line may close up. Undefined
-   * for any other note.
+   * hand the lines don't make room for it any more (unless it's set to), and its own line may
+   * close up. Undefined for any other note.
    */
   heldNote(id: Id, c: Pt): NoteAt | undefined {
     const nd = this.noteDrag;
     const d = nd?.at && nd.id === id ? this.drawing(id) : undefined;
     if (!d) return;
-    const note = { dx: Math.round(nd!.at!.x - c.x), dy: Math.round(nd!.at!.y - c.y) };
+    const note: NoteAt = { ...d.note, dx: Math.round(nd!.at!.x - c.x), dy: Math.round(nd!.at!.y - c.y) };
     if (d.note?.dx !== note.dx || d.note?.dy !== note.dy) d.note = note;
     return note;
+  }
+
+  /** A note that makes room in the text (see NoteAt) is being dragged: the lines hold still till it's let go, then make room where it is. */
+  get holdingRoom(): boolean {
+    return !!(this.noteDrag?.moved && this.drawing(this.noteDrag.id)?.note?.room);
   }
 
   /** Dragging a note: once it has moved a few pixels it is placed by hand (one undo step). */

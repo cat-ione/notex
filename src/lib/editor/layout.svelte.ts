@@ -674,8 +674,9 @@ export class PageLayout {
    * Everything is measured, so this settles in a pass or two.
    */
   private makeRoom(geos: Record<Id, MarkGeo>, origin: DOMRect, active: Set<Id>, view: { has(bi: number): boolean }) {
-    // (changes not drawn yet: the pass after them measures)
-    if (this.roomAsked) return;
+    // (changes not drawn yet: the pass after them measures; a note that makes room being
+    // dragged: the lines hold still till it's let go)
+    if (this.roomAsked || this.ed.mouse.holdingRoom) return;
     const page = this.ed.page!;
     const GAP = 3;
     type Item = { anchor: Id; side: 'above' | 'below'; r: Rect };
@@ -698,8 +699,8 @@ export class PageLayout {
       const b = { x: g.bounds.x + origin.left, y: g.bounds.y + origin.top, w: g.bounds.w, h: g.bounds.h };
       if (!side && b.y + b.h > target.y + target.h + 4) items.push({ anchor: last, side: 'below', r: b });
       if (!side && b.y < target.y - 4) items.push({ anchor: first, side: 'above', r: b });
-      // (a note placed by hand lies over the text, as an arrow's does: dragging it about moves no lines)
-      if (m.label && !m.note) {
+      // (a note placed by hand lies over the text, unless it's set to make room: see NoteAt)
+      if (m.label && (!m.note || m.note.room)) {
         // the note as LabelLayer draws it: hanging from y - 12 (below) or standing on y + 3 (above)
         const s = this.ed.noteEd.noteSize(m, g.label.maxW ?? Infinity);
         const x = g.label.x + origin.left - s.w / 2;
@@ -711,17 +712,21 @@ export class PageLayout {
     }
 
     // Arrows: their notes (standing just above the curve's middle, as LabelLayer draws
-    // them), or the top of the curve.
+    // them, or where they were put by hand), or the top of the curve.
     // They answer to the line of the higher end (above) or the lower end (below).
     const itemOf = (id: Id) => (this.ed.el(id)?.closest('.ch, .math') as HTMLElement | null)?.dataset.nx;
     for (const a of this.ed.doc.arrows) {
       const g = this.ed.arrowGeos[a.id];
       const from = itemOf(a.from[0]), to = itemOf(a.to[0]);
-      if (!g || !from || !to || a.note) continue;
+      // (a note placed by hand lies over the text, unless it's set to make room: see NoteAt)
+      if (!g || !from || !to || (a.note && !a.note.room)) continue;
       const fromHigher = g.from.y <= g.to.y;
       const top = Math.min(g.from.y, g.to.y), bottom = Math.max(g.from.y + g.from.h, g.to.y + g.to.h);
       const s = a.label ? this.ed.noteEd.noteSize(a) : { w: 4, h: 4 };
-      const r = { x: g.mid.x - (this.ed.noteEd.grownFrom(a.id) ?? s.w) / 2 + origin.left, y: (a.label ? g.mid.y - 1 - s.h : g.mid.y - 2) + origin.top, w: s.w, h: s.h };
+      const pinned = a.note && a.label ? this.pinnedBox(a, g) : null;
+      const r = pinned
+        ? { ...pinned, x: pinned.x + origin.left, y: pinned.y + origin.top }
+        : { x: g.mid.x - (this.ed.noteEd.grownFrom(a.id) ?? s.w) / 2 + origin.left, y: (a.label ? g.mid.y - 1 - s.h : g.mid.y - 2) + origin.top, w: s.w, h: s.h };
       if (r.y < top + origin.top - 4) items.push({ anchor: fromHigher ? from : to, side: 'above', r });
       else if (r.y + r.h > bottom + origin.top + 4) items.push({ anchor: fromHigher ? to : from, side: 'below', r });
       // between the lines of its ends: the lower line makes room under the upper one's text

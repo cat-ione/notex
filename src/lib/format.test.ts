@@ -77,6 +77,15 @@ describe('note format', () => {
     expect(back.marks[0].at).toEqual([b0[0].id, b0[1].id, doc.marks[0].at[2]]);
   });
 
+  it('keeps where a note was moved by hand, and whether the lines make room for it', () => {
+    const doc = sample();
+    doc.marks[0].note = { dx: 12, dy: -30, room: true };
+    doc.arrows[0].note = { dx: -4, dy: 20 };
+    const back = deserialize(serialize(doc));
+    expect(back.marks[0].note).toEqual({ dx: 12, dy: -30, room: true });
+    expect(back.arrows[0].note).toEqual({ dx: -4, dy: 20 });
+  });
+
   it('omits marks when there are none and reads files without them', () => {
     const doc = { ...sample(), marks: [] };
     const f = encode(doc);

@@ -443,6 +443,92 @@ for (const { where, kind, words, side } of [
   });
 }
 
+for (const kind of ['note', 'arrow'] as const) {
+  test(`a note moved by hand makes room in the text once alt+r (or the bar) says so: dragged then, the lines hold still till it’s let go, then make room where it is (${kind === 'note' ? 'a note with no shape' : 'an arrow’s note'})`, async ({ page }) => {
+    await open(page, '', { welcome: true });
+    await page.evaluate((kind) => {
+      const nx = (window as any).__nx;
+      nx.load([
+        {
+          title: 'first',
+          parts: ['some words to put a note under, then a long run of text that goes on for a few lines, so there are lines under the note for it to be dragged onto. '.repeat(4)],
+          marks: [{ kind: 'note', at: { words: [1, 3] }, label: 'a note on these words, long enough to wrap' }],
+        },
+      ]);
+      if (kind !== 'arrow') return;
+      // (from the first word to the last)
+      const m = nx.ed.doc.marks.pop();
+      nx.ed.doc.arrows.push({ id: m.id, from: [m.at[0]], to: [m.at.at(-1)], bend: 0.3, head: 'end', dash: false, boxed: false, label: m.label });
+      nx.ed.touch();
+    }, kind);
+    await settle(page);
+    const room = () => ed(page, (e) => Object.values(e.spacers).reduce((n: number, s: any) => n + (s.below ?? 0) + (s.above ?? 0), 0) as number);
+    const tops = () => page.evaluate(() => [...document.querySelectorAll<HTMLElement>('.page .block .ch')].map((c) => Math.round(c.getBoundingClientRect().top)));
+    // the characters the note is on (each trimmed to its glyph's height)
+    const onText = () =>
+      page.evaluate(() => {
+        const n = document.querySelector('.dlabel[data-id]')!.getBoundingClientRect();
+        return [...document.querySelectorAll<HTMLElement>('.page .block .ch')].filter((c) => {
+          const r = c.getBoundingClientRect(), pad = r.height * 0.18;
+          const w = Math.min(r.right, n.right) - Math.max(r.left, n.left), h = Math.min(r.bottom - pad, n.bottom) - Math.max(r.top + pad, n.top);
+          return c.textContent!.trim() && w > 2 && h > 2;
+        }).length;
+      });
+    const note = page.locator('.dlabel[data-id]').first();
+    const centre = async () => {
+      const b = (await note.boundingBox())!;
+      return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+    };
+    // the middle of the paragraph's `n`th line (from 0)
+    const line = (n: number) =>
+      page.evaluate((n) => {
+        const ys = [...new Set([...document.querySelectorAll<HTMLElement>('.page .block:not(.h3) .ch')].map((c) => Math.round(c.getBoundingClientRect().top + c.getBoundingClientRect().height / 2)))];
+        return ys.sort((a, b) => a - b)[n];
+      }, n);
+    // the note picked up, then dragged to where `to` says (asked once it's picked up), `during` checked on the way
+    const drag = async (to: (c: { x: number; y: number }) => Promise<{ x: number; y: number }>, during?: () => Promise<void>) => {
+      const c = await centre();
+      await page.mouse.move(c.x, c.y);
+      await page.mouse.down();
+      await page.mouse.move(c.x + 6, c.y + 2, { steps: 2 });
+      await page.waitForTimeout(300);
+      await during?.();
+      const t = await to(await centre());
+      await page.mouse.move(t.x, t.y, { steps: 4 });
+      await page.waitForTimeout(300);
+      await during?.();
+      await page.mouse.up();
+      await page.waitForTimeout(500);
+    };
+    // moved onto the line under it: over the text, no room made
+    await drag(async (c) => ({ x: c.x + 20, y: await line(1) }));
+    expect(await room()).toBe(0);
+    expect(await onText()).toBeGreaterThan(0);
+    const over = await tops();
+    // alt+r: the lines move apart for it, and it's on no text
+    await page.keyboard.press('Alt+r');
+    expect(await ed(page, (e) => [...e.doc.marks, ...e.doc.arrows][0].note.room)).toBe(true);
+    await settle(page);
+    expect(await room()).toBeGreaterThan(0);
+    expect(await onText()).toBe(0);
+    expect(await tops()).not.toEqual(over);
+    await expect(page.locator('.dbar button[aria-label="room in the text for the note"]')).toHaveAttribute('aria-pressed', 'true');
+    // dragged further down: the text holds still as it goes, then makes room where it's let go
+    const held = await tops();
+    await drag(async (c) => ({ x: c.x + 10, y: c.y + 25 }), async () => expect(await tops()).toEqual(held));
+    await settle(page);
+    expect(await ed(page, (e) => [...e.doc.marks, ...e.doc.arrows][0].note.room)).toBe(true);
+    expect(await onText()).toBe(0);
+    expect(await tops()).not.toEqual(held);
+    // the bar's button lays it over the text again
+    await page.locator('.dbar button[aria-label="room in the text for the note"]').click();
+    expect(await ed(page, (e) => [...e.doc.marks, ...e.doc.arrows][0].note.room)).toBeUndefined();
+    await settle(page);
+    expect(await room()).toBe(0);
+    expect(await onText()).toBeGreaterThan(0);
+  });
+}
+
 test('a theme with another font has the text measured again for notes to keep clear of, though its lines keep their size', async ({ page }) => {
   await open(page, '', { welcome: true });
   // each paragraph's ink as kept, and as the page shows it now

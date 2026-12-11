@@ -87,6 +87,10 @@
     <div class="group">
       <button class="txt" class:on={d.dash} aria-pressed={!!d.dash} {...tip('dash')} aria-label="dashed line" onclick={() => ed.mouse.runAction(id, 'dash')}>┄</button>
       <button class="txt" {...tip('note', 'or double-click it')} onclick={() => ed.mouse.runAction(id, 'note')}>✎</button>
+      {#if d.note}
+        <!-- (a note moved by hand: over the text, or the lines make room for it) -->
+        <button class="txt" class:on={!!d.note.room} aria-pressed={!!d.note.room} {...tip('room')} aria-label="room in the text for the note" onclick={() => ed.mouse.runAction(id, 'room')}>⇕</button>
+      {/if}
       {#if mark}
         <button class="txt" {...tip('target', 'or drag the shape onto it')} onclick={() => ed.mouse.runAction(id, 'target')}>⌖</button>
       {:else}

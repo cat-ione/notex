@@ -122,6 +122,7 @@ export const KEY_ACTIONS: KeyAction[] = [
   a('styleboxes', 'box an arrow’s ends', style, ['b'], 'style'),
   a('stylestraight', 'straighten an arrow', style, ['0', '='], 'style'),
   a('stylenote', 'add or edit the note', style, ['l', 'i', '"'], 'style'),
+  a('styleroom', 'make room in the text for a note you moved, or lay it over the text', style, ['A-r'], 'style'),
   a('stylestart', 'move an arrow’s start', style, ['s'], 'style'),
   a('styleend', 'move an arrow’s end, or a shape', style, ['e', 'm'], 'style'),
   a('stylestartside', 'where the start is anchored', style, ['S'], 'style'),

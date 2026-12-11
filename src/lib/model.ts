@@ -159,8 +159,12 @@ export type Attach = { x: number; y: number };
 /** (`note`: no shape, only its note, under what it's on.) */
 export type MarkKind = 'box' | 'circle' | 'underline' | 'highlight' | 'brace' | 'leftbrace' | 'rightbrace' | 'strike' | 'note';
 export type Mark = { id: Id; kind: MarkKind; at: Id[]; dash: boolean; label: string; color?: string; note?: NoteAt };
-/** A note placed by hand: its centre's offset from the middle of its drawing (an arrow's midpoint). */
-export type NoteAt = { dx: number; dy: number };
+/**
+ * A note placed by hand: its centre's offset from the middle of its drawing (an arrow's
+ * midpoint). It lies over the text, unless `room`: then the lines make room for it where it
+ * is, as they do for a note placed automatically.
+ */
+export type NoteAt = { dx: number; dy: number; room?: true };
 
 /**
  * Settings kept in the note itself (not the app's): only what differs from the default is
