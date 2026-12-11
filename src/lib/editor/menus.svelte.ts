@@ -158,8 +158,16 @@ export class Menus {
       // (its brackets changed from the palette: the menu stays short)
       ? gridActions(M.gridAt(this.ed.mathItem!.root, this.ed.mc)!.node.name).filter(([what]) => !what.startsWith('kind:')).map(([what, name, desc], i): DrawingAction => ({ name, desc, keys: [`\\${name}`], run: () => this.matrixCommand(what), ...(i === 0 ? { sep: true as const } : {}) }))
       : [];
+    // (in a blank, or beside one: it made longer or shorter)
+    const blank = this.ed.mathItem && M.blankAt(this.ed.mathItem.root, this.ed.mc)
+      ? [
+          { name: 'longer', desc: 'a longer blank', keys: ['A-Right'], run: () => void this.runKey('A-Right'), sep: true as const },
+          { name: 'shorter', desc: 'a shorter blank', keys: ['A-Left'], run: () => void this.runKey('A-Left') },
+        ]
+      : [];
     return [
       ...grid,
+      ...blank,
       ...acts.map(([name, desc], i): DrawingAction => ({ name, desc, keys: [`\\${name}`], run: put(name), ...(i === 0 ? { sep: true as const } : {}) })),
       { name: 'mathcommands', desc: 'every math command', keys: ['\\'], run: () => this.ed.commands.openPalette('math') },
     ];

@@ -72,6 +72,15 @@ export class MathTyping {
     }
     if (this.ed.typing.island && this.ed.typing.island !== item.id) this.ed.typing.island = null;
 
+    // in a blank, or beside one: alt+→ makes it longer, alt+← shorter
+    if (k === 'A-Right' || k === 'A-Left') {
+      const blank = M.blankAt(root, cur);
+      if (!blank) return true;
+      this.ed.checkpoint('style');
+      M.resizeBlank(blank, k === 'A-Right' ? 2 : -2);
+      return true;
+    }
+
     // Selection inside the formula.
     if (/^((C-)?S-(Left|Right)|S-(Up|Home|End)|C-a)$/.test(k)) {
       this.extendMathSel(k);

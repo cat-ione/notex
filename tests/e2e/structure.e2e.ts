@@ -1,7 +1,7 @@
 // Structure for lecture notes: boxes to tick, theorem boxes and quotes, numbered formulas and
 // references to them, links, folding and the outline, find and replace, struck and
 // highlighted text.
-import { test, expect, open, fresh, type, text, kinds, ed, rectOfText, saved, until } from './helpers';
+import { test, expect, open, fresh, type, text, kinds, ed, formulas, rectOfText, saved, until } from './helpers';
 import type { Page } from '@playwright/test';
 
 const B = String.fromCharCode(92);
@@ -668,34 +668,35 @@ test.describe('folding and the outline', () => {
     const tex: string = await page.evaluate(() => (window as any).__nx.tex());
     expect(tex.match(/\\hrulefill/g)).toHaveLength(7);
   });
-  test('a blank to fill in is underscores drawn as a line: \\blank puts 12, \\blank20 twenty; typing _ makes it longer; LaTeX underlines space', async ({ page }) => {
+  test('\\blank puts a blank to type the answer in, alt+arrows make it longer or shorter, \\blank20 a long one; underscores typed are a line too', async ({ page }) => {
     const B = String.fromCharCode(92);
     await type(page, 'The answer is ');
     await type(page, B + 'blank');
     await page.keyboard.press('Enter');
     await type(page, '.');
-    expect(await text(page)).toBe('The answer is ____________.');
-    const blank = page.locator('.page .ch.bl');
-    await expect(blank).toHaveCount(12);
-    // (a line: its underscores don't show, a rule under them does)
-    expect(await blank.first().evaluate((el) => getComputedStyle(el).color)).toBe('rgba(0, 0, 0, 0)');
-    // longer by typing an underscore in it, shorter by deleting one
+    const formula = async () => (await formulas(page))[0].replace(/ /g, '');
+    expect(await formula()).toBe(B + 'underline{' + B + 'hspace{6em}}');
+    // (in the text: alt+→ beside it makes it longer)
     await page.keyboard.press('ArrowLeft');
-    await type(page, '__');
-    await page.keyboard.press('Backspace');
-    await expect(blank).toHaveCount(13);
-    const tex: string = await page.evaluate(() => (window as any).__nx.tex());
-    expect(tex).toContain('The answer is ' + B + 'underline{' + B + 'hspace{6.5em}}.');
-    // a length of its own
+    await page.keyboard.press('Alt+ArrowRight');
+    expect(await formula()).toBe(B + 'underline{' + B + 'hspace{7em}}');
+    // typed in: the answer in it, the line going on after it; alt+← in it, shorter
+    await page.keyboard.press('ArrowLeft');
+    expect(await ed(page, (e) => e.mode)).toBe('math');
+    await type(page, '42');
+    await page.keyboard.press('Alt+ArrowLeft');
+    expect(await formula()).toBe(B + 'underline{42' + B + 'hspace{6em}}');
+    // a long one
+    await page.keyboard.press('Escape');
     await page.keyboard.press('End');
     await type(page, ' and ');
     await type(page, B + 'blank20');
     await page.keyboard.press('Enter');
-    await expect(blank).toHaveCount(33);
-    // (two underscores are just two underscores)
+    expect(((await formulas(page))[1]).replace(/ /g, '')).toBe(B + 'underline{' + B + 'hspace{10em}}');
+    // underscores in a row are a line in the text, as long as they are
     await page.keyboard.press('Enter');
-    await type(page, 'a__b');
-    await expect(blank).toHaveCount(33);
+    await type(page, 'Name: ________');
+    await expect(page.locator('.page .ch.bl')).toHaveCount(8);
   });
   test('\\lines5 puts five answer lines; their buttons give a line more or fewer', async ({ page }) => {
     await type(page, 'Prove it.\n');

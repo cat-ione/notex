@@ -378,6 +378,29 @@ test('a polygon’s sides from the bar’s − and +; its corners dragged, a new
   expect(p).not.toHaveProperty('pts');
 });
 
+test('what the right-click menu offers for the selection is in the bar too: bend and curve for a line, group and crossings for two', async ({ page }) => {
+  const c = await diagram(page);
+  await page.keyboard.press('l');
+  await drag(page, c.at(60, 40), c.at(260, 200));
+  await page.keyboard.press('Escape');
+  const word = (w: string) => page.locator('.sbar .context button', { hasText: new RegExp(`^${w}$`) });
+  await expect(word('bend')).toHaveCount(0);
+  await page.keyboard.press('v');
+  await page.mouse.click(...c.at(110, 80));
+  await expect(word('bend')).toHaveCount(1);
+  await expect(word('curve')).toHaveCount(1);
+  await expect(word('group')).toHaveCount(0);
+  await word('bend').dispatchEvent('pointerdown');
+  expect((await shapes(page))[0].via).toHaveLength(1);
+  // two: group them, mark where they cross (the first bent at a square corner now, the second across its upright)
+  await page.keyboard.press('l');
+  await drag(page, c.at(100, 200), c.at(300, 60));
+  await page.keyboard.press('Control+a');
+  await expect(word('group')).toHaveCount(1);
+  await word('crossings').dispatchEvent('pointerdown');
+  expect((await shapes(page)).map((s) => s.k)).toEqual(['line', 'line', 'ellipse']);
+});
+
 test('a shape drawn with the mouse keeps its tool, so the next is drawn at once; the setting off, it goes back to select', async ({ page }) => {
   const c = await diagram(page);
   await page.keyboard.press('r');

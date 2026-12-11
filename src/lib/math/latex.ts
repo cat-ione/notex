@@ -154,6 +154,9 @@ function row(r: MRow, path: Step[], o: Opts, text: boolean, from = 0): string {
   return hasCaret && path.length && o.anchors ? `\\htmlClass{nx-active-row}{${out}}` : out;
 }
 
+/** Commands no taller than the line they're in: a font's, an operator's name. */
+const LINE_HIGH = new Set(['operatorname', 'mathrm', 'mathbf', 'mathbb', 'mathcal', 'mathfrak']);
+
 function cmdLatex(n: MCmd, path: Step[], i: number, o: Opts, inText: boolean): string {
   const def = CMDS[n.name];
   if (!def) return `\\text{?${n.name}}`;
@@ -161,6 +164,8 @@ function cmdLatex(n: MCmd, path: Step[], i: number, o: Opts, inText: boolean): s
     // an empty script, or a grid's empty cell (an aligned block's column left empty on purpose),
     // shows its box only while the formula is being edited
     if ((def.script || def.grid) && !sl.length && !o.cursor) return '';
+    // (a blank's answer not given: nothing to see, but on the page a place to click into it)
+    if (def.quiet && !sl.length && !o.cursor) return o.anchors ? `\\htmlData{nxslot=${slotKey([...path, { i, s }])}}{\\phantom{x}}` : '';
     const r = row(sl, [...path, { i, s }], o, !!def.text);
     // Scripts have no wrapper of their own (they need a base), so the slot carries the anchor.
     return def.script && o.anchors ? `\\htmlData{nx=${n.id}}{${r}}` : r;
@@ -179,6 +184,7 @@ function cmdLatex(n: MCmd, path: Step[], i: number, o: Opts, inText: boolean): s
     const cols = n.cols ?? 1, rows = Array.from({ length: Math.ceil(slots.length / cols) }, (_, r) => slots.slice(r * cols, (r + 1) * cols).join(' & '));
     return `\\begin{align*}${rows.map((r, k) => `${r} \\tag{${o.tags![k] ?? ''}}`).join(' \\\\ ')}\\end{align*}`;
   }
-  const tall = n.slots.some((sl) => sl.some((x) => x.k === 'cmd' && !CMDS[x.name]?.text));
+  // (taller than a line: what has a command in it, but for text and a font's, a line high as they are)
+  const tall = n.slots.some((sl) => sl.some((x) => x.k === 'cmd' && !CMDS[x.name]?.text && !LINE_HIGH.has(x.name)));
   return def.latex(slots, n.cols, tall, n);
 }

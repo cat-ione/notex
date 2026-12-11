@@ -467,6 +467,26 @@ describe('matrices', () => {
     expect(M.gridEdit(one.root, one.cur, 'col-')).toBe(false);
   });
 
+  it('a blank: what’s typed in it then its space, underlined; longer and shorter by halves of an em; read back as a blank', async () => {
+    const root: MRow = [];
+    const cur: MCursor = { path: [], off: 0 };
+    M.applyInserter(root, cur, MATH_PALETTE.blank);
+    expect(toLatex(root)).toBe(String.raw`\underline{\hspace{6em}}`);
+    M.typeChar(root, cur, 'x');
+    expect(toLatex(root)).toBe(String.raw`\underline{x\hspace{6em}}`);
+    const b = M.blankAt(root, cur)!;
+    M.resizeBlank(b, 2);
+    expect(toLatex(root)).toBe(String.raw`\underline{x\hspace{7em}}`);
+    for (let k = 0; k < 50; k++) M.resizeBlank(b, -2);
+    expect(b.width).toBe(2);
+    // (KaTeX draws it; written and read back, the same blank)
+    expect(() => katex.renderToString(toLatex(root), { throwOnError: true })).not.toThrow();
+    const { parseLatex } = await import('./parse');
+    const back = parseLatex(String.raw`a + \underline{x^2\hspace{10em}} = 1`).row;
+    expect(back[2]).toMatchObject({ name: 'blank', width: 20 });
+    expect(toLatex(back)).toBe(String.raw`a+\underline{x^{2}\hspace{10em}}=1`);
+  });
+
   it('an augmented matrix: a line after the caret’s column (before the last), and under its row; as an array in its brackets, read back as the matrix', async () => {
     // (in the last column: the line goes before it)
     const m = matrix('a&b|c&d');

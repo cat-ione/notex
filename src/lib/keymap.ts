@@ -93,6 +93,8 @@ export const KEY_ACTIONS: KeyAction[] = [
   a('mathright', 'right (as →)', math, ['A-l'], 'math'),
   a('mathup', 'up (as ↑)', math, ['A-k'], 'math'),
   a('mathdown', 'down (as ↓)', math, ['A-j'], 'math'),
+  a('blanklonger', 'a blank longer', math, ['A-Right'], 'math'),
+  a('blankshorter', 'a blank shorter', math, ['A-Left'], 'math'),
   // drawing
   a('toolselect', 'select tool', sketch, ['v', '1'], 'sketch'),
   a('toolpen', 'pen', sketch, ['p', '7'], 'sketch'),

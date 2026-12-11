@@ -31,6 +31,8 @@ function mendRow(row: unknown, depth = 0): MRow {
     } else if (n.k === 'cmd' && Array.isArray(n.slots)) {
       n.slots = n.slots.map((s) => mendRow(s, depth + 1));
       if (n.cols !== undefined && !(Number.isInteger(n.cols) && n.cols > 0)) n.cols = 1;
+      // (a blank's length: a number, 2 to 80 halves of an em)
+      if (n.width !== undefined && !(isNum(n.width) && n.width >= 2 && n.width <= 80)) delete n.width;
       // (an array's columns are letters, l, c or r; a grid's lines are where they are, by number)
       if (n.align !== undefined && (typeof n.align !== 'string' || !/^[lcr]*$/.test(n.align))) n.align = typeof n.align === 'string' ? n.align.replace(/[^lcr]/g, '') : undefined;
       for (const key of ['vlines', 'hlines'] as const) {

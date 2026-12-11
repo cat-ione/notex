@@ -775,6 +775,21 @@ function shiftLines(node: MCmd, key: 'vlines' | 'hlines', at: number, add: boole
   else delete node[key];
 }
 
+/** The blank (\blank) the caret is in, or right beside it, or null. */
+export function blankAt(root: MRow, cur: MCursor): MCmd | null {
+  for (let d = cur.path.length - 1; d >= 0; d--) {
+    const node = rowAt(root, cur.path.slice(0, d))[cur.path[d].i];
+    if (node?.k === 'cmd' && node.name === 'blank') return node;
+  }
+  const r = rowAt(root, cur.path), near = [r[cur.off - 1], r[cur.off]].find((x) => x?.k === 'cmd' && x.name === 'blank');
+  return (near as MCmd | undefined) ?? null;
+}
+
+/** A blank made longer or shorter by `by` halves of an em (it keeps 2 to 80 of them). */
+export function resizeBlank(node: MCmd, by: number) {
+  node.width = Math.max(2, Math.min(80, (node.width ?? 12) + by));
+}
+
 /** The innermost grid (matrix, cases…) round the caret: where it is, its cell, its size. */
 export function gridAt(root: MRow, cur: MCursor): { d: number; node: MCmd; row: number; col: number; rows: number; cols: number } | null {
   for (let d = cur.path.length - 1; d >= 0; d--) {

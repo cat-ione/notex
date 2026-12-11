@@ -24,6 +24,10 @@
   // (a polygon selected: its sides, a side fewer or more; corners of its own count as its sides)
   const polygon = $derived(sk.selected.find((s): s is BoxShape => s.k === 'polygon'));
   const sides = $derived(polygon ? (polygon.pts?.length ?? sidesOf(polygon)) : 0);
+  // what the right-click menu offers only for what's selected (a line bent or curved, an arc made a
+  // pie slice, shapes grouped, turned, their crossings marked), here too, so it isn't only in the menu
+  const CONTEXT = ['bend', 'curve', 'pie', 'turn', 'crossings', 'group', 'ungroup'];
+  const extra = $derived(sk.sel.length ? sk.actions().filter((a) => CONTEXT.includes(a.name)) : []);
   const ENDS: { at: keyof Marks; key: string; tip: string }[] = [
     { at: 'a', key: '<', tip: 'mark at the start' },
     { at: 'mid', key: 'm', tip: 'mark in the middle' },
@@ -83,6 +87,13 @@
       <button data-tip="a side fewer" data-tip-key="shift+n" aria-label="a side fewer" onpointerdown={act(() => sk.moreSides(-1))}>−</button>
       <span class="count" aria-label="{sides} sides">{sides}</span>
       <button data-tip="a side more" data-tip-key="n" aria-label="a side more" onpointerdown={act(() => sk.moreSides(1))}>+</button>
+    </div>
+  {/if}
+  {#if extra.length}
+    <div class="group context">
+      {#each extra as a (a.name)}
+        <button class="word" data-tip={a.desc} data-tip-key={ed.keyShown(a.keys[0], 'sketch')} aria-label={a.desc} onpointerdown={act(() => a.run())}>{a.name}</button>
+      {/each}
     </div>
   {/if}
   {#if marks}
@@ -210,10 +221,19 @@
     width: auto;
     padding: 0 4px;
   }
-  /* a polygon's sides: − 5 + */
+  /* (what's done to the selection, by its name) */
+  .word {
+    width: auto;
+    padding: 0 6px;
+    font-family: var(--mono);
+    font-size: 11.5px;
+  }
+  /* a polygon's sides: − 5 + (in the middle, as tall as the buttons beside it) */
   .sides .count {
+    display: flex;
+    align-items: center;
+    justify-content: center;
     min-width: 1.6em;
-    text-align: center;
     font-family: var(--mono);
     font-size: 12px;
     color: var(--muted);

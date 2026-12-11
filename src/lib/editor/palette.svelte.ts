@@ -616,6 +616,13 @@ export class Palette {
   textCommands(query = this.ed.palette?.query ?? ''): PaletteEntry[] {
     // (\blank20, \lines5: a blank or answer lines of a size, as typed)
     const sized = /^(blank|lines)(\d{1,2})$/.exec(query.trim());
+    // (a blank put in the text at the caret, `w` halves of an em long, the caret after it)
+    const putBlank = (w: number) => {
+      if (this.ed.mode !== 'text') return;
+      this.ed.checkpoint();
+      spliceItems(this.ed.blk, this.ed.o, 0, [math([{ ...cmd('blank', [[]]), width: Math.max(2, Math.min(80, w)) }], false)]);
+      this.ed.o++;
+    };
     // (every paragraph the selection touches)
     // (every paragraph the selection touches; headings by their #s, code by fences around)
     const setKind = (kind: BlockKind) => () => {
@@ -666,13 +673,13 @@ export class Palette {
       { name: 'table', desc: 'insert a table (tab moves to the next cell, enter adds a row)', run: () => this.ed.tables.insertTable() },
       // (characters that typed would make something else)
       { name: 'pagebreak', desc: 'start a new page here in the PDF', run: () => this.ed.insertPageBreak(), tags: 'newpage page break pdf print' },
-      // (a blank is underscores, made longer or shorter by typing or deleting them; \blank20 or
+      // (a blank is a formula to type the answer in, made longer or shorter with alt+arrows; \blank20 or
       // \lines5, typed, gives one of that length or that many lines)
-      { name: 'blank', desc: 'a blank to fill in, 12 long (\\blank20 for 20; type _ to make it longer, delete to shorten it)', run: () => this.ed.typeText('_'.repeat(12)), tags: 'answer gap fill underline worksheet exercise exam' },
+      { name: 'blank', desc: 'a blank to fill in, the answer typed in it (alt+← → shorter, longer; \\blank20 for a long one)', run: () => putBlank(12), tags: 'answer gap fill underline worksheet exercise exam' },
       { name: 'lines', desc: 'lines to write an answer on, three (\\lines5 for five)', run: () => this.ed.insertBlocks([block(chars('[lines 3]')), block()]), tags: 'answer write blank worksheet exercise exam ruled' },
       ...(sized
         ? [sized[1] === 'blank'
-            ? { name: sized[0], desc: `a blank to fill in, ${sized[2]} long`, run: () => this.ed.typeText('_'.repeat(Math.max(3, +sized[2]))) }
+            ? { name: sized[0], desc: `a blank to fill in, ${sized[2]} long`, run: () => putBlank(+sized[2]) }
             : { name: sized[0], desc: `${sized[2]} lines to write an answer on`, run: () => this.ed.insertBlocks([block(chars(`[lines ${Math.max(1, Math.min(30, +sized[2]))}]`)), block()]) }]
         : []),
       { name: 'dollar', desc: 'type a $ (not a formula)', run: () => this.ed.typeText('$') },

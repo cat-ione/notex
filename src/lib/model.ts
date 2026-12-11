@@ -14,9 +14,10 @@ export type Id = string;
 export type MSym = { k: 'sym'; id: Id; v: string; src?: string; ref?: Id; big?: true };
 /**
  * (`align`: an array's columns, each lined up l, c or r, one letter a column; a grid's lines, a
- * matrix's or an array's: `vlines` after those columns, `hlines` under those rows, counted from 0)
+ * matrix's or an array's: `vlines` after those columns, `hlines` under those rows, counted from 0;
+ * `width`: a blank's length, in halves of an em)
  */
-export type MCmd = { k: 'cmd'; id: Id; name: string; slots: MRow[]; cols?: number; align?: string; vlines?: number[]; hlines?: number[] };
+export type MCmd = { k: 'cmd'; id: Id; name: string; slots: MRow[]; cols?: number; align?: string; vlines?: number[]; hlines?: number[]; width?: number };
 export type MNode = MSym | MCmd;
 export type MRow = MNode[];
 

@@ -1761,7 +1761,9 @@ export class Editor {
     const m = this.mathItem;
     if (!m) return;
     this.anchor = null;
-    this.mc = { path: [], off: atEnd ? m.root.length : 0 };
+    // (a formula that's a blank: into the blank, to type the answer)
+    const blank = m.root.length === 1 && m.root[0].k === 'cmd' && m.root[0].name === 'blank' ? m.root[0] : null;
+    this.mc = blank ? { path: [{ i: 0, s: 0 }], off: atEnd ? blank.slots[0].length : 0 } : { path: [], off: atEnd ? m.root.length : 0 };
     this.setMode('math');
   }
 

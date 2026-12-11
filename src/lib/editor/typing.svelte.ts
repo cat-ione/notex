@@ -11,7 +11,7 @@ import * as C from '../config';
 import * as M from '../math/edit';
 import { MATH_OF, TEXT_OPS, mathStart } from '../math/automath';
 import type { MCursor } from '../math/latex';
-import { block, ch, chars, isFigure, isListKind, isRefItem, itemAt, MAX_INDENT, math, sym, type Char, type Id, type Item, type MathItem, type MRow, spliceItems, appendItems } from '../model';
+import { block, ch, chars, isFigure, isListKind, isRefItem, itemAt, MAX_INDENT, math, sym, type Char, type Id, type Item, type MathItem, type MRow, setItem, spliceItems, appendItems } from '../model';
 import { CLOSERS, MD_PAIRS, NOTE_B, PAIRS, cmpPos, isSpace, plainText, textWithMath, type Pos } from './shared';
 
 export class Typing {
@@ -185,9 +185,24 @@ export class Typing {
     switch (k) {
       case 'Escape': this.ed.anchor = null; return true;
       case 'A-Up': case 'A-Down': this.moveBlocks(k === 'A-Up' ? -1 : 1); return true;
-      case 'A-Left': case 'A-Right':
+      case 'A-Left': case 'A-Right': {
         if (blk.kind === 'img') this.ed.clipboard.setImageWidth(this.ed.b, (blk.w ?? 400) * (k === 'A-Right' ? 1.1 : 1 / 1.1), true);
+        // (a blank right beside the caret: longer or shorter)
+        const at = [this.ed.o - 1, this.ed.o].find((o) => {
+          const it = blk.items[o];
+          return it?.t === 'm' && it.root.length === 1 && it.root[0].k === 'cmd' && it.root[0].name === 'blank';
+        });
+        const near = at === undefined ? undefined : (blk.items[at] as MathItem);
+        if (near && at !== undefined && near.root[0].k === 'cmd') {
+          this.ed.checkpoint('style');
+          const node = { ...near.root[0] };
+          M.resizeBlank(node, k === 'A-Right' ? 2 : -2);
+          // (a new item, so it's drawn again)
+          setItem(blk, at, { ...near, root: [node] });
+          this.ed.forgetBlock(blk);
+        }
         return true;
+      }
       case 'C-a': this.ed.selectAll(); return true;
       case 'C-z': this.ed.undo(); return true;
       case 'C-y': case 'C-S-z': this.ed.redo(); return true;

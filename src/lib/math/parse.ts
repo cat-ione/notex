@@ -61,7 +61,13 @@ export type Parsed = { row: MRow; cursor: MCursor | null };
 
 export function parseLatex(src: string): Parsed {
   // ($…$ round it taken off; not the $ of a \$ at the end)
-  const s = src.trim().replace(/^\$\$?|(?<!\\)\$\$?$/g, '').replace(/^\\\[|\\\]$/g, '').replace(/^\\\(|\\\)$/g, '');
+  const s = src
+    .trim()
+    .replace(/^\$\$?|(?<!\\)\$\$?$/g, '')
+    .replace(/^\\\[|\\\]$/g, '')
+    .replace(/^\\\(|\\\)$/g, '')
+    // (a blank as notex writes one, what's in it then space underlined: \blank, its length in halves of an em)
+    .replace(/\\underline\{((?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*?)\\hspace\{([\d.]+)em\}\}/g, (_, a: string, w: string) => `\\nxblank{${Math.round(+w * 2)}}{${a}}`);
   const toks = tokenize(s);
   let p = 0;
   let cursor: MCursor | null = null;
@@ -153,9 +159,10 @@ export function parseLatex(src: string): Parsed {
         continue;
       }
 
-      if (t === '(' || t === '[' || t === '\\{') {
-        // Plain brackets become delimiter nodes when they are matched.
-        const close = t === '(' ? ')' : t === '[' ? ']' : '\\}';
+      if (t === '(' || t === '[' || t === '\\{' || t === '\\lceil' || t === '\\lfloor' || t === '\\langle') {
+        // Plain brackets become delimiter nodes when they are matched (a ceiling's, a floor's and
+        // angle brackets too, as notex writes them when what's in them is a line high).
+        const close = ({ '(': ')', '[': ']', '\\{': '\\}', '\\lceil': '\\rceil', '\\lfloor': '\\rfloor', '\\langle': '\\rangle' } as Record<string, string>)[t];
         if (hasMatch(toks, p, t, close)) r.push(cmd(LEFT_DELIMS[t], [row(at(0), [close])]));
         else r.push(sym(t));
         continue;
@@ -168,6 +175,13 @@ export function parseLatex(src: string): Parsed {
           const n = row(at(0), [']']);
           r.push(cmd('root', [n, arg(at(1))]));
         } else r.push(cmd('sqrt', [arg(at(0))]));
+        continue;
+      }
+
+      if (t === '\\nxblank') {
+        // (its length, then what's typed in it: see above)
+        const w = Number(arg([]).map((n) => (n.k === 'sym' ? n.v : '')).join('')) || 12;
+        r.push({ ...cmd('blank', [arg(at(0))]), width: Math.max(2, Math.min(80, w)) });
         continue;
       }
 

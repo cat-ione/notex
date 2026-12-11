@@ -22,7 +22,12 @@ export type CmdDef = {
   text?: boolean;
   /** Grid of slots (matrices, cases...). */
   grid?: boolean;
+  /** An empty slot shows nothing but while the formula is edited (a blank's answer, not yet given). */
+  quiet?: boolean;
 };
+
+/** A blank's space after what's typed in it, in ems (12 halves to start with). */
+export const blankWidth = (n?: MCmd) => (n?.width ?? 12) / 2;
 
 const sep = (d: string) => (/\\[a-zA-Z]+$/.test(d) ? d + ' ' : d);
 const delim = (l: string, r: string, close: string): CmdDef => ({
@@ -87,6 +92,9 @@ export const CMDS: Record<string, CmdDef> = {
   cancel: wrap1('\\cancel'),
   operatorname: wrap1('\\operatorname'),
   text: { slots: 1, latex: ([a]) => `\\text{${a}}`, text: true },
+  // a blank to fill in: what's typed in it, then space to its end, all underlined (its `width`, in
+  // halves of an em, as an underscore's: alt+arrows in it change that)
+  blank: { slots: 1, quiet: true, latex: ([a], _c, _t, n) => `\\underline{${a}\\hspace{${blankWidth(n)}em}}` },
   overset: { slots: 2, latex: ([t, b]) => `\\overset{${t}}{${b}}`, down: { 0: 1 }, up: { 1: 0 } },
   underset: { slots: 2, latex: ([b, t]) => `\\underset{${b}}{${t}}`, up: { 1: 0 }, down: { 0: 1 } },
   overbrace: { slots: 2, latex: ([a, l]) => `\\overbrace{${a}}^{${l}}`, up: { 0: 1 }, down: { 1: 0 } },
@@ -242,6 +250,8 @@ export function sizedMatrix(name: string): Inserter | null {
 
 /** Palette entries for `\` inside math. Unknown names fall back to a raw `\name`. */
 export const MATH_PALETTE: Record<string, Inserter> = {
+  // (a blank to fill in, its answer to type in it)
+  blank: { node: () => ({ ...cmd('blank', [[]]), width: 12 }), enter: 0 },
   frac: c('frac'),
   dfrac: c('dfrac'),
   binom: c('binom'),
@@ -428,6 +438,7 @@ export const MATH_WORDS: Record<string, string> = {
   equiv: 'equivalent congruent identical modulo', sim: 'similar distributed tilde', cong: 'congruent isomorphic',
   propto: 'proportional', circ: 'compose composition degree', otimes: 'tensor product', oplus: 'direct sum xor',
   dots: 'ellipsis and so on', cdots: 'ellipsis dots centre', vdots: 'vertical dots', ddots: 'diagonal dots',
+  blank: 'fill in answer gap underline worksheet exercise',
   quad: 'space gap', qquad: 'space gap wide', ell: 'script l length', hbar: 'planck reduced',
   langle: 'angle bracket left inner product', rangle: 'angle bracket right', mid: 'divides such that bar',
   perp: 'perpendicular orthogonal', parallel: 'parallel', deg: 'degree',
