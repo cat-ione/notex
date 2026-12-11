@@ -54,11 +54,19 @@ export function mendShapes<S extends Shape>(list: unknown, seen = new Set<Id>())
     if (b.colors !== undefined) b.colors = Array.isArray(b.colors) ? b.colors.map((c) => (isInk(c) ? c : null)) : undefined;
     // (dashed or dotted, else solid; a line's marks, those there are)
     if (s.dash !== undefined && s.dash !== true && s.dash !== 'dot') delete s.dash;
+    // (a group is a name, as an id is)
+    if (s.group !== undefined && (typeof s.group !== 'string' || !s.group)) delete s.group;
     if (s.k === 'line') {
       const l = s as LineShape, ok = (v: unknown, none: boolean) => (END_MARKS as unknown[]).includes(v) || (none && v === 'none');
       if (l.tail !== undefined && !ok(l.tail, true)) delete l.tail;
       if (l.tip !== undefined && !ok(l.tip, true)) delete l.tip;
       if (l.mid !== undefined && !ok(l.mid, false)) delete l.mid;
+      // (its bend points: those that are points, and none at all rather than an empty list)
+      if (l.via !== undefined) {
+        const via = Array.isArray(l.via) ? l.via.filter(isPt).map((p) => ({ x: p.x, y: p.y })) : [];
+        if (via.length) l.via = via;
+        else delete l.via;
+      }
     }
     return true;
   });

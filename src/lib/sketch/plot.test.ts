@@ -117,6 +117,15 @@ describe('a line’s marks in LaTeX', () => {
     expect(marksLibraries(tex)).toEqual(['arrows.meta', 'decorations.markings']);
     expect(marksLibraries(diagramTikz([plain], 200, (c) => c, (t) => t).join('\n'))).toEqual([]);
   });
+
+  it('a bent line goes through its bend points, its label at the middle of the whole line', async () => {
+    const { diagramTikz } = await import('./tikz');
+    const { lineShape } = await import('./shapes');
+    const l = { ...lineShape({ x: 0, y: 0 }, { x: 100, y: 100 }, 'end'), label: 'f', via: [{ x: 100, y: 0 }] };
+    const tex = diagramTikz([l], 200, (c) => c, (t) => t).join('\n');
+    expect(tex).toContain('\\draw[semithick, ->] (0,0) -- (100,0) -- (100,100);');
+    expect(tex).toContain('\\node[fill=white, inner sep=1.5pt] at (100,0) {f};');
+  });
 });
 
 describe('a graph in LaTeX', () => {

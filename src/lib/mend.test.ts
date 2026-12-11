@@ -48,6 +48,19 @@ describe('a note file put right as it’s read', () => {
     expect(m).toMatchObject({ tip: 'none', mid: 'dot', dash: 'dot' });
   });
 
+  it('a line’s bend points are points, and a line with none has no list of them', () => {
+    const shapes = [
+      { id: 'l', k: 'line', a: { x: 0, y: 0 }, b: { x: 9, y: 9 }, head: 'end', via: [{ x: 9, y: 0, extra: 1 }, { x: 'a', y: 2 }, null] },
+      { id: 'm', k: 'line', a: { x: 0, y: 0 }, b: { x: 9, y: 9 }, head: 'end', via: [] },
+      { id: 'n', k: 'line', a: { x: 0, y: 0 }, b: { x: 9, y: 9 }, head: 'end', via: 'here' },
+    ];
+    const [l, m, n] = open([{ kind: 'diagram', content: [], shapes }]).blocks[0].shapes!;
+    expect(l).toMatchObject({ via: [{ x: 9, y: 0 }] });
+    expect((l as { via: object[] }).via[0]).not.toHaveProperty('extra');
+    expect(m).not.toHaveProperty('via');
+    expect(n).not.toHaveProperty('via');
+  });
+
   it('an image is only ever an image', () => {
     expect(open([{ kind: 'img', content: [], src: 'javascript:alert(1)' }]).blocks[0].src).toBeUndefined();
     expect(open([{ kind: 'img', content: [], src: 'data:text/html,<b>' }]).blocks[0].src).toBeUndefined();

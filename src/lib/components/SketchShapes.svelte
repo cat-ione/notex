@@ -35,7 +35,7 @@
   import { plotLineTex, renderLabel } from '$lib/labels';
   import { svgPoint } from '$lib/geom';
   import {
-    diamondPath, HL_PX, isBox, lineEnds, lineLabelBox, lookupIn, markPath, marksOf, movedFrom, pointAlong,
+    diamondPath, HL_PX, isBox, lineLabelBox, linePath, lookupIn, markPath, marksOf, movedFrom, pathLength, pathPlace,
     type Box, type Pt, type Shape,
   } from '$lib/sketch/shapes';
 
@@ -356,19 +356,28 @@
         <path class="stroke" class:dash={s.dash === true} class:dot={s.dash === 'dot'} {d} transform={at} stroke-width={w} />
       {/if}
     {:else if s.k === 'line'}
-      {@const [a, b] = lineEnds(s, find)}
+      <!-- (its marks along its first and last segments, the one in the middle the way the line goes there) -->
+      {@const path = linePath(s, find)}
+      {@const n = path.length}
+      {@const a = path[0]}
+      {@const b = path[n - 1]}
       {@const mk = marksOf(s)}
-      {@const ea = mk.a ? markPath(mk.a, b, a, w) : null}
-      {@const eb = mk.b ? markPath(mk.b, a, b, w) : null}
-      {@const em = mk.mid ? markPath(mk.mid, a, pointAlong([a, b], 0.5), w, true) : null}
-      {@const pa = ea?.back ? short(b, a, ea.back) : a}
-      {@const pb = eb?.back ? short(a, b, eb.back) : b}
-      <line class="stroke" class:dash={s.dash === true} class:dot={s.dash === 'dot'} x1={pa.x} y1={pa.y} x2={pb.x} y2={pb.y} stroke-width={w} />
+      {@const ea = mk.a ? markPath(mk.a, path[1], a, w) : null}
+      {@const eb = mk.b ? markPath(mk.b, path[n - 2], b, w) : null}
+      {@const half = pathPlace(path, 0.5)}
+      {@const em = mk.mid ? markPath(mk.mid, path[half.i], half.p, w, true) : null}
+      {@const pa = ea?.back ? short(path[1], a, ea.back) : a}
+      {@const pb = eb?.back ? short(path[n - 2], b, eb.back) : b}
+      {#if n > 2}
+        <polyline class="stroke" class:dash={s.dash === true} class:dot={s.dash === 'dot'} points={[pa, ...path.slice(1, -1), pb].map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ')} stroke-width={w} />
+      {:else}
+        <line class="stroke" class:dash={s.dash === true} class:dot={s.dash === 'dot'} x1={pa.x} y1={pa.y} x2={pb.x} y2={pb.y} stroke-width={w} />
+      {/if}
       {#each [ea, eb, em] as m, i (i)}{#if m}<path class="head" class:filled={m.filled} d={m.d} stroke-width={w} />{/if}{/each}
       {#if s.label && editing !== s.id}
         {@const lb = lineLabelBox(s, find, 240, 40)}
         <!-- (on the line, over it: the line stops either side of the words; a short line: above it) -->
-        {@const short = Math.hypot(b.x - a.x, b.y - a.y) < 32 + s.label.length * 7}
+        {@const short = pathLength(path) < 32 + s.label.length * 7}
         <foreignObject x={lb.x} y={short ? lb.y - 22 : lb.y} width={lb.w} height={lb.h}>
           <div class="label on-line" class:above={short}><span>{@html renderLabel(s.label)}</span></div>
         </foreignObject>
@@ -493,8 +502,9 @@
 <!-- (a text being typed: its field is its outline, the box it had before being typed in only gets in the way) -->
 {#if selBox && !draft && !(editing && shapes.find((s) => s.id === editing)?.k === 'text')}
   <rect class="selbox" x={selBox.x - 4 / scale} y={selBox.y - 4 / scale} width={selBox.w + 8 / scale} height={selBox.h + 8 / scale} stroke-width={1 / scale} />
+  <!-- (the middle of a stretch of a line, to drag out a bend: smaller, and faint) -->
   {#each handles as h (h.h)}
-    <circle class="handle" cx={h.p.x} cy={h.p.y} r={(big ? 8 : 4.5) / scale} stroke-width={1.2 / scale} />
+    <circle class="handle" class:add={h.h[0] === 'm'} cx={h.p.x} cy={h.p.y} r={(big ? 8 : 4.5) / scale / (h.h[0] === 'm' ? 1.5 : 1)} stroke-width={1.2 / scale} />
   {/each}
 {/if}
 {#if lasso && lasso.length > 1}
@@ -764,6 +774,10 @@
     fill: var(--bg);
     stroke: var(--accent);
     pointer-events: none;
+  }
+  .handle.add {
+    fill: var(--accent);
+    opacity: 0.55;
   }
   .snapat {
     fill: none;

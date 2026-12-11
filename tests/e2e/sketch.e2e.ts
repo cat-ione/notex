@@ -257,6 +257,44 @@ test('arrows nudge the selection; ctrl+d copies it; c, w, - and f restyle it', a
   expect(await sk(page, (s) => s.sel)).toEqual([list[1].id]);
 });
 
+test('a line bends: the middle of a selected line dragged out is a bend point, b bends it at a square corner, and a double-click on a bend point takes it out', async ({ page }) => {
+  const c = await diagram(page);
+  await page.keyboard.press('l');
+  await drag(page, c.at(80, 80), c.at(360, 200));
+  await page.keyboard.press('v');
+  await page.mouse.click(...c.at(120, 97));
+  expect(await sk(page, (s) => s.sel.length)).toBe(1);
+  const line = async () => (await shapes(page)).find((s) => s.k === 'line');
+  const l0 = await line();
+  const mid = { x: (l0.a.x + l0.b.x) / 2, y: (l0.a.y + l0.b.y) / 2 };
+  // its ends, and the middle to drag out
+  await expect(page.locator('svg.canvas .handle')).toHaveCount(3);
+  await drag(page, c.at(mid.x, mid.y), c.at(mid.x, mid.y - 100));
+  let l = await line();
+  expect(l.via).toHaveLength(1);
+  expect(Math.abs(l.via[0].x - mid.x)).toBeLessThan(2);
+  expect(Math.abs(l.via[0].y - (mid.y - 100))).toBeLessThan(2);
+  // (its ends, the bend point, and the middles of the two stretches)
+  await expect(page.locator('svg.canvas .handle')).toHaveCount(5);
+  await expect(page.locator('svg.canvas polyline.stroke')).toHaveCount(1);
+  // dragged near in line with the ends: gone again
+  await drag(page, c.at(l.via[0].x, l.via[0].y), c.at(mid.x + 1, mid.y + 1));
+  expect((await line()).via).toBeUndefined();
+  // b: a square corner one way, the other, then straight
+  await page.keyboard.press('b');
+  expect((await line()).via).toEqual([{ x: l0.b.x, y: l0.a.y }]);
+  const tex: string = await page.evaluate(() => (window as any).__nx.tex());
+  expect(tex).toMatch(/\\draw\[semithick, -\] \([\d.]+,[\d.]+\) -- \([\d.]+,[\d.]+\) -- \([\d.]+,[\d.]+\);/);
+  await page.keyboard.press('b');
+  expect((await line()).via).toEqual([{ x: l0.a.x, y: l0.b.y }]);
+  // a double-click on the bend point takes it out
+  await page.mouse.dblclick(...c.at(l0.a.x, l0.b.y));
+  expect((await line()).via).toBeUndefined();
+  // (undone a step at a time)
+  await page.keyboard.press('Control+z');
+  expect((await line()).via).toEqual([{ x: l0.a.x, y: l0.b.y }]);
+});
+
 test('a line’s marks: > < and m (or the bar’s buttons) go through an arrowhead, a filled one, a bar, a dot and a circle at its end, start and middle; - goes dashed, dotted, solid', async ({ page }) => {
   const c = await diagram(page);
   await page.keyboard.press('a');

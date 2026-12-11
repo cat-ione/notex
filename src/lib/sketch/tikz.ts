@@ -1,7 +1,7 @@
 // A diagram as TikZ: its shapes in a tikzpicture as wide as the text (the diagram was as wide
 // as the page's text), y going down as on the page.
 
-import { centre, inkPoints, lineEnds, lookupIn, marksOf, simplify, type EndMark, type Shape } from './shapes';
+import { centre, inkPoints, linePath, lookupIn, marksOf, pathAt, simplify, type EndMark, type Shape } from './shapes';
 import { parsePlot, plot3dGeometry, plotGeometry, VIEW } from './plot';
 import type { Defs } from '../math/read';
 
@@ -52,14 +52,22 @@ export function diagramTikz(shapes: Shape[], w: number, color: (c: string) => st
         break;
       }
       case 'line': {
-        const [a, b] = lineEnds(s, find);
+        const path = linePath(s, find);
         const m = marksOf(s);
         // (arrowheads as TikZ's own -> where that's all there is; else arrows.meta's tips, and a mark
         // in the middle put there by decorations.markings)
         const plain = (!m.a || m.a === 'arrow') && (!m.b || m.b === 'arrow') && !m.mid;
         const tip = plain ? `${m.a ? '<' : ''}-${m.b ? '>' : ''}` : `{${m.a ? TIP[m.a] : ''}}-{${m.b ? TIP[m.b] : ''}}`;
         const mid = m.mid ? [`postaction={decorate, decoration={markings, mark=at position 0.5 with {\\arrow{${TIP[m.mid]}}}}}`] : [];
-        const lbl = s.label ? ` node[midway, fill=white, inner sep=1.5pt${s.color ? `, ${color(s.color)}` : ''}] {${text(s.label)}}` : '';
+        const style = `fill=white, inner sep=1.5pt${s.color ? `, ${color(s.color)}` : ''}`;
+        if (path.length > 2) {
+          // (bent: its label at the middle of the whole path, not of one of its segments)
+          const c = pathAt(path, 0.5);
+          out.push(`  \\draw${opt([tip, ...mid])} ${path.map((p) => pt(p.x, p.y)).join(' -- ')};`, ...(s.label ? [`  \\node[${style}] at ${pt(c.x, c.y)} {${text(s.label)}};`] : []));
+          break;
+        }
+        const [a, b] = path;
+        const lbl = s.label ? ` node[midway, ${style}] {${text(s.label)}}` : '';
         out.push(`  \\draw${opt([tip, ...mid])} ${pt(a.x, a.y)} --${lbl} ${pt(b.x, b.y)};`);
         break;
       }

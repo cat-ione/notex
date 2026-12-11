@@ -8,7 +8,7 @@
 
 import { untrack } from 'svelte';
 import type { DrawingAction, Editor } from '../editor.svelte';
-import { block, type Block, type Id } from '../model';
+import { block, uid, type Block, type Id } from '../model';
 import { INKS } from '../marks';
 import { mendShapes } from '../mend';
 import { getPath } from '../config';
@@ -20,7 +20,7 @@ import { svgPoint, svgScale } from '../geom';
 import {
   attachTarget, boundsOf, boxOf, boxShape, centre, cloneShapes, detach, erased, scratched, InkList, inkShape, isBox, labelled, lineShape, lookupIn,
   endOn, lineEnds, moved, movedInk, nearOutline, scaled, shapeAt, shapesIn, shapesInLasso, simplify, WIDTHS, bounds, endsAt, keepJoined, snapEnd, snapMove,
-  END_MARKS, marksOf, nextDash, withMarks,
+  END_MARKS, grouped, linePath, lineRefs, marksOf, nextBend, nextDash, pointAlong, straightened, unbent, wholeGroups, withMarks,
   type Box, type BoxKind, type BoxShape, type Dash, type End, type EndMark, type EndRef, type LineShape, type Marks, type Placed, type Pt, type Shape, type Width,
 } from './shapes';
 
@@ -44,7 +44,7 @@ export const TOOLS: { tool: Tool; key: string; num: string; desc: string }[] = [
 ];
 const BOX_TOOLS: Tool[] = ['rect', 'ellipse', 'diamond', 'text', 'plot'];
 /** The cursor over each handle. */
-const HANDLE_CURSOR: Record<Handle, string> = { nw: 'nwse-resize', se: 'nwse-resize', ne: 'nesw-resize', sw: 'nesw-resize', n: 'ns-resize', s: 'ns-resize', e: 'ew-resize', w: 'ew-resize', a: 'move', b: 'move' };
+const HANDLE_CURSOR: Partial<Record<Handle, string>> = { nw: 'nwse-resize', se: 'nwse-resize', ne: 'nesw-resize', sw: 'nesw-resize', n: 'ns-resize', s: 'ns-resize', e: 'ew-resize', w: 'ew-resize' };
 /** The tools that draw a shape (not ink). */
 const SHAPE_TOOLS: Tool[] = [...BOX_TOOLS, 'line', 'arrow'];
 /** A new box placed with a tap, or from the keyboard (a graph: bigger). */
@@ -64,7 +64,8 @@ const ERASER_TAPS_MS = 450;
 /** A diagram's grid: shapes drawn and moved in it keep to it (the dots on its canvas are twice as far apart). */
 const GRID = 8;
 
-type Handle = 'nw' | 'ne' | 'sw' | 'se' | 'n' | 's' | 'e' | 'w' | 'a' | 'b';
+// (a line's ends, a and b; its bend points, v0, v1...; the middles of its stretches, m0, m1..., that a drag bends)
+type Handle = 'nw' | 'ne' | 'sw' | 'se' | 'n' | 's' | 'e' | 'w' | 'a' | 'b' | `v${number}` | `m${number}`;
 type Gesture =
   /** The pen's side button pressed with the pen in the air: nothing till the tip touches down. */
   | { k: 'air'; id: number }
@@ -839,7 +840,7 @@ export class Sketcher {
       case 'marquee': {
         const r = boxOf(g.from, p);
         this.marquee = r;
-        this.sel = [...new Set([...g.add, ...shapesIn(this.shapes(), r).map((s) => s.id)])];
+        this.sel = [...new Set([...g.add, ...wholeGroups(this.shapes(), shapesIn(this.shapes(), r).map((s) => s.id))])];
         break;
       }
       case 'lasso': {
@@ -848,7 +849,7 @@ export class Sketcher {
           if (Math.hypot(q.x - last.x, q.y - last.y) >= 2) g.pts.push(q);
         }
         this.lasso = g.pts.slice();
-        this.sel = [...new Set([...g.add, ...shapesInLasso(this.shapes(), g.pts).map((s) => s.id)])];
+        this.sel = [...new Set([...g.add, ...wholeGroups(this.shapes(), shapesInLasso(this.shapes(), g.pts).map((s) => s.id))])];
         break;
       }
     }
@@ -1043,6 +1044,13 @@ export class Sketcher {
       case 'marquee':
         this.marquee = null;
         break;
+      case 'handle': {
+        // (a bend point dragged back in line with the points either side: gone, the line straight there)
+        const l = g.done && (g.h[0] === 'v' || g.h[0] === 'm') ? this.shapes().find((s) => s.id === g.orig[0].id) : undefined;
+        const s = l?.k === 'line' ? straightened(l, lookupIn(this.shapes()), this.tol(e.pointerType) / 2) : l;
+        if (l && s !== l) this.write(this.shapes().map((x) => (x.id === l.id ? s! : x)), new Set([l.id]));
+        break;
+      }
       case 'turn': {
         cancelAnimationFrame(this.turnFrame);
         this.turning = null;
@@ -1194,19 +1202,20 @@ export class Sketcher {
 
   /**
    * Where the handles are: the selection's corners, and the middle of each side long enough to
-   * leave room between them to take hold of it and move it; or a lone line's ends.
+   * leave room between them to take hold of it and move it; or a lone line's ends, its bend points,
+   * and the middle of each stretch of it long enough (dragged, a new bend point).
    */
   handles(): { h: Handle; p: Pt }[] {
     const list = this.selected;
+    // (a side's handle and its two corners' take 4 reaches of it; a little more is left to move it by)
+    const room = this.handleReach(this.ed.pointer) * 4.5;
     if (list.length === 1 && list[0].k === 'line') {
-      const l = list[0] as LineShape;
-      const [a, b] = lineEnds(l, lookupIn(this.shapes()));
-      return [{ h: 'a', p: a }, { h: 'b', p: b }];
+      const l = list[0] as LineShape, path = linePath(l, lookupIn(this.shapes()));
+      const mids = path.slice(1).flatMap((q, i) => (Math.hypot(q.x - path[i].x, q.y - path[i].y) >= room ? [{ h: `m${i}` as Handle, p: pointAlong([path[i], q], 0.5) }] : []));
+      return [{ h: 'a', p: path[0] }, { h: 'b', p: path[path.length - 1] }, ...(l.via ?? []).map((p, i) => ({ h: `v${i}` as Handle, p })), ...mids];
     }
     const b = this.selBox;
     if (!b) return [];
-    // (a side's handle and its two corners' take 4 reaches of it; a little more is left to move it by)
-    const room = this.handleReach(this.ed.pointer) * 4.5;
     return [
       { h: 'nw', p: { x: b.x, y: b.y } },
       { h: 'ne', p: { x: b.x + b.w, y: b.y } },
@@ -1222,7 +1231,7 @@ export class Sketcher {
     const tool = this.tool;
     if (tool === 'eraser') return null;
     const h = this.sel.length ? this.handleAt(p, type) : undefined;
-    if (h) return HANDLE_CURSOR[h.h];
+    if (h) return HANDLE_CURSOR[h.h] ?? 'move';
     if (tool === 'select') return shapeAt(this.shapes(), p, this.tol(type)) || this.aroundSelection(p, type) ? 'move' : null;
     if (type === 'pen' && SHAPE_TOOLS.includes(tool) && this.sel.length && this.offLines(p, type)) return 'move';
     return null;
@@ -1299,7 +1308,9 @@ export class Sketcher {
     const id = e.pointerId;
     // (a joint, selected or not, is taken hold of where lines meet)
     const handle = this.handleAt(p, e.pointerType) ?? (this.joining(e) && !e.shiftKey ? this.jointAt(p, e.pointerType) : undefined);
-    if (handle) {
+    // (a double-click on a bend point takes it out; on the middle of a stretch it's the line's, its label to type)
+    if (handle && this.double && handle.h[0] === 'v') return void this.unbend(this.selected[0].id, +handle.h.slice(1));
+    if (handle && !(this.double && handle.h[0] === 'm')) {
       // (a line's end: the other lines' ends there go with it)
       const joint = (handle.h === 'a' || handle.h === 'b') && this.selected[0] ? endsAt(this.shapes(), handle.p, new Set([this.selected[0].id])) : [];
       this.g = { k: 'handle', id, h: handle.h, from: p, orig: this.selected.map((s) => structuredClone($state.snapshot(s) as Shape)), box: this.selBox!, done: false, joint };
@@ -1334,8 +1345,10 @@ export class Sketcher {
       }
     }
     if (hit) {
-      if (e.shiftKey) this.sel = this.sel.includes(hit.id) ? this.sel.filter((x) => x !== hit.id) : [...this.sel, hit.id];
-      else if (!this.sel.includes(hit.id)) this.sel = [hit.id];
+      // (a shape in a group: the whole group)
+      const all = grouped(this.shapes(), [hit.id]);
+      if (e.shiftKey) this.sel = this.sel.includes(hit.id) ? this.sel.filter((x) => !all.includes(x)) : [...new Set([...this.sel, ...all])];
+      else if (!this.sel.includes(hit.id)) this.sel = all;
       this.g = { k: 'move', id, from: p, orig: this.selected.map((s) => structuredClone($state.snapshot(s) as Shape)), start: $state.snapshot(this.shapes()) as Shape[], done: false };
       return;
     }
@@ -1349,6 +1362,20 @@ export class Sketcher {
     if (!g.done && Math.hypot(p.x - g.from.x, p.y - g.from.y) < 2) return;
     if (!g.done) this.ed.checkpoint('style'), (g.done = true);
     const list = this.shapes();
+    if (g.h[0] === 'v' || g.h[0] === 'm') {
+      // a bend point dragged, or a new one from the middle of a stretch of the line
+      const l = g.orig[0] as LineShape, i = +g.h.slice(1), via = [...(l.via ?? [])];
+      via.splice(i, g.h[0] === 'v' ? 1 : 0, p);
+      // (in line with the points either side, across or up and down, when near: a square corner)
+      const r = lineRefs({ ...l, via }, lookupIn(list)), tol = this.tol(e.pointerType) + 2, q = { x: Math.round(p.x * 10) / 10, y: Math.round(p.y * 10) / 10 };
+      for (const n of [r[i], r[i + 2]]) {
+        if (Math.abs(q.x - n.x) < tol) q.x = n.x;
+        if (Math.abs(q.y - n.y) < tol) q.y = n.y;
+      }
+      via[i] = q;
+      this.write(list.map((s) => (s.id === l.id && s.k === 'line' ? { ...s, via } : s)), new Set([l.id]));
+      return;
+    }
     if (g.h === 'a' || g.h === 'b') {
       const l = g.orig[0] as LineShape;
       // (the lines at its joint go with it, and it doesn't snap to them; ctrl held, it comes away from them)
@@ -1765,9 +1792,12 @@ export class Sketcher {
         const list = this.shapes();
         if (!list.length) return true;
         const i = sel.length ? list.findIndex((s) => s.id === sel[sel.length - 1].id) : -1;
-        const n = list.length, j = k === 'Tab' ? (i + 1) % n : (i - 1 + n) % n;
+        // (past the rest of the group it's in)
+        const n = list.length, step = k === 'Tab' ? 1 : n - 1;
+        let j = (i + step) % n;
+        while (this.sel.includes(list[j].id) && j !== i) j = (j + step) % n;
         this.tool = 'select';
-        return (this.sel = [list[j].id]), true;
+        return (this.sel = grouped(list, [list[j].id])), true;
       }
       case 'C-a':
         this.tool = 'select';
@@ -1785,6 +1815,12 @@ export class Sketcher {
         return this.restyle({ dash: nextDash(sel.length ? sel[0].dash : this.dash) }), true;
       case '<': case '>': case 'm':
         return this.cycleMark(k === '<' ? 'a' : k === '>' ? 'b' : 'mid'), true;
+      case 'b':
+        return this.bend(), true;
+      case 'C-g':
+        return this.group(), true;
+      case 'C-S-g':
+        return this.ungroup(), true;
       case 'f':
         return this.restyle({ fill: !this.fill }), true;
       case 's':
@@ -1830,6 +1866,45 @@ export class Sketcher {
     this.ed.checkpoint('style');
     this.write(this.shapes().map((s) => (s.k === 'line' && lines.has(s.id) ? withMarks(s, { ...marksOf(s), [at]: mark }) : s)), lines);
   }
+  /** The selected lines bent the next way: a square corner one way, the other way, straight (see nextBend). */
+  bend() {
+    const lines = new Set(this.selected.filter((s) => s.k === 'line').map((s) => s.id));
+    if (!lines.size) return this.ed.flash('select a line first');
+    const list = this.shapes(), find = lookupIn(list);
+    const next = list.map((s) => (s.k === 'line' && lines.has(s.id) ? nextBend(s, find) : s));
+    if (next.every((s, i) => s === list[i])) return this.ed.flash('a level or upright line has no corner to bend');
+    this.ed.checkpoint('style');
+    this.write(next, lines);
+  }
+
+  /** The selected shapes made one group (those already in groups too: it takes them in). */
+  group() {
+    if (this.sel.length < 2) return this.ed.flash('select two or more shapes to group');
+    const ids = new Set(this.sel), g = uid();
+    this.ed.checkpoint();
+    this.write(this.shapes().map((s) => (ids.has(s.id) ? { ...s, group: g } : s)), ids);
+    this.ed.flash('grouped');
+  }
+
+  /** The selected shapes out of their groups (they stay selected). */
+  ungroup() {
+    const ids = new Set(this.sel);
+    if (!this.selected.some((s) => s.group)) return this.ed.flash('nothing selected is in a group');
+    this.ed.checkpoint();
+    this.write(this.shapes().map((s) => (ids.has(s.id) && s.group ? (({ group: _, ...rest }) => rest as Shape)(s) : s)), ids);
+    this.ed.flash('ungrouped');
+  }
+
+  /** A line's bend point taken out. */
+  unbend(id: Id, i: number) {
+    const list = this.shapes();
+    const l = list.find((s): s is LineShape => s.id === id && s.k === 'line');
+    if (!l?.via?.[i]) return;
+    const via = l.via.filter((_, j) => j !== i);
+    this.ed.checkpoint('style');
+    this.write(list.map((s) => (s === l ? (via.length ? { ...l, via } : unbent(l)) : s)), new Set([id]));
+  }
+
   cycleMark(at: keyof Marks) {
     const line = this.selected.find((s): s is LineShape => s.k === 'line');
     if (!line) return this.ed.flash('select a line first');
@@ -1860,6 +1935,8 @@ export class Sketcher {
           { name: 'copy', desc: 'duplicate', keys: ['C-d'], run: run('C-d') },
           { name: 'front', desc: 'bring to front', keys: [']'], run: run(']') },
           { name: 'back', desc: 'send to back', keys: ['['], run: run('[') },
+          ...(sel.length > 1 && !(sel.every((x) => x.group) && new Set(sel.map((x) => x.group)).size === 1) ? [{ name: 'group', desc: 'group (picked and moved as one)', keys: ['C-g'], run: run('C-g') }] : []),
+          ...(sel.some((x) => x.group) ? [{ name: 'ungroup', desc: 'ungroup', keys: ['C-S-g'], run: run('C-S-g') }] : []),
           { name: 'colour', desc: 'next colour', keys: ['c'], run: run('c'), sep: true },
           { name: 'dash', desc: ['dashed', 'dotted', 'solid'][[undefined, true, 'dot'].indexOf((one ?? sel[0]).dash)], keys: ['-'], run: run('-') },
           ...(sel.some((x) => x.k === 'line')
@@ -1867,6 +1944,7 @@ export class Sketcher {
                 { name: 'tip', desc: 'next mark at the end', keys: ['>'], run: run('>') },
                 { name: 'tail', desc: 'next mark at the start', keys: ['<'], run: run('<') },
                 { name: 'middle', desc: 'next mark in the middle', keys: ['m'], run: run('m') },
+                { name: 'bend', desc: sel.some((x) => x.k === 'line' && x.via?.length) ? 'bend the other way, or straighten' : 'bend at a square corner', keys: ['b'], run: run('b') },
               ]
             : []),
           ...(sel.some((x) => isBox(x) && x.k !== 'text') ? [{ name: 'fill', desc: sel.some((x) => isBox(x) && x.fill) ? 'not filled' : 'filled', keys: ['f'], run: run('f') }] : []),

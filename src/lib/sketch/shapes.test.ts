@@ -3,7 +3,101 @@ import {
   attachTarget, boundsOf, bounds, boxOf, boxShape, cloneShapes, detach, erased, hits, inkShape, lineEnds, lineShape, lookupIn,
   endsAt, keepJoined, scratched, snapEnd, snapMove, inPolygon, labelled, lineLabelBox, moved, nearOutline, outlinePoint, penOutline, scaled, shapeAt, shapesIn, shapesInLasso, simplify, smoothPath, type BoxShape, type LineShape,
   markPath, marksOf, nextDash, withMarks,
+  linePath, nextBend, pathAt, pathT, straightened, grouped, wholeGroups,
 } from './shapes';
+
+describe('groups', () => {
+  const a = { ...boxShape('rect', { x: 0, y: 0, w: 10, h: 10 }), group: 'g' };
+  const b = { ...boxShape('rect', { x: 50, y: 0, w: 10, h: 10 }), group: 'g' };
+  const c = boxShape('rect', { x: 0, y: 50, w: 10, h: 10 });
+
+  it('a shape in a group is picked with the whole group; a box round part of it picks none of it', () => {
+    expect(grouped([a, b, c], [a.id])).toEqual([a.id, b.id]);
+    expect(grouped([a, b, c], [c.id])).toEqual([c.id]);
+    expect(wholeGroups([a, b, c], [a.id, c.id])).toEqual([c.id]);
+    expect(wholeGroups([a, b, c], [a.id, b.id])).toEqual([a.id, b.id]);
+  });
+
+  it('copies are a group of their own', () => {
+    const [x, y] = cloneShapes([a, b]);
+    expect(x.group).toBe(y.group);
+    expect(x.group).not.toBe('g');
+  });
+});
+
+describe('a line’s bend points', () => {
+  // (from 0,0 across to 100,0, then down to 100,100: 200 long)
+  const bent = () => ({ ...lineShape({ x: 0, y: 0 }, { x: 100, y: 100 }, 'none'), via: [{ x: 100, y: 0 }] });
+  const none = lookupIn([]);
+
+  it('goes through its bend points, measured along by length', () => {
+    const path = linePath(bent(), none);
+    expect(path).toEqual([{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 100, y: 100 }]);
+    expect(pathAt(path, 0.25)).toEqual({ x: 50, y: 0 });
+    expect(pathAt(path, 0.75)).toEqual({ x: 100, y: 50 });
+    expect(pathT(path, { x: 104, y: 50 })).toBeCloseTo(0.75);
+  });
+
+  it('is picked up along its bends, not across the corner it turns, and its box holds them', () => {
+    expect(hits(bent(), { x: 100, y: 40 }, 3)).toBe(true);
+    expect(hits(bent(), { x: 50, y: 50 }, 3)).toBe(false);
+    expect(bounds(bent())).toEqual({ x: 0, y: 0, w: 100, h: 100 });
+  });
+
+  it('takes them along when moved or resized', () => {
+    expect(moved(bent(), 10, 5).via).toEqual([{ x: 110, y: 5 }]);
+    expect(scaled(bent(), { x: 0, y: 0, w: 100, h: 100 }, { x: 0, y: 0, w: 200, h: 50 }).via).toEqual([{ x: 200, y: 0 }]);
+  });
+
+  it('has its label at the middle of the whole line', () => {
+    const b = lineLabelBox(bent(), none, 20, 10);
+    expect({ x: b.x + 10, y: b.y + 5 }).toEqual({ x: 100, y: 0 });
+  });
+
+  it('has an end on a box aim at the bend next to it', () => {
+    const box = boxShape('rect', { x: -20, y: -20, w: 40, h: 40 });
+    const l = { ...lineShape({ x: 0, y: 0, to: box.id }, { x: 100, y: 100 }, 'none'), via: [{ x: 100, y: 0 }] };
+    // (straight across to the bend: out of the box's right side, not its corner)
+    expect(linePath(l, lookupIn([box, l]))[0]).toEqual({ x: 23, y: 0 });
+  });
+
+  it('bends at a square corner one way, then the other, then goes straight; a level line has no corner', () => {
+    const l = lineShape({ x: 0, y: 0 }, { x: 100, y: 50 }, 'none');
+    const one = nextBend(l, none), two = nextBend(one, none), three = nextBend(two, none);
+    expect(one.via).toEqual([{ x: 100, y: 0 }]);
+    expect(two.via).toEqual([{ x: 0, y: 50 }]);
+    expect(three.via).toBeUndefined();
+    // (bent some other way: straight)
+    expect(nextBend({ ...l, via: [{ x: 30, y: 70 }] }, none).via).toBeUndefined();
+    const level = lineShape({ x: 0, y: 0 }, { x: 100, y: 0 }, 'none');
+    expect(nextBend(level, none)).toBe(level);
+  });
+
+  it('with a box at an end, bends square on to the box’s middle', () => {
+    const box = boxShape('rect', { x: -20, y: -20, w: 40, h: 40 });
+    const l = lineShape({ x: 20, y: 10, to: box.id }, { x: 100, y: 100 }, 'none');
+    expect(nextBend(l, lookupIn([box, l])).via).toEqual([{ x: 100, y: 0 }]);
+  });
+
+  it('loses the bend points dragged back in line with the points either side', () => {
+    const l = { ...lineShape({ x: 0, y: 0 }, { x: 100, y: 0 }, 'none'), via: [{ x: 30, y: 20.5 }, { x: 60, y: 40 }, { x: 80, y: 20.5 }] };
+    expect(straightened(l, none, 2).via).toEqual([{ x: 60, y: 40 }]);
+    const flat = { ...l, via: [{ x: 50, y: 1 }] };
+    expect(straightened(flat, none, 2).via).toBeUndefined();
+    // (a real corner stays)
+    expect(straightened(bent(), none, 2).via).toEqual([{ x: 100, y: 0 }]);
+  });
+
+  it('is snapped onto by length along it, at the right place', () => {
+    const l = bent();
+    const s = snapEnd([l], { x: 103, y: 50 }, 6, new Set());
+    expect(s?.p).toEqual({ x: 100, y: 50 });
+    expect(s?.end.t).toBe(0.75);
+    // (an end on it stays there)
+    const on = lineShape({ x: 0, y: 0, to: l.id, t: 0.75 }, { x: 200, y: 50 }, 'none');
+    expect(lineEnds(on, lookupIn([l, on]))[0]).toEqual({ x: 100, y: 50 });
+  });
+});
 
 describe('a line’s marks', () => {
   const line = (head: LineShape['head']) => lineShape({ x: 0, y: 0 }, { x: 100, y: 0 }, head);

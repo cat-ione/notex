@@ -148,13 +148,14 @@ export function welcomeDoc(touch = touchFirst()): Doc {
 
   // ── a line's marks ──
   const at = (x0: number, x1: number) => [{ x: x0, y: 40 }, { x: x1, y: 40 }] as const;
-  const ends = Object.assign(block(chars(K('A line can end in an arrowhead, a filled one, a bar, a dot or a circle, and have one in its middle: select it and press >, < or m. Press - for dashed, then dotted', 'A line can end in an arrowhead, a filled one, a bar, a dot or a circle, and have one in its middle: select it and use the buttons in the bar')), 'diagram'), {
+  const lineMarks = 'A line can end in an arrowhead, a filled one, a bar, a dot or a circle, and have one in its middle.';
+  const ends = Object.assign(block(chars(K(`${lineMarks} Select it and press >, < or m. Press - for dashed, then dotted. Drag the middle of a selected line to bend it, or press b for a square corner`, `${lineMarks} Select it and use the buttons in the bar. Drag the middle of a selected line to bend it`)), 'diagram'), {
     w: 680,
     h: 80,
     shapes: [
       withMarks(lineShape(...at(40, 200), 'end'), { a: 'dot', b: 'triangle', mid: null }),
       withMarks(lineShape(...at(260, 420), 'none', { dash: 'dot' }), { a: 'bar', b: 'bar', mid: null }),
-      withMarks(lineShape(...at(480, 640), 'none', { color: 'blue' }), { a: 'circle', b: null, mid: 'arrow' }),
+      { ...withMarks(lineShape({ x: 480, y: 20 }, { x: 640, y: 60 }, 'none', { color: 'blue' }), { a: 'circle', b: null, mid: 'arrow' }), via: [{ x: 560, y: 20 }, { x: 560, y: 60 }] },
     ] as Shape[],
   });
 

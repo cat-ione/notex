@@ -29,6 +29,8 @@ type Base = {
   dash?: Dash;
   /** The graph it's drawn on: it follows the graph's values (see ongraph.ts). */
   on?: Id;
+  /** The group it's in (ctrl+g): picked, moved and copied with the others in it. */
+  group?: Id;
 };
 /**
  * A stroke of the pen: x, y and pressure (0–1) for each point. `pen`: drawn with a pen (its
@@ -54,7 +56,7 @@ export const END_MARKS: EndMark[] = ['arrow', 'triangle', 'bar', 'dot', 'circle'
  * `tail` (at `a`) or `tip` (at `b`) says what that end has; `mid`: a mark at its middle,
  * pointing the way it goes. (See marksOf.)
  */
-export type LineShape = Base & { k: 'line'; a: End; b: End; head: Head; tail?: EndMark | 'none'; tip?: EndMark | 'none'; mid?: EndMark; label?: string };
+export type LineShape = Base & { k: 'line'; a: End; b: End; head: Head; tail?: EndMark | 'none'; tip?: EndMark | 'none'; mid?: EndMark; label?: string; via?: Pt[] };
 /** A line's marks: at its first end, its other end, and its middle (null: none). */
 export type Marks = { a: EndMark | null; b: EndMark | null; mid: EndMark | null };
 /** A box, ellipse or diamond (with a label inside), or a text (a label with no outline). */
@@ -129,12 +131,17 @@ export function normBox(b: Box): Box {
 }
 export const boxOf = (a: Pt, b: Pt): Box => normBox({ x: a.x, y: a.y, w: b.x - a.x, h: b.y - a.y });
 
-/** A copy with fresh ids; lines attached among the copied shapes stay attached to the copies. */
+/** A copy with fresh ids; lines attached among the copied shapes stay attached to the copies, and groups are groups of copies. */
 export function cloneShapes<S extends Shape>(list: S[]): S[] {
   const ids = new Map(list.map((s) => [s.id, uid()]));
+  const groups = new Map<Id, Id>();
   return list.map((s) => {
     const c = structuredClone(s) as S;
     c.id = ids.get(s.id)!;
+    if (c.group) {
+      if (!groups.has(c.group)) groups.set(c.group, uid());
+      c.group = groups.get(c.group);
+    }
     if (c.on && ids.has(c.on)) c.on = ids.get(c.on);
     else delete c.on;
     if (c.k === 'line') {
@@ -183,24 +190,111 @@ export function outlinePoint(s: BoxShape, to: Pt, gap = GAP): Pt {
 
 /**
  * A line's two ends, as drawn: an end attached to a shape meets its outline, facing the other
- * end (or the other shape's middle).
+ * end (or the other shape's middle), or the bend point next to it.
  */
 export function lineEnds(s: LineShape, find: Lookup, depth = 0): [Pt, Pt] {
   const ta = s.a.to ? find(s.a.to) : undefined, tb = s.b.to ? find(s.b.to) : undefined;
   const A = ta && isBox(ta) ? ta : undefined, B = tb && isBox(tb) ? tb : undefined;
+  const first = s.via?.[0], last = s.via?.[s.via.length - 1];
   // (an end at its spot on a box: there, wherever the box is now)
   const spot = (box: BoxShape | undefined, e: End) => (box && e.at ? { x: box.x + e.at.x * box.w, y: box.y + e.at.y * box.h } : null);
   // (an end on a line: at its place along it; lines on lines on lines... only so deep, so a loop of them ends)
-  const along = (t: Shape | undefined, e: End) => (t?.k === 'line' && depth < 4 ? pointAlong(lineEnds(t, find, depth + 1), e.t ?? 0.5) : null);
+  const along = (t: Shape | undefined, e: End) => (t?.k === 'line' && depth < 4 ? pathAt(linePath(t, find, depth + 1), e.t ?? 0.5) : null);
   const xa = spot(A, s.a) ?? along(ta, s.a), xb = spot(B, s.b) ?? along(tb, s.b);
-  const pa = xa ?? (A ? outlinePoint(A, xb ?? (B ? centre(B) : { x: s.b.x, y: s.b.y })) : { x: s.a.x, y: s.a.y });
-  const pb = xb ?? (B ? outlinePoint(B, xa ?? (A ? centre(A) : pa)) : { x: s.b.x, y: s.b.y });
+  const pa = xa ?? (A ? outlinePoint(A, first ?? xb ?? (B ? centre(B) : { x: s.b.x, y: s.b.y })) : { x: s.a.x, y: s.a.y });
+  const pb = xb ?? (B ? outlinePoint(B, last ?? xa ?? (A ? centre(A) : pa)) : { x: s.b.x, y: s.b.y });
   // (re-aim the first end at where the second really is)
-  return [A && !B && !xa ? outlinePoint(A, pb) : pa, pb];
+  return [A && !B && !xa && !first ? outlinePoint(A, pb) : pa, pb];
+}
+
+/** A line's path as drawn: its first end, its bend points, its other end. */
+export function linePath(s: LineShape, find: Lookup, depth = 0): Pt[] {
+  const [a, b] = lineEnds(s, find, depth);
+  return s.via?.length ? [a, ...s.via, b] : [a, b];
+}
+
+/**
+ * The points a line's bends line up with: an end attached to a box (not at a spot on it) is the
+ * box's middle, so a bend straight across from that meets the box square on; any other end is
+ * where it's drawn. Then its bend points.
+ */
+export function lineRefs(s: LineShape, find: Lookup): Pt[] {
+  const path = linePath(s, find);
+  const ref = (e: End, p: Pt) => {
+    const t = e.to && !e.at ? find(e.to) : undefined;
+    return t && isBox(t) ? centre(t) : p;
+  };
+  return [ref(s.a, path[0]), ...(s.via ?? []), ref(s.b, path[path.length - 1])];
+}
+
+/** A line without its bend points. */
+export function unbent(s: LineShape): LineShape {
+  if (!s.via) return s;
+  const { via: _, ...rest } = s;
+  return rest;
+}
+
+/**
+ * The next way to bend a line (the b key): straight, then a square corner one way (across, then
+ * up or down), then the other way, then straight again. A line bent some other way goes straight;
+ * a level or upright one stays as it is (it has no corner to turn).
+ */
+export function nextBend(s: LineShape, find: Lookup): LineShape {
+  const straight = unbent(s), r = lineRefs(straight, find), a = r[0], b = r[1];
+  if (s.via?.length) return s.via.length === 1 && samePt(s.via[0], { x: b.x, y: a.y }) ? { ...straight, via: [{ x: a.x, y: b.y }] } : straight;
+  if (Math.abs(a.x - b.x) < 1 || Math.abs(a.y - b.y) < 1) return s;
+  return { ...straight, via: [{ x: b.x, y: a.y }] };
+}
+
+/** A line without the bend points that are in line with the points either side of them (within `tol`), as when one is dragged back straight. */
+export function straightened(s: LineShape, find: Lookup, tol: number): LineShape {
+  if (!s.via?.length) return s;
+  const path = linePath(s, find), keep: Pt[] = [];
+  let prev = path[0];
+  for (let i = 1; i < path.length - 1; i++) {
+    if (segDist(path[i], prev, path[i + 1]) > tol) keep.push(s.via[i - 1]), (prev = path[i]);
+  }
+  if (keep.length === s.via.length) return s;
+  return keep.length ? { ...s, via: keep } : unbent(s);
 }
 
 /** The point a fraction t of the way from a to b. */
-export const pointAlong = ([a, b]: [Pt, Pt], t: number): Pt => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
+export const pointAlong =([a, b]: [Pt, Pt], t: number): Pt => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
+
+/** The lengths along a path to each of its points. */
+function runs(ps: Pt[]): number[] {
+  const out = [0];
+  for (let i = 1; i < ps.length; i++) out.push(out[i - 1] + Math.hypot(ps[i].x - ps[i - 1].x, ps[i].y - ps[i - 1].y));
+  return out;
+}
+
+/** The point a fraction t of the way along a path, by length, and which of its segments it's on (from point `i`). */
+export function pathPlace(ps: Pt[], t: number): { p: Pt; i: number } {
+  const r = runs(ps), total = r[r.length - 1];
+  if (ps.length < 2 || !total) return { p: { x: ps[0].x, y: ps[0].y }, i: 0 };
+  const want = Math.max(0, Math.min(1, t)) * total;
+  let i = 1;
+  while (i < ps.length - 1 && r[i] < want) i++;
+  const seg = r[i] - r[i - 1];
+  return { p: pointAlong([ps[i - 1], ps[i]], seg ? (want - r[i - 1]) / seg : 0), i: i - 1 };
+}
+/** The point a fraction t of the way along a path (by length: for a straight line, as pointAlong). */
+export const pathAt = (ps: Pt[], t: number): Pt => pathPlace(ps, t).p;
+
+/** How far along a path (0 to 1, by length) the point on it nearest p is. */
+export function pathT(ps: Pt[], p: Pt): number {
+  const r = runs(ps), total = r[r.length - 1];
+  if (!total) return 0;
+  let best = Infinity, t = 0;
+  for (let i = 1; i < ps.length; i++) {
+    const f = segT(p, ps[i - 1], ps[i]), q = pointAlong([ps[i - 1], ps[i]], f), d = Math.hypot(q.x - p.x, q.y - p.y);
+    if (d < best) (best = d), (t = (r[i - 1] + f * (r[i] - r[i - 1])) / total);
+  }
+  return t;
+}
+
+/** How long a path is. */
+export const pathLength = (ps: Pt[]) => runs(ps)[ps.length - 1];
 
 /** An end at p on box `b`: at its spot there (as fractions of the box). */
 export const endOn = (p: Pt, b: Box & { id: Id }): End => ({
@@ -210,8 +304,8 @@ export const endOn = (p: Pt, b: Box & { id: Id }): End => ({
 
 /** Where a line's label goes: a box round its middle. */
 export function lineLabelBox(s: LineShape, find: Lookup, w = 160, h = 26): Box {
-  const [a, b] = lineEnds(s, find);
-  return { x: (a.x + b.x) / 2 - w / 2, y: (a.y + b.y) / 2 - h / 2, w, h };
+  const m = pathAt(linePath(s, find), 0.5);
+  return { x: m.x - w / 2, y: m.y - h / 2, w, h };
 }
 
 /**
@@ -255,7 +349,7 @@ export function bounds(s: Shape, find: Lookup = () => undefined): Box {
     if (!b) boxes.set(was.s, (b = bounds(was.s)));
     return { ...b, x: b.x + was.dx, y: b.y + was.dy };
   }
-  const ps = s.k === 'ink' ? inkPoints(s) : lineEnds(s, find);
+  const ps = s.k === 'ink' ? inkPoints(s) : linePath(s, find);
   const xs = ps.map((p) => p.x), ys = ps.map((p) => p.y);
   const x = Math.min(...xs), y = Math.min(...ys);
   return { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y };
@@ -298,10 +392,7 @@ function inside(s: BoxShape, p: Pt): boolean {
 export function hits(s: Shape, p: Pt, tol: number, find: Lookup = () => undefined): boolean {
   const w = s.k === 'ink' && s.hl ? HL_PX / 2 : strokePx(s.width) / 2;
   if (s.k === 'ink') return polyDist(p, inkPoints(s)) <= tol + w;
-  if (s.k === 'line') {
-    const [a, b] = lineEnds(s, find);
-    return segDist(p, a, b) <= tol + w;
-  }
+  if (s.k === 'line') return polyDist(p, linePath(s, find)) <= tol + w;
   if (inside(s, p)) return true;
   // just outside: near the outline
   const grown = { ...s, x: s.x - tol, y: s.y - tol, w: s.w + 2 * tol, h: s.h + 2 * tol };
@@ -320,6 +411,22 @@ export function nearOutline(s: Shape, p: Pt, tol: number, find: Lookup = () => u
 export function shapeAt(list: Shape[], p: Pt, tol: number, find: Lookup = lookupIn(list)): Shape | null {
   for (let i = list.length - 1; i >= 0; i--) if (hits(list[i], p, tol, find)) return list[i];
   return null;
+}
+
+/** The ids, with every shape in a group with one of them (in the order they're drawn). */
+export function grouped(list: Shape[], ids: Iterable<Id>): Id[] {
+  const set = new Set(ids);
+  const groups = new Set(list.filter((s) => set.has(s.id) && s.group).map((s) => s.group));
+  return list.filter((s) => set.has(s.id) || (s.group && groups.has(s.group))).map((s) => s.id);
+}
+
+/** The ids, without the shapes whose group isn't all among them: a box drawn round part of a group doesn't pick it. */
+export function wholeGroups(list: Shape[], ids: Iterable<Id>): Id[] {
+  const set = new Set(ids), by = new Map(list.map((s) => [s.id, s]));
+  return [...set].filter((id) => {
+    const g = by.get(id)?.group;
+    return !g || list.every((x) => x.group !== g || set.has(x.id));
+  });
 }
 
 /** Whether a box lies wholly inside another. */
@@ -358,8 +465,8 @@ export function shapesInLasso(list: Shape[], poly: Pt[], find: Lookup = lookupIn
   const points = (s: Shape): Pt[] => {
     if (s.k === 'ink') return inkPoints(s);
     if (s.k === 'line') {
-      const [a, b] = lineEnds(s, find);
-      return [a, b, { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }];
+      const ps = linePath(s, find);
+      return [...ps, pathAt(ps, 0.5)];
     }
     const b = bounds(s, find);
     // (the middles of its sides, not its corners: a snug loop round a box misses those)
@@ -411,7 +518,7 @@ export function scratched(list: Shape[], passes: number[][], tol: number, find: 
     if (s.k === 'plot' || !near(s)) return false;
     let ps: Pt[];
     if (s.k === 'ink') ps = along(inkPoints(s));
-    else if (s.k === 'line') ps = along(lineEnds(s, find));
+    else if (s.k === 'line') ps = along(linePath(s, find));
     else {
       const b = bounds(s, find);
       ps = along([{ x: b.x, y: b.y }, { x: b.x + b.w, y: b.y }, { x: b.x + b.w, y: b.y + b.h }, { x: b.x, y: b.y + b.h }, { x: b.x, y: b.y }]);
@@ -425,7 +532,7 @@ export function scratched(list: Shape[], passes: number[][], tol: number, find: 
 /** A shape moved by (dx, dy). An attached end stays attached (it follows its shape). */
 export function moved<S extends Shape>(s: S, dx: number, dy: number): S {
   if (s.k === 'ink') return { ...s, pts: s.pts.map((v, i) => (i % 3 === 0 ? v + dx : i % 3 === 1 ? v + dy : v)) };
-  if (s.k === 'line') return { ...s, a: { ...s.a, x: s.a.x + dx, y: s.a.y + dy }, b: { ...s.b, x: s.b.x + dx, y: s.b.y + dy } };
+  if (s.k === 'line') return { ...s, a: { ...s.a, x: s.a.x + dx, y: s.a.y + dy }, b: { ...s.b, x: s.b.x + dx, y: s.b.y + dy }, ...(s.via ? { via: s.via.map((p) => ({ x: p.x + dx, y: p.y + dy })) } : {}) };
   return { ...s, x: (s as BoxShape).x + dx, y: (s as BoxShape).y + dy };
 }
 
@@ -434,7 +541,7 @@ export function scaled<S extends Shape>(s: S, from: Box, to: Box): S {
   const sx = from.w ? to.w / from.w : 1, sy = from.h ? to.h / from.h : 1;
   const X = (x: number) => to.x + (x - from.x) * sx, Y = (y: number) => to.y + (y - from.y) * sy;
   if (s.k === 'ink') return { ...s, pts: s.pts.map((v, i) => (i % 3 === 0 ? X(v) : i % 3 === 1 ? Y(v) : v)) };
-  if (s.k === 'line') return { ...s, a: { ...s.a, x: X(s.a.x), y: Y(s.a.y) }, b: { ...s.b, x: X(s.b.x), y: Y(s.b.y) } };
+  if (s.k === 'line') return { ...s, a: { ...s.a, x: X(s.a.x), y: Y(s.a.y) }, b: { ...s.b, x: X(s.b.x), y: Y(s.b.y) }, ...(s.via ? { via: s.via.map((p) => ({ x: X(p.x), y: Y(p.y) })) } : {}) };
   const b = s as BoxShape;
   return { ...s, ...normBox({ x: X(b.x), y: Y(b.y), w: b.w * sx, h: b.h * sy }) };
 }
@@ -510,7 +617,7 @@ export function snapEnd(list: Shape[], p: Pt, tol: number, not: Set<Id>, find: L
   let on: { id: Id; t: number; q: Pt } | null = null;
   d = tol;
   for (const s of lines) {
-    const ends = lineEnds(s, find), t = Math.round(segT(p, ...ends) * 1000) / 1000, q = pointAlong(ends, t);
+    const path = linePath(s, find), t = Math.round(pathT(path, p) * 1000) / 1000, q = pathAt(path, t);
     const dq = Math.hypot(q.x - p.x, q.y - p.y);
     if (dq <= d) (d = dq), (on = { id: s.id, t, q });
   }

@@ -21,6 +21,8 @@ export const PICK_GRID = '←→↑↓ move · shift+↑ its cell · c its colum
 export const PICK_CELLS = '←→↑↓ move · shift+←→↑↓ take in more cells · c whole columns · r whole rows · alt+↑ all of it · enter choose · esc cancel';
 // drawing, with something selected
 export const SKETCH_SEL = 'enter label · ctrl+→ add a connected box · ←→↑↓ move · del delete · c colour · w width · - dashes · f fill · ] [ bring forward / send back · ctrl+d copy · esc done';
+// drawing, with one line selected
+export const SKETCH_LINE = 'enter label · drag its middle to bend it · b square corner · > < m marks · - dashes · c colour · w width · del delete · esc done';
 // drawing, with a 3D graph selected
 export const TURN = 'drag inside to turn it · wheel to zoom · drag its edge to move it · alt+←→↑↓ turn · enter edit · del delete · esc done';
 export const PAN = 'drag inside to pan · wheel or two fingers to zoom · drag its edge to move it · enter edit · esc done';
