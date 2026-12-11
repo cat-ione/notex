@@ -6,7 +6,7 @@
   import { diagramWords } from '$lib/editor/reader.svelte';
   import { isLink, shown } from '$lib/linked.svelte';
   import * as C from '$lib/config';
-  import { contentsBlock, headingOf, pageBreakBlock, refDefBlock, ruleBlock } from '$lib/markdown';
+  import { contentsBlock, headingOf, linesBlock, pageBreakBlock, refDefBlock, ruleBlock } from '$lib/markdown';
   import MathView from './MathView.svelte';
   import ArrowLayer from './ArrowLayer.svelte';
   import MarkLayer from './MarkLayer.svelte';
@@ -749,6 +749,8 @@
           class:empty={!blk.items.length}
           class:rule={ruleBlock(blk)}
           class:pagebreak={pageBreakBlock(blk)}
+          class:answerlines={!!linesBlock(blk)}
+          style:--lines={linesBlock(blk) || undefined}
           class:refdef={refDefBlock(blk)}
           class:tcap={blk.kind === 'p' && isTableCaption(ed.doc.blocks, b)}
           class:task={blk.kind === 'li' && blk.check !== undefined}
@@ -1600,6 +1602,20 @@
   }
   .block.pagebreak.current::after {
     left: 9em;
+    opacity: 0.6;
+  }
+  /* lines to write an answer on ([lines 4] alone on a line): ruled the height of each, its text where the caret is */
+  .block.answerlines {
+    min-height: calc(var(--lines, 3) * 2.2em);
+  }
+  .block.answerlines::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: repeating-linear-gradient(to bottom, transparent 0 calc(2.2em - 1px), var(--border) calc(2.2em - 1px) 2.2em);
+    pointer-events: none;
+  }
+  .block.answerlines.current::after {
     opacity: 0.6;
   }
   /* a figure's number, before its caption */

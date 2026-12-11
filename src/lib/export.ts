@@ -6,7 +6,7 @@
 // \tikzmarknode{...}{...} and is drawn in a tikz overlay after the paragraph.
 
 import { ANSWER_BOX, BOX_NAME, NUMBERED_BOX, OWN_COUNT, isFigure, isRefItem, itemAt, type Arrow, type Block, type Align, type Box, type BoxKind, type Doc, type Id, type Item, type ListMarker, type Mark, type MRow, type MSym } from './model';
-import { OBJ, itemsText, citationNumbers, contentsKind, pageBreakBlock, parseInline, ruleBlock, tableCaptionOf, type Cite, type Link, type Ref } from './markdown';
+import { OBJ, itemsText, citationNumbers, contentsKind, linesBlock, pageBreakBlock, parseInline, ruleBlock, tableCaptionOf, type Cite, type Link, type Ref } from './markdown';
 import { cellSpans, findTables } from './tables';
 import { GIVEN, givenNumber, isTableCaption, numberingOf, unnumbered, type Numbering } from './numbering';
 import { TEXT_ESC, toLatex, toLatexWrapped, type Wraps } from './math/latex';
@@ -760,6 +760,8 @@ export function docToLatex(doc: Doc, num: Numbering = numberingOf(doc.settings),
     if (blk.before) out.push(`\\vspace{${blk.before}\\baselineskip}`);
     if (ruleBlock(blk)) out.push('\\noindent\\rule{\\linewidth}{0.4pt}\n');
     else if (pageBreakBlock(blk)) out.push('\\newpage\n');
+    // (lines to write on: each a tall strut and a rule to the end of the line)
+    else if (linesBlock(blk)) out.push(Array.from({ length: linesBlock(blk) }, () => '\\noindent\\rule{0pt}{2em}\\hrulefill\\par').join('\n') + '\n');
     else if (contentsKind(blk)) out.push(`\\${{ toc: 'tableofcontents', lof: 'listoffigures', lot: 'listoftables' }[contentsKind(blk)!]}\n`);
     else if (b === 0 && titled) {
       // the title: \maketitle, and what starts the text (see below)

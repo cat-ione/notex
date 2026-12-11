@@ -548,6 +548,14 @@ describe('LaTeX export of a note’s setup', () => {
     expect(tex).toContain('%   \\usepackage[authoryear]{natbib}');
   });
 
+  it('writes lines to write an answer on, three unless it says how many', async () => {
+    const { answerLinesOf } = await import('./markdown');
+    expect(['[lines]', '[lines 5]', '[Lines 40]', '[lines x]', 'lines'].map(answerLinesOf)).toEqual([3, 5, 30, 0, 0]);
+    const tex = docToLatex(note('Prove it.\n\n[lines 2]', {}));
+    expect(tex).toContain('\\noindent\\rule{0pt}{2em}\\hrulefill\\par\n\\noindent\\rule{0pt}{2em}\\hrulefill\\par\n');
+    expect(tex).not.toContain('[lines');
+  });
+
   it('writes a list of figures and of tables, however they were typed', async () => {
     const { contentsOf } = await import('./markdown');
     expect(['[toc]', '[[toc]]', '\\tableofcontents', '[LOF]', '\\listoffigures', '[lot]', '\\listoftables', '[lox]'].map(contentsOf)).toEqual(['toc', 'toc', 'toc', 'lof', 'lof', 'lot', 'lot', null]);

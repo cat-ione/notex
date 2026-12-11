@@ -619,6 +619,24 @@ test.describe('folding and the outline', () => {
     await page.keyboard.press('Control+Shift+O');
     await expect(page.locator('.outline')).toHaveCount(0);
   });
+  test('[lines 4] is four ruled lines to write an answer on, its text hidden but where the caret is; \\lines puts three', async ({ page }) => {
+    await type(page, 'Prove it.\n[lines 4]\nnext');
+    const lines = page.locator('.page > .block.answerlines');
+    await expect(lines).toHaveCount(1);
+    const h = (await lines.boundingBox())!.height, line = (await page.locator('.page > .block').first().boundingBox())!.height;
+    expect(h).toBeGreaterThan(line * 3);
+    // (away from it its text doesn't show; on it, it does)
+    await expect(lines.locator('.ch.mk:not(.show)')).toHaveCount(9);
+    await page.keyboard.press('ArrowUp');
+    await expect(lines.locator('.ch.mk.show')).toHaveCount(9);
+    await page.keyboard.press('End');
+    await page.keyboard.press('ArrowDown');
+    await type(page, String.fromCharCode(92) + 'lines');
+    await page.keyboard.press('Enter');
+    await expect(page.locator('.page > .block.answerlines')).toHaveCount(2);
+    const tex: string = await page.evaluate(() => (window as any).__nx.tex());
+    expect(tex.match(/\\hrulefill/g)).toHaveLength(7);
+  });
   test('[lot] lists the tables by their captions, numbering them; [lof] the captioned figures, none yet; a click goes there; LaTeX lists them', async ({ page }) => {
     await type(page, '[lot]\n[lof]\n');
     await type(page, '| a | b |');

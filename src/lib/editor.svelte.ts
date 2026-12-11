@@ -18,7 +18,7 @@
 import { tick, untrack } from 'svelte';
 import type { ArrowGeo } from './arrows';
 import { lineIds, sideBrace, type MarkGeo } from './marks';
-import { BOLD, CITE, CODE, FOOT, HIGHLIGHT, ITALIC, LINK, MARK, STRIKE, SUB, SUP, UNDER, closesFence, contentsBlock, contentsKind, fenceOf, headingOf, headingText, pageBreakBlock, parseInline, ruleBlock, tableCaptionOf, unnumberedOf } from './markdown';
+import { BOLD, CITE, CODE, FOOT, HIGHLIGHT, ITALIC, LINK, MARK, STRIKE, SUB, SUP, UNDER, closesFence, contentsBlock, contentsKind, fenceOf, headingOf, headingText, linesBlock, pageBreakBlock, parseInline, ruleBlock, tableCaptionOf, unnumberedOf } from './markdown';
 import { rawInk, serialize, settingsOf, withMarkdown, type FileParts } from './format';
 import { welcomeDoc } from './welcome';
 import * as F from './files';
@@ -1564,7 +1564,7 @@ export class Editor {
       // (a heading's {-}, leaving it unnumbered: a marker too)
       if (h) suffix = Math.max(prefix, items.length - unnumberedOf(text));
       // (a horizontal line: all of it markers, a line drawn in their place)
-      if (ruleBlock(blk) || pageBreakBlock(blk) || contentsBlock(blk)) prefix = items.length;
+      if (ruleBlock(blk) || pageBreakBlock(blk) || contentsBlock(blk) || linesBlock(blk)) prefix = items.length;
     }
     const code = blk.kind === 'code' || blk.kind === 'fence';
     const flags = code ? null : parseInline(text).flags;
@@ -1649,7 +1649,7 @@ export class Editor {
       // a problem's given number, (4.12)
       const given = this.givenAt(this.b);
       for (let k = 0; k < given; k++) shown.add(k);
-      if (ruleBlock(blk) || pageBreakBlock(blk) || contentsBlock(blk)) for (let k = 0; k < blk.items.length; k++) shown.add(k);
+      if (ruleBlock(blk) || pageBreakBlock(blk) || contentsBlock(blk) || linesBlock(blk)) for (let k = 0; k < blk.items.length; k++) shown.add(k);
     }
     if (!shown.size && !code) return null;
     return { b: this.b, shown, hang, code };

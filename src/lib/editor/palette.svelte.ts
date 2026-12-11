@@ -21,6 +21,13 @@ import { MATH_PALETTE, MATH_WORDS, sizedMatrix } from '../math/defs';
 import { parseLatex } from '../math/parse';
 import { block, BOX_KINDS, ch, chars, cmd, isFigure, itemAt, itemLines, math, sym, TEXT_COLOURS, type BlockKind, type Doc, type MRow, spliceItems } from '../model';
 import type { Editor } from '../editor.svelte';
+import { picture } from '../picture';
+/** A formula as a picture: its palette names, what each does, and how it's described. */
+const PICTURES: [string, 'copy' | 'svg' | 'png', string][] = [
+  ['picture', 'copy', 'copy this formula as a picture (image)'],
+  ['savepicture', 'svg', 'save this formula as a picture, an SVG image…'],
+  ['savepng', 'png', 'save this formula as a PNG image…'],
+];
 import { type PaletteEntry, type PaletteCtx, type PaletteItem, MATH_COMMON, MATH_WRAP, TABLE_ACTIONS, gridActions, SIZED, plainText, keyLabel, describeInserter, inserterTex, TAGS, BOX_DESC, BOX_SHORT, MARK_DESC } from './shared';
 
 export class Palette {
@@ -88,7 +95,9 @@ export class Palette {
       const sized = q && !names.includes(q) && sizedMatrix(q) ? [{ name: q, desc: `\\${q.replace(/\d+x\d+$/, '')}  ${q.replace(/^\D+/, '').replace('x', '×')}` }] : [];
       // (in a display formula: \tag, as in LaTeX, a tag of its own for it)
       const tag = q === 'tag' && this.ed.mathItem?.display ? [{ name: 'tag', desc: 'a tag of its own for this formula, (1a) or (*), in place of its number' }] : [];
-      return [...sized, ...tag, ...gridItems, ...math.filter((m) => !grid.some(([, n]) => n === m.name)), ...extra];
+      // (the formula as a picture, copied or saved: asked for by name, or by picture, image, svg, png)
+      const pics = q.length >= 2 ? PICTURES.filter(([n, , d]) => n.startsWith(q) || d.includes(q)).map(([n, , d]) => ({ name: n, desc: d })) : [];
+      return [...sized, ...tag, ...pics, ...gridItems, ...math.filter((m) => !grid.some(([, n]) => n === m.name)), ...extra];
     }
     const cmds = this.listable(this.textCommands());
     // what fits where the caret is comes first (as typed, an exact name still wins)
@@ -537,6 +546,8 @@ export class Palette {
       const ga = acts.find(([, n]) => n === q) ?? acts.find(([, n]) => n === name);
       if (ga) return picks(ga[1]), this.ed.menus.matrixCommand(ga[0]);
       if (item.display && (name === 'tag' || q === 'tag') && !MATH_PALETTE.tag) return picks('tag'), this.ed.refs.askTag();
+      const pic = PICTURES.find(([n]) => n === q) ?? PICTURES.find(([n]) => n === name);
+      if (pic) return picks(pic[0]), void picture(this.ed, 'formula', pic[1]);
       this.ed.checkpoint();
       // Exact names win over the highlighted suggestion; user snippets win over built-ins.
       const user = this.ed.config.snippets.math;
@@ -648,6 +659,7 @@ export class Palette {
       { name: 'table', desc: 'insert a table (tab moves to the next cell, enter adds a row)', run: () => this.ed.tables.insertTable() },
       // (characters that typed would make something else)
       { name: 'pagebreak', desc: 'start a new page here in the PDF', run: () => this.ed.insertPageBreak(), tags: 'newpage page break pdf print' },
+      { name: 'lines', desc: 'lines to write an answer on ([lines 5] for five)', run: () => this.ed.insertBlocks([block(chars('[lines 3]')), block()]), tags: 'answer write blank worksheet exercise exam ruled' },
       { name: 'dollar', desc: 'type a $ (not a formula)', run: () => this.ed.typeText('$') },
       { name: 'diagram', desc: 'insert a diagram for boxes, arrows and the pen (ctrl+shift+d draws in it)', run: () => this.ed.sketch.insertDiagram() },
       { name: 'graph', desc: 'insert a graph of functions or equations, like y = sin x or x^2 + y^2 = 1 (g in a diagram)', run: () => this.ed.sketch.insertGraph() },

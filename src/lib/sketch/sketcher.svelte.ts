@@ -2011,6 +2011,14 @@ export class Sketcher {
     return [
       ...acts,
       { name: 'snap', desc: this.joining() ? 'stop snapping to shapes' : 'snap to shapes', keys: ['s'], run: run('s'), more: 'or hold ctrl while dragging', sep: true },
+      // (a diagram as a picture of its own: copied, or saved as an SVG or a PNG)
+      ...(this.on?.kind === 'block'
+        ? [
+            { name: 'picture', desc: 'copy the diagram as a picture', keys: [''], run: () => void import('../picture').then((m) => m.picture(this.ed, 'diagram', 'copy')), sep: true as const },
+            { name: 'savepicture', desc: 'save the diagram as an SVG picture…', keys: [''], run: () => void import('../picture').then((m) => m.picture(this.ed, 'diagram', 'svg')) },
+            { name: 'savepng', desc: 'save the diagram as a PNG picture…', keys: [''], run: () => void import('../picture').then((m) => m.picture(this.ed, 'diagram', 'png')) },
+          ]
+        : []),
       { name: 'undo', desc: 'undo', keys: ['C-z'], run: () => this.ed.undo(), sep: true },
       { name: 'redo', desc: 'redo', keys: ['C-y'], run: () => this.ed.redo() },
       { name: 'done', desc: 'back to the text', keys: ['Escape'], run: () => this.exit() },

@@ -117,6 +117,17 @@ export async function saveTextFile(name: string, text: string, kind: { ext: stri
   return download(new Blob([text], { type: mime }), `${name}.${ext}`);
 }
 
+/** A file made here (a picture) saved: in the desktop app where its dialog says, in the browser as a download. Where it went (null: not saved). */
+export async function saveBlobFile(name: string, b: Blob, kind: { ext: string; label: string }): Promise<string | null> {
+  if (isDesktop()) {
+    const path = await desk<string | null>('pick_save', { suggested: `${name}.${kind.ext}`, filters: [{ name: kind.label, extensions: [kind.ext] }], exts: [kind.ext] });
+    if (!path) return null;
+    await writeBytes(path, b);
+    return path;
+  }
+  return download(b, `${name}.${kind.ext}`);
+}
+
 /** Browser: `b` downloaded as `name`. Returns the name. */
 function download(b: Blob, name: string): string {
   const url = URL.createObjectURL(b);

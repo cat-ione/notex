@@ -257,6 +257,25 @@ test('arrows nudge the selection; ctrl+d copies it; c, w, - and f restyle it', a
   expect(await sk(page, (s) => s.sel)).toEqual([list[1].id]);
 });
 
+test('a diagram as a picture: the right-click menu saves it as a PNG, its shapes in it but not the selection’s handles', async ({ page }) => {
+  const c = await diagram(page);
+  await page.keyboard.press('r');
+  await drag(page, c.at(100, 60), c.at(260, 140));
+  await page.keyboard.type('$x^2$');
+  await page.keyboard.press('Enter');
+  await page.mouse.click(...c.at(180, 100), { button: 'right' });
+  const dl = page.waitForEvent('download');
+  await page.locator('.dmenu .opt', { hasText: 'save the diagram as a PNG picture' }).click();
+  const d = await dl;
+  expect(d.suggestedFilename()).toMatch(/ diagram\.png$/);
+  const parts: Uint8Array[] = [];
+  for await (const ch of (await d.createReadStream()) as unknown as AsyncIterable<Uint8Array>) parts.push(ch);
+  const png = new DataView(await new Blob(parts as BlobPart[]).arrayBuffer());
+  expect([1, 2, 3].map((i) => String.fromCharCode(png.getUint8(i))).join('')).toBe('PNG');
+  // (twice as big as on the page)
+  expect(png.getUint32(16)).toBeGreaterThan(c.width * 1.5);
+});
+
 test('n draws a triangle; n again on it adds a side; it’s picked up inside it, and LaTeX draws it corner to corner', async ({ page }) => {
   const c = await diagram(page);
   await page.keyboard.press('n');

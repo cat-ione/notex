@@ -245,6 +245,15 @@ export const tableCaptionOf = (text: string) => /^Table: ?/.exec(text)?.[0].leng
 /** A page break: `\newpage` (LaTeX's and pandoc's), `\pagebreak` or `\clearpage` alone on a line. */
 export const isPageBreak = (text: string) => /^\s*\\(?:newpage|pagebreak|clearpage)\s*$/.test(text);
 
+/** Lines to write an answer on, alone on a line: `[lines]` (three of them) or `[lines 5]`. How many (0: not that). */
+export function answerLinesOf(text: string): number {
+  const m = /^\s*\[lines(?:\s+(\d{1,2}))?\]\s*$/i.exec(text);
+  return m ? Math.max(1, Math.min(30, +(m[1] ?? 3))) : 0;
+}
+/** A paragraph of lines to write on (see answerLinesOf): how many, or 0. */
+export const linesBlock = (blk: { kind: string; items: { t: string; ch?: string }[] }) =>
+  blk.kind === 'p' && blk.items.length >= 7 && blk.items.length < 14 && blk.items.every((i) => i.t === 'c') ? answerLinesOf(blk.items.map((i) => i.ch).join('')) : 0;
+
 /** A paragraph that is a page break (its text one: see isPageBreak). */
 export const pageBreakBlock = (blk: { kind: string; items: { t: string; ch?: string }[] }) =>
   blk.kind === 'p' && blk.items.length >= 8 && blk.items.length < 20 && blk.items.every((i) => i.t === 'c') && isPageBreak(blk.items.map((i) => i.ch).join(''));

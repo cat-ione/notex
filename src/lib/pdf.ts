@@ -375,7 +375,7 @@ const SVG_PROPS = [
  * the labels in them) would lose their colours: their styles, as they are, written on them
  * for the while. Returns what puts them back.
  */
-async function inlineSvgStyles(page: HTMLElement, pause: () => Promise<void> | void): Promise<() => void> {
+export async function inlineSvgStyles(page: HTMLElement, pause: () => Promise<void> | void): Promise<() => void> {
   const was: [Element, string | null][] = [];
   // (all read before any is written: a style holds the colours its insides read; a moment for
   // the page now and then, nothing written yet, so stopping there leaves nothing to put back)

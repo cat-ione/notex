@@ -212,3 +212,31 @@ test('a selection grown out of a box by shift+left goes back into it with shift+
   await page.keyboard.press('Shift+ArrowRight');
   expect(await sel()).toEqual({ depth: 1, anchor: 2, off: 1 });
 });
+
+test('a formula as a picture: savepicture saves an SVG with its fonts in it and no caret, picture copies a PNG; the caret goes on after the formula', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  const B = String.fromCharCode(92);
+  await type(page, 'E = $mc^2');
+  await type(page, B + 'savepicture');
+  const dl = page.waitForEvent('download');
+  await page.keyboard.press('Enter');
+  const d = await dl;
+  expect(d.suggestedFilename()).toMatch(/ formula\.svg$/);
+  const parts: Uint8Array[] = [];
+  for await (const c of (await d.createReadStream()) as unknown as AsyncIterable<Uint8Array>) parts.push(c);
+  const svg = await new Blob(parts as BlobPart[]).text();
+  expect(svg).toContain('<svg');
+  expect(svg).toContain('@font-face');
+  expect(svg).not.toContain('nx-caret');
+  // (as big as it is on the page, not nothing)
+  expect(Number(/width="(\d+)/.exec(svg)![1])).toBeGreaterThan(20);
+  // (out of the formula: typing goes on after it)
+  expect(await ed(page, (e) => e.mode)).toBe('text');
+  await page.keyboard.press('ArrowLeft');
+  expect(await ed(page, (e) => e.mode)).toBe('math');
+  await type(page, B + 'picture');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.status .msg, .toast')).toContainText('copied as a picture');
+  const types = await page.evaluate(async () => (await navigator.clipboard.read())[0].types);
+  expect(types).toContain('image/png');
+});
