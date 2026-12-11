@@ -36,9 +36,14 @@ pnpm dev                # the browser version, http://localhost:1420
 pnpm test               # unit tests (vitest), src/**/*.test.ts
 pnpm check              # svelte-check: must be 0 errors
 pnpm test:e2e           # browser tests (Playwright): builds, then serves on :4173
-pnpm test:e2e:quiet     # the same with a quarter of the cores, at low priority: use it for full runs
-pnpm exec playwright test table sketch   # some of them, by file name
+pnpm test:e2e:quiet     # the same with a quarter of the cores, at the lowest priority
+pnpm test:e2e:quiet table sketch         # some of them, by file name
+pnpm test:quiet                          # the unit tests, the same way
+node tools/quiet.mjs pnpm check          # any command, the same way
 ```
+
+Someone is usually working on the machine while tests run: use the quiet forms for every run,
+even a few tests, so the build and the browsers don't slow everything else down.
 
 `CHROME=<path to chrome.exe> pnpm exec playwright test` uses a Chrome you have instead of
 Playwright's own. The browser tests reuse a server already on :4173, so after changing

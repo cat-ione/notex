@@ -4,13 +4,12 @@ import { defineConfig } from '@playwright/test';
 import os from 'node:os';
 
 const PORT = 4173;
-// `pnpm test:e2e:quiet`: fewer browsers at once, all of them (and the build) at a lower priority
-// than what you're doing, so the machine stays usable while it runs. (The processes started from
-// here inherit the priority: on Windows from a below-normal parent, elsewhere by niceness.)
+// `pnpm test:e2e:quiet`: fewer browsers at once, all of them (and the build) at the lowest
+// priority, so the machine stays usable while it runs (see tools/quiet.mjs).
 const QUIET = !!process.env.QUIET;
 if (QUIET) {
   try {
-    os.setPriority(os.constants.priority.PRIORITY_BELOW_NORMAL);
+    os.setPriority(os.constants.priority.PRIORITY_LOW);
   } catch {}
 }
 

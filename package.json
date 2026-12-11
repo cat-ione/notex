@@ -15,7 +15,8 @@
     "tauri": "tauri",
     "local": "node tools/local-app.mjs",
     "test:e2e": "playwright test",
-    "test:e2e:quiet": "node tools/e2e-quiet.mjs"
+    "test:quiet": "node tools/quiet.mjs vitest run",
+    "test:e2e:quiet": "node tools/quiet.mjs playwright test"
   },
   "license": "MIT",
   "packageManager": "pnpm@12.10.1",
