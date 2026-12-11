@@ -5,9 +5,9 @@
 /**
  * A character's meaning: bold, italic, code, struck, highlighted, a link's, whether it's one
  * of the markers; a footnote's label ([^1]); a citation's first bracket, which shows its
- * number ([@rudin] as [1]).
+ * number ([@rudin] as [1]); a blank to fill in (three underscores or more).
  */
-export const BOLD = 1, ITALIC = 2, CODE = 4, MARK = 8, STRIKE = 16, HIGHLIGHT = 32, LINK = 64, FOOT = 256, CITE = 512, UNDER = 1024, SUP = 2048, SUB = 4096;
+export const BOLD = 1, ITALIC = 2, CODE = 4, MARK = 8, STRIKE = 16, HIGHLIGHT = 32, LINK = 64, FOOT = 256, CITE = 512, UNDER = 1024, SUP = 2048, SUB = 4096, BLANK = 8192;
 
 /** One styled span: items start..end (exclusive), the first `open` and last `close` of them markers; `style`: a text style's (bold… code), not a link's or a reference's. */
 export type Span = { start: number; end: number; open: number; close: number; style?: true };
@@ -159,6 +159,15 @@ export function parseInline(text: string): { flags: Uint16Array; spans: Span[]; 
     else flags[a] |= CITE;
     spans.push({ start: a, end, open: 2, close: end - a - 2 - m[2].length });
     refs.push({ start: a, end, kind: foot ? 'foot' : 'cite', key: m[2], def, cites: foot ? [{ key: m[2], loc: '' }] : citesOf(text.slice(a + 1, end - 1)) });
+  }
+
+  // a blank to fill in: three underscores or more in a row (never emphasis), drawn as a line as
+  // long as they are, made longer or shorter by typing or deleting them
+  for (let i = 0; i < n; i++) {
+    if (text[i] !== '_' || used[i]) continue;
+    const run = runAt(i, '_');
+    if (run >= 3 && ![...Array(run).keys()].some((k) => used[i + k])) for (let k = 0; k < run; k++) flags[i + k] |= BLANK;
+    i += run - 1;
   }
 
   const kinds: [string, number, number][] = [

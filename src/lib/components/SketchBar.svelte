@@ -7,7 +7,7 @@
   import type { Editor } from '$lib/editor.svelte';
   import { INKS, inkVar } from '$lib/marks';
   import { TOOLS, type Tool } from '$lib/sketch/sketcher.svelte';
-  import { WIDTHS, isBox, markPath, marksOf, nextDash, type EndMark, type LineShape, type Marks } from '$lib/sketch/shapes';
+  import { WIDTHS, isBox, markPath, marksOf, nextDash, sidesOf, type BoxShape, type EndMark, type LineShape, type Marks } from '$lib/sketch/shapes';
   import Icon from './Icon.svelte';
 
   let { ed }: { ed: Editor } = $props();
@@ -21,6 +21,9 @@
   // a selected line's marks, at its start, middle and end
   const line = $derived(sk.selected.find((s): s is LineShape => s.k === 'line'));
   const marks = $derived(line ? marksOf(line) : null);
+  // (a polygon selected: its sides, a side fewer or more; corners of its own count as its sides)
+  const polygon = $derived(sk.selected.find((s): s is BoxShape => s.k === 'polygon'));
+  const sides = $derived(polygon ? (polygon.pts?.length ?? sidesOf(polygon)) : 0);
   const ENDS: { at: keyof Marks; key: string; tip: string }[] = [
     { at: 'a', key: '<', tip: 'mark at the start' },
     { at: 'mid', key: 'm', tip: 'mark in the middle' },
@@ -75,6 +78,13 @@
     </button>
     <button class:on={fill} aria-pressed={fill} data-tip="filled (boxes, ellipses, diamonds)" data-tip-key="f" aria-label="filled" onpointerdown={act(() => sk.restyle({ fill: !fill }))}><Icon name="fill" /></button>
   </div>
+  {#if polygon}
+    <div class="group sides">
+      <button data-tip="a side fewer" data-tip-key="shift+n" aria-label="a side fewer" onpointerdown={act(() => sk.moreSides(-1))}>−</button>
+      <span class="count" aria-label="{sides} sides">{sides}</span>
+      <button data-tip="a side more" data-tip-key="n" aria-label="a side more" onpointerdown={act(() => sk.moreSides(1))}>+</button>
+    </div>
+  {/if}
   {#if marks}
     <div class="group">
       {#each ENDS as e (e.at)}
@@ -199,6 +209,14 @@
   .mark {
     width: auto;
     padding: 0 4px;
+  }
+  /* a polygon's sides: − 5 + */
+  .sides .count {
+    min-width: 1.6em;
+    text-align: center;
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--muted);
   }
   .ink span {
     width: 11px;

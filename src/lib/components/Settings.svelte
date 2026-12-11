@@ -173,6 +173,7 @@
     },
     flag('page edge guides', 'drawing', 'On: while you draw on the note, dashed lines show the left and right edges of the text, and ink past them is faded, since a PDF cuts it off there. Off: no lines and no fading.', 'sketch.guides'),
     flag('pen pressure', 'drawing', 'On: pressing harder with the pen draws a thicker line. Off: the pen draws an even line, as a mouse does.', 'sketch.pressure'),
+    flag('keep the tool', 'drawing', 'On: after you draw a shape, its tool stays, so you can draw the next one at once (the new shape stays selected, its handles to resize it). Off: you go back to select, the shape selected.', 'sketch.keepTool'),
     flag('hold to straighten', 'drawing', 'On: holding the pen still at the end of a rough line, box, circle or diamond straightens it. With the highlighter, the stroke straightens and stays a highlight. Off: what you draw stays as drawn.', 'sketch.straighten'),
     flag('scratch out to erase', 'drawing', 'On: scribbling quickly back and forth over a drawing with the pen erases the strokes it covers. A long stroke it only crosses stays, and so does a slow scribble or one over nothing. Off: a scribble is drawn like any other stroke.', 'sketch.scratch'),
     flag('finger taps undo', 'drawing', 'On: tapping two fingers undoes, and three fingers redoes, as in drawing apps. Off: taps do nothing.', 'sketch.fingerTaps'),

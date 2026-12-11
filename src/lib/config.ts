@@ -105,10 +105,11 @@ export type Config = {
    * `join`: lines and shapes snap to other shapes, and lines meeting at a point move together there (ctrl: not).
    * `ring`: what the ring menu holds in each place it opens, in order (see sketch/ring.ts).
    * `guides`: while drawing on the note, lines at the paper's edges (what's past them is cut off in a PDF).
+   * `keepTool`: after a shape is drawn, its tool stays for the next one (else: back to select).
    */
   sketch: {
     penDraws: boolean; touch: 'auto' | 'draw' | 'scroll'; scratch: boolean; straighten: boolean; pressure: boolean; fingerTaps: boolean; eraserTaps: boolean;
-    snap: boolean; join: boolean; guides: boolean; ring: Record<RingContext, string[]>;
+    snap: boolean; join: boolean; guides: boolean; keepTool: boolean; ring: Record<RingContext, string[]>;
   };
   /**
    * Notes kept: a past version saved every `historyMinutes` while editing, deleted notes kept
@@ -286,7 +287,7 @@ export const DEFAULT_CONFIG: Config = {
   linkImages: true,
   keys: { bound: {}, drag: 'alt' },
   files: { historyMinutes: 5, keepDeletedDays: 30, recent: 10, updates: true },
-  sketch: { penDraws: true, touch: 'auto', scratch: true, straighten: true, pressure: true, fingerTaps: true, eraserTaps: true, snap: false, join: true, guides: true, ring: { tools: [...DEFAULT_RINGS.tools], graph: [...DEFAULT_RINGS.graph], selection: [...DEFAULT_RINGS.selection] } },
+  sketch: { penDraws: true, touch: 'auto', scratch: true, straighten: true, pressure: true, fingerTaps: true, eraserTaps: true, snap: false, join: true, guides: true, keepTool: true, ring: { tools: [...DEFAULT_RINGS.tools], graph: [...DEFAULT_RINGS.graph], selection: [...DEFAULT_RINGS.selection] } },
   numbering: 'through',
   headings: false,
   study: false,

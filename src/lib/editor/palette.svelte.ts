@@ -577,7 +577,9 @@ export class Palette {
       return;
     }
     // a math command, from text (typed whole, or chosen): a formula, started with it
-    if (!this.textCommands().some((c) => c.name === q)) {
+    // (the query as typed, the palette closed by now: a size typed with a command, \blank20)
+    const cmds = this.textCommands(p.query);
+    if (!cmds.some((c) => c.name === q)) {
       const user = this.ed.config.snippets.math;
       const key = user[q] !== undefined || MATH_PALETTE[q] ? q : picked?.math ? picked.name : undefined;
       if (key && this.ed.config.allow.typing) {
@@ -590,7 +592,7 @@ export class Palette {
         return;
       }
     }
-    const c = this.textCommands().find((c) => c.name === (this.textCommands().some((c) => c.name === q) ? q : name));
+    const c = cmds.find((c) => c.name === (cmds.some((c) => c.name === q) ? q : name));
     // Drawing commands act on the selection, if any, and styles and kinds on it; everything else drops it.
     this.ed.cmdSel = this.ed.selection;
     if (!c?.keep) this.ed.anchor = null;
@@ -611,7 +613,9 @@ export class Palette {
     ];
   }
 
-  textCommands(): PaletteEntry[] {
+  textCommands(query = this.ed.palette?.query ?? ''): PaletteEntry[] {
+    // (\blank20, \lines5: a blank or answer lines of a size, as typed)
+    const sized = /^(blank|lines)(\d{1,2})$/.exec(query.trim());
     // (every paragraph the selection touches)
     // (every paragraph the selection touches; headings by their #s, code by fences around)
     const setKind = (kind: BlockKind) => () => {
@@ -662,18 +666,15 @@ export class Palette {
       { name: 'table', desc: 'insert a table (tab moves to the next cell, enter adds a row)', run: () => this.ed.tables.insertTable() },
       // (characters that typed would make something else)
       { name: 'pagebreak', desc: 'start a new page here in the PDF', run: () => this.ed.insertPageBreak(), tags: 'newpage page break pdf print' },
-      {
-        name: 'blank',
-        desc: 'a blank to fill in, in the line (a formula underlining space: type in it to fill it)',
-        tags: 'answer gap fill underline worksheet exercise exam',
-        run: () => {
-          if (this.ed.mode !== 'text') return;
-          this.ed.checkpoint();
-          spliceItems(this.ed.blk, this.ed.o, 0, [math(parseLatex(String.raw`\underline{\qquad\qquad\qquad}`).row, false)]);
-          this.ed.o++;
-        },
-      },
-      { name: 'lines', desc: 'lines to write an answer on ([lines 5] for five)', run: () => this.ed.insertBlocks([block(chars('[lines 3]')), block()]), tags: 'answer write blank worksheet exercise exam ruled' },
+      // (a blank is underscores, made longer or shorter by typing or deleting them; \blank20 or
+      // \lines5, typed, gives one of that length or that many lines)
+      { name: 'blank', desc: 'a blank to fill in, 12 long (\\blank20 for 20; type _ to make it longer, delete to shorten it)', run: () => this.ed.typeText('_'.repeat(12)), tags: 'answer gap fill underline worksheet exercise exam' },
+      { name: 'lines', desc: 'lines to write an answer on, three (\\lines5 for five)', run: () => this.ed.insertBlocks([block(chars('[lines 3]')), block()]), tags: 'answer write blank worksheet exercise exam ruled' },
+      ...(sized
+        ? [sized[1] === 'blank'
+            ? { name: sized[0], desc: `a blank to fill in, ${sized[2]} long`, run: () => this.ed.typeText('_'.repeat(Math.max(3, +sized[2]))) }
+            : { name: sized[0], desc: `${sized[2]} lines to write an answer on`, run: () => this.ed.insertBlocks([block(chars(`[lines ${Math.max(1, Math.min(30, +sized[2]))}]`)), block()]) }]
+        : []),
       { name: 'dollar', desc: 'type a $ (not a formula)', run: () => this.ed.typeText('$') },
       { name: 'diagram', desc: 'insert a diagram for boxes, arrows and the pen (ctrl+shift+d draws in it)', run: () => this.ed.sketch.insertDiagram() },
       { name: 'graph', desc: 'insert a graph of functions or equations, like y = sin x or x^2 + y^2 = 1 (g in a diagram)', run: () => this.ed.sketch.insertGraph() },

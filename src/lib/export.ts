@@ -5,7 +5,7 @@
 // between places (arrows, circles, notes) wraps its targets in
 // \tikzmarknode{...}{...} and is drawn in a tikz overlay after the paragraph.
 
-import { ANSWER_BOX, BOX_NAME, NUMBERED_BOX, OWN_COUNT, isFigure, isRefItem, itemAt, type Arrow, type Block, type Align, type Box, type BoxKind, type Doc, type Id, type Item, type ListMarker, type Mark, type MRow, type MSym } from './model';
+import { ANSWER_BOX, BOX_NAME, NUMBERED_BOX, OWN_COUNT, isFigure, isRefItem, itemAt, type Arrow, type Block, type Align, type Box, type BoxKind, type Char, type Doc, type Id, type Item, type ListMarker, type Mark, type MRow, type MSym } from './model';
 import { OBJ, itemsText, citationNumbers, contentsKind, linesBlock, pageBreakBlock, parseInline, ruleBlock, tableCaptionOf, type Cite, type Link, type Ref } from './markdown';
 import { cellSpans, findTables } from './tables';
 import { GIVEN, givenNumber, isTableCaption, numberedRows, numberingOf, unnumbered, type Numbering } from './numbering';
@@ -551,6 +551,14 @@ export function docToLatex(doc: Doc, num: Numbering = numberingOf(doc.settings),
   // (`base`: where `items` start in their block, for a cell of a table row)
   // (a footnote in a box that can't break over lines would lose its text: it's put after the box)
   const boxed = wraps.filter((w) => !w.sp.math && /^\\(tikzmarknode|colorbox|fbox)/.test(w.open));
+  // a blank to fill in (____): written at its first underscore as a line as long as the run, half an em each
+  const blankTex = (items: Item[], i: number) => {
+    const bl = (k: number) => items[k]?.t === 'c' && !!(items[k] as Char).bl;
+    if (bl(i - 1)) return '';
+    let n = 0;
+    while (bl(i + n)) n++;
+    return `\\underline{\\hspace{${n / 2}em}}`;
+  };
   const inline = (items: Item[], b: number, base = 0) => {
     let out = '', cur = '';
     const held: string[] = [];
@@ -605,7 +613,7 @@ export function docToLatex(doc: Doc, num: Numbering = numberingOf(doc.settings),
       const marker = !!link && (o < link.start + link.open || o >= link.end - link.close);
       out +=
         it.t === 'c'
-          ? it.src ? (need.add('graphicx'), `\\includegraphics[height=1em]{image${++images}.${extOf(it.src)}}`) : it.m || marker ? '' : bare ? urlChar(it.ch) : texChar(it.ch)
+          ? it.src ? (need.add('graphicx'), `\\includegraphics[height=1em]{image${++images}.${extOf(it.src)}}`) : it.m || marker ? '' : it.bl ? blankTex(items, i) : bare ? urlChar(it.ch) : texChar(it.ch)
           : it.display && it.num && !it.tag && numberedRows(it) > 1
             // (numbered row by row: an align, LaTeX numbering each row as the page does; references go to the first)
             ? `\n\\begin{align} ${alignedRows(it.root, mathWraps)!.map((r, k) => (k ? r : `${r} \\label{${labelOf(it.id)}}`)).join(' \\\\\n  ')} \\end{align}\n`

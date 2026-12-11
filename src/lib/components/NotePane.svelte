@@ -359,6 +359,7 @@
       if (it.u) c += ' u';
       if (it.sup) c += ' sup';
       else if (it.sub) c += ' sub';
+      if (it.bl) c += ' bl';
     }
     if (it.k) c += ` ${colourClass(it.k)}`;
     if (it.cn) c += ' cn';
@@ -783,7 +784,7 @@
           style:transform={ed.sheets.transformOf(blk.id)}
         >
           <!-- (no whitespace between these: in the pre-wrap text it would show) -->
-          {#if row}{@const cells = cellSpans(blk.items)}{#each cells as [s, e], c (c)}<span class="td" class:csel={selectedCell(b, c)} data-c={c} style:text-align={row.aligns[c] ?? undefined}>{@render cellWall(blk.items[s - 1])}{#each blk.items.slice(s, e) as it, k (it.id)}{@render item(blk, b, it, s + k)}{/each}{#if c === cells.length - 1}{@render cellWall(blk.items[e])}<span class="eol" data-eol={blk.id}>&#8203;</span>{/if}</span>{/each}{:else}{@render blockHead(blk, b)}{@const sec = blk.kind === 'h1' || blk.kind === 'h2' || blk.kind === 'h3' ? secnums.get(blk.id) : undefined}{#if sec}{#each blk.items as it, o (it.id)}{@render item(blk, b, it, o)}{#if sec.at === o}<span class="secnum">{sec.n}</span>{/if}{/each}{:else}{#each runsOf(blk.items, ed.roomRev[blk.id]) as run (run.key)}{#if run.chars}{#each run.chars as it, k (it.id)}{@const v = charView(blk, it, run.o + k)}<span class={v.cls} data-tk={v.tk} title={v.title} data-n={v.n} data-nx={it.id}>{it.ch}</span>{/each}{:else}{@render item(blk, b, run.it, run.o)}{/if}{/each}{/if}<span class="eol" data-eol={blk.id}>&#8203;</span>{#if contentsBlock(blk)}<Contents {ed} {b} />{/if}{#if blk.box?.k === 'proof' && ed.boxEnds(b)}<span class="qed">∎</span>{/if}{#if blk.fold && ed.sections.foldedCount(b)}<span class="foldinfo">⋯ {ed.sections.foldedCount(b)} {ed.sections.foldedCount(b) === 1 ? 'line' : 'lines'}</span>{/if}{/if}
+          {#if row}{@const cells = cellSpans(blk.items)}{#each cells as [s, e], c (c)}<span class="td" class:csel={selectedCell(b, c)} data-c={c} style:text-align={row.aligns[c] ?? undefined}>{@render cellWall(blk.items[s - 1])}{#each blk.items.slice(s, e) as it, k (it.id)}{@render item(blk, b, it, s + k)}{/each}{#if c === cells.length - 1}{@render cellWall(blk.items[e])}<span class="eol" data-eol={blk.id}>&#8203;</span>{/if}</span>{/each}{:else}{@render blockHead(blk, b)}{@const sec = blk.kind === 'h1' || blk.kind === 'h2' || blk.kind === 'h3' ? secnums.get(blk.id) : undefined}{#if sec}{#each blk.items as it, o (it.id)}{@render item(blk, b, it, o)}{#if sec.at === o}<span class="secnum">{sec.n}</span>{/if}{/each}{:else}{#each runsOf(blk.items, ed.roomRev[blk.id]) as run (run.key)}{#if run.chars}{#each run.chars as it, k (it.id)}{@const v = charView(blk, it, run.o + k)}<span class={v.cls} data-tk={v.tk} title={v.title} data-n={v.n} data-nx={it.id}>{it.ch}</span>{/each}{:else}{@render item(blk, b, run.it, run.o)}{/if}{/each}{/if}<span class="eol" data-eol={blk.id}>&#8203;</span>{#if contentsBlock(blk)}<Contents {ed} {b} />{/if}{#if linesBlock(blk)}<span class="linesbtns"><span role="button" tabindex="-1" aria-label="a line fewer" data-tip="a line fewer" onmousedown={(e) => press(e, () => ed.lists.setLines(b, linesBlock(blk) - 1))}>−</span><span role="button" tabindex="-1" aria-label="a line more" data-tip="a line more" onmousedown={(e) => press(e, () => ed.lists.setLines(b, linesBlock(blk) + 1))}>+</span></span>{/if}{#if blk.box?.k === 'proof' && ed.boxEnds(b)}<span class="qed">∎</span>{/if}{#if blk.fold && ed.sections.foldedCount(b)}<span class="foldinfo">⋯ {ed.sections.foldedCount(b)} {ed.sections.foldedCount(b) === 1 ? 'line' : 'lines'}</span>{/if}{/if}
         </div>
         {#if b === 0 && detailsAt === 'after'}{@render details()}{/if}
       {/each}
@@ -1295,6 +1296,11 @@
     text-decoration-line: underline line-through;
   }
   /* ^superscript^ and ~subscript~: smaller, raised or lowered */
+  /* a blank to fill in (____): a line as long as its underscores, which don't show */
+  .ch.bl {
+    color: transparent;
+    border-bottom: 1.5px solid var(--fg);
+  }
   .ch.sup,
   .ch.sub {
     font-size: 0.75em;
@@ -1617,6 +1623,36 @@
   }
   .block.answerlines.current::after {
     opacity: 0.6;
+  }
+  /* (a line fewer or more: at the right, where the caret is or the pointer; never on paper) */
+  .linesbtns {
+    position: absolute;
+    right: 0;
+    top: 0.2em;
+    z-index: 1;
+    display: flex;
+    gap: 2px;
+    opacity: 0;
+    font-family: var(--mono);
+    user-select: none;
+  }
+  .linesbtns > span {
+    padding: 0 0.45em;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    background: var(--bg);
+    color: var(--muted);
+    cursor: pointer;
+  }
+  .linesbtns > span:hover {
+    color: var(--accent);
+  }
+  .block.answerlines:hover > .linesbtns,
+  .block.answerlines.current > .linesbtns {
+    opacity: 1;
+  }
+  :global(html.nx-print) .linesbtns {
+    display: none;
   }
   /* a figure's number, before its caption */
   .fignum {

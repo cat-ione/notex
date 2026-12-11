@@ -1,7 +1,7 @@
 // Structure for lecture notes: boxes to tick, theorem boxes and quotes, numbered formulas and
 // references to them, links, folding and the outline, find and replace, struck and
 // highlighted text.
-import { test, expect, open, fresh, type, text, kinds, ed, formulas, rectOfText, saved, until } from './helpers';
+import { test, expect, open, fresh, type, text, kinds, ed, rectOfText, saved, until } from './helpers';
 import type { Page } from '@playwright/test';
 
 const B = String.fromCharCode(92);
@@ -668,13 +668,48 @@ test.describe('folding and the outline', () => {
     const tex: string = await page.evaluate(() => (window as any).__nx.tex());
     expect(tex.match(/\\hrulefill/g)).toHaveLength(7);
   });
-  test('\\blank puts a blank to fill in into the line, the text going on after it', async ({ page }) => {
+  test('a blank to fill in is underscores drawn as a line: \\blank puts 12, \\blank20 twenty; typing _ makes it longer; LaTeX underlines space', async ({ page }) => {
+    const B = String.fromCharCode(92);
     await type(page, 'The answer is ');
-    await type(page, String.fromCharCode(92) + 'blank');
+    await type(page, B + 'blank');
     await page.keyboard.press('Enter');
     await type(page, '.');
-    expect((await formulas(page)).map((f) => f.replace(/\s+/g, ''))).toEqual([String.raw`\underline{\qquad\qquad\qquad}`]);
-    expect(await ed(page, (e) => e.blk.items.map((i: any) => i.ch ?? '§').join(''))).toBe('The answer is §.');
+    expect(await text(page)).toBe('The answer is ____________.');
+    const blank = page.locator('.page .ch.bl');
+    await expect(blank).toHaveCount(12);
+    // (a line: its underscores don't show, a rule under them does)
+    expect(await blank.first().evaluate((el) => getComputedStyle(el).color)).toBe('rgba(0, 0, 0, 0)');
+    // longer by typing an underscore in it, shorter by deleting one
+    await page.keyboard.press('ArrowLeft');
+    await type(page, '__');
+    await page.keyboard.press('Backspace');
+    await expect(blank).toHaveCount(13);
+    const tex: string = await page.evaluate(() => (window as any).__nx.tex());
+    expect(tex).toContain('The answer is ' + B + 'underline{' + B + 'hspace{6.5em}}.');
+    // a length of its own
+    await page.keyboard.press('End');
+    await type(page, ' and ');
+    await type(page, B + 'blank20');
+    await page.keyboard.press('Enter');
+    await expect(blank).toHaveCount(33);
+    // (two underscores are just two underscores)
+    await page.keyboard.press('Enter');
+    await type(page, 'a__b');
+    await expect(blank).toHaveCount(33);
+  });
+  test('\\lines5 puts five answer lines; their buttons give a line more or fewer', async ({ page }) => {
+    await type(page, 'Prove it.\n');
+    await type(page, String.fromCharCode(92) + 'lines5');
+    await page.keyboard.press('Enter');
+    const lines = page.locator('.page > .block.answerlines');
+    await expect(lines).toHaveCount(1);
+    expect(await ed(page, (e) => e.doc.blocks[1].items.map((i: any) => i.ch).join(''))).toBe('[lines 5]');
+    await lines.hover();
+    await lines.locator('.linesbtns [aria-label="a line more"]').dispatchEvent('mousedown');
+    expect(await ed(page, (e) => e.doc.blocks[1].items.map((i: any) => i.ch).join(''))).toBe('[lines 6]');
+    await lines.locator('.linesbtns [aria-label="a line fewer"]').dispatchEvent('mousedown');
+    await lines.locator('.linesbtns [aria-label="a line fewer"]').dispatchEvent('mousedown');
+    expect(await ed(page, (e) => e.doc.blocks[1].items.map((i: any) => i.ch).join(''))).toBe('[lines 4]');
   });
   test('[lot] lists the tables by their captions, numbering them; [lof] the captioned figures, none yet; a click goes there; LaTeX lists them', async ({ page }) => {
     await type(page, '[lot]\n[lof]\n');

@@ -3,9 +3,10 @@
 // editor.svelte.ts).
 
 import type { Editor } from '../editor.svelte';
-import { ANSWER_BOX, OWN_COUNT, isFigure, isListKind, itemAt, itemLines, MAX_INDENT, uid, type Block, type BoxKind, spliceItems, appendItems } from '../model';
+import { ANSWER_BOX, OWN_COUNT, chars, isFigure, isListKind, itemAt, itemLines, MAX_INDENT, uid, type Block, type BoxKind, spliceItems, appendItems } from '../model';
 import { listCounts, parseMarker } from '../numbering';
 import { BOX_WORDS } from './shared';
+import { linesBlock } from '../markdown';
 
 export class Lists {
   constructor(private ed: Editor) {}
@@ -182,6 +183,18 @@ export class Lists {
   }
 
   /** Lines `a`..`z` (or the caret's): each a list item with a box to tick, or not any more. */
+  /** The answer lines at block `b` made `n` of them (1 to 30), their text ([lines n]) saying so. */
+  setLines(b: number, n: number) {
+    const blk = this.ed.doc.blocks[b];
+    if (!blk || !linesBlock(blk)) return;
+    this.ed.checkpoint();
+    spliceItems(blk, 0, Infinity);
+    appendItems(blk, chars(`[lines ${Math.max(1, Math.min(30, n))}]`));
+    this.ed.derive(b, b);
+    this.ed.forgetBlock(blk);
+    if (this.ed.b === b) this.ed.o = Math.min(this.ed.o, blk.items.length);
+  }
+
   /** The numbered item the caret is in counted from 1 again; one already restarted counts on from the items above it. */
   restartNumbering() {
     const b = itemAt(this.ed.doc.blocks, this.ed.b), blk = this.ed.doc.blocks[b];

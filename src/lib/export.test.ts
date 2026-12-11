@@ -549,6 +549,17 @@ describe('LaTeX export of a note’s setup', () => {
     expect(tex).toContain('%   \\usepackage[authoryear]{natbib}');
   });
 
+  it('writes a blank, three underscores or more, as space underlined, half an em for each; two are two underscores', async () => {
+    const { parseInline, BLANK } = await import('./markdown');
+    const f = parseInline('a __ b ____ c').flags;
+    expect([...f].map((x) => (x & BLANK ? 1 : 0)).join('')).toBe('0000000111100');
+    // (flagged as the editor flags them, from what the markdown says)
+    const items = chars('Name: ________ and snake__case'), g = parseInline('Name: ________ and snake__case').flags;
+    items.forEach((c, k) => c.t === 'c' && g[k] & BLANK && (c.bl = true));
+    const tex = docToLatex({ blocks: [block(items)], arrows: [], marks: [] });
+    expect(tex).toContain('Name: \\underline{\\hspace{4em}} and snake\\_\\_case');
+  });
+
   it('writes lines to write an answer on, three unless it says how many', async () => {
     const { answerLinesOf } = await import('./markdown');
     expect(['[lines]', '[lines 5]', '[Lines 40]', '[lines x]', 'lines'].map(answerLinesOf)).toEqual([3, 5, 30, 0, 0]);

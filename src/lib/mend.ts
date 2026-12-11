@@ -65,6 +65,12 @@ export function mendShapes<S extends Shape>(list: unknown, seen = new Set<Id>())
     // (a group is a name, as an id is)
     if (s.group !== undefined && (typeof s.group !== 'string' || !s.group)) delete s.group;
     if ('sides' in s && s.sides !== undefined && (s.k !== 'polygon' || !Number.isInteger(s.sides) || (s.sides as number) < 3 || (s.sides as number) > 12)) delete (s as BoxShape).sides;
+    // (a free polygon's corners: three or more, each a point)
+    if (isBox(s as Shape) && (s as BoxShape).pts !== undefined) {
+      const b = s as BoxShape, ok = s.k === 'polygon' && Array.isArray(b.pts) ? b.pts.filter(isPt).map((p) => ({ x: p.x, y: p.y })) : [];
+      if (ok.length >= 3) b.pts = ok;
+      else delete b.pts;
+    }
     // (an arc's angles are numbers of degrees, and it's a pie slice or it isn't)
     if (isBox(s as Shape)) {
       const a = s as BoxShape;

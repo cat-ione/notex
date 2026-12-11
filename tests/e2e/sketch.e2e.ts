@@ -107,8 +107,8 @@ test('dragging with the box tool makes a box, and what is typed next is its labe
   expect(s).toMatchObject({ k: 'rect', label: 'Start $x^{2}$' });
   for (const [k, v] of Object.entries({ x: 40, y: 40, w: 160, h: 70 })) expect(Math.abs(s[k] - v)).toBeLessThanOrEqual(1);
   await expect(page.locator('svg.canvas .label .katex')).toHaveCount(1);
-  // the tool went back to select, with the box selected
-  expect(await sk(page, (s) => [s.tool, s.sel.length])).toEqual(['select', 1]);
+  // the tool stays for the next box (keep the tool, in settings), with this one selected
+  expect(await sk(page, (s) => [s.tool, s.sel.length])).toEqual(['rect', 1]);
 });
 
 test('math in a label is typed as on the page: the formula shows as it is typed, and a click in it puts the caret there', async ({ page }) => {
@@ -189,6 +189,7 @@ test('an arrow from box to box stays attached when a box is moved', async ({ pag
   const [A, B] = list.filter((s) => s.k === 'rect');
   const arrow = list.find((s) => s.k === 'line');
   expect([arrow.a.to, arrow.b.to]).toEqual([A.id, B.id]);
+  await page.keyboard.press('v');
   const x2 = async () => Number(await page.locator('svg.canvas line').first().getAttribute('x2'));
   const before = await x2();
   // move the second box down and right
@@ -339,6 +340,59 @@ test('u draws an arc, a quarter to start with; its ends drag round its middle; u
   expect(tex).toContain('arc[start angle=-270, end angle=-450');
 });
 
+test('a polygon’s sides from the bar’s − and +; its corners dragged, a new one from the middle of a side, one taken away by a double-click', async ({ page }) => {
+  const c = await diagram(page);
+  await page.keyboard.press('n');
+  await drag(page, c.at(100, 40), c.at(220, 140));
+  await page.keyboard.press('Escape');
+  const more = page.locator('.sbar button[aria-label="a side more"]'), fewer = page.locator('.sbar button[aria-label="a side fewer"]');
+  await more.dispatchEvent('pointerdown');
+  await more.dispatchEvent('pointerdown');
+  let [p] = await shapes(page);
+  expect(p.sides).toBe(5);
+  await expect(page.locator('.sbar .sides .count')).toHaveText('5');
+  await fewer.dispatchEvent('pointerdown');
+  [p] = await shapes(page);
+  expect(p.sides).toBe(4);
+  // a corner dragged: its corners its own from then on
+  const corner = async (i: number) => (await sk(page, (s) => s.handles()))!.find((h: any) => h.h === `q${i}`).p;
+  const q0 = await corner(0);
+  await drag(page, c.at(q0.x, q0.y), c.at(q0.x + 30, q0.y - 20));
+  [p] = await shapes(page);
+  expect(p.pts).toHaveLength(4);
+  expect(p).not.toHaveProperty('sides');
+  // a new corner from the middle of a side
+  const j0 = (await sk(page, (s) => s.handles()))!.find((h: any) => h.h === 'j0').p;
+  await drag(page, c.at(j0.x, j0.y), c.at(j0.x + 25, j0.y - 25));
+  [p] = await shapes(page);
+  expect(p.pts).toHaveLength(5);
+  // a double-click on a corner takes it away
+  const q2 = await corner(2);
+  await page.mouse.dblclick(...c.at(q2.x, q2.y));
+  [p] = await shapes(page);
+  expect(p.pts).toHaveLength(4);
+  // (+ makes it regular again, a side more)
+  await more.dispatchEvent('pointerdown');
+  [p] = await shapes(page);
+  expect(p.sides).toBe(5);
+  expect(p).not.toHaveProperty('pts');
+});
+
+test('a shape drawn with the mouse keeps its tool, so the next is drawn at once; the setting off, it goes back to select', async ({ page }) => {
+  const c = await diagram(page);
+  await page.keyboard.press('r');
+  await drag(page, c.at(40, 40), c.at(120, 100));
+  await page.keyboard.press('Escape');
+  expect(await sk(page, (s) => s.tool)).toBe('rect');
+  await drag(page, c.at(200, 40), c.at(280, 100));
+  await page.keyboard.press('Escape');
+  expect((await shapes(page)).map((s) => s.k)).toEqual(['rect', 'rect']);
+  await page.evaluate(() => (window as any).__nx.ed.updateConfig({ sketch: { keepTool: false } }));
+  await drag(page, c.at(40, 160), c.at(120, 220));
+  await page.keyboard.press('Escape');
+  expect(await sk(page, (s) => s.tool)).toBe('select');
+});
+
 test('n draws a triangle; n again on it adds a side; it’s picked up inside it, and LaTeX draws it corner to corner', async ({ page }) => {
   const c = await diagram(page);
   await page.keyboard.press('n');
@@ -386,6 +440,7 @@ test('the handle above the selection turns it round its middle (shift by 15°); 
   expect(b.rot).toBe(90);
   // (picked up where it's turned to: above its middle, beyond where it was)
   await page.keyboard.press('Escape');
+  await page.keyboard.press('v');
   await page.mouse.click(...c.at(mid.x, mid.y - 45));
   expect(await sk(page, (s) => s.sel.length)).toBe(1);
   const tex: string = await page.evaluate(() => (window as any).__nx.tex());
@@ -773,6 +828,9 @@ test('the cursor over a selected box shows what a press there does: resize from 
   const c = await diagram(page);
   await page.keyboard.press('r');
   await drag(page, [c.x + 40, c.y + 40], [c.x + 160, c.y + 120]);
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('v');
+  await page.mouse.click(c.x + 100, c.y + 80);
   const cursor = async (x: number, y: number) => {
     await page.mouse.move(c.x + x, c.y + y);
     return page.locator('svg.canvas').last().evaluate((el) => getComputedStyle(el).cursor);
@@ -1306,6 +1364,7 @@ test('snapping on, shapes keep to the diagram’s grid; alt held, they go where 
   await page.keyboard.press('Escape');
   let [s] = await shapes(page);
   expect(s).toMatchObject({ x: 40, y: 40, w: 160, h: 72 });
+  await page.keyboard.press('v');
   // moved by 13, 5: by 16, 8
   await drag(page, c.at(100, 70), c.at(113, 75));
   [s] = await shapes(page);
@@ -1573,6 +1632,7 @@ test('a line started near another line’s end starts exactly there; dragging th
   expect([l2.a.x, l2.a.y]).toEqual([l1.b.x, l1.b.y]);
   // the joint taken hold of (nothing selected first): both lines go with it
   await page.keyboard.press('Escape');
+  await page.keyboard.press('v');
   await drag(page, c.at(200, 40), c.at(260, 90));
   const [m1, m2] = await shapes(page);
   expect([m1.b.x, m1.b.y]).toEqual([260, 90]);
@@ -1587,6 +1647,7 @@ test('a line moved takes the ends joined to it along; ctrl held, it comes away f
   const c = await diagram(page);
   const [l1, l2] = await corner(page, c);
   await page.keyboard.press('Escape');
+  await page.keyboard.press('v');
   await drag(page, c.at(100, 40), c.at(100, 70));
   let [m1, m2] = await shapes(page);
   expect(m1.a.y).toBe(70);
@@ -1608,6 +1669,7 @@ test('a line ending on another line’s middle stays on it as that line moves', 
   const [l1, l2] = await shapes(page);
   expect(l2.b).toMatchObject({ to: l1.id, y: 40 });
   await page.keyboard.press('Escape');
+  await page.keyboard.press('v');
   await drag(page, c.at(80, 40), c.at(80, 90));
   const tip = await page.evaluate(() => {
     const l = document.querySelectorAll('svg.canvas .k-line line')[1];
@@ -1658,6 +1720,7 @@ test('a box moved near another snaps its corner to the other’s', async ({ page
   await page.keyboard.press('Escape');
   await page.keyboard.press('Escape');
   // its left side brought to 3 px from the first box's right
+  await page.keyboard.press('v');
   await drag(page, c.at(350, 70), c.at(193, 72));
   const [a, b] = await shapes(page);
   expect([b.x, b.y]).toEqual([a.x + a.w, a.y]);

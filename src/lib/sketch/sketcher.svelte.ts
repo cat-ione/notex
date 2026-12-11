@@ -20,7 +20,7 @@ import { svgPoint, svgScale } from '../geom';
 import {
   attachTarget, boundsOf, boxOf, boxShape, centre, cloneShapes, detach, erased, scratched, InkList, inkShape, isBox, labelled, lineShape, lookupIn,
   endOn, lineEnds, moved, movedInk, nearOutline, scaled, shapeAt, shapesIn, shapesInLasso, simplify, WIDTHS, bounds, endsAt, keepJoined, snapEnd, snapMove,
-  END_MARKS, arcAngleAt, arcEnds, crossings, grouped, linePath, lineRefs, marksOf, nextBend, nextCurve, nextDash, pointAlong, rotated, sidesOf, straightened, unbent, wholeGroups, withMarks,
+  END_MARKS, arcAngleAt, arcEnds, crossings, polygonCorners, withCorners, grouped, linePath, lineRefs, marksOf, nextBend, nextCurve, nextDash, pointAlong, rotated, sidesOf, straightened, unbent, wholeGroups, withMarks,
   type Box, type BoxKind, type BoxShape, type Dash, type End, type EndMark, type EndRef, type LineShape, type Marks, type Placed, type Pt, type Shape, type Width,
 } from './shapes';
 
@@ -67,8 +67,9 @@ const ERASER_TAPS_MS = 450;
 /** A diagram's grid: shapes drawn and moved in it keep to it (the dots on its canvas are twice as far apart). */
 const GRID = 8;
 
-// (a line's ends, a and b; its bend points, v0, v1...; the middles of its stretches, m0, m1..., that a drag bends)
-type Handle = 'nw' | 'ne' | 'sw' | 'se' | 'n' | 's' | 'e' | 'w' | 'a' | 'b' | `v${number}` | `m${number}` | 'rot' | 'p0' | 'p1';
+// (a line's ends, a and b; its bend points, v0, v1...; the middles of its stretches, m0, m1..., that a drag bends;
+// an arc's ends, p0 and p1; a polygon's corners, q0, q1..., and the middles of its sides, j0, j1..., that a drag adds a corner at)
+type Handle = 'nw' | 'ne' | 'sw' | 'se' | 'n' | 's' | 'e' | 'w' | 'a' | 'b' | `v${number}` | `m${number}` | 'rot' | 'p0' | 'p1' | `q${number}` | `j${number}`;
 type Gesture =
   /** The pen's side button pressed with the pen in the air: nothing till the tip touches down. */
   | { k: 'air'; id: number }
@@ -1128,13 +1129,13 @@ export class Sketcher {
     return boxShape(tool as BoxKind, roundBox(boxOf(a, b)), { ...this.style(), ...(this.fill && tool !== 'text' ? { fill: true } : {}) });
   }
 
-  /** Add a shape drawn; then (but for the pen) back to selecting, with it selected. */
+  /** Add a shape drawn, selected; its tool kept for the next (the setting), or back to selecting. */
   private add(s: Shape) {
     this.ed.checkpoint();
     this.write([...this.shapes(), s], new Set([s.id]));
     this.select([s.id]);
-    // (with a pen, the tool stays: the next shape is drawn as this one was)
-    if (this.tool !== 'pen' && this.tool !== 'marker' && this.tool !== 'eraser' && this.lastType !== 'pen') this.tool = 'select';
+    // (with a pen, the tool always stays: the next shape is drawn as this one was)
+    if (!this.ed.config.sketch.keepTool && this.tool !== 'pen' && this.tool !== 'marker' && this.tool !== 'eraser' && this.lastType !== 'pen') this.tool = 'select';
   }
 
   /** A new box (or text) where given, selected, its label to type. */
@@ -1230,6 +1231,8 @@ export class Sketcher {
       ...(list.some((s) => s.k !== 'plot') ? [{ h: 'rot' as const, p: { x: b.x + b.w / 2, y: b.y - this.handleReach(this.ed.pointer) * 3 } }] : []),
       // (a lone arc: its two ends, to drag round)
       ...(list.length === 1 && list[0].k === 'arc' ? arcEnds(list[0] as BoxShape).map((p, i) => ({ h: `p${i}` as Handle, p })) : []),
+      // (a lone polygon: its corners to drag, after the box's so one there is a corner's; the middle of each side long enough, a new corner)
+      ...(list.length === 1 && list[0].k === 'polygon' ? this.cornerHandles(list[0] as BoxShape, room) : []),
     ];
   }
 
@@ -1317,6 +1320,8 @@ export class Sketcher {
     const handle = this.handleAt(p, e.pointerType) ?? (this.joining(e) && !e.shiftKey ? this.jointAt(p, e.pointerType) : undefined);
     // (a double-click on a bend point takes it out; on the middle of a stretch it's the line's, its label to type)
     if (handle && this.double && handle.h[0] === 'v') return void this.unbend(this.selected[0].id, +handle.h.slice(1));
+    // (on a polygon's corner, it goes, if three are left)
+    if (handle && this.double && handle.h[0] === 'q') return void this.dropCorner(this.selected[0].id, +handle.h.slice(1));
     if (handle && !(this.double && handle.h[0] === 'm')) {
       // (a line's end: the other lines' ends there go with it)
       const joint = (handle.h === 'a' || handle.h === 'b') && this.selected[0] ? endsAt(this.shapes(), handle.p, new Set([this.selected[0].id])) : [];
@@ -1369,6 +1374,14 @@ export class Sketcher {
     if (!g.done && Math.hypot(p.x - g.from.x, p.y - g.from.y) < 2) return;
     if (!g.done) this.ed.checkpoint('style'), (g.done = true);
     const list = this.shapes();
+    if (g.h[0] === 'q' || g.h[0] === 'j') {
+      // a polygon's corner dragged, or a new one from the middle of a side: its own corners from then on
+      const a = g.orig[0] as BoxShape, i = +g.h.slice(1), cs = polygonCorners(a);
+      cs.splice(g.h[0] === 'q' ? i : i + 1, g.h[0] === 'q' ? 1 : 0, p);
+      const next = withCorners(a, cs);
+      this.write(list.map((s) => (s.id === a.id ? next : s)), new Set([a.id]));
+      return;
+    }
     if (g.h === 'p0' || g.h === 'p1') {
       // an arc's end dragged round its middle (shift: by 15°)
       const a = g.orig[0] as BoxShape, raw = arcAngleAt(a, p), deg = e.shiftKey ? Math.round(raw / 15) * 15 : Math.round(raw);
@@ -1780,6 +1793,7 @@ export class Sketcher {
     const sel = this.selected;
     // (n on a polygon: a side more, round again to a triangle after 12; u on an arc: a pie slice, or an arc again)
     if (k === 'n' && sel.some((s) => s.k === 'polygon')) return this.moreSides(), true;
+    if ((k === 'S-n' || k === 'N') && sel.some((s) => s.k === 'polygon')) return this.moreSides(-1), true;
     if (k === 'u' && sel.some((s) => s.k === 'arc')) return this.togglePie(), true;
     if (k === 'x') return this.markCrossings(), true;
     const t = TOOLS.find((x) => x.key === k || x.num === k);
@@ -1931,10 +1945,34 @@ export class Sketcher {
   }
 
   /** The selected polygons with a side more (a triangle again after 12). */
-  moreSides() {
+  moreSides(by = 1) {
     const ids = new Set(this.selected.filter((s) => s.k === 'polygon').map((s) => s.id));
     this.ed.checkpoint('style');
-    this.write(this.shapes().map((s) => (ids.has(s.id) && isBox(s) ? { ...s, sides: sidesOf(s) >= 12 ? 3 : sidesOf(s) + 1 } : s)), ids);
+    // (a polygon with corners of its own: regular again, a side more or less than it has)
+    const count = (s: BoxShape) => (s.pts?.length ?? sidesOf(s));
+    const next = (n: number) => (n + by > 12 ? 3 : n + by < 3 ? 12 : n + by);
+    this.write(this.shapes().map((s) => (ids.has(s.id) && isBox(s) ? (({ pts: _, ...rest }) => ({ ...rest, sides: next(count(s)) }) as Shape)(s) : s)), ids);
+  }
+
+  /** The handles of a polygon on its own: its corners, then the middle of each side long enough to leave room. */
+  private cornerHandles(s: BoxShape, room: number): { h: Handle; p: Pt }[] {
+    const cs = polygonCorners(s);
+    const mids = cs.flatMap((c, i) => {
+      const d = cs[(i + 1) % cs.length];
+      return Math.hypot(d.x - c.x, d.y - c.y) >= room ? [{ h: `j${i}` as Handle, p: { x: (c.x + d.x) / 2, y: (c.y + d.y) / 2 } }] : [];
+    });
+    return [...cs.map((p, i) => ({ h: `q${i}` as Handle, p })), ...mids];
+  }
+
+  /** A polygon's corner taken away (it keeps three at least). */
+  dropCorner(id: Id, i: number) {
+    const list = this.shapes(), s = list.find((x): x is BoxShape => x.id === id && x.k === 'polygon');
+    if (!s) return;
+    const cs = polygonCorners(s);
+    if (cs.length <= 3) return this.ed.flash('a polygon needs three corners at least');
+    cs.splice(i, 1);
+    this.ed.checkpoint('style');
+    this.write(list.map((x) => (x === s ? withCorners(s, cs) : x)), new Set([id]));
   }
 
   /** The selection turned by `deg` degrees round its middle (graphs only moved round: they stay upright). */
@@ -2027,7 +2065,7 @@ export class Sketcher {
                 { name: 'curve', desc: sel.some((x) => x.k === 'line' && x.smooth) ? 'corners again' : 'a smooth curve through its bends', keys: ['S-b'], run: run('S-b') },
               ]
             : []),
-          ...(sel.some((x) => x.k === 'polygon') ? [{ name: 'sides', desc: 'a side more', keys: ['n'], run: run('n') }] : []),
+          ...(sel.some((x) => x.k === 'polygon') ? [{ name: 'sides', desc: 'a side more', keys: ['n'], run: run('n') }, { name: 'fewer', desc: 'a side fewer', keys: ['S-n'], run: run('S-n') }] : []),
           ...(sel.length > 1 ? [{ name: 'crossings', desc: 'a dot where they cross', keys: ['x'], run: run('x') }] : []),
           ...(sel.some((x) => x.k === 'arc') ? [{ name: 'pie', desc: sel.every((x) => x.k !== 'arc' || (isBox(x) && x.pie)) ? 'an arc again' : 'a pie slice', keys: ['u'], run: run('u') }] : []),
           ...(sel.some((x) => isBox(x) && x.k !== 'text') ? [{ name: 'fill', desc: sel.some((x) => isBox(x) && x.fill) ? 'not filled' : 'filled', keys: ['f'], run: run('f') }] : []),

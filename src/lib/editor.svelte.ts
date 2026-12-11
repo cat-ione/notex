@@ -18,7 +18,7 @@
 import { tick, untrack } from 'svelte';
 import type { ArrowGeo } from './arrows';
 import { lineIds, sideBrace, type MarkGeo } from './marks';
-import { BOLD, CITE, CODE, FOOT, HIGHLIGHT, ITALIC, LINK, MARK, STRIKE, SUB, SUP, UNDER, closesFence, contentsBlock, contentsKind, fenceOf, headingOf, headingText, linesBlock, pageBreakBlock, parseInline, ruleBlock, tableCaptionOf, unnumberedOf } from './markdown';
+import { BLANK, BOLD, CITE, CODE, FOOT, HIGHLIGHT, ITALIC, LINK, MARK, STRIKE, SUB, SUP, UNDER, closesFence, contentsBlock, contentsKind, fenceOf, headingOf, headingText, linesBlock, pageBreakBlock, parseInline, ruleBlock, tableCaptionOf, unnumberedOf } from './markdown';
 import { rawInk, serialize, settingsOf, withMarkdown, type FileParts } from './format';
 import { welcomeDoc } from './welcome';
 import * as F from './files';
@@ -1568,14 +1568,14 @@ export class Editor {
     }
     const code = blk.kind === 'code' || blk.kind === 'fence';
     const flags = code ? null : parseInline(text).flags;
-    const keys = ['b', 'i', 'c', 'm', 's', 'h', 'l', 'fn', 'cn', 'u', 'sup', 'sub'] as const;
+    const keys = ['b', 'i', 'c', 'm', 's', 'h', 'l', 'fn', 'cn', 'u', 'sup', 'sub', 'bl'] as const;
     // (a character whose flags change is a new one, with the same id; all put in at once)
     const flagged: [number, Char][] = [];
     for (let o = 0; o < items.length; o++) {
       const it = items[o];
       if (it.t !== 'c') continue;
       const f = !flags ? 0 : o < prefix || o >= suffix ? MARK : flags[o];
-      const want = [!!(f & BOLD), !!(f & ITALIC), !!(f & CODE), !!(f & MARK), !!(f & STRIKE), !!(f & HIGHLIGHT), !!(f & LINK), !!(f & FOOT), !!(f & CITE), !!(f & UNDER), !!(f & SUP), !!(f & SUB)];
+      const want = [!!(f & BOLD), !!(f & ITALIC), !!(f & CODE), !!(f & MARK), !!(f & STRIKE), !!(f & HIGHLIGHT), !!(f & LINK), !!(f & FOOT), !!(f & CITE), !!(f & UNDER), !!(f & SUP), !!(f & SUB), !!(f & BLANK)];
       let patch: Partial<Char> | null = null;
       for (let k = 0; k < keys.length; k++) if (!!it[keys[k]] !== want[k]) (patch ??= {})[keys[k]] = want[k] ? true : undefined;
       if (patch) flagged.push([o, charWith(it, patch)]);

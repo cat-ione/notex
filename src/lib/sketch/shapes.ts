@@ -69,7 +69,7 @@ export type Marks = { a: EndMark | null; b: EndMark | null; mid: EndMark | null 
  * `contours`: a 3D one's surfaces with contour lines; `meets`: false, where they meet not drawn.
  */
 export type BoxKind = 'rect' | 'ellipse' | 'diamond' | 'polygon' | 'arc' | 'brace' | 'text' | 'plot';
-export type BoxShape = Base & Box & { k: BoxKind; label?: string; fill?: boolean; view?: [number, number]; params?: Record<string, number>; colors?: (string | null)[]; opacity?: number; hidden?: boolean[]; tables?: Table[]; contours?: boolean; meets?: boolean; rot?: number; sides?: number; from?: number; to?: number; pie?: true };
+export type BoxShape = Base & Box & { k: BoxKind; label?: string; fill?: boolean; view?: [number, number]; params?: Record<string, number>; colors?: (string | null)[]; opacity?: number; hidden?: boolean[]; tables?: Table[]; contours?: boolean; meets?: boolean; rot?: number; sides?: number; pts?: Pt[]; from?: number; to?: number; pie?: true };
 export type Shape = InkShape | LineShape | BoxShape;
 export type ShapeKind = Shape['k'];
 
@@ -975,7 +975,9 @@ export function penOutline(pts: number[], width: number): string {
 export const sidesOf = (s: { sides?: number }) => Math.max(3, Math.min(12, Math.round(s.sides ?? 3)));
 
 /** A regular polygon's corners, a corner at the top, stretched to fill its box (so a triangle's base is the box's bottom). */
-export function polygonPoints(s: Box & { sides?: number }): Pt[] {
+export function polygonPoints(s: Box & { sides?: number; pts?: Pt[] }): Pt[] {
+  // (corners of its own, a free polygon's: each where it is in the box, 0 to 1 across and down)
+  if (s.pts && s.pts.length >= 3) return s.pts.map((p) => ({ x: s.x + p.x * s.w, y: s.y + p.y * s.h }));
   const n = sidesOf(s);
   const u = Array.from({ length: n }, (_, i) => {
     const a = -Math.PI / 2 + (2 * Math.PI * i) / n;
@@ -984,7 +986,7 @@ export function polygonPoints(s: Box & { sides?: number }): Pt[] {
   const xs = u.map((p) => p.x), ys = u.map((p) => p.y), x0 = Math.min(...xs), y0 = Math.min(...ys), sx = Math.max(...xs) - x0, sy = Math.max(...ys) - y0;
   return u.map((p) => ({ x: s.x + ((p.x - x0) / sx) * s.w, y: s.y + ((p.y - y0) / sy) * s.h }));
 }
-export const polygonPath = (s: Box & { sides?: number }) => 'M' + polygonPoints(s).map((p) => `${r1(p.x)},${r1(p.y)}`).join('L') + 'Z';
+export const polygonPath = (s: Box & { sides?: number; pts?: Pt[] }) => 'M' + polygonPoints(s).map((p) => `${r1(p.x)},${r1(p.y)}`).join('L') + 'Z';
 
 /** An arc's angles in degrees, anticlockwise from the right as in maths: where it starts and where it ends (a quarter to start with). */
 export const arcAngles = (s: { from?: number; to?: number }): [number, number] => [s.from ?? 0, s.to ?? 90];
@@ -1041,6 +1043,24 @@ export function bracePath(s: Box, c: (x: number, y: number) => string = (x, y) =
 }
 /** Where a brace's label goes: under it when it lies across, at its right when it stands up. */
 export const braceLabelBox = (s: Box): Box => (braceAcross(s) ? { x: s.x, y: s.y + s.h, w: s.w, h: 40 } : { x: s.x + s.w, y: s.y, w: 240, h: s.h });
+
+/**
+ * A polygon with its corners at `corners` on the page (its own, no longer regular): its box made
+ * the box round them (turned with it, as it is), each corner kept as where it is in the box.
+ */
+export function withCorners(s: BoxShape, corners: Pt[]): BoxShape {
+  const q = corners.map((p) => intoBox(s, p)), xs = q.map((p) => p.x), ys = q.map((p) => p.y);
+  const x = Math.min(...xs), y = Math.min(...ys), w = Math.max(1, Math.max(...xs) - x), h = Math.max(1, Math.max(...ys) - y);
+  const r = (v: number) => Math.round(v * 1000) / 1000;
+  const { sides: _, ...rest } = s;
+  const box = { ...rest, x, y, w, h, pts: q.map((p) => ({ x: r((p.x - x) / w), y: r((p.y - y) / h) })) };
+  // (turned: its middle has moved, so the box is put back where its corners are on the page)
+  if (!s.rot) return box;
+  const was = outOfBox(s, centre(box)), now = centre(box);
+  return { ...box, x: box.x + was.x - now.x, y: box.y + was.y - now.y };
+}
+/** A polygon's corners on the page (turned with it). */
+export const polygonCorners = (s: BoxShape): Pt[] => polygonPoints(s).map((p) => outOfBox(s, p));
 
 /** A diamond's outline. */
 export const diamondPath = (b: Box) => `M${r1(b.x + b.w / 2)},${r1(b.y)}L${r1(b.x + b.w)},${r1(b.y + b.h / 2)}L${r1(b.x + b.w / 2)},${r1(b.y + b.h)}L${r1(b.x)},${r1(b.y + b.h / 2)}Z`;

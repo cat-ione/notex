@@ -29,9 +29,10 @@ export type MRow = MNode[];
  * A character: its flags read from the text's markdown (bold… a marker, a link's), and what
  * markdown can't say: `k`, its colour, and `hk`, the colour of its highlight (==…==), each one
  * of the inks (red, green, blue, purple) or any colour as #rrggbb. An image in a line of text
- * is a character too (its `ch` the object character), with its `src`.
+ * is a character too (its `ch` the object character), with its `src`. `bl`: one of a blank's
+ * underscores (____), drawn as a line.
  */
-export type Char = { t: 'c'; id: Id; ch: string; b?: true; i?: true; c?: true; m?: true; s?: true; h?: true; l?: true; fn?: true; cn?: true; cell?: true; u?: true; sup?: true; sub?: true; k?: string; hk?: string; src?: string };
+export type Char = { t: 'c'; id: Id; ch: string; b?: true; i?: true; c?: true; m?: true; s?: true; h?: true; l?: true; fn?: true; cn?: true; cell?: true; u?: true; sup?: true; sub?: true; bl?: true; k?: string; hk?: string; src?: string };
 /** The colours text can be by name: the inks drawings have, so a theme colours them alike. */
 export const TEXT_COLOURS = ['red', 'green', 'blue', 'purple'] as const;
 /** Whether `k` is a colour text can be: an ink, or #rrggbb. */

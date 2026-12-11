@@ -63,6 +63,18 @@ describe('a note file put right as it’s read', () => {
     expect(node).not.toHaveProperty('hlines');
   });
 
+  it('a polygon’s own corners are points, three or more; a stroke’s points are left as they are', () => {
+    const shapes = [
+      { id: 'p', k: 'polygon', x: 0, y: 0, w: 9, h: 9, pts: [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 'a', y: 1 }, { x: 0.5, y: 1 }] },
+      { id: 'q', k: 'polygon', x: 0, y: 0, w: 9, h: 9, pts: [{ x: 0, y: 0 }, { x: 1, y: 0 }] },
+      { id: 'i', k: 'ink', pts: [1, 2, 0.5, 3, 4, 0.5] },
+    ];
+    const [p, q, i] = open([{ kind: 'diagram', content: [], shapes }]).blocks[0].shapes!;
+    expect((p as { pts: object[] }).pts).toHaveLength(3);
+    expect(q).not.toHaveProperty('pts');
+    expect(i).toMatchObject({ pts: [1, 2, 0.5, 3, 4, 0.5] });
+  });
+
   it('a shape is turned by a number of degrees, a graph not at all, and its group is a name', () => {
     const shapes = [
       { id: 'a', k: 'rect', x: 0, y: 0, w: 9, h: 9, rot: 30, group: 'g' },

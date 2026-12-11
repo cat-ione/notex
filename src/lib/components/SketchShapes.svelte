@@ -511,7 +511,7 @@
   <!-- (the middle of a stretch of a line, to drag out a bend: smaller, and faint) -->
   {#each handles as h (h.h)}
     {#if h.h === 'rot'}<line class="stalk" x1={h.p.x} y1={selBox.y - 4 / scale} x2={h.p.x} y2={h.p.y} stroke-width={1 / scale} />{/if}
-    <circle class="handle" class:add={h.h[0] === 'm'} cx={h.p.x} cy={h.p.y} r={(big ? 8 : 4.5) / scale / (h.h[0] === 'm' ? 1.5 : 1)} stroke-width={1.2 / scale} />
+    <circle class="handle" class:add={h.h[0] === 'm' || h.h[0] === 'j'} cx={h.p.x} cy={h.p.y} r={(big ? 8 : 4.5) / scale / (h.h[0] === 'm' || h.h[0] === 'j' ? 1.5 : 1)} stroke-width={1.2 / scale} />
   {/each}
 {/if}
 {#if lasso && lasso.length > 1}
