@@ -401,6 +401,22 @@ test('what the right-click menu offers for the selection is in the bar too: bend
   expect((await shapes(page)).map((s) => s.k)).toEqual(['line', 'line', 'ellipse']);
 });
 
+test('ctrl+z right after drawing a box, its label not typed yet, takes the box back', async ({ page }) => {
+  const c = await diagram(page);
+  await page.keyboard.press('r');
+  await drag(page, c.at(40, 40), c.at(160, 110));
+  // (its label being typed)
+  expect(await sk(page, (s) => s.editing)).toBeTruthy();
+  await page.keyboard.press('Control+z');
+  expect(await shapes(page)).toHaveLength(0);
+  expect(await sk(page, (s) => s.editing)).toBeFalsy();
+  // with something typed: that goes first
+  await drag(page, c.at(40, 40), c.at(160, 110));
+  await page.keyboard.type('ab');
+  await page.keyboard.press('Control+z');
+  expect(await shapes(page)).toHaveLength(1);
+});
+
 test('a shape drawn with the mouse keeps its tool, so the next is drawn at once; the setting off, it goes back to select', async ({ page }) => {
   const c = await diagram(page);
   await page.keyboard.press('r');

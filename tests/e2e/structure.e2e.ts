@@ -675,24 +675,30 @@ test.describe('folding and the outline', () => {
     await page.keyboard.press('Enter');
     await type(page, '.');
     const formula = async () => (await formulas(page))[0].replace(/ /g, '');
-    expect(await formula()).toBe(B + 'underline{' + B + 'hspace{6em}}');
+    const blank = (l: string, a = '') => B + 'underline{' + B + `hspace{${l}em}` + B + `mathclap{${a}}` + B + `hspace{${l}em}}`;
+    expect(await formula()).toBe(blank('3'));
     // (in the text: alt+→ beside it makes it longer)
     await page.keyboard.press('ArrowLeft');
     await page.keyboard.press('Alt+ArrowRight');
-    expect(await formula()).toBe(B + 'underline{' + B + 'hspace{7em}}');
+    expect(await formula()).toBe(blank('3.5'));
     // typed in: the answer in it, the line going on after it; alt+← in it, shorter
     await page.keyboard.press('ArrowLeft');
     expect(await ed(page, (e) => e.mode)).toBe('math');
     await type(page, '42');
     await page.keyboard.press('Alt+ArrowLeft');
-    expect(await formula()).toBe(B + 'underline{42' + B + 'hspace{6em}}');
+    expect(await formula()).toBe(blank('3', '42'));
+    // (a click on the line's far left: into the answer, after it)
+    await page.keyboard.press('Escape');
+    const box = (await page.locator('.page .math').first().boundingBox())!;
+    await page.mouse.click(box.x + 4, box.y + box.height / 2);
+    expect(await ed(page, (e) => [e.mode, e.mc.path.length, e.mc.off])).toEqual(['math', 1, 2]);
     // a long one
     await page.keyboard.press('Escape');
     await page.keyboard.press('End');
     await type(page, ' and ');
     await type(page, B + 'blank20');
     await page.keyboard.press('Enter');
-    expect(((await formulas(page))[1]).replace(/ /g, '')).toBe(B + 'underline{' + B + 'hspace{10em}}');
+    expect(((await formulas(page))[1]).replace(/ /g, '')).toBe(blank('5'));
     // underscores in a row are a line in the text, as long as they are
     await page.keyboard.press('Enter');
     await type(page, 'Name: ________');

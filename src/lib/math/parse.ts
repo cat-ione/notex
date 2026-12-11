@@ -66,7 +66,9 @@ export function parseLatex(src: string): Parsed {
     .replace(/^\$\$?|(?<!\\)\$\$?$/g, '')
     .replace(/^\\\[|\\\]$/g, '')
     .replace(/^\\\(|\\\)$/g, '')
-    // (a blank as notex writes one, what's in it then space underlined: \blank, its length in halves of an em)
+    // (a blank as notex writes one, space underlined with what's typed in it in its middle: \blank,
+    // its length in halves of an em; and as it once did, what's typed first, then the space)
+    .replace(/\\underline\{\\hspace\{([\d.]+)em\}\\mathclap\{((?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*?)\}\\hspace\{([\d.]+)em\}\}/g, (_, l: string, a: string, r: string) => `\\nxblank{${Math.round((+l + +r) * 2)}}{${a}}`)
     .replace(/\\underline\{((?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*?)\\hspace\{([\d.]+)em\}\}/g, (_, a: string, w: string) => `\\nxblank{${Math.round(+w * 2)}}{${a}}`);
   const toks = tokenize(s);
   let p = 0;

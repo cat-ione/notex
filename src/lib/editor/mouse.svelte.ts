@@ -51,6 +51,16 @@ export class PointerInput {
       const r = this.mathAt(mel, hit, x, y);
       if (r) return r;
     }
+    // (in a blank's box, on its open line: nothing of it is under the point there, but it's the blank)
+    for (const m of this.ed.page.querySelectorAll('.math')) {
+      const b = m.getBoundingClientRect();
+      if (x < b.left || x > b.right || y < b.top || y > b.bottom) continue;
+      const pos = this.findItem(m.getAttribute('data-nx') ?? '');
+      const it = pos ? this.ed.noteEd.blockAt(pos.b).items[pos.o] : undefined;
+      if (it?.t !== 'm' || !it.root.some((n) => n.k === 'cmd' && n.name === 'blank')) continue;
+      const r = this.mathAt(m, m, x, y);
+      if (r) return r;
+    }
     return this.textAt(x, y);
   }
 
@@ -290,7 +300,13 @@ export class PointerInput {
   mathPos(m: { item: MathItem; id: Id | null; after: boolean; slot?: Step[] }): MCursor {
     if (m.slot && M.rowAt(m.item.root, m.slot)) return { path: m.slot.map((p) => ({ ...p })), off: 0 };
     const found = m.id ? findNode(m.item.root, m.id) : null;
+    // (a formula that's a blank, clicked off what's in it: into the blank, after its answer)
+    const only = m.item.root.length === 1 && m.item.root[0].k === 'cmd' && m.item.root[0].name === 'blank' ? m.item.root[0] : null;
+    if (only && (!found || (found.path.length === 0 && found.i === 0))) return { path: [{ i: 0, s: 0 }], off: only.slots[0].length };
     if (!found) return { path: [], off: m.after ? m.item.root.length : 0 };
+    // (a blank clicked anywhere on its line: into it, after its answer)
+    const node = M.rowAt(m.item.root, found.path)[found.i];
+    if (node?.k === 'cmd' && node.name === 'blank') return { path: [...found.path, { i: found.i, s: 0 }], off: node.slots[0].length };
     // after a base means after its scripts too (not wedged between them)
     const row = M.rowAt(m.item.root, found.path);
     let off = found.i + (m.after ? 1 : 0);

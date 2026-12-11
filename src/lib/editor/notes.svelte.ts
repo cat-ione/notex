@@ -285,10 +285,18 @@ export class NoteTyping {
   }
 
   /** Step back (-1) or forward (1) through the note's history. */
-  noteUndo(d: -1 | 1) {
+  noteUndo(d: -1 | 1): void {
     const n = this.note!;
     const [from, to] = d < 0 ? [n.undo, n.redo] : [n.redo, n.undo];
     const s = from.pop();
+    // (nothing typed yet in a shape's label, as in a box just drawn: out of the label, and the
+    // drawing's last step undone, which takes the box back)
+    if (!s && d < 0 && n.shape) {
+      this.cancelNote();
+      if (this.ed.sketch.editing === n.id) this.ed.sketch.editing = null;
+      this.ed.undo();
+      return;
+    }
     if (!s) return this.ed.flash(d < 0 ? 'nothing to undo in this note' : 'nothing to redo in this note');
     to.push(this.noteSnap());
     n.blk.items = itemList(s.items);

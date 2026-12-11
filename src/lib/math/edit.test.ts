@@ -467,24 +467,26 @@ describe('matrices', () => {
     expect(M.gridEdit(one.root, one.cur, 'col-')).toBe(false);
   });
 
-  it('a blank: what’s typed in it then its space, underlined; longer and shorter by halves of an em; read back as a blank', async () => {
+  it('a blank: a line of its length, what’s typed in it in the middle; longer and shorter by halves of an em; read back as a blank', async () => {
     const root: MRow = [];
     const cur: MCursor = { path: [], off: 0 };
     M.applyInserter(root, cur, MATH_PALETTE.blank);
-    expect(toLatex(root)).toBe(String.raw`\underline{\hspace{6em}}`);
+    expect(toLatex(root)).toBe(String.raw`\underline{\hspace{3em}\mathclap{}\hspace{3em}}`);
     M.typeChar(root, cur, 'x');
-    expect(toLatex(root)).toBe(String.raw`\underline{x\hspace{6em}}`);
+    expect(toLatex(root)).toBe(String.raw`\underline{\hspace{3em}\mathclap{x}\hspace{3em}}`);
     const b = M.blankAt(root, cur)!;
     M.resizeBlank(b, 2);
-    expect(toLatex(root)).toBe(String.raw`\underline{x\hspace{7em}}`);
+    expect(toLatex(root)).toBe(String.raw`\underline{\hspace{3.5em}\mathclap{x}\hspace{3.5em}}`);
     for (let k = 0; k < 50; k++) M.resizeBlank(b, -2);
     expect(b.width).toBe(2);
     // (KaTeX draws it; written and read back, the same blank)
     expect(() => katex.renderToString(toLatex(root), { throwOnError: true })).not.toThrow();
     const { parseLatex } = await import('./parse');
-    const back = parseLatex(String.raw`a + \underline{x^2\hspace{10em}} = 1`).row;
+    const back = parseLatex(String.raw`a + \underline{\hspace{5em}\mathclap{x^2}\hspace{5em}} = 1`).row;
     expect(back[2]).toMatchObject({ name: 'blank', width: 20 });
-    expect(toLatex(back)).toBe(String.raw`a+\underline{x^{2}\hspace{10em}}=1`);
+    expect(toLatex(back)).toBe(String.raw`a+\underline{\hspace{5em}\mathclap{x^{2}}\hspace{5em}}=1`);
+    // (as blanks were once written, the answer first: read as a blank too)
+    expect(parseLatex(String.raw`\underline{y\hspace{6em}}`).row[0]).toMatchObject({ name: 'blank', width: 12 });
   });
 
   it('an augmented matrix: a line after the caret’s column (before the last), and under its row; as an array in its brackets, read back as the matrix', async () => {

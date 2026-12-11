@@ -92,9 +92,9 @@ export const CMDS: Record<string, CmdDef> = {
   cancel: wrap1('\\cancel'),
   operatorname: wrap1('\\operatorname'),
   text: { slots: 1, latex: ([a]) => `\\text{${a}}`, text: true },
-  // a blank to fill in: what's typed in it, then space to its end, all underlined (its `width`, in
-  // halves of an em, as an underscore's: alt+arrows in it change that)
-  blank: { slots: 1, quiet: true, latex: ([a], _c, _t, n) => `\\underline{${a}\\hspace{${blankWidth(n)}em}}` },
+  // a blank to fill in: a line its `width` long (in halves of an em, as an underscore's: alt+arrows
+  // in it change that), what's typed in it in its middle
+  blank: { slots: 1, quiet: true, latex: ([a], _c, _t, n) => `\\underline{\\hspace{${blankWidth(n) / 2}em}\\mathclap{${a}}\\hspace{${blankWidth(n) / 2}em}}` },
   overset: { slots: 2, latex: ([t, b]) => `\\overset{${t}}{${b}}`, down: { 0: 1 }, up: { 1: 0 } },
   underset: { slots: 2, latex: ([b, t]) => `\\underset{${b}}{${t}}`, up: { 1: 0 }, down: { 0: 1 } },
   overbrace: { slots: 2, latex: ([a, l]) => `\\overbrace{${a}}^{${l}}`, up: { 0: 1 }, down: { 1: 0 } },

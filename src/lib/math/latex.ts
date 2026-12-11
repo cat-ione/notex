@@ -5,7 +5,7 @@
 // arrow endpoints). KaTeX treats these wrappers as transparent for spacing.
 
 import type { MCmd, MNode, MRow } from '../model';
-import { BIG_OPS, CMDS, cdLatex } from './defs';
+import { BIG_OPS, CMDS, blankWidth, cdLatex } from './defs';
 import { cdToTikz } from './tikzcd';
 
 export type Step = { i: number; s: number };
@@ -178,6 +178,12 @@ function cmdLatex(n: MCmd, path: Step[], i: number, o: Opts, inText: boolean): s
   if (n.name === 'cd') {
     const rest = (s: number) => (n.slots[s].length > 1 ? row(n.slots[s], [...path, { i, s }], o, false, 1) : '');
     return o.tikzcd ? cdToTikz(n, slots, rest) : cdLatex(n, slots, rest, { editing: !!o.cursor, page: o.anchors });
+  }
+  // a blank on the page: each half of its line an unseen box, there to click in, that leads into it
+  // (a space alone is a margin, with nothing to click)
+  if (n.name === 'blank' && o.anchors) {
+    const half = `\\htmlData{nx=${n.id}}{\\phantom{\\rule{${blankWidth(n) / 2}em}{0.8em}}}`;
+    return `\\underline{${half}\\mathclap{${slots[0]}}${half}}`;
   }
   // a formula numbered row by row: an align, each row with its number
   if (o.tags && !path.length && n.name === 'aligned') {

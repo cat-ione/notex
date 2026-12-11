@@ -188,6 +188,7 @@ const PKG = {
   enumitem: '\\usepackage{enumitem}',
   caption: '\\usepackage{caption}',
   tikzcd: '\\usepackage{tikz-cd}',
+  mathtools: '\\usepackage{mathtools}',
 };
 /** A numbered list's style as enumitem's label. */
 const ENUM_LABEL: Record<ListMarker, string> = {
@@ -464,6 +465,8 @@ export function docToLatex(doc: Doc, num: Numbering = numberingOf(doc.settings),
   const mathTex = (root: MRow) => {
     const t = toLatexWrapped(root, mathWraps, true);
     if (t.includes('\\begin{tikzcd}')) need.add('tikzcd');
+    // (a blank's answer, in the middle of its line)
+    if (t.includes('\\mathclap')) need.add('mathtools');
     return t;
   };
 
