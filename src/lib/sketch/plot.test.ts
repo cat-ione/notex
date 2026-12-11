@@ -118,6 +118,15 @@ describe('a line’s marks in LaTeX', () => {
     expect(marksLibraries(diagramTikz([plain], 200, (c) => c, (t) => t).join('\n'))).toEqual([]);
   });
 
+  it('a turned box is turned round its middle, its label with it', async () => {
+    const { diagramTikz } = await import('./tikz');
+    const { boxShape } = await import('./shapes');
+    const b = { ...boxShape('rect', { x: 0, y: 0, w: 100, h: 20 }, { label: 'A' }), rot: 30 };
+    const tex = diagramTikz([b], 200, (c) => c, (t) => t).join('\n');
+    expect(tex).toContain('\\draw[semithick, rotate around={-30:(50,10)}, rounded corners=1pt] (0,0) rectangle (100,20);');
+    expect(tex).toContain('\\node[align=center, rotate=-30] at (50,10) {A};');
+  });
+
   it('a bent line goes through its bend points, its label at the middle of the whole line', async () => {
     const { diagramTikz } = await import('./tikz');
     const { lineShape } = await import('./shapes');

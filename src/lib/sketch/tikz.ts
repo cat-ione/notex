@@ -1,7 +1,7 @@
 // A diagram as TikZ: its shapes in a tikzpicture as wide as the text (the diagram was as wide
 // as the page's text), y going down as on the page.
 
-import { centre, inkPoints, linePath, lookupIn, marksOf, pathAt, simplify, type EndMark, type Shape } from './shapes';
+import { centre, inkPoints, isBox, linePath, lookupIn, marksOf, pathAt, polygonPoints, simplify, turn, type EndMark, type Shape } from './shapes';
 import { parsePlot, plot3dGeometry, plotGeometry, VIEW } from './plot';
 import type { Defs } from '../math/read';
 
@@ -37,8 +37,12 @@ export function diagramTikz(shapes: Shape[], w: number, color: (c: string) => st
   for (const s of shapes) {
     const st = [WIDTH[(s.width ?? 2) - 1], ...(s.dash ? [s.dash === 'dot' ? 'dotted' : 'dashed'] : []), ...(s.color ? [color(s.color)] : [])];
     const fill = 'fill' in s && s.fill ? [`fill=${s.color ? color(s.color) : 'black'}!12`] : [];
-    const opt = (more: string[] = []) => `[${[...st, ...more].join(', ')}]`;
-    const label = (x: number, y: number) => ('label' in s && s.label ? [`\\node[align=center${s.color ? `, ${color(s.color)}` : ''}] at ${pt(x, y)} {${text(s.label)}};`] : []);
+    // (a turned box: round its middle; TikZ turns the other way round, as its y goes up)
+    const rot = isBox(s) && s.k !== 'plot' && s.rot ? s.rot : 0;
+    const spin = rot && isBox(s) ? [`rotate around={${n(-rot)}:${pt(s.x + s.w / 2, s.y + s.h / 2)}}`] : [];
+    const turned = rot ? `, rotate=${n(-rot)}` : '';
+    const opt = (more: string[] = []) => `[${[...st, ...spin, ...more].join(', ')}]`;
+    const label = (x: number, y: number) => ('label' in s && s.label ? [`\\node[align=center${turned}${s.color ? `, ${color(s.color)}` : ''}] at ${pt(x, y)} {${text(s.label)}};`] : []);
     switch (s.k) {
       case 'ink': {
         // (fewer points: TikZ smooths between them)
@@ -82,6 +86,11 @@ export function diagramTikz(shapes: Shape[], w: number, color: (c: string) => st
       case 'diamond': {
         const c = centre(s);
         out.push(`  \\draw${opt(fill)} ${pt(c.x, s.y)} -- ${pt(s.x + s.w, c.y)} -- ${pt(c.x, s.y + s.h)} -- ${pt(s.x, c.y)} -- cycle;`, ...label(c.x, c.y).map((l) => '  ' + l));
+        break;
+      }
+      case 'polygon': {
+        const c = centre(s);
+        out.push(`  \\draw${opt(['line join=round', ...fill])} ${polygonPoints(s).map((p) => pt(p.x, p.y)).join(' -- ')} -- cycle;`, ...label(c.x, c.y).map((l) => '  ' + l));
         break;
       }
       case 'plot': {
@@ -143,7 +152,7 @@ export function diagramTikz(shapes: Shape[], w: number, color: (c: string) => st
         break;
       }
       case 'text':
-        if (s.label) out.push(`  \\node[anchor=north west, inner sep=1pt, align=left${s.color ? `, ${color(s.color)}` : ''}] at ${pt(s.x, s.y)} {${text(s.label).replace(/\n/g, '\\\\ ')}};`);
+        if (s.label) out.push(`  \\node[anchor=north west, inner sep=1pt, align=left${turned}${s.color ? `, ${color(s.color)}` : ''}] at ${((q) => pt(q.x, q.y))(turn({ x: s.x, y: s.y }, centre(s), rot))} {${text(s.label).replace(/\n/g, '\\\\ ')}};`);
         break;
     }
   }

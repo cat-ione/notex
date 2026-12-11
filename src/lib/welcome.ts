@@ -149,7 +149,7 @@ export function welcomeDoc(touch = touchFirst()): Doc {
   // ── a line's marks ──
   const at = (x0: number, x1: number) => [{ x: x0, y: 40 }, { x: x1, y: 40 }] as const;
   const lineMarks = 'A line can end in an arrowhead, a filled one, a bar, a dot or a circle, and have one in its middle.';
-  const ends = Object.assign(block(chars(K(`${lineMarks} Select it and press >, < or m. Press - for dashed, then dotted. Drag the middle of a selected line to bend it, or press b for a square corner`, `${lineMarks} Select it and use the buttons in the bar. Drag the middle of a selected line to bend it`)), 'diagram'), {
+  const ends = Object.assign(block(chars(K(`${lineMarks} Select it and press >, < or m. Press - for dashed, then dotted. Drag the middle of a selected line to bend it, or press b for a square corner. Drag the handle above a selection to turn it, and press ctrl+g to group it. n draws a triangle, and n again on it adds a side`, `${lineMarks} Select it and use the buttons in the bar. Drag the middle of a selected line to bend it, and the handle above a selection to turn it. The polygon tool draws a triangle or a polygon`)), 'diagram'), {
     w: 680,
     h: 80,
     shapes: [

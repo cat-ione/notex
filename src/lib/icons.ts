@@ -2,6 +2,6 @@
 // same wherever it's picked from. They're the usual ones, as other drawing apps have them.
 
 export type IconName =
-  | 'select' | 'pen' | 'marker' | 'eraser' | 'line' | 'arrow' | 'rect' | 'ellipse' | 'diamond' | 'text' | 'plot'
+  | 'select' | 'pen' | 'marker' | 'eraser' | 'line' | 'arrow' | 'rect' | 'ellipse' | 'diamond' | 'polygon' | 'text' | 'plot'
   | 'colour' | 'width' | 'dash' | 'fill' | 'snap' | 'grid' | 'undo' | 'redo' | 'delete' | 'done'
   | 'zoom' | 'pan' | 'duplicate' | 'front' | 'back' | 'label' | 'group';

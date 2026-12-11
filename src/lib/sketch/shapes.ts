@@ -68,15 +68,15 @@ export type Marks = { a: EndMark | null; b: EndMark | null; mid: EndMark | null 
  * the functions not drawn, as `colors` has them; `tables`: its tables of points (see plot.ts);
  * `contours`: a 3D one's surfaces with contour lines; `meets`: false, where they meet not drawn.
  */
-export type BoxKind = 'rect' | 'ellipse' | 'diamond' | 'text' | 'plot';
-export type BoxShape = Base & Box & { k: BoxKind; label?: string; fill?: boolean; view?: [number, number]; params?: Record<string, number>; colors?: (string | null)[]; opacity?: number; hidden?: boolean[]; tables?: Table[]; contours?: boolean; meets?: boolean };
+export type BoxKind = 'rect' | 'ellipse' | 'diamond' | 'polygon' | 'text' | 'plot';
+export type BoxShape = Base & Box & { k: BoxKind; label?: string; fill?: boolean; view?: [number, number]; params?: Record<string, number>; colors?: (string | null)[]; opacity?: number; hidden?: boolean[]; tables?: Table[]; contours?: boolean; meets?: boolean; rot?: number; sides?: number };
 export type Shape = InkShape | LineShape | BoxShape;
 export type ShapeKind = Shape['k'];
 
 /** A shape on top of a note: pinned to a block (`at`), in coordinates from that block's top left. */
 export type Placed = Shape & { at: Id };
 
-export const isBox = (s: Shape): s is BoxShape => s.k === 'rect' || s.k === 'ellipse' || s.k === 'diamond' || s.k === 'text' || s.k === 'plot';
+export const isBox = (s: Shape): s is BoxShape => s.k === 'rect' || s.k === 'ellipse' || s.k === 'diamond' || s.k === 'polygon' || s.k === 'text' || s.k === 'plot';
 
 // ── making them ──
 
@@ -175,18 +175,45 @@ export const lookupIn = (list: Shape[]): Lookup => {
 /** How far outside its outline a line attached to a shape stops. */
 const GAP = 3;
 
+/** p turned by `deg` degrees round c (clockwise on the page, as y goes down). */
+export function turn(p: Pt, c: Pt, deg: number): Pt {
+  if (!deg) return p;
+  const r = (deg * Math.PI) / 180, cos = Math.cos(r), sin = Math.sin(r), dx = p.x - c.x, dy = p.y - c.y;
+  return { x: c.x + dx * cos - dy * sin, y: c.y + dx * sin + dy * cos };
+}
+/** A point on the page in a turned box's own frame (where it would be were the box not turned), and back. */
+const intoBox = (s: BoxShape, p: Pt) => (s.rot ? turn(p, centre(s), -s.rot) : p);
+const outOfBox = (s: BoxShape, p: Pt) => (s.rot ? turn(p, centre(s), s.rot) : p);
+
 /** Where a ray from a box's middle towards `to` leaves its outline (plus `gap`). */
 export function outlinePoint(s: BoxShape, to: Pt, gap = GAP): Pt {
-  const c = centre(s);
-  let dx = to.x - c.x, dy = to.y - c.y;
+  const c = centre(s), q = intoBox(s, to);
+  let dx = q.x - c.x, dy = q.y - c.y;
   if (!dx && !dy) dy = 1;
   const hw = s.w / 2 + gap, hh = s.h / 2 + gap;
   let t: number;
   if (s.k === 'ellipse') t = 1 / Math.sqrt((dx * dx) / (hw * hw) + (dy * dy) / (hh * hh));
   else if (s.k === 'diamond') t = 1 / (Math.abs(dx) / hw + Math.abs(dy) / hh);
+  else if (s.k === 'polygon') {
+    // (where the ray crosses the nearest side, then the gap further along it)
+    const ps = polygonPoints(s);
+    let best = Infinity;
+    for (let i = 0; i < ps.length; i++) {
+      const a = ps[i], b = ps[(i + 1) % ps.length], ex = b.x - a.x, ey = b.y - a.y, den = dx * ey - dy * ex;
+      if (!den) continue;
+      const along = ((a.x - c.x) * ey - (a.y - c.y) * ex) / den, u = ((a.x - c.x) * dy - (a.y - c.y) * dx) / den;
+      if (along > 0 && u >= -1e-9 && u <= 1 + 1e-9) best = Math.min(best, along);
+    }
+    t = (best === Infinity ? 0 : best) + gap / Math.hypot(dx, dy);
+  }
   else t = Math.min(dx ? hw / Math.abs(dx) : Infinity, dy ? hh / Math.abs(dy) : Infinity);
-  return { x: c.x + dx * t, y: c.y + dy * t };
+  return outOfBox(s, { x: c.x + dx * t, y: c.y + dy * t });
 }
+
+/** The corners of a box as they are on the page (turned with it). */
+export const corners = (s: BoxShape): Pt[] => [
+  { x: s.x, y: s.y }, { x: s.x + s.w, y: s.y }, { x: s.x + s.w, y: s.y + s.h }, { x: s.x, y: s.y + s.h },
+].map((p) => outOfBox(s, p));
 
 /**
  * A line's two ends, as drawn: an end attached to a shape meets its outline, facing the other
@@ -197,7 +224,7 @@ export function lineEnds(s: LineShape, find: Lookup, depth = 0): [Pt, Pt] {
   const A = ta && isBox(ta) ? ta : undefined, B = tb && isBox(tb) ? tb : undefined;
   const first = s.via?.[0], last = s.via?.[s.via.length - 1];
   // (an end at its spot on a box: there, wherever the box is now)
-  const spot = (box: BoxShape | undefined, e: End) => (box && e.at ? { x: box.x + e.at.x * box.w, y: box.y + e.at.y * box.h } : null);
+  const spot = (box: BoxShape | undefined, e: End) => (box && e.at ? outOfBox(box, { x: box.x + e.at.x * box.w, y: box.y + e.at.y * box.h }) : null);
   // (an end on a line: at its place along it; lines on lines on lines... only so deep, so a loop of them ends)
   const along = (t: Shape | undefined, e: End) => (t?.k === 'line' && depth < 4 ? pathAt(linePath(t, find, depth + 1), e.t ?? 0.5) : null);
   const xa = spot(A, s.a) ?? along(ta, s.a), xb = spot(B, s.b) ?? along(tb, s.b);
@@ -297,10 +324,14 @@ export function pathT(ps: Pt[], p: Pt): number {
 export const pathLength = (ps: Pt[]) => runs(ps)[ps.length - 1];
 
 /** An end at p on box `b`: at its spot there (as fractions of the box). */
-export const endOn = (p: Pt, b: Box & { id: Id }): End => ({
-  x: Math.round(p.x), y: Math.round(p.y), to: b.id,
-  at: { x: Math.round(((p.x - b.x) / (b.w || 1)) * 1000) / 1000, y: Math.round(((p.y - b.y) / (b.h || 1)) * 1000) / 1000 },
-});
+export const endOn = (p: Pt, b: Box & { id: Id; rot?: number }): End => {
+  // (a spot on a turned box: where it is on the box as the box would be unturned, so it turns with it)
+  const q = b.rot ? turn(p, centre(b), -b.rot) : p;
+  return {
+    x: Math.round(p.x), y: Math.round(p.y), to: b.id,
+    at: { x: Math.round(((q.x - b.x) / (b.w || 1)) * 1000) / 1000, y: Math.round(((q.y - b.y) / (b.h || 1)) * 1000) / 1000 },
+  };
+};
 
 /** Where a line's label goes: a box round its middle. */
 export function lineLabelBox(s: LineShape, find: Lookup, w = 160, h = 26): Box {
@@ -342,7 +373,18 @@ export const labelled = (s: Shape): s is BoxShape | LineShape => isBox(s) || s.k
 const boxes = new WeakMap<Shape, Box>();
 /** The smallest box around a shape (an attached line's ends as drawn). */
 export function bounds(s: Shape, find: Lookup = () => undefined): Box {
-  if (isBox(s)) return { x: s.x, y: s.y, w: s.w, h: s.h };
+  if (isBox(s)) {
+    if (!s.rot) return { x: s.x, y: s.y, w: s.w, h: s.h };
+    // (turned: round its corners; an ellipse round its own outline, snugger)
+    const r = (s.rot * Math.PI) / 180, c = centre(s), a = s.w / 2, b = s.h / 2;
+    if (s.k === 'ellipse') {
+      const hw = Math.hypot(a * Math.cos(r), b * Math.sin(r)), hh = Math.hypot(a * Math.sin(r), b * Math.cos(r));
+      return { x: c.x - hw, y: c.y - hh, w: hw * 2, h: hh * 2 };
+    }
+    const ps = s.k === 'diamond' ? [{ x: c.x, y: s.y }, { x: s.x + s.w, y: c.y }, { x: c.x, y: s.y + s.h }, { x: s.x, y: c.y }].map((p) => outOfBox(s, p)) : s.k === 'polygon' ? polygonPoints(s).map((p) => outOfBox(s, p)) : corners(s);
+    const xs = ps.map((p) => p.x), ys = ps.map((p) => p.y), x = Math.min(...xs), y = Math.min(...ys);
+    return { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y };
+  }
   const was = from.get(s);
   if (was) {
     let b = boxes.get(was.s);
@@ -379,9 +421,11 @@ const polyDist = (p: Pt, ps: Pt[]) => (ps.length === 1 ? Math.hypot(p.x - ps[0].
 
 /** Whether p is inside a box shape's outline. */
 function inside(s: BoxShape, p: Pt): boolean {
+  p = intoBox(s, p);
   const c = centre(s), dx = Math.abs(p.x - c.x), dy = Math.abs(p.y - c.y), hw = s.w / 2, hh = s.h / 2;
   if (s.k === 'ellipse') return hw > 0 && hh > 0 && (dx * dx) / (hw * hw) + (dy * dy) / (hh * hh) <= 1;
   if (s.k === 'diamond') return hw > 0 && hh > 0 && dx / hw + dy / hh <= 1;
+  if (s.k === 'polygon') return hw > 0 && hh > 0 && inPolygon(polygonPoints(s), p);
   return dx <= hw && dy <= hh;
 }
 
@@ -536,6 +580,37 @@ export function moved<S extends Shape>(s: S, dx: number, dy: number): S {
   return { ...s, x: (s as BoxShape).x + dx, y: (s as BoxShape).y + dy };
 }
 
+/**
+ * A shape turned by `deg` degrees round c (clockwise on the page): a stroke's or line's points
+ * turned; a box, ellipse, diamond or text moved round c and turned that much more itself; a graph
+ * only moved round (it stays upright, its axes level).
+ */
+export function rotated<S extends Shape>(s: S, c: Pt, deg: number): S {
+  const t = (p: Pt) => {
+    const q = turn(p, c, deg);
+    return { x: Math.round(q.x * 100) / 100, y: Math.round(q.y * 100) / 100 };
+  };
+  if (s.k === 'ink') {
+    const pts = s.pts.slice();
+    for (let i = 0; i + 1 < pts.length; i += 3) {
+      const q = t({ x: pts[i], y: pts[i + 1] });
+      pts[i] = q.x;
+      pts[i + 1] = q.y;
+    }
+    return { ...s, pts };
+  }
+  if (s.k === 'line') return { ...s, a: { ...s.a, ...t(s.a) }, b: { ...s.b, ...t(s.b) }, ...(s.via ? { via: s.via.map(t) } : {}) };
+  const b = s as BoxShape, m = t(centre(b));
+  const out = { ...b, x: m.x - b.w / 2, y: m.y - b.h / 2 };
+  if (b.k === 'plot') return out as S;
+  // (kept between -180 and 180, and none at all when it's come back upright)
+  const rot = Math.round((((((b.rot ?? 0) + deg) % 360) + 540) % 360 - 180) * 100) / 100;
+  if (rot && rot !== -180) out.rot = rot;
+  else if (rot === -180) out.rot = 180;
+  else delete out.rot;
+  return out as S;
+}
+
 /** A shape fitted from one box into another (resizing a selection). */
 export function scaled<S extends Shape>(s: S, from: Box, to: Box): S {
   const sx = from.w ? to.w / from.w : 1, sy = from.h ? to.h / from.h : 1;
@@ -636,7 +711,7 @@ function snapPoints(s: Shape, find: Lookup, own = false): Pt[] {
   return [
     { x: s.x, y: s.y }, { x: s.x + s.w, y: s.y }, { x: s.x, y: s.y + s.h }, { x: s.x + s.w, y: s.y + s.h },
     { x: c.x, y: s.y }, { x: c.x, y: s.y + s.h }, { x: s.x, y: c.y }, { x: s.x + s.w, y: c.y }, c,
-  ];
+  ].map((p) => outOfBox(s, p));
 }
 
 /**
@@ -776,6 +851,21 @@ export function penOutline(pts: number[], width: number): string {
     `A${r1(rb)},${r1(rb)} 0 0,0 ${r1(left[0].x)},${r1(left[0].y)}Z`
   );
 }
+
+/** How many sides a regular polygon has (a triangle, unless set: 3 to 12). */
+export const sidesOf = (s: { sides?: number }) => Math.max(3, Math.min(12, Math.round(s.sides ?? 3)));
+
+/** A regular polygon's corners, a corner at the top, stretched to fill its box (so a triangle's base is the box's bottom). */
+export function polygonPoints(s: Box & { sides?: number }): Pt[] {
+  const n = sidesOf(s);
+  const u = Array.from({ length: n }, (_, i) => {
+    const a = -Math.PI / 2 + (2 * Math.PI * i) / n;
+    return { x: Math.cos(a), y: Math.sin(a) };
+  });
+  const xs = u.map((p) => p.x), ys = u.map((p) => p.y), x0 = Math.min(...xs), y0 = Math.min(...ys), sx = Math.max(...xs) - x0, sy = Math.max(...ys) - y0;
+  return u.map((p) => ({ x: s.x + ((p.x - x0) / sx) * s.w, y: s.y + ((p.y - y0) / sy) * s.h }));
+}
+export const polygonPath = (s: Box & { sides?: number }) => 'M' + polygonPoints(s).map((p) => `${r1(p.x)},${r1(p.y)}`).join('L') + 'Z';
 
 /** A diamond's outline. */
 export const diamondPath = (b: Box) => `M${r1(b.x + b.w / 2)},${r1(b.y)}L${r1(b.x + b.w)},${r1(b.y + b.h / 2)}L${r1(b.x + b.w / 2)},${r1(b.y + b.h)}L${r1(b.x)},${r1(b.y + b.h / 2)}Z`;

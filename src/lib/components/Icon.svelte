@@ -15,6 +15,7 @@
   {:else if name === 'rect'}<rect x="2" y="3.5" width="12" height="9" rx="1.5" />
   {:else if name === 'ellipse'}<ellipse cx="8" cy="8" rx="6" ry="5" />
   {:else if name === 'diamond'}<path d="M8,2 L14,8 L8,14 L2,8 Z" />
+  {:else if name === 'polygon'}<path d="M8,2 L14,13 L2,13 Z" stroke-linejoin="round" />
   {:else if name === 'text'}<path d="M3,4 V3 H13 V4 M8,3 V13 M6,13 H10" />
   {:else if name === 'plot'}<path d="M2,8 H14 M8,2 V14" class="thin" /><path d="M2.5,12.5 C5,12 6,3.5 8,3.5 S11,12 13.5,12.5" />
   {:else if name === 'colour'}<circle class="solid" cx="8" cy="8" r="5" />

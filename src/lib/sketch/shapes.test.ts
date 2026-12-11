@@ -3,8 +3,87 @@ import {
   attachTarget, boundsOf, bounds, boxOf, boxShape, cloneShapes, detach, erased, hits, inkShape, lineEnds, lineShape, lookupIn,
   endsAt, keepJoined, scratched, snapEnd, snapMove, inPolygon, labelled, lineLabelBox, moved, nearOutline, outlinePoint, penOutline, scaled, shapeAt, shapesIn, shapesInLasso, simplify, smoothPath, type BoxShape, type LineShape,
   markPath, marksOf, nextDash, withMarks,
-  linePath, nextBend, pathAt, pathT, straightened, grouped, wholeGroups,
+  linePath, nextBend, pathAt, pathT, straightened, grouped, wholeGroups, rotated, centre, endOn, polygonPoints, sidesOf,
 } from './shapes';
+
+describe('turning', () => {
+  const box = () => boxShape('rect', { x: 0, y: 0, w: 100, h: 20 });
+  const near = (p: { x: number; y: number }, q: { x: number; y: number }) => {
+    expect(p.x).toBeCloseTo(q.x);
+    expect(p.y).toBeCloseTo(q.y);
+  };
+
+  it('a box turned round its middle stays where it is, turned; its box on the page turns with it', () => {
+    const t = rotated(box(), { x: 50, y: 10 }, 90);
+    expect(t).toMatchObject({ x: 0, y: 0, w: 100, h: 20, rot: 90 });
+    const b = bounds(t);
+    near({ x: b.w, y: b.h }, { x: 20, y: 100 });
+    near({ x: b.x, y: b.y }, { x: 40, y: -40 });
+  });
+
+  it('is picked up where it is turned to, not where it was', () => {
+    const t = rotated(box(), { x: 50, y: 10 }, 90);
+    expect(hits(t, { x: 50, y: -30 }, 1)).toBe(true);
+    expect(hits(t, { x: 5, y: 10 }, 1)).toBe(false);
+  });
+
+  it('turned round another point, its middle goes round it; a stroke’s and a line’s points turn; a graph stays upright', () => {
+    near(centre(rotated(box(), { x: 0, y: 0 }, 90)), { x: -10, y: 50 });
+    const l = rotated(lineShape({ x: 10, y: 0 }, { x: 20, y: 0 }, 'none'), { x: 0, y: 0 }, 90);
+    near(l.a, { x: 0, y: 10 });
+    near(l.b, { x: 0, y: 20 });
+    const ink = rotated(inkShape([10, 0, 0.5], false), { x: 0, y: 0 }, 180);
+    near({ x: ink.pts[0], y: ink.pts[1] }, { x: -10, y: 0 });
+    const g = rotated(boxShape('plot', { x: 0, y: 0, w: 100, h: 20 }), { x: 50, y: 10 }, 90);
+    expect(g).not.toHaveProperty('rot');
+  });
+
+  it('keeps its turn between -180° and 180°, and none at all once it’s upright again', () => {
+    expect(rotated({ ...box(), rot: 170 }, { x: 50, y: 10 }, 20).rot).toBe(-170);
+    expect(rotated({ ...box(), rot: 15 }, { x: 50, y: 10 }, -15)).not.toHaveProperty('rot');
+    expect(rotated({ ...box(), rot: 90 }, { x: 50, y: 10 }, 90).rot).toBe(180);
+  });
+
+  it('a line on a spot of a turned box stays on that spot, and one attached to it meets its turned outline', () => {
+    const t = rotated(box(), { x: 50, y: 10 }, 90);
+    // (the box's right end, turned to its bottom)
+    const e = endOn({ x: 50, y: 60 }, t);
+    near(e.at!, { x: 1, y: 0.5 });
+    const l = lineShape(e, { x: 50, y: 200 }, 'none');
+    near(lineEnds(l, lookupIn([t, l]))[0], { x: 50, y: 60 });
+    const free = lineShape({ x: 50, y: 10, to: t.id }, { x: 50, y: 200 }, 'none');
+    near(lineEnds(free, lookupIn([t, free]))[0], { x: 50, y: 63 });
+  });
+});
+
+describe('a polygon', () => {
+  const tri = () => boxShape('polygon', { x: 0, y: 0, w: 100, h: 80 });
+
+  it('is a triangle filling its box, a corner at the top; with more sides, a regular polygon', () => {
+    const ps = polygonPoints(tri());
+    expect(ps).toHaveLength(3);
+    expect(ps[0]).toEqual({ x: 50, y: 0 });
+    expect(ps[1].y).toBeCloseTo(80);
+    expect(ps[2].x).toBeCloseTo(0);
+    expect(polygonPoints({ ...tri(), sides: 6 })).toHaveLength(6);
+    expect(sidesOf({ sides: 40 })).toBe(12);
+  });
+
+  it('is picked up inside it, not in the corners of its box beside it', () => {
+    expect(hits(tri(), { x: 50, y: 60 }, 1)).toBe(true);
+    expect(hits(tri(), { x: 4, y: 6 }, 1)).toBe(false);
+  });
+
+  it('a line to it meets its sides, wherever it comes from', () => {
+    const t = tri(), l = lineShape({ x: 50, y: 40, to: t.id }, { x: 50, y: 300 }, 'none');
+    const [a] = lineEnds(l, lookupIn([t, l]));
+    expect(a.x).toBeCloseTo(50);
+    expect(a.y).toBeCloseTo(83);
+    // (from the left: the slanted side, not the box's edge)
+    const m = lineShape({ x: 50, y: 40, to: t.id }, { x: -300, y: 40 }, 'none');
+    expect(lineEnds(m, lookupIn([t, m]))[0].x).toBeGreaterThan(20);
+  });
+});
 
 describe('groups', () => {
   const a = { ...boxShape('rect', { x: 0, y: 0, w: 10, h: 10 }), group: 'g' };

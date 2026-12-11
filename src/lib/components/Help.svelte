@@ -110,7 +110,7 @@
     ]],
     ['diagrams and the pen  (\\diagram  \\sketch)', [
       ['ctrl+shift+d', 'draw in the diagram at the caret, or on the note; press again to stop'],
-      ['v p h l a r o d t g e', 'select, pen, highlighter, line, arrow, box, ellipse, diamond, text, graph, eraser'],
+      ['v p h l a r o d n t g e', 'select, pen, highlighter, line, arrow, box, ellipse, diamond, triangle or polygon (n again on one selected adds a side), text, graph, eraser'],
       ['\\graph', 'insert a graph and type formulas, one per row (y = sin x); double-click a graph, or select it and press enter, to edit it'],
       ['in a graph’s window', 'enter adds a row, ↑ ↓ move between rows, backspace in an empty row removes it, esc closes; click the coloured dot by a row to change the curve’s colour or hide it; sliders and ranges are under the rows, and you can type a slider’s value'],
       ['+ add a table (graph window)', 'a table of points, drawn as dots; a row like y₁ ~ a x₁ + b fits a formula to them, showing the values it finds and R²'],
@@ -140,6 +140,7 @@
       ['>  <  m', 'a selected line’s mark at its end, its start or its middle: an arrowhead, a filled one, a bar, a dot, a circle, then none (or use the three buttons in the bar)'],
       ['drag the middle of a selected line', 'bends it there (each straight part of it shows a small dot in its middle to drag); drag a bend point to move it, back in line to take it out, or double-click it'],
       ['b', 'bend a selected line at a square corner, then the other way, then straight again'],
+      ['drag the handle above the selection  /  alt+← →', 'turn it round its middle (hold shift to turn by 15° at a time); alt+← → turns it by 15°; a graph moves round but stays upright'],
       ['ctrl+g  ctrl+shift+g', 'group the selected shapes, so a click picks them all and they move and copy together; ungroup them'],
       ['ctrl+d  del', 'copy, delete'], [']  [', 'to the front / back'], ['ctrl+a', 'select all'], ['right-click', 'more actions'], ['esc', 'deselect, then go back to the text'],
       ['pen, after drawing a shape', 'the tool stays: drag its handles to resize it, or its lines (or just inside or outside them) to move it; press anywhere else to deselect it, then draw the next one'],

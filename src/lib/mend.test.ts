@@ -48,6 +48,19 @@ describe('a note file put right as it’s read', () => {
     expect(m).toMatchObject({ tip: 'none', mid: 'dot', dash: 'dot' });
   });
 
+  it('a shape is turned by a number of degrees, a graph not at all, and its group is a name', () => {
+    const shapes = [
+      { id: 'a', k: 'rect', x: 0, y: 0, w: 9, h: 9, rot: 30, group: 'g' },
+      { id: 'b', k: 'rect', x: 0, y: 0, w: 9, h: 9, rot: 'lots', group: 7 },
+      { id: 'c', k: 'plot', x: 0, y: 0, w: 9, h: 9, rot: 30 },
+    ];
+    const [a, b, c] = open([{ kind: 'diagram', content: [], shapes }]).blocks[0].shapes!;
+    expect(a).toMatchObject({ rot: 30, group: 'g' });
+    expect(b).not.toHaveProperty('rot');
+    expect(b).not.toHaveProperty('group');
+    expect(c).not.toHaveProperty('rot');
+  });
+
   it('a line’s bend points are points, and a line with none has no list of them', () => {
     const shapes = [
       { id: 'l', k: 'line', a: { x: 0, y: 0 }, b: { x: 9, y: 9 }, head: 'end', via: [{ x: 9, y: 0, extra: 1 }, { x: 'a', y: 2 }, null] },

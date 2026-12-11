@@ -44,7 +44,7 @@
     f();
     ed.touch();
   };
-  const NAMES: Record<Tool, string> = { select: 'select', pen: 'pen', marker: 'highlighter', line: 'line', arrow: 'arrow', rect: 'box', ellipse: 'ellipse', diamond: 'diamond', text: 'text', plot: 'graph', eraser: 'eraser' };
+  const NAMES: Record<Tool, string> = { select: 'select', pen: 'pen', marker: 'highlighter', line: 'line', arrow: 'arrow', rect: 'box', ellipse: 'ellipse', diamond: 'diamond', polygon: 'polygon', text: 'text', plot: 'graph', eraser: 'eraser' };
   const fingers = $derived(ed.config.sketch.touch);
 </script>
 

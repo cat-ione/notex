@@ -257,6 +257,62 @@ test('arrows nudge the selection; ctrl+d copies it; c, w, - and f restyle it', a
   expect(await sk(page, (s) => s.sel)).toEqual([list[1].id]);
 });
 
+test('n draws a triangle; n again on it adds a side; it’s picked up inside it, and LaTeX draws it corner to corner', async ({ page }) => {
+  const c = await diagram(page);
+  await page.keyboard.press('n');
+  await drag(page, c.at(100, 40), c.at(220, 140));
+  await page.keyboard.press('Escape');
+  let [p] = await shapes(page);
+  expect(p.k).toBe('polygon');
+  expect(p).not.toHaveProperty('sides');
+  await expect(page.locator('.sbar button[aria-label="polygon"]')).toBeVisible();
+  await page.keyboard.press('n');
+  await page.keyboard.press('n');
+  [p] = await shapes(page);
+  expect(p.sides).toBe(5);
+  await expect(page.locator('svg.canvas path.stroke')).toHaveCount(1);
+  expect((await page.locator('svg.canvas path.stroke').getAttribute('d'))!.split('L')).toHaveLength(5);
+  const tex: string = await page.evaluate(() => (window as any).__nx.tex());
+  expect(tex).toMatch(/\\draw\[semithick, line join=round\] (\([\d.]+,[\d.]+\) -- ){5}cycle;/);
+  // (deselected, then picked up again inside it)
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('v');
+  await page.mouse.click(...c.at(160, 100));
+  expect(await sk(page, (s) => s.sel.length)).toBe(1);
+});
+
+test('the handle above the selection turns it round its middle (shift by 15°); alt+← → turns it by 15°; lines on it follow', async ({ page }) => {
+  const c = await diagram(page);
+  await page.keyboard.press('r');
+  await drag(page, c.at(100, 80), c.at(220, 120));
+  await page.keyboard.press('Escape');
+  const [b0] = await shapes(page);
+  await page.keyboard.press('Alt+ArrowRight');
+  let [b] = await shapes(page);
+  expect(b.rot).toBe(15);
+  expect([b.x, b.y, b.w, b.h]).toEqual([b0.x, b0.y, b0.w, b0.h]);
+  await expect(page.locator('svg.canvas g[transform^="rotate(15"]')).toHaveCount(1);
+  await page.keyboard.press('Alt+ArrowLeft');
+  [b] = await shapes(page);
+  expect(b).not.toHaveProperty('rot');
+  // the handle: dragged a quarter of the way round, from above the middle to its right
+  const h = await sk(page, (s) => s.handles().find((x: any) => x.h === 'rot').p);
+  const mid = { x: b.x + b.w / 2, y: b.y + b.h / 2 };
+  const r = mid.y - h.y;
+  await drag(page, c.at(h.x, h.y), c.at(mid.x + r, mid.y + 3), ['Shift']);
+  [b] = await shapes(page);
+  expect(b.rot).toBe(90);
+  // (picked up where it's turned to: above its middle, beyond where it was)
+  await page.keyboard.press('Escape');
+  await page.mouse.click(...c.at(mid.x, mid.y - 45));
+  expect(await sk(page, (s) => s.sel.length)).toBe(1);
+  const tex: string = await page.evaluate(() => (window as any).__nx.tex());
+  expect(tex).toContain('rotate around={-90:');
+  // (undone a step at a time)
+  await page.keyboard.press('Control+z');
+  expect((await shapes(page))[0]).not.toHaveProperty('rot');
+});
+
 test('ctrl+g groups the selection: a click picks the whole group and it moves as one; a box round part of it picks none of it; ctrl+shift+g ungroups', async ({ page }) => {
   const c = await diagram(page);
   await page.keyboard.press('r');
@@ -555,7 +611,7 @@ test('a box just drawn by pen moves when pressed just outside its lines or on th
   const c = await diagram(page);
   await stroke(page, 'pen', line(c.x + 40, c.y + 40, c.x + 160, c.y + 96));
   const box0 = (await shapes(page))[0];
-  expect(await sk(page, (s) => s.handles().map((h: any) => h.h))).toEqual(['nw', 'ne', 'sw', 'se', 'n', 's', 'w', 'e']);
+  expect(await sk(page, (s) => s.handles().map((h: any) => h.h))).toEqual(['nw', 'ne', 'sw', 'se', 'n', 's', 'w', 'e', 'rot']);
   // a little way above its top line, dragged down: it moves, nothing drawn
   await stroke(page, 'pen', line(c.x + 68, c.y + 14, c.x + 68, c.y + 54));
   let s = await shapes(page);
@@ -589,7 +645,7 @@ test('a box just drawn by pen moves when pressed just outside its lines or on th
   // a small box: its corners' handles only
   await stroke(page, 'pen', line(c.x + 300, c.y + 40, c.x + 336, c.y + 70));
   const small = (await shapes(page))[1];
-  expect(await sk(page, (s) => s.handles().map((h: any) => h.h))).toEqual(['nw', 'ne', 'sw', 'se']);
+  expect(await sk(page, (s) => s.handles().map((h: any) => h.h))).toEqual(['nw', 'ne', 'sw', 'se', 'rot']);
   // its right side still widens it
   await stroke(page, 'pen', line(c.x + small.x + small.w, c.y + small.y + small.h / 2, c.x + small.x + small.w + 20, c.y + small.y + small.h / 2));
   const wider = (await shapes(page))[1];

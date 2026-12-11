@@ -14,13 +14,13 @@ export const HINTS: Record<string, string> = {
   label: 'enter save · esc cancel',
   shape: '$ math · enter or esc done · shift+enter new line · ctrl+→ add a connected box',
   plot: 'enter new row · ↑↓ rows · backspace in an empty row removes it · esc done',
-  sketch: 'v select · p pen · h highlighter · a arrow · r box · o ellipse · d diamond · t text · e eraser · s snapping · enter new box · esc done',
+  sketch: 'v select · p pen · h highlighter · a arrow · r box · o ellipse · d diamond · n polygon · t text · e eraser · s snapping · enter new box · esc done',
 };
 // choosing what to draw on: on a piece of a matrix, and on a block of its cells
 export const PICK_GRID = '←→↑↓ move · shift+↑ its cell · c its column · r its row · shift+←→ extend · enter choose · esc cancel';
 export const PICK_CELLS = '←→↑↓ move · shift+←→↑↓ take in more cells · c whole columns · r whole rows · alt+↑ all of it · enter choose · esc cancel';
 // drawing, with something selected
-export const SKETCH_SEL = 'enter label · ctrl+→ add a connected box · ←→↑↓ move · del delete · c colour · w width · - dashes · f fill · ] [ bring forward / send back · ctrl+d copy · esc done';
+export const SKETCH_SEL = 'enter label · ctrl+→ add a connected box · ←→↑↓ move · alt+←→ turn · ctrl+g group · del delete · c colour · w width · - dashes · f fill · ] [ bring forward / send back · ctrl+d copy · esc done';
 // drawing, with one line selected
 export const SKETCH_LINE = 'enter label · drag its middle to bend it · b square corner · > < m marks · - dashes · c colour · w width · del delete · esc done';
 // drawing, with a 3D graph selected

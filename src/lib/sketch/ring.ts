@@ -14,7 +14,7 @@ export const RING_CONTEXTS: { id: RingContext; label: string; desc: string }[] =
 ];
 
 export type RingId =
-  | 'pen' | 'marker' | 'eraser' | 'select' | 'line' | 'arrow' | 'rect' | 'ellipse' | 'diamond' | 'text' | 'plot'
+  | 'pen' | 'marker' | 'eraser' | 'select' | 'line' | 'arrow' | 'rect' | 'ellipse' | 'diamond' | 'polygon' | 'text' | 'plot'
   | 'colour' | 'width' | 'dash' | 'fill' | 'snap' | 'grid' | 'undo' | 'redo' | 'done'
   | 'zoom' | 'pan' | 'label' | 'duplicate' | 'front' | 'back' | 'group' | 'delete';
 
@@ -33,6 +33,7 @@ export const RING_ITEMS: { id: RingId; label: string; icon: IconName; desc: stri
   { id: 'rect', label: 'box', icon: 'rect', desc: 'the box tool', in: ALL },
   { id: 'ellipse', label: 'ellipse', icon: 'ellipse', desc: 'the ellipse tool', in: ALL },
   { id: 'diamond', label: 'diamond', icon: 'diamond', desc: 'the diamond tool', in: ALL },
+  { id: 'polygon', label: 'polygon', icon: 'polygon', desc: 'the triangle and polygon tool', in: ALL },
   { id: 'text', label: 'text', icon: 'text', desc: 'the text tool', in: ALL },
   { id: 'plot', label: 'graph', icon: 'plot', desc: 'the graph tool', in: ALL },
   { id: 'label', label: 'edit', icon: 'label', desc: 'edit a box’s label, a text or a graph (one of them selected, or the graph the ring is on)', in: GRAPH },

@@ -35,7 +35,7 @@
   import { plotLineTex, renderLabel } from '$lib/labels';
   import { svgPoint } from '$lib/geom';
   import {
-    diamondPath, HL_PX, isBox, lineLabelBox, linePath, lookupIn, markPath, marksOf, movedFrom, pathLength, pathPlace,
+    diamondPath, HL_PX, isBox, polygonPath, lineLabelBox, linePath, lookupIn, markPath, marksOf, movedFrom, pathLength, pathPlace,
     type Box, type Pt, type Shape,
   } from '$lib/sketch/shapes';
 
@@ -479,18 +479,23 @@
         {#if !label?.trim() && editing !== s.id && !bare}<text class="phint" x={s.x + s.w / 2} y={s.y + s.h / 2} text-anchor="middle">empty graph: press enter to add a formula</text>{/if}
       </g>
     {:else}
+      <!-- (turned round its middle) -->
+      <g transform={s.rot ? `rotate(${s.rot} ${s.x + s.w / 2} ${s.y + s.h / 2})` : undefined}>
       {#if s.k === 'rect'}
         <rect class="stroke" class:dash={s.dash === true} class:dot={s.dash === 'dot'} class:filled={s.fill} x={s.x} y={s.y} width={s.w} height={s.h} rx="4" stroke-width={w} />
       {:else if s.k === 'ellipse'}
         <ellipse class="stroke" class:dash={s.dash === true} class:dot={s.dash === 'dot'} class:filled={s.fill} cx={s.x + s.w / 2} cy={s.y + s.h / 2} rx={s.w / 2} ry={s.h / 2} stroke-width={w} />
       {:else if s.k === 'diamond'}
         <path class="stroke" class:dash={s.dash === true} class:dot={s.dash === 'dot'} class:filled={s.fill} d={diamondPath(s)} stroke-width={w} />
+      {:else if s.k === 'polygon'}
+        <path class="stroke" class:dash={s.dash === true} class:dot={s.dash === 'dot'} class:filled={s.fill} d={polygonPath(s)} stroke-width={w} />
       {/if}
       {#if s.label && editing !== s.id}
         <foreignObject x={s.x} y={s.y} width={Math.max(1, s.w)} height={Math.max(1, s.h)}>
           <div class="label" class:free={s.k === 'text'}>{@html renderLabel(s.label)}</div>
         </foreignObject>
       {/if}
+      </g>
     {/if}
   </g>
 {/snippet}
@@ -504,6 +509,7 @@
   <rect class="selbox" x={selBox.x - 4 / scale} y={selBox.y - 4 / scale} width={selBox.w + 8 / scale} height={selBox.h + 8 / scale} stroke-width={1 / scale} />
   <!-- (the middle of a stretch of a line, to drag out a bend: smaller, and faint) -->
   {#each handles as h (h.h)}
+    {#if h.h === 'rot'}<line class="stalk" x1={h.p.x} y1={selBox.y - 4 / scale} x2={h.p.x} y2={h.p.y} stroke-width={1 / scale} />{/if}
     <circle class="handle" class:add={h.h[0] === 'm'} cx={h.p.x} cy={h.p.y} r={(big ? 8 : 4.5) / scale / (h.h[0] === 'm' ? 1.5 : 1)} stroke-width={1.2 / scale} />
   {/each}
 {/if}
@@ -764,7 +770,8 @@
     padding: 0 2px;
     white-space: pre;
   }
-  .selbox {
+  .selbox,
+  .stalk {
     fill: none;
     stroke: var(--accent);
     stroke-dasharray: 4 3;
