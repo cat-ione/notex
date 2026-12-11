@@ -662,6 +662,17 @@ export class Palette {
       { name: 'table', desc: 'insert a table (tab moves to the next cell, enter adds a row)', run: () => this.ed.tables.insertTable() },
       // (characters that typed would make something else)
       { name: 'pagebreak', desc: 'start a new page here in the PDF', run: () => this.ed.insertPageBreak(), tags: 'newpage page break pdf print' },
+      {
+        name: 'blank',
+        desc: 'a blank to fill in, in the line (a formula underlining space: type in it to fill it)',
+        tags: 'answer gap fill underline worksheet exercise exam',
+        run: () => {
+          if (this.ed.mode !== 'text') return;
+          this.ed.checkpoint();
+          spliceItems(this.ed.blk, this.ed.o, 0, [math(parseLatex(String.raw`\underline{\qquad\qquad\qquad}`).row, false)]);
+          this.ed.o++;
+        },
+      },
       { name: 'lines', desc: 'lines to write an answer on ([lines 5] for five)', run: () => this.ed.insertBlocks([block(chars('[lines 3]')), block()]), tags: 'answer write blank worksheet exercise exam ruled' },
       { name: 'dollar', desc: 'type a $ (not a formula)', run: () => this.ed.typeText('$') },
       { name: 'diagram', desc: 'insert a diagram for boxes, arrows and the pen (ctrl+shift+d draws in it)', run: () => this.ed.sketch.insertDiagram() },

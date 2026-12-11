@@ -361,15 +361,16 @@ Next.`);
     expect(tex).toContain('\\item[$\\boxtimes$] eggs');
     expect(tex).toContain('\\usepackage{amssymb}');
   });
-  it('a hint and a solution are unnumbered, and left out with one switch, \\solutionsfalse', () => {
+  it('a hint and a solution are unnumbered, each left out with a switch of its own, \\hintsfalse and \\solutionsfalse', () => {
     const boxed = (k: 'problem' | 'hint' | 'solution', id: string, t: string) => Object.assign(block(chars(t)), { box: { k, id } });
     const tex = docToLatex(doc([boxed('problem', 'p', 'Sum it.'), boxed('hint', 'h', 'Pair them up.'), boxed('solution', 's', 'It is 55.'), boxed('solution', 's', 'Check: 10 pairs.')]));
-    expect(tex).toContain('\\ifsolutions\n\\begin{hint}\nPair them up.\n\n\\end{hint}\n\\fi');
+    expect(tex).toContain('\\ifhints\n\\begin{hint}\nPair them up.\n\n\\end{hint}\n\\fi');
     expect(tex).toContain('\\ifsolutions\n\\begin{solution}\nIt is 55.\n\nCheck: 10 pairs.\n\n\\end{solution}\n\\fi');
     expect(tex).toContain('\\theoremstyle{remark}');
     expect(tex).toContain('\\newtheorem*{hint}{Hint}');
     expect(tex).toContain('\\newtheorem*{solution}{Solution}');
     expect(tex).toContain('\\newif\\ifsolutions \\solutionstrue');
+    expect(tex).toContain('\\newif\\ifhints \\hintstrue');
     expect(tex).toContain('\\usepackage{amsthm}');
     // (none: no switch)
     expect(docToLatex(doc([boxed('problem', 'p', 'Sum it.')]))).not.toContain('ifsolutions');

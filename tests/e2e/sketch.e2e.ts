@@ -276,6 +276,45 @@ test('a diagram as a picture: the right-click menu saves it as a PNG, its shapes
   expect(png.getUint32(16)).toBeGreaterThan(c.width * 1.5);
 });
 
+test('k draws a curly brace, its label under its point', async ({ page }) => {
+  const c = await diagram(page);
+  await page.keyboard.press('k');
+  await drag(page, c.at(100, 60), c.at(300, 80));
+  await page.keyboard.type('n terms');
+  await page.keyboard.press('Enter');
+  const [b] = await shapes(page);
+  expect(b).toMatchObject({ k: 'brace', label: 'n terms' });
+  // (the label's under the brace, not on it)
+  const label = (await page.locator('svg.canvas .label').boundingBox())!, path = (await page.locator('svg.canvas path.stroke').boundingBox())!;
+  expect(label.y).toBeGreaterThanOrEqual(path.y + path.height - 2);
+});
+
+test('u draws an arc, a quarter to start with; its ends drag round its middle; u again on it makes it a pie slice', async ({ page }) => {
+  const c = await diagram(page);
+  await page.keyboard.press('u');
+  await drag(page, c.at(100, 40), c.at(220, 160));
+  await page.keyboard.press('Escape');
+  let [a] = await shapes(page);
+  expect(a.k).toBe('arc');
+  // its handles: the box's, the turn handle, and its two ends
+  const ends = await sk(page, (s) => s.handles().filter((h: any) => h.h === 'p0' || h.h === 'p1').map((h: any) => h.p));
+  expect(ends).toHaveLength(2);
+  // the start dragged to the bottom of the circle: from 270° to 90°, the right half
+  const mid = { x: a.x + a.w / 2, y: a.y + a.h / 2 };
+  await drag(page, c.at(ends[0].x, ends[0].y), c.at(mid.x, mid.y + a.h / 2), ['Shift']);
+  [a] = await shapes(page);
+  expect([a.from, a.to ?? 90]).toEqual([270, 90]);
+  await page.keyboard.press('u');
+  [a] = await shapes(page);
+  expect(a.pie).toBe(true);
+  // (picked up inside it, as a pie slice, and in LaTeX an arc)
+  await page.keyboard.press('Escape');
+  await page.mouse.click(...c.at(mid.x + a.w / 4, mid.y));
+  expect(await sk(page, (s) => s.sel.length)).toBe(1);
+  const tex: string = await page.evaluate(() => (window as any).__nx.tex());
+  expect(tex).toContain('arc[start angle=-270, end angle=-450');
+});
+
 test('n draws a triangle; n again on it adds a side; it’s picked up inside it, and LaTeX draws it corner to corner', async ({ page }) => {
   const c = await diagram(page);
   await page.keyboard.press('n');

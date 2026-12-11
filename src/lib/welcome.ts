@@ -149,13 +149,26 @@ export function welcomeDoc(touch = touchFirst()): Doc {
   // ── a line's marks ──
   const at = (x0: number, x1: number) => [{ x: x0, y: 40 }, { x: x1, y: 40 }] as const;
   const lineMarks = 'A line can end in an arrowhead, a filled one, a bar, a dot or a circle, and have one in its middle.';
-  const ends = Object.assign(block(chars(K(`${lineMarks} Select it and press >, < or m. Press - for dashed, then dotted. Drag the middle of a selected line to bend it, or press b for a square corner and shift+b for a curve. Drag the handle above a selection to turn it, and press ctrl+g to group it. n draws a triangle, and n again on it adds a side`, `${lineMarks} Select it and use the buttons in the bar. Drag the middle of a selected line to bend it, and the handle above a selection to turn it. The polygon tool draws a triangle or a polygon`)), 'diagram'), {
+  const ends = Object.assign(block(chars(K(`${lineMarks} Select it and press >, < or m. Press - for dashed, then dotted. Drag the middle of a selected line to bend it, or press b for a square corner and shift+b for a curve. Ctrl+G groups what's selected`, `${lineMarks} Select it and use the buttons in the bar. Drag the middle of a selected line to bend it`)), 'diagram'), {
     w: 680,
     h: 80,
     shapes: [
       withMarks(lineShape(...at(40, 200), 'end'), { a: 'dot', b: 'triangle', mid: null }),
       withMarks(lineShape(...at(260, 420), 'none', { dash: 'dot' }), { a: 'bar', b: 'bar', mid: null }),
       { ...withMarks(lineShape({ x: 480, y: 20 }, { x: 640, y: 60 }, 'none', { color: 'blue' }), { a: 'circle', b: null, mid: 'arrow' }), via: [{ x: 560, y: 20 }, { x: 560, y: 60 }] },
+    ] as Shape[],
+  });
+
+  // ── more shapes ──
+  const more = Object.assign(block(chars(K('Triangles and polygons (n, and n again for a side more), arcs for angles (u, and u again for a pie slice), braces (k), and anything turned with the handle above it', 'Triangles and polygons, arcs for angles and pie slices, braces, and anything turned with the handle above it')), 'diagram'), {
+    w: 680,
+    h: 150,
+    shapes: [
+      boxShape('polygon', { x: 40, y: 15, w: 100, h: 80 }),
+      boxShape('brace', { x: 40, y: 100, w: 100, h: 12 }, { label: '$b$' }),
+      { ...boxShape('polygon', { x: 190, y: 15, w: 92, h: 80 }, { color: 'green' }), sides: 6 },
+      { ...boxShape('arc', { x: 330, y: 15, w: 80, h: 80 }, { color: 'red', fill: true }), from: 0, to: 60, pie: true },
+      { ...boxShape('rect', { x: 470, y: 30, w: 150, h: 50 }, { label: 'turned' }), rot: -12 },
     ] as Shape[],
   });
 
@@ -302,7 +315,7 @@ export function welcomeDoc(touch = touchFirst()): Doc {
       ...inBox('problem', T(['(3) Find the Fourier coefficients of ', M('f(x)=x'), ' on ', M('[-\\pi,\\pi]'), '.'])),
       ...inBox('hint', P('Integrate by parts.')),
       ...inBox('solution', T([M('\\hat f(0)=0'), ', and ', M('\\hat f(n)=\\frac{(-1)^n i}{n}'), ' for ', M('n\\neq 0'), '.'])),
-      P('\\theorem, \\definition, \\proof and similar commands put text in a numbered box, as in a textbook, and so does starting a line with Theorem. , Def. or Proof. and a space. \\problem and \\exercise are numbered separately, and starting one with a number in brackets, such as (3), uses that number instead. A line starting with Hint. or Solution. under a problem is its hint or solution, and \\study hides them until you show them, so you can try the problem first. A line with just [lines 4] gives four lines to write an answer on. Press Enter for a new line in a box, and Enter on an empty line to leave it. Shift+Enter always stays in the box. Start a line with > for a quote.'),
+      P('\\theorem, \\definition, \\proof and similar commands put text in a numbered box, as in a textbook, and so does starting a line with Theorem. , Def. or Proof. and a space. \\problem and \\exercise are numbered separately, and starting one with a number in brackets, such as (3), uses that number instead. A line starting with Hint. or Solution. under a problem is its hint or solution, and \\study hides them until you show them, so you can try the problem first. A line with just [lines 4] gives four lines to write an answer on, and \\blank a blank to fill in. Press Enter for a new line in a box, and Enter on an empty line to leave it. Shift+Enter always stays in the box. Start a line with > for a quote.'),
       P('\\number numbers a formula, and \\tag gives it a tag of its own instead, like (*). \\numberrows numbers each row of equations lined up with \\aligned.In a formula, \\picture copies it as a picture for a slide or a message, and \\savepicture saves it as one (a diagram’s right-click menu does the same).\\ref refers to a numbered formula or box, and also to a figure, a table or a heading, numbering it. Numbers update automatically. In long notes, \\numberwithin restarts the numbering at each # heading, giving (2.5) and Theorem 2.3, and \\numberheadings numbers the headings themselves. End a heading with {-} to leave it unnumbered. A line starting with Table: right under a table is its caption, like the one under the table above.'),
       done,
       todo,
@@ -317,6 +330,7 @@ export function welcomeDoc(touch = touchFirst()): Doc {
       diagram,
       joined,
       ends,
+      more,
       P('The end of a line snaps onto another line’s end, onto a line, or onto a box, and a box you move snaps to the corners of other boxes. Lines that meet stay joined, so dragging the point where they meet, or one of the lines, moves the others too. ' + K('Hold Ctrl while dragging to place something exactly, or press S to turn snapping off. On a tablet, use snap to shapes in the ring menu.', 'To place something exactly, turn off snap to shapes in the ring menu.')),
 
       P('Graphs', 'h2'),

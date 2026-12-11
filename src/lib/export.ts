@@ -641,8 +641,8 @@ export function docToLatex(doc: Doc, num: Numbering = numberingOf(doc.settings),
     if (given) givens.set(box.id, given);
     if (whole) lines.push(`\\setcounter{${box.k}}{${+given! - 1}}`);
     if (given && (!whole || within)) lines.push(`\\begingroup\\renewcommand{\\the${box.k}}{${given}}`);
-    // (a hint or a solution: left out with \solutionsfalse, a sheet to hand out)
-    if (ANSWER_BOX.has(box.k)) lines.push('\\ifsolutions');
+    // (a hint or a solution: left out with \hintsfalse or \solutionsfalse, a sheet to hand out with hints or without)
+    if (ANSWER_BOX.has(box.k)) lines.push(box.k === 'hint' ? '\\ifhints' : '\\ifsolutions');
     lines.push(`\\begin{${box.k}}${name ? `[${name}]` : ''}${NUMBERED_BOX.has(box.k) ? `\\label{${labelOf(box.id)}}` : ''}`);
     return lines;
   };
@@ -901,7 +901,9 @@ export function docToLatex(doc: Doc, num: Numbering = numberingOf(doc.settings),
     if (defs.length) pre.push('\\theoremstyle{definition}', ...defs.map((k) => def(k)));
     const remarks = thm.filter((k) => k === 'remark' || ANSWER_BOX.has(k));
     if (remarks.length) pre.push('\\theoremstyle{remark}', ...remarks.map((k) => def(k)));
-    if (remarks.some((k) => ANSWER_BOX.has(k))) pre.push('\\newif\\ifsolutions \\solutionstrue % (\\solutionsfalse leaves the hints and solutions out)');
+    const hints = remarks.includes('hint'), sols = remarks.includes('solution');
+    if (hints) pre.push('\\newif\\ifhints \\hintstrue % (\\hintsfalse leaves the hints out)');
+    if (sols) pre.push('\\newif\\ifsolutions \\solutionstrue % (\\solutionsfalse leaves the solutions out)');
   }
   // numbered within headings: counted again from each section, plain before the first (as in the note)
   const plainFirst = (c: string) => `\\renewcommand{\\the${c}}{\\ifnum\\value{section}>0 \\thesection.\\fi\\arabic{${c}}}`;

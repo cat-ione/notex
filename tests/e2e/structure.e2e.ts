@@ -1,7 +1,7 @@
 // Structure for lecture notes: boxes to tick, theorem boxes and quotes, numbered formulas and
 // references to them, links, folding and the outline, find and replace, struck and
 // highlighted text.
-import { test, expect, open, fresh, type, text, kinds, ed, rectOfText, saved, until } from './helpers';
+import { test, expect, open, fresh, type, text, kinds, ed, formulas, rectOfText, saved, until } from './helpers';
 import type { Page } from '@playwright/test';
 
 const B = String.fromCharCode(92);
@@ -667,6 +667,14 @@ test.describe('folding and the outline', () => {
     await expect(page.locator('.page > .block.answerlines')).toHaveCount(2);
     const tex: string = await page.evaluate(() => (window as any).__nx.tex());
     expect(tex.match(/\\hrulefill/g)).toHaveLength(7);
+  });
+  test('\\blank puts a blank to fill in into the line, the text going on after it', async ({ page }) => {
+    await type(page, 'The answer is ');
+    await type(page, String.fromCharCode(92) + 'blank');
+    await page.keyboard.press('Enter');
+    await type(page, '.');
+    expect((await formulas(page)).map((f) => f.replace(/\s+/g, ''))).toEqual([String.raw`\underline{\qquad\qquad\qquad}`]);
+    expect(await ed(page, (e) => e.blk.items.map((i: any) => i.ch ?? '§').join(''))).toBe('The answer is §.');
   });
   test('[lot] lists the tables by their captions, numbering them; [lof] the captioned figures, none yet; a click goes there; LaTeX lists them', async ({ page }) => {
     await type(page, '[lot]\n[lof]\n');

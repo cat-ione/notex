@@ -20,11 +20,11 @@ import { svgPoint, svgScale } from '../geom';
 import {
   attachTarget, boundsOf, boxOf, boxShape, centre, cloneShapes, detach, erased, scratched, InkList, inkShape, isBox, labelled, lineShape, lookupIn,
   endOn, lineEnds, moved, movedInk, nearOutline, scaled, shapeAt, shapesIn, shapesInLasso, simplify, WIDTHS, bounds, endsAt, keepJoined, snapEnd, snapMove,
-  END_MARKS, grouped, linePath, lineRefs, marksOf, nextBend, nextCurve, nextDash, pointAlong, rotated, sidesOf, straightened, unbent, wholeGroups, withMarks,
+  END_MARKS, arcAngleAt, arcEnds, grouped, linePath, lineRefs, marksOf, nextBend, nextCurve, nextDash, pointAlong, rotated, sidesOf, straightened, unbent, wholeGroups, withMarks,
   type Box, type BoxKind, type BoxShape, type Dash, type End, type EndMark, type EndRef, type LineShape, type Marks, type Placed, type Pt, type Shape, type Width,
 } from './shapes';
 
-export type Tool = 'select' | 'pen' | 'marker' | 'line' | 'arrow' | 'rect' | 'ellipse' | 'diamond' | 'polygon' | 'text' | 'plot' | 'eraser';
+export type Tool = 'select' | 'pen' | 'marker' | 'line' | 'arrow' | 'rect' | 'ellipse' | 'diamond' | 'polygon' | 'arc' | 'brace' | 'text' | 'plot' | 'eraser';
 /** What's drawn on: the note itself, or a diagram block. */
 export type Target = { kind: 'free' } | { kind: 'block'; id: Id };
 
@@ -39,11 +39,13 @@ export const TOOLS: { tool: Tool; key: string; num: string; desc: string }[] = [
   { tool: 'ellipse', key: 'o', num: '4', desc: 'ellipse' },
   { tool: 'diamond', key: 'd', num: '3', desc: 'diamond' },
   { tool: 'polygon', key: 'n', num: '', desc: 'triangle or polygon (n again on one adds a side)' },
+  { tool: 'arc', key: 'u', num: '', desc: 'arc, as for an angle (drag its ends; u again on one makes it a pie slice)' },
+  { tool: 'brace', key: 'k', num: '', desc: 'curly brace, its label at its point' },
   { tool: 'text', key: 't', num: '8', desc: 'text ($math$ too)' },
   { tool: 'plot', key: 'g', num: '', desc: 'graph: drag out a box, then type the formulas' },
   { tool: 'eraser', key: 'e', num: '0', desc: 'eraser' },
 ];
-const BOX_TOOLS: Tool[] = ['rect', 'ellipse', 'diamond', 'polygon', 'text', 'plot'];
+const BOX_TOOLS: Tool[] = ['rect', 'ellipse', 'diamond', 'polygon', 'arc', 'brace', 'text', 'plot'];
 /** The cursor over each handle. */
 const HANDLE_CURSOR: Partial<Record<Handle, string>> = { nw: 'nwse-resize', se: 'nwse-resize', ne: 'nesw-resize', sw: 'nesw-resize', n: 'ns-resize', s: 'ns-resize', e: 'ew-resize', w: 'ew-resize', rot: 'grab' };
 /** The tools that draw a shape (not ink). */
@@ -66,7 +68,7 @@ const ERASER_TAPS_MS = 450;
 const GRID = 8;
 
 // (a line's ends, a and b; its bend points, v0, v1...; the middles of its stretches, m0, m1..., that a drag bends)
-type Handle = 'nw' | 'ne' | 'sw' | 'se' | 'n' | 's' | 'e' | 'w' | 'a' | 'b' | `v${number}` | `m${number}` | 'rot';
+type Handle = 'nw' | 'ne' | 'sw' | 'se' | 'n' | 's' | 'e' | 'w' | 'a' | 'b' | `v${number}` | `m${number}` | 'rot' | 'p0' | 'p1';
 type Gesture =
   /** The pen's side button pressed with the pen in the air: nothing till the tip touches down. */
   | { k: 'air'; id: number }
@@ -1226,6 +1228,8 @@ export class Sketcher {
       ...(b.h >= room ? [{ h: 'w' as const, p: { x: b.x, y: b.y + b.h / 2 } }, { h: 'e' as const, p: { x: b.x + b.w, y: b.y + b.h / 2 } }] : []),
       // (above it, to turn it; not for graphs alone, which stay upright)
       ...(list.some((s) => s.k !== 'plot') ? [{ h: 'rot' as const, p: { x: b.x + b.w / 2, y: b.y - this.handleReach(this.ed.pointer) * 3 } }] : []),
+      // (a lone arc: its two ends, to drag round)
+      ...(list.length === 1 && list[0].k === 'arc' ? arcEnds(list[0] as BoxShape).map((p, i) => ({ h: `p${i}` as Handle, p })) : []),
     ];
   }
 
@@ -1365,6 +1369,13 @@ export class Sketcher {
     if (!g.done && Math.hypot(p.x - g.from.x, p.y - g.from.y) < 2) return;
     if (!g.done) this.ed.checkpoint('style'), (g.done = true);
     const list = this.shapes();
+    if (g.h === 'p0' || g.h === 'p1') {
+      // an arc's end dragged round its middle (shift: by 15°)
+      const a = g.orig[0] as BoxShape, raw = arcAngleAt(a, p), deg = e.shiftKey ? Math.round(raw / 15) * 15 : Math.round(raw);
+      const next = { ...a, [g.h === 'p0' ? 'from' : 'to']: deg % 360 };
+      this.write(list.map((s) => (s.id === a.id ? next : s)), new Set([a.id]));
+      return;
+    }
     if (g.h === 'rot') {
       // turned round the selection's middle, as far as the pointer has gone round it (shift: by 15°)
       const c = centre(g.box), angle = (q: Pt) => (Math.atan2(q.y - c.y, q.x - c.x) * 180) / Math.PI;
@@ -1767,8 +1778,9 @@ export class Sketcher {
     // (a key between two presses: they're not a double-click)
     this.lastDown = null;
     const sel = this.selected;
-    // (n on a polygon: a side more, round again to a triangle after 12)
+    // (n on a polygon: a side more, round again to a triangle after 12; u on an arc: a pie slice, or an arc again)
     if (k === 'n' && sel.some((s) => s.k === 'polygon')) return this.moreSides(), true;
+    if (k === 'u' && sel.some((s) => s.k === 'arc')) return this.togglePie(), true;
     const t = TOOLS.find((x) => x.key === k || x.num === k);
     if (t) {
       this.tool = t.tool;
@@ -1897,6 +1909,13 @@ export class Sketcher {
     this.write(next, lines);
   }
 
+  /** The selected arcs made pie slices (their ends joined to their middle), or arcs again. */
+  togglePie() {
+    const arcs = this.selected.filter((s): s is BoxShape => s.k === 'arc'), pie = !arcs.every((s) => s.pie), ids = new Set(arcs.map((s) => s.id));
+    this.ed.checkpoint('style');
+    this.write(this.shapes().map((s) => (ids.has(s.id) && s.k === 'arc' ? (pie ? { ...s, pie: true as const } : (({ pie: _, ...rest }) => rest as Shape)(s)) : s)), ids);
+  }
+
   /** The selected polygons with a side more (a triangle again after 12). */
   moreSides() {
     const ids = new Set(this.selected.filter((s) => s.k === 'polygon').map((s) => s.id));
@@ -1995,6 +2014,7 @@ export class Sketcher {
               ]
             : []),
           ...(sel.some((x) => x.k === 'polygon') ? [{ name: 'sides', desc: 'a side more', keys: ['n'], run: run('n') }] : []),
+          ...(sel.some((x) => x.k === 'arc') ? [{ name: 'pie', desc: sel.every((x) => x.k !== 'arc' || (isBox(x) && x.pie)) ? 'an arc again' : 'a pie slice', keys: ['u'], run: run('u') }] : []),
           ...(sel.some((x) => isBox(x) && x.k !== 'text') ? [{ name: 'fill', desc: sel.some((x) => isBox(x) && x.fill) ? 'not filled' : 'filled', keys: ['f'], run: run('f') }] : []),
           { name: 'delete', desc: 'delete', keys: ['Delete'], run: run('Delete'), sep: true },
         ]
@@ -2003,6 +2023,8 @@ export class Sketcher {
           tool('ellipse', 'draw an ellipse'),
           tool('diamond', 'draw a diamond'),
           tool('polygon', 'draw a triangle or polygon'),
+          tool('arc', 'draw an arc'),
+          tool('brace', 'draw a curly brace'),
           tool('arrow', 'draw an arrow'),
           tool('text', 'write text'),
           tool('pen', 'draw with the pen'),

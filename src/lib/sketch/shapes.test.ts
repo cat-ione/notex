@@ -3,7 +3,7 @@ import {
   attachTarget, boundsOf, bounds, boxOf, boxShape, cloneShapes, detach, erased, hits, inkShape, lineEnds, lineShape, lookupIn,
   endsAt, keepJoined, scratched, snapEnd, snapMove, inPolygon, labelled, lineLabelBox, moved, nearOutline, outlinePoint, penOutline, scaled, shapeAt, shapesIn, shapesInLasso, simplify, smoothPath, type BoxShape, type LineShape,
   markPath, marksOf, nextDash, withMarks,
-  linePath, nextBend, pathAt, pathT, straightened, grouped, wholeGroups, rotated, centre, endOn, polygonPoints, sidesOf, lineCurve, nextCurve, trimPath,
+  linePath, nextBend, pathAt, pathT, straightened, grouped, wholeGroups, rotated, centre, endOn, polygonPoints, sidesOf, lineCurve, nextCurve, trimPath, arcPoints, arcAngleAt,
 } from './shapes';
 
 describe('turning', () => {
@@ -84,6 +84,37 @@ describe('a smooth line', () => {
   it('a path is cut short by lengths along it at either end', () => {
     const cut = trimPath([{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 10 }], 4, 15);
     expect(cut).toEqual([{ x: 4, y: 0 }, { x: 5, y: 0 }]);
+  });
+});
+
+describe('an arc', () => {
+  // (of the circle filling 0,0 to 100,100, a quarter from the right up to the top to start with)
+  const arc = () => boxShape('arc', { x: 0, y: 0, w: 100, h: 100 });
+
+  it('goes round anticlockwise from its first angle to its second, and its box holds only what’s drawn', () => {
+    const ps = arcPoints(arc(), 2);
+    expect(ps[0]).toEqual({ x: 100, y: 50 });
+    expect(ps[2].x).toBeCloseTo(50);
+    expect(ps[2].y).toBeCloseTo(0);
+    const b = bounds(arc());
+    expect([b.x, b.y, Math.round(b.w), Math.round(b.h)]).toEqual([50, 0, 50, 50]);
+    // (a pie slice's box holds its middle too)
+    expect(bounds({ ...arc(), pie: true, from: 30, to: 60 }).x).toBeCloseTo(50);
+  });
+
+  it('is picked up on its curve, a pie slice anywhere in it, and reads the angle a point is at', () => {
+    expect(hits(arc(), { x: 85, y: 15 }, 2)).toBe(true);
+    expect(hits(arc(), { x: 70, y: 30 }, 2)).toBe(false);
+    expect(hits({ ...arc(), pie: true }, { x: 70, y: 30 }, 2)).toBe(true);
+    expect(hits({ ...arc(), pie: true }, { x: 30, y: 70 }, 2)).toBe(false);
+    expect(arcAngleAt(arc(), { x: 50, y: 0 })).toBeCloseTo(90);
+    expect(arcAngleAt(arc(), { x: 50, y: 100 })).toBeCloseTo(270);
+  });
+
+  it('can go round the back: from 300° to 60° is the third of the circle on the right', () => {
+    const ps = arcPoints({ ...arc(), from: 300, to: 60 }, 2);
+    expect(ps[1].x).toBeCloseTo(100);
+    expect(ps[1].y).toBeCloseTo(50);
   });
 });
 

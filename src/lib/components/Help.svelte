@@ -35,7 +35,8 @@
       ['\\problem  \\exercise', 'a problem or exercise box, numbered separately (Problem 1, 2…); start it with (4.12) to set the number'],
       ['Hint. ␣  Solution. ␣', 'a hint or a solution for the problem above (\\hint, \\solution); typed on a new line of the problem, it starts there'],
       ['[lines 4]  \\lines', 'lines to write an answer on, alone on a line (three with [lines]); they print, and a pen writes on them'],
-      ['\\study', 'study mode: hints and solutions hidden, each behind a show button, so you can try a problem first; a PDF leaves the hidden ones out, and in LaTeX export \\solutionsfalse does'],
+      ['\\blank', 'a blank to fill in, in the line (click into it to type the answer)'],
+      ['\\study', 'study mode: hints and solutions hidden, each behind a show button, so you can try a problem first; a PDF leaves the hidden ones out, and in LaTeX export \\solutionsfalse leaves the solutions out and \\hintsfalse the hints'],
       ['> ␣', 'a quote'], ['Theorem. ␣  Def: ␣  Proof. ␣', 'at the start of a line: a theorem, definition or proof box (Lemma, Example, Remark, Problem and the short forms Thm., Def., Pf. too); backspace right after takes it back'],
       ['[^1]   [^1]: …', 'a footnote, with its text on a separate line; ctrl+click or alt+enter jumps between them'],
       ['[@rudin]   [@rudin]: …', 'a citation, shown as [1] in the order cited, with the source on a separate line; LaTeX export makes a bibliography'], ['[@rudin, p. 12]   [@a; @b]', 'a citation with a page, or of several sources'], ['[@   \\importbib', 'typing [@ lists the sources to cite, from the note and from .bib files you read in (or drop on the page); picking one writes it out under References'], ['\\references', 'write out every source cited that isn’t yet'],
@@ -114,7 +115,7 @@
     ]],
     ['diagrams and the pen  (\\diagram  \\sketch)', [
       ['ctrl+shift+d', 'draw in the diagram at the caret, or on the note; press again to stop'],
-      ['v p h l a r o d n t g e', 'select, pen, highlighter, line, arrow, box, ellipse, diamond, triangle or polygon (n again on one selected adds a side), text, graph, eraser'],
+      ['v p h l a r o d n u k t g e', 'select, pen, highlighter, line, arrow, box, ellipse, diamond, triangle or polygon (n again on one selected adds a side), arc (drag its ends round; u again on one selected makes it a pie slice), curly brace (its label under its point), text, graph, eraser'],
       ['\\graph', 'insert a graph and type formulas, one per row (y = sin x); double-click a graph, or select it and press enter, to edit it'],
       ['in a graph’s window', 'enter adds a row, ↑ ↓ move between rows, backspace in an empty row removes it, esc closes; click the coloured dot by a row to change the curve’s colour or hide it; sliders and ranges are under the rows, and you can type a slider’s value'],
       ['+ add a table (graph window)', 'a table of points, drawn as dots; a row like y₁ ~ a x₁ + b fits a formula to them, showing the values it finds and R²'],

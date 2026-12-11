@@ -16,6 +16,8 @@
   {:else if name === 'ellipse'}<ellipse cx="8" cy="8" rx="6" ry="5" />
   {:else if name === 'diamond'}<path d="M8,2 L14,8 L8,14 L2,8 Z" />
   {:else if name === 'polygon'}<path d="M8,2 L14,13 L2,13 Z" stroke-linejoin="round" />
+  {:else if name === 'brace'}<path d="M3,4 C3,8 3,8 5,8 L6.5,8 C8,8 8,8 8,12 C8,8 8,8 9.5,8 L11,8 C13,8 13,8 13,4" />
+  {:else if name === 'arc'}<path d="M2,13 L14,13 M2,13 L11,4" /><path d="M8,13 A6,6 0 0 0 6.2,8.8" />
   {:else if name === 'text'}<path d="M3,4 V3 H13 V4 M8,3 V13 M6,13 H10" />
   {:else if name === 'plot'}<path d="M2,8 H14 M8,2 V14" class="thin" /><path d="M2.5,12.5 C5,12 6,3.5 8,3.5 S11,12 13.5,12.5" />
   {:else if name === 'colour'}<circle class="solid" cx="8" cy="8" r="5" />

@@ -1,7 +1,7 @@
 // A diagram as TikZ: its shapes in a tikzpicture as wide as the text (the diagram was as wide
 // as the page's text), y going down as on the page.
 
-import { centre, inkPoints, isBox, lineCurve, linePath, lookupIn, marksOf, pathAt, polygonPoints, simplify, turn, type EndMark, type Shape } from './shapes';
+import { arcAngles, arcPoints, braceAcross, bracePath, centre, inkPoints, isBox, lineCurve, linePath, lookupIn, marksOf, pathAt, polygonPoints, simplify, turn, type EndMark, type Shape } from './shapes';
 import { parsePlot, plot3dGeometry, plotGeometry, VIEW } from './plot';
 import type { Defs } from '../math/read';
 
@@ -88,6 +88,23 @@ export function diagramTikz(shapes: Shape[], w: number, color: (c: string) => st
       case 'diamond': {
         const c = centre(s);
         out.push(`  \\draw${opt(fill)} ${pt(c.x, s.y)} -- ${pt(s.x + s.w, c.y)} -- ${pt(c.x, s.y + s.h)} -- ${pt(s.x, c.y)} -- cycle;`, ...label(c.x, c.y).map((l) => '  ' + l));
+        break;
+      }
+      case 'brace': {
+        // (the page's curves, as TikZ writes them; its label beyond its point)
+        const path = bracePath(s, (x, y) => pt(x, y)).replace(/^M/, '').replace(/C(\([^)]*\)) (\([^)]*\)) (\([^)]*\))/g, ' .. controls $1 and $2 .. $3').replace(/L/g, ' -- ');
+        const across = braceAcross(s), c = centre(s);
+        out.push(`  \\draw${opt(['line cap=round'])} ${path};`);
+        if (s.label) out.push(`  \\node[${across ? 'anchor=north' : 'anchor=west'}${turned}${s.color ? `, ${color(s.color)}` : ''}] at ${across ? pt(c.x, s.y + s.h) : pt(s.x + s.w, c.y)} {${text(s.label)}};`);
+        break;
+      }
+      case 'arc': {
+        // (TikZ measures angles the other way round, its y going up: so each angle's negative)
+        const c = centre(s), [a] = arcAngles(s), p = arcPoints(s, 1)[0];
+        let b = arcAngles(s)[1];
+        while (b <= a) b += 360;
+        const arc = `${pt(p.x, p.y)} arc[start angle=${n(-a)}, end angle=${n(-b)}, x radius=${n(s.w / 2)}, y radius=${n(s.h / 2)}]`;
+        out.push(`  \\draw${opt(s.pie ? ['line join=round', ...fill] : [])} ${s.pie ? `${pt(c.x, c.y)} -- ${arc} -- cycle` : arc};`, ...label(c.x, c.y).map((l) => '  ' + l));
         break;
       }
       case 'polygon': {

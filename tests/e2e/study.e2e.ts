@@ -79,9 +79,9 @@ test('a search for words in a hidden solution shows it', async ({ page }) => {
   await expect(page.locator('.block.unseen')).toHaveCount(1);
 });
 
-test('hints and solutions go to LaTeX in a switch, \\solutionsfalse, that leaves them out', async ({ page }) => {
+test('hints and solutions go to LaTeX each in a switch, \\hintsfalse and \\solutionsfalse, that leaves them out', async ({ page }) => {
   await exercise(page);
   const tex: string = await page.evaluate(() => (window as any).__nx.tex());
-  expect(tex).toContain(B + 'ifsolutions\n' + B + 'begin{hint}');
+  expect(tex).toContain(B + 'ifhints\n' + B + 'begin{hint}');
   expect(tex).toContain(B + 'newif' + B + 'ifsolutions');
 });

@@ -35,7 +35,7 @@
   import { plotLineTex, renderLabel } from '$lib/labels';
   import { svgPoint } from '$lib/geom';
   import {
-    diamondPath, HL_PX, isBox, polygonPath, lineLabelBox, lineCurve, lookupIn, markPath, marksOf, movedFrom, pathLength, pathPlace, trimPath,
+    arcPath, braceLabelBox, bracePath, diamondPath, HL_PX, isBox, polygonPath, lineLabelBox, lineCurve, lookupIn, markPath, marksOf, movedFrom, pathLength, pathPlace, trimPath,
     type Box, type Pt, type Shape,
   } from '$lib/sketch/shapes';
 
@@ -484,10 +484,16 @@
         <path class="stroke" class:dash={s.dash === true} class:dot={s.dash === 'dot'} class:filled={s.fill} d={diamondPath(s)} stroke-width={w} />
       {:else if s.k === 'polygon'}
         <path class="stroke" class:dash={s.dash === true} class:dot={s.dash === 'dot'} class:filled={s.fill} d={polygonPath(s)} stroke-width={w} />
+      {:else if s.k === 'arc'}
+        <path class="stroke" class:dash={s.dash === true} class:dot={s.dash === 'dot'} class:filled={s.fill && s.pie} d={arcPath(s)} stroke-width={w} />
+      {:else if s.k === 'brace'}
+        <path class="stroke" class:dash={s.dash === true} class:dot={s.dash === 'dot'} d={bracePath(s)} stroke-width={w} />
       {/if}
       {#if s.label && editing !== s.id}
-        <foreignObject x={s.x} y={s.y} width={Math.max(1, s.w)} height={Math.max(1, s.h)}>
-          <div class="label" class:free={s.k === 'text'}>{@html renderLabel(s.label)}</div>
+        <!-- (a brace's beyond its point, not in it) -->
+        {@const lb = s.k === 'brace' ? braceLabelBox(s) : s}
+        <foreignObject x={lb.x} y={lb.y} width={Math.max(1, lb.w)} height={Math.max(1, lb.h)}>
+          <div class="label" class:free={s.k === 'text'} class:beside={s.k === 'brace' && lb.x > s.x}>{@html renderLabel(s.label)}</div>
         </foreignObject>
       {/if}
       </g>
@@ -728,6 +734,10 @@
   .sel .fillink,
   .sel .head {
     filter: drop-shadow(0 0 2px var(--accent));
+  }
+  .label.beside {
+    justify-content: flex-start;
+    text-align: left;
   }
   .label {
     display: flex;

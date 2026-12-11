@@ -14,7 +14,7 @@ export const HINTS: Record<string, string> = {
   label: 'enter save · esc cancel',
   shape: '$ math · enter or esc done · shift+enter new line · ctrl+→ add a connected box',
   plot: 'enter new row · ↑↓ rows · backspace in an empty row removes it · esc done',
-  sketch: 'v select · p pen · h highlighter · a arrow · r box · o ellipse · d diamond · n polygon · t text · e eraser · s snapping · enter new box · esc done',
+  sketch: 'v select · p pen · h highlighter · a arrow · r box · o ellipse · d diamond · n polygon · u arc · k brace · t text · e eraser · s snapping · enter new box · esc done',
 };
 // choosing what to draw on: on a piece of a matrix, and on a block of its cells
 export const PICK_GRID = '←→↑↓ move · shift+↑ its cell · c its column · r its row · shift+←→ extend · enter choose · esc cancel';

@@ -6,10 +6,10 @@ import { isImageSrc } from './images';
 import { CMDS } from './math/defs';
 import { INKS } from './marks';
 import { block, uid, type Arrow, type Block, type BlockKind, type Doc, type Id, type Item, type Mark, type MRow } from './model';
-import { END_MARKS, type BoxShape, type LineShape, type Shape } from './sketch/shapes';
+import { END_MARKS, isBox, type BoxShape, type LineShape, type Shape } from './sketch/shapes';
 
 const KINDS: BlockKind[] = ['p', 'h1', 'h2', 'h3', 'li', 'ol', 'code', 'fence', 'img', 'tr', 'diagram'];
-const BOXES = ['rect', 'ellipse', 'diamond', 'polygon', 'text', 'plot'];
+const BOXES = ['rect', 'ellipse', 'diamond', 'polygon', 'arc', 'brace', 'text', 'plot'];
 const isInk = (c: unknown) => (INKS as readonly unknown[]).includes(c);
 const isNum = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n);
 const isPt = (p: unknown) => !!p && typeof p === 'object' && isNum((p as { x: unknown }).x) && isNum((p as { y: unknown }).y);
@@ -65,6 +65,12 @@ export function mendShapes<S extends Shape>(list: unknown, seen = new Set<Id>())
     // (a group is a name, as an id is)
     if (s.group !== undefined && (typeof s.group !== 'string' || !s.group)) delete s.group;
     if ('sides' in s && s.sides !== undefined && (s.k !== 'polygon' || !Number.isInteger(s.sides) || (s.sides as number) < 3 || (s.sides as number) > 12)) delete (s as BoxShape).sides;
+    // (an arc's angles are numbers of degrees, and it's a pie slice or it isn't)
+    if (isBox(s as Shape)) {
+      const a = s as BoxShape;
+      for (const key of ['from', 'to'] as const) if (a[key] !== undefined && (a.k !== 'arc' || !isNum(a[key]))) delete a[key];
+      if (a.pie !== undefined && (a.k !== 'arc' || a.pie !== true)) delete a.pie;
+    }
     // (turned by a number of degrees, or not at all)
     if ('rot' in s && s.rot !== undefined && (!isNum(s.rot) || !s.rot || s.k === 'plot')) delete (s as BoxShape).rot;
     if (s.k === 'line') {

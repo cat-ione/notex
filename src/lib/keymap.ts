@@ -103,6 +103,8 @@ export const KEY_ACTIONS: KeyAction[] = [
   a('toolellipse', 'ellipse', sketch, ['o', '4'], 'sketch'),
   a('tooldiamond', 'diamond', sketch, ['d', '3'], 'sketch'),
   a('toolpolygon', 'triangle or polygon (a side more on one selected)', sketch, ['n'], 'sketch'),
+  a('toolarc', 'arc (a pie slice, on one selected)', sketch, ['u'], 'sketch'),
+  a('toolbrace', 'curly brace', sketch, ['k'], 'sketch'),
   a('tooltext', 'text', sketch, ['t', '8'], 'sketch'),
   a('toolplot', 'graph', sketch, ['g'], 'sketch'),
   a('tooleraser', 'eraser', sketch, ['e', '0'], 'sketch'),

@@ -118,6 +118,31 @@ describe('a line’s marks in LaTeX', () => {
     expect(marksLibraries(diagramTikz([plain], 200, (c) => c, (t) => t).join('\n'))).toEqual([]);
   });
 
+  it('a brace is the page’s curves, its point down when it lies across, its label under it', async () => {
+    const { diagramTikz } = await import('./tikz');
+    const { boxShape, bracePath } = await import('./shapes');
+    const b = boxShape('brace', { x: 0, y: 0, w: 200, h: 20 }, { label: 'n' });
+    // (its ends at the top corners, its point at the middle of the bottom)
+    const d = bracePath(b);
+    expect(d.startsWith('M0,0')).toBe(true);
+    expect(d).toContain('100,20');
+    expect(d.endsWith('200,0')).toBe(true);
+    const tex = diagramTikz([b], 200, (c) => c, (t) => t).join('\n');
+    expect(tex).toMatch(/\\draw\[semithick, line cap=round\] \(0,0\) \.\. controls \(0,10\) and \(0,10\) \.\. \(20,10\) -- /);
+    expect(tex).toContain('\\node[anchor=north] at (100,20) {n};');
+    // (standing up: its point at the middle of its right side)
+    expect(bracePath(boxShape('brace', { x: 0, y: 0, w: 20, h: 200 }))).toContain('20,100');
+  });
+
+  it('an arc is TikZ’s arc, its angles the other way round; a pie slice goes from its middle and back', async () => {
+    const { diagramTikz } = await import('./tikz');
+    const { boxShape } = await import('./shapes');
+    const a = { ...boxShape('arc', { x: 0, y: 0, w: 100, h: 60 }), from: 30, to: 120 };
+    const tex = diagramTikz([a, { ...a, pie: true as const }], 200, (c) => c, (t) => t).join('\n');
+    expect(tex).toMatch(/\\draw\[semithick\] \([\d.]+,[\d.]+\) arc\[start angle=-30, end angle=-120, x radius=50, y radius=30\];/);
+    expect(tex).toMatch(/\\draw\[semithick, line join=round\] \(50,30\) -- \([\d.]+,[\d.]+\) arc\[start angle=-30, end angle=-120, x radius=50, y radius=30\] -- cycle;/);
+  });
+
   it('a turned box is turned round its middle, its label with it', async () => {
     const { diagramTikz } = await import('./tikz');
     const { boxShape } = await import('./shapes');

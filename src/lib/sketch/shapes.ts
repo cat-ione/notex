@@ -68,15 +68,15 @@ export type Marks = { a: EndMark | null; b: EndMark | null; mid: EndMark | null 
  * the functions not drawn, as `colors` has them; `tables`: its tables of points (see plot.ts);
  * `contours`: a 3D one's surfaces with contour lines; `meets`: false, where they meet not drawn.
  */
-export type BoxKind = 'rect' | 'ellipse' | 'diamond' | 'polygon' | 'text' | 'plot';
-export type BoxShape = Base & Box & { k: BoxKind; label?: string; fill?: boolean; view?: [number, number]; params?: Record<string, number>; colors?: (string | null)[]; opacity?: number; hidden?: boolean[]; tables?: Table[]; contours?: boolean; meets?: boolean; rot?: number; sides?: number };
+export type BoxKind = 'rect' | 'ellipse' | 'diamond' | 'polygon' | 'arc' | 'brace' | 'text' | 'plot';
+export type BoxShape = Base & Box & { k: BoxKind; label?: string; fill?: boolean; view?: [number, number]; params?: Record<string, number>; colors?: (string | null)[]; opacity?: number; hidden?: boolean[]; tables?: Table[]; contours?: boolean; meets?: boolean; rot?: number; sides?: number; from?: number; to?: number; pie?: true };
 export type Shape = InkShape | LineShape | BoxShape;
 export type ShapeKind = Shape['k'];
 
 /** A shape on top of a note: pinned to a block (`at`), in coordinates from that block's top left. */
 export type Placed = Shape & { at: Id };
 
-export const isBox = (s: Shape): s is BoxShape => s.k === 'rect' || s.k === 'ellipse' || s.k === 'diamond' || s.k === 'polygon' || s.k === 'text' || s.k === 'plot';
+export const isBox = (s: Shape): s is BoxShape => s.k === 'rect' || s.k === 'ellipse' || s.k === 'diamond' || s.k === 'polygon' || s.k === 'arc' || s.k === 'brace' || s.k === 'text' || s.k === 'plot';
 
 // ── making them ──
 
@@ -192,7 +192,7 @@ export function outlinePoint(s: BoxShape, to: Pt, gap = GAP): Pt {
   if (!dx && !dy) dy = 1;
   const hw = s.w / 2 + gap, hh = s.h / 2 + gap;
   let t: number;
-  if (s.k === 'ellipse') t = 1 / Math.sqrt((dx * dx) / (hw * hw) + (dy * dy) / (hh * hh));
+  if (s.k === 'ellipse' || s.k === 'arc') t = 1 / Math.sqrt((dx * dx) / (hw * hw) + (dy * dy) / (hh * hh));
   else if (s.k === 'diamond') t = 1 / (Math.abs(dx) / hw + Math.abs(dy) / hh);
   else if (s.k === 'polygon') {
     // (where the ray crosses the nearest side, then the gap further along it)
@@ -435,6 +435,12 @@ const boxes = new WeakMap<Shape, Box>();
 /** The smallest box around a shape (an attached line's ends as drawn). */
 export function bounds(s: Shape, find: Lookup = () => undefined): Box {
   if (isBox(s)) {
+    // (an arc: round what's drawn of it, its middle too for a pie slice)
+    if (s.k === 'arc') {
+      const ps = [...arcPoints(s), ...(s.pie ? [centre(s)] : [])].map((p) => outOfBox(s, p));
+      const xs = ps.map((p) => p.x), ys = ps.map((p) => p.y), x = Math.min(...xs), y = Math.min(...ys);
+      return { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y };
+    }
     if (!s.rot) return { x: s.x, y: s.y, w: s.w, h: s.h };
     // (turned: round its corners; an ellipse round its own outline, snugger)
     const r = (s.rot * Math.PI) / 180, c = centre(s), a = s.w / 2, b = s.h / 2;
@@ -498,6 +504,13 @@ export function hits(s: Shape, p: Pt, tol: number, find: Lookup = () => undefine
   const w = s.k === 'ink' && s.hl ? HL_PX / 2 : strokePx(s.width) / 2;
   if (s.k === 'ink') return polyDist(p, inkPoints(s)) <= tol + w;
   if (s.k === 'line') return polyDist(p, lineCurve(s, find)) <= tol + w;
+  if (s.k === 'arc') {
+    const q = intoBox(s, p), c = centre(s);
+    if (polyDist(q, [...(s.pie ? [c] : []), ...arcPoints(s), ...(s.pie ? [c] : [])]) <= tol + w) return true;
+    // (a pie slice: anywhere inside it too)
+    const a = arcAngleAt(s, p), [from] = arcAngles(s), along = (((a - from) % 360) + 360) % 360;
+    return !!s.pie && inside({ ...s, k: 'ellipse' }, p) && along <= arcSpan(s);
+  }
   if (inside(s, p)) return true;
   // just outside: near the outline
   const grown = { ...s, x: s.x - tol, y: s.y - tol, w: s.w + 2 * tol, h: s.h + 2 * tol };
@@ -506,7 +519,7 @@ export function hits(s: Shape, p: Pt, tol: number, find: Lookup = () => undefine
 
 /** Whether p is within `tol` of a shape's lines (a box's outline, not its inside), or `inner` inside a box. */
 export function nearOutline(s: Shape, p: Pt, tol: number, find: Lookup = () => undefined, inner = tol): boolean {
-  if (s.k === 'ink' || s.k === 'line') return hits(s, p, tol, find);
+  if (s.k === 'ink' || s.k === 'line' || s.k === 'arc') return hits(s, p, tol, find);
   const grown = { ...s, x: s.x - tol, y: s.y - tol, w: s.w + 2 * tol, h: s.h + 2 * tol };
   const shrunk = { ...s, x: s.x + inner, y: s.y + inner, w: s.w - 2 * inner, h: s.h - 2 * inner };
   return inside(grown, p) && !(shrunk.w > 0 && shrunk.h > 0 && inside(shrunk, p));
@@ -769,6 +782,8 @@ function snapPoints(s: Shape, find: Lookup, own = false): Pt[] {
   }
   if (!isBox(s)) return [];
   const c = centre(s);
+  // (an arc: its ends and its middle)
+  if (s.k === 'arc') return [...arcEnds(s), c];
   return [
     { x: s.x, y: s.y }, { x: s.x + s.w, y: s.y }, { x: s.x, y: s.y + s.h }, { x: s.x + s.w, y: s.y + s.h },
     { x: c.x, y: s.y }, { x: c.x, y: s.y + s.h }, { x: s.x, y: c.y }, { x: s.x + s.w, y: c.y }, c,
@@ -927,6 +942,62 @@ export function polygonPoints(s: Box & { sides?: number }): Pt[] {
   return u.map((p) => ({ x: s.x + ((p.x - x0) / sx) * s.w, y: s.y + ((p.y - y0) / sy) * s.h }));
 }
 export const polygonPath = (s: Box & { sides?: number }) => 'M' + polygonPoints(s).map((p) => `${r1(p.x)},${r1(p.y)}`).join('L') + 'Z';
+
+/** An arc's angles in degrees, anticlockwise from the right as in maths: where it starts and where it ends (a quarter to start with). */
+export const arcAngles = (s: { from?: number; to?: number }): [number, number] => [s.from ?? 0, s.to ?? 90];
+/** How far round an arc goes, in degrees (more than 0, up to a whole turn). */
+const arcSpan = (s: { from?: number; to?: number }) => {
+  const [a, b] = arcAngles(s), d = (((b - a) % 360) + 360) % 360;
+  return d || 360;
+};
+/** The point at an angle on the ellipse filling a box (unturned). */
+const onEllipse = (s: Box, deg: number): Pt => {
+  const t = (deg * Math.PI) / 180;
+  return { x: s.x + s.w / 2 + (s.w / 2) * Math.cos(t), y: s.y + s.h / 2 - (s.h / 2) * Math.sin(t) };
+};
+/** Points along an arc of the ellipse filling its box, from its first angle round to its second (unturned). */
+export function arcPoints(s: Box & { from?: number; to?: number }, n = 48): Pt[] {
+  const a = arcAngles(s)[0], span = arcSpan(s);
+  return Array.from({ length: n + 1 }, (_, i) => onEllipse(s, a + (span * i) / n));
+}
+/** An arc's outline (a pie slice's: to its middle and back). */
+export function arcPath(s: Box & { from?: number; to?: number; pie?: boolean }): string {
+  const [a] = arcAngles(s), span = arcSpan(s), p = onEllipse(s, a), q = onEllipse(s, a + span), c = centre(s);
+  // (a whole turn: as points, since an arc can't end where it starts)
+  const curve = span >= 359.9 ? 'M' + arcPoints(s, 96).map((v) => `${r1(v.x)},${r1(v.y)}`).join('L') : `M${r1(p.x)},${r1(p.y)}A${r1(s.w / 2)},${r1(s.h / 2)} 0 ${span > 180 ? 1 : 0} 0 ${r1(q.x)},${r1(q.y)}`;
+  return s.pie ? `${curve}L${r1(c.x)},${r1(c.y)}Z` : curve;
+}
+/** An arc's two ends on the page (turned with it). */
+export const arcEnds = (s: BoxShape): [Pt, Pt] => {
+  const [a] = arcAngles(s);
+  return [outOfBox(s, onEllipse(s, a)), outOfBox(s, onEllipse(s, a + arcSpan(s)))];
+};
+/** The angle (degrees, 0 to 360) at which a point on the page is from an arc's middle, as its angles are measured. */
+export function arcAngleAt(s: BoxShape, p: Pt): number {
+  const q = intoBox(s, p), c = centre(s);
+  const deg = (Math.atan2(-(q.y - c.y) / (s.h / 2 || 1), (q.x - c.x) / (s.w / 2 || 1)) * 180) / Math.PI;
+  return (deg + 360) % 360;
+}
+
+/** Whether a brace lies across (its point down, under what it groups) or up and down (its point to the right). */
+export const braceAcross = (b: Box) => b.w >= b.h;
+/**
+ * A curly brace filling its box: its ends at one side, its point in the middle of the other
+ * (down when it lies across, to the right when up and down; turn it for the other ways), as
+ * cubic curves: `c` puts each point where it's wanted.
+ */
+export function bracePath(s: Box, c: (x: number, y: number) => string = (x, y) => `${r1(x)},${r1(y)}`): string {
+  const across = braceAcross(s);
+  // (along: where on its length; out: how far out from its ends' side, 0 to 1)
+  const at = (along: number, out: number) => (across ? c(s.x + along, s.y + out * s.h) : c(s.x + out * s.w, s.y + along));
+  const L = across ? s.w : s.h, r = Math.min(across ? s.h : s.w, L / 4), m = L / 2;
+  return [
+    `M${at(0, 0)}`, `C${at(0, 0.5)} ${at(0, 0.5)} ${at(r, 0.5)}`, `L${at(m - r, 0.5)}`, `C${at(m, 0.5)} ${at(m, 0.5)} ${at(m, 1)}`,
+    `C${at(m, 0.5)} ${at(m, 0.5)} ${at(m + r, 0.5)}`, `L${at(L - r, 0.5)}`, `C${at(L, 0.5)} ${at(L, 0.5)} ${at(L, 0)}`,
+  ].join('');
+}
+/** Where a brace's label goes: under it when it lies across, at its right when it stands up. */
+export const braceLabelBox = (s: Box): Box => (braceAcross(s) ? { x: s.x, y: s.y + s.h, w: s.w, h: 40 } : { x: s.x + s.w, y: s.y, w: 240, h: s.h });
 
 /** A diamond's outline. */
 export const diamondPath = (b: Box) => `M${r1(b.x + b.w / 2)},${r1(b.y)}L${r1(b.x + b.w)},${r1(b.y + b.h / 2)}L${r1(b.x + b.w / 2)},${r1(b.y + b.h)}L${r1(b.x)},${r1(b.y + b.h / 2)}Z`;
