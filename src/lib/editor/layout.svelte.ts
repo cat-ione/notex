@@ -354,8 +354,10 @@ export class PageLayout {
   private pinnedBox(d: Mark | Arrow, g: MarkGeo | ArrowGeo): Rect {
     const s = this.ed.noteEd.noteSize(d);
     const c = 'bounds' in g ? { x: g.bounds.x + g.bounds.w / 2, y: g.bounds.y + g.bounds.h / 2 } : g.mid;
+    // (the one being dragged: under the pointer, wherever its drawing has gone)
+    const at = this.ed.mouse.heldNote(d.id, c) ?? d.note!;
     // (being typed: from its left edge as it was, not its middle)
-    return { x: c.x + d.note!.dx - (this.ed.noteEd.grownFrom(d.id) ?? s.w) / 2, y: c.y + d.note!.dy - s.h / 2, w: s.w, h: s.h };
+    return { x: c.x + at.dx - (this.ed.noteEd.grownFrom(d.id) ?? s.w) / 2, y: c.y + at.dy - s.h / 2, w: s.w, h: s.h };
   }
 
   /** Place a hand-placed mark note: its label position (as LabelLayer draws it) and leader. */
@@ -696,7 +698,8 @@ export class PageLayout {
       const b = { x: g.bounds.x + origin.left, y: g.bounds.y + origin.top, w: g.bounds.w, h: g.bounds.h };
       if (!side && b.y + b.h > target.y + target.h + 4) items.push({ anchor: last, side: 'below', r: b });
       if (!side && b.y < target.y - 4) items.push({ anchor: first, side: 'above', r: b });
-      if (m.label) {
+      // (a note placed by hand lies over the text, as an arrow's does: dragging it about moves no lines)
+      if (m.label && !m.note) {
         // the note as LabelLayer draws it: hanging from y - 12 (below) or standing on y + 3 (above)
         const s = this.ed.noteEd.noteSize(m, g.label.maxW ?? Infinity);
         const x = g.label.x + origin.left - s.w / 2;

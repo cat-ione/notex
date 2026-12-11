@@ -366,6 +366,83 @@ test('a note keeps off a box next to its line where the box’s text doesn’t r
   expect(await intoBoxes(page)).toEqual([]);
 });
 
+// A note under its words makes room under their line. A circle's note over its word, or an
+// arrow's over its curve, makes room over theirs: picking that one up moves its own line, and
+// its drawing with it.
+for (const { where, kind, words, side } of [
+  { where: 'under its words', kind: 'note', words: [1, 3], side: 'below' },
+  { where: 'over its word', kind: 'circle', words: [23, 23], side: 'above' },
+  { where: 'on an arrow', kind: 'arrow', words: [23, 26], side: 'above' },
+] as const) {
+  test(`a note ${where} dragged over the text leaves the lines where they are, and stays under the pointer; the room made for it before goes once it’s picked up`, async ({ page }) => {
+    await open(page, '', { welcome: true });
+    await page.evaluate(({ kind, words }) => {
+      const nx = (window as any).__nx;
+      nx.load([
+        {
+          title: 'first',
+          parts: ['some words to put a note under, then a long run of text that goes on for a few lines, so there are lines above and below the note to drag it over, and they all stay where they are as it goes past them'],
+          marks: [{ kind: kind === 'arrow' ? 'box' : kind, at: { words }, label: 'a note on these words, long enough to wrap' }],
+        },
+        { title: 'a heading under it', parts: ['and a paragraph under the heading'], marks: [] },
+      ]);
+      if (kind !== 'arrow') return;
+      // (from the first word to the last)
+      const m = nx.ed.doc.marks.pop();
+      nx.ed.doc.arrows.push({ id: m.id, from: [m.at[0]], to: [m.at.at(-1)], bend: 0.3, head: 'end', dash: false, boxed: false, label: m.label });
+      nx.ed.touch();
+    }, { kind, words: [...words] });
+    await settle(page);
+    // the room made on the lines, all told (some of it may be the shape's own)
+    const room = () => ed(page, (e) => Object.values(e.spacers).reduce((n: number, s: any) => n + (s.below ?? 0) + (s.above ?? 0), 0) as number);
+    const made = await room();
+    // (on the side the note's on)
+    expect(await ed(page, (e) => Object.values(e.spacers).flatMap((s: any) => Object.keys(s).filter((k) => s[k] > 0)))).toContain(side);
+    // the top of each character on the page
+    const tops = () => page.evaluate(() => [...document.querySelectorAll<HTMLElement>('.page .block .ch')].map((c) => Math.round(c.getBoundingClientRect().top)));
+    const note = page.locator('.dlabel[data-id]').first();
+    const centre = async () => {
+      const b = (await note.boundingBox())!;
+      return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+    };
+    const start = await centre();
+    await page.mouse.move(start.x, start.y);
+    await page.mouse.down();
+    // (one move, then none: the note stays under the pointer as its line closes up)
+    await page.mouse.move(start.x + 10, start.y + 2);
+    await page.waitForTimeout(500);
+    // picked up: placed by hand, so the line has no room made for it any more
+    const left = await room();
+    expect(left).toBeLessThan(made);
+    if (kind === 'note') expect(left).toBe(0);
+    const before = await tops();
+    let c = await centre();
+    expect(Math.abs(c.x - (start.x + 10))).toBeLessThan(2);
+    expect(Math.abs(c.y - (start.y + 2))).toBeLessThan(2);
+    // over the lines below, the heading, then the lines above
+    for (const [dx, dy] of [[30, 20], [60, 45], [90, 70], [40, -10], [20, -30], [-20, -55]]) {
+      await page.mouse.move(start.x + dx, start.y + dy, { steps: 4 });
+      await page.waitForTimeout(250);
+      expect(await tops()).toEqual(before);
+      c = await centre();
+      expect(Math.abs(c.x - (start.x + dx))).toBeLessThan(2);
+      expect(Math.abs(c.y - (start.y + dy))).toBeLessThan(2);
+    }
+    await page.mouse.up();
+    await page.waitForTimeout(500);
+    expect(await tops()).toEqual(before);
+    expect(await room()).toBe(left);
+    expect(await ed(page, (e) => !![...e.doc.marks, ...e.doc.arrows][0].note)).toBe(true);
+    // put back where notes go by themselves (alt+0): the room made for it again
+    await ed(page, (e) => {
+      delete [...e.doc.marks, ...e.doc.arrows][0].note;
+      e.touch();
+    });
+    await settle(page);
+    expect(await room()).toBe(made);
+  });
+}
+
 test('a theme with another font has the text measured again for notes to keep clear of, though its lines keep their size', async ({ page }) => {
   await open(page, '', { welcome: true });
   // each paragraph's ink as kept, and as the page shows it now

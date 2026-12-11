@@ -15,6 +15,7 @@ import { type Rect, fromDOM, relTo, sharedRange, union } from '../geom';
 import { attachAt, curveThrough } from '../arrows';
 import { isWall } from '../tables';
 import { labelOffsetAt } from '../labels';
+import type { Pt } from '../sketch/shapes';
 import { dragHeld } from '../keymap';
 
 export class PointerInput {
@@ -331,8 +332,11 @@ export class PointerInput {
     else if (this.ed.hovered === id) this.ed.hovered = null;
   }
 
-  /** A press on a note: a drag from it moves the note. */
-  private noteDrag: { id: Id; x: number; y: number; moved: boolean; from?: NoteAt } | null = null;
+  /**
+   * A press on a note: a drag from it moves the note. Once it's moving, `start` is where the
+   * note's middle was on the page and `at` where the pointer has it now.
+   */
+  private noteDrag: { id: Id; x: number; y: number; moved: boolean; start?: Pt; at?: Pt } | null = null;
 
   /** The note element for a drawing (not the offscreen one notes are measured with). */
   noteEl(id: Id): HTMLElement | null {
@@ -683,34 +687,54 @@ export class PointerInput {
     return this.ed.doc.arrows.find((x) => x.id === id) ?? this.ed.doc.marks.find((x) => x.id === id);
   }
 
+  /** The middle of drawing `id` as laid out now (page coordinates): a note placed by hand is put at an offset from it. */
+  private middle(id: Id): Pt | null {
+    const g = this.ed.markGeos[id];
+    return g ? { x: g.bounds.x + g.bounds.w / 2, y: g.bounds.y + g.bounds.h / 2 } : this.ed.arrowGeos[id]?.mid ?? null;
+  }
+
   /** A note's offset from the middle of its drawing as drawn now (placed by hand or not). */
   noteOffset(id: Id): NoteAt | null {
     const d = this.drawing(id);
     if (d?.note) return { ...d.note };
-    const el = this.noteEl(id), o = this.ed.page?.getBoundingClientRect();
-    const g = this.ed.markGeos[id], ag = this.ed.arrowGeos[id];
-    const c = g ? { x: g.bounds.x + g.bounds.w / 2, y: g.bounds.y + g.bounds.h / 2 } : ag?.mid;
+    const el = this.noteEl(id), o = this.ed.page?.getBoundingClientRect(), c = this.middle(id);
     if (!el || !o || !c) return null;
     const r = el.getBoundingClientRect();
     return { dx: r.left + r.width / 2 - o.left - c.x, dy: r.top + r.height / 2 - o.top - c.y };
   }
 
+  /**
+   * The offset of the note being dragged from its drawing's middle `c` (as laid out now), kept
+   * so the note stays under the pointer even when the drawing moves: once a note is placed by
+   * hand the lines don't make room for it any more, and its own line may close up. Undefined
+   * for any other note.
+   */
+  heldNote(id: Id, c: Pt): NoteAt | undefined {
+    const nd = this.noteDrag;
+    const d = nd?.at && nd.id === id ? this.drawing(id) : undefined;
+    if (!d) return;
+    const note = { dx: Math.round(nd!.at!.x - c.x), dy: Math.round(nd!.at!.y - c.y) };
+    if (d.note?.dx !== note.dx || d.note?.dy !== note.dy) d.note = note;
+    return note;
+  }
+
   /** Dragging a note: once it has moved a few pixels it is placed by hand (one undo step). */
   private dragNote(e: MouseEvent) {
     const nd = this.noteDrag!;
-    const d = this.drawing(nd.id);
-    if (!d) return void (this.noteDrag = null);
+    if (!this.drawing(nd.id)) return void (this.noteDrag = null);
     if (!nd.moved) {
       if (Math.hypot(e.clientX - nd.x, e.clientY - nd.y) < 3) return;
-      const from = this.noteOffset(nd.id);
-      if (!from) return void (this.noteDrag = null);
+      const from = this.noteOffset(nd.id), c = this.middle(nd.id);
+      if (!from || !c) return void (this.noteDrag = null);
       nd.moved = true;
-      nd.from = from;
+      nd.start = { x: c.x + from.dx, y: c.y + from.dy };
       this.ed.dragBusy = true;
       this.ed.draggedNote = nd.id;
       this.ed.checkpoint();
     }
-    d.note = { dx: Math.round(nd.from!.dx + e.clientX - nd.x), dy: Math.round(nd.from!.dy + e.clientY - nd.y) };
+    nd.at = { x: nd.start!.x + e.clientX - nd.x, y: nd.start!.y + e.clientY - nd.y };
+    const c = this.middle(nd.id);
+    if (c) this.heldNote(nd.id, c);
     this.ed.touch();
   }
 

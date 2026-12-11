@@ -100,7 +100,7 @@
       ['click / right-click', 'select / context menu'], ['right-click the page', 'copy, paste, draw, undo'], ['double-click', 'edit note'],
       ['drag a shape', 'move it'], ['drag an arrow', 'bend it'], ['drag an end handle', 'move it; drop on a side to anchor'],
       ['scroll over it', 'next shape or bend (with shift, colour)'], ['middle-click', 'delete'],
-      ['drag a note', 'move it (alt+0 resets)'], ["drag a shape's ends", 'resize'],
+      ['drag a note', 'move it; it lies over the text, which stays where it is (alt+0 puts it back)'], ["drag a shape's ends", 'resize'],
     ]],
     ['diagrams and the pen  (\\diagram  \\sketch)', [
       ['ctrl+shift+d', 'draw in the diagram at the caret, or on the note; press again to stop'],
