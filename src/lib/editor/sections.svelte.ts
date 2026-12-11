@@ -1,8 +1,9 @@
-// A note's sections: folding a heading's section out of sight, and the outline at the page's
-// side (headings and numbered boxes). Part of the Editor (see editor.svelte.ts).
+// A note's sections: folding a heading's section out of sight (and the rest of a box, or a list
+// item's lines and the items under it), and the outline at the page's side (headings and
+// numbered boxes). Part of the Editor (see editor.svelte.ts).
 
 import { OBJ, headingText } from '../markdown';
-import { BOX_NAME, NUMBERED_BOX, type Block, type BoxKind } from '../model';
+import { BOX_NAME, NUMBERED_BOX, isListKind, itemAt, type Block, type BoxKind } from '../model';
 import type { Editor } from '../editor.svelte';
 import { plainText } from './shared';
 
@@ -53,7 +54,7 @@ export class Sections {
     this.ed.touch();
   }
 
-  // ── folding: a heading's section out of sight ──
+  // ── folding: a heading's section out of sight, a box's rest, a list item's lines and items ──
 
   /** Heading level of a block (0: not a heading). */
   level = (blk: Block | undefined) => (blk?.kind === 'h1' ? 1 : blk?.kind === 'h2' ? 2 : blk?.kind === 'h3' ? 3 : 0);
@@ -66,13 +67,43 @@ export class Sections {
     return e;
   }
 
-  /** Which blocks are folded out of sight (in a folded heading's section). */
+  /**
+   * The end (exclusive) of what folds under block `h`: a heading's section; the rest of a box it
+   * starts; a list item's other lines and the items under it (deeper in). h + 1: nothing.
+   */
+  foldEnd(h: number): number {
+    const blocks = this.ed.doc.blocks, blk = blocks[h];
+    if (!blk) return h + 1;
+    if (this.level(blk)) return this.sectionEnd(h);
+    let e = h + 1;
+    if (blk.box && blocks[h - 1]?.box?.id !== blk.box.id) {
+      while (e < blocks.length && blocks[e].box?.id === blk.box.id) e++;
+    } else if (isListKind(blk.kind) && itemAt(blocks, h) === h) {
+      const d = blk.indent ?? 0;
+      while (e < blocks.length && isListKind(blocks[e].kind) && ((blocks[e].indent ?? 0) > d || itemAt(blocks, e) === h)) e++;
+    }
+    return e;
+  }
+
+  /** What ctrl+. folds from block `b`: it, when lines fold under it; else the box it's in; else its section's heading (-1: none). */
+  foldTarget(b: number): number {
+    if (this.foldEnd(b) > b + 1) return b;
+    const blocks = this.ed.doc.blocks, box = blocks[b]?.box;
+    if (box) {
+      let s = b;
+      while (s > 0 && blocks[s - 1].box?.id === box.id) s--;
+      if (this.foldEnd(s) > s + 1) return s;
+    }
+    return this.headingOf(b);
+  }
+
+  /** Which blocks are folded out of sight (in a folded heading's section, box or list item). */
   folded = $derived.by(() => {
     const blocks = this.ed.doc.blocks;
     const out = new Array<boolean>(blocks.length).fill(false);
     for (let h = 0; h < blocks.length; h++) {
-      if (!blocks[h].fold || !this.level(blocks[h])) continue;
-      const e = this.sectionEnd(h);
+      if (!blocks[h].fold) continue;
+      const e = this.foldEnd(h);
       for (let i = h + 1; i < e; i++) out[i] = true;
       h = e - 1;
     }
@@ -80,19 +111,19 @@ export class Sections {
   });
 
   /** How many lines heading `h` has folded away. */
-  foldedCount = (h: number) => (this.ed.doc.blocks[h]?.fold && this.level(this.ed.doc.blocks[h]) ? this.sectionEnd(h) - h - 1 : 0);
+  foldedCount = (h: number) => (this.ed.doc.blocks[h]?.fold ? this.foldEnd(h) - h - 1 : 0);
 
-  /** Fold or unfold heading `h` (the caret's section's heading by default). */
-  toggleFold(h = this.headingOf(this.ed.b)) {
+  /** Fold or unfold block `h` (what the caret is in by default: see foldTarget). */
+  toggleFold(h = this.foldTarget(this.ed.b)) {
     const blk = this.ed.doc.blocks[h];
-    if (h < 0 || !blk || !this.level(blk)) return this.ed.flash('to fold, put the caret in a section');
-    if (!blk.fold && this.sectionEnd(h) === h + 1) return this.ed.flash('nothing under this heading to fold');
+    if (h < 0 || !blk) return this.ed.flash('to fold, put the caret in a section, a box or a list item with more under it');
+    if (!blk.fold && this.foldEnd(h) === h + 1) return this.ed.flash(this.level(blk) ? 'nothing under this heading to fold' : 'nothing here to fold');
     this.ed.checkpoint();
     if (blk.fold) delete blk.fold;
     else blk.fold = true;
     this.ed.forgetBlock(blk);
     // (the caret, if it was in what's folded, goes to the heading)
-    if (blk.fold && this.ed.b > h && this.ed.b < this.sectionEnd(h)) (this.ed.b = h), (this.ed.o = blk.items.length), (this.ed.anchor = null);
+    if (blk.fold && this.ed.b > h && this.ed.b < this.foldEnd(h)) (this.ed.b = h), (this.ed.o = blk.items.length), (this.ed.anchor = null);
   }
 
   /** Every heading folded (or, when all are, unfolded). */
@@ -121,7 +152,7 @@ export class Sections {
     this.ed.study.showAt(b);
     for (let h = b - 1; h >= 0 && this.folded[b]; h--) {
       const blk = this.ed.doc.blocks[h];
-      if (blk.fold && this.level(blk) && this.sectionEnd(h) > b) delete blk.fold, this.ed.forgetBlock(blk);
+      if (blk.fold && this.foldEnd(h) > b) delete blk.fold, this.ed.forgetBlock(blk);
     }
   }
 
@@ -130,7 +161,7 @@ export class Sections {
     if (!this.folded[this.ed.b]) return;
     let h = this.ed.b;
     while (h > 0 && (this.folded[h] || !this.ed.doc.blocks[h].fold)) h--;
-    const e = this.sectionEnd(h);
+    const e = this.foldEnd(h);
     // moving down from the heading: past its section; moving up into it: to the heading
     if (from <= h && e < this.ed.doc.blocks.length) (this.ed.b = e), (this.ed.o = 0);
     else if (from >= e) (this.ed.b = h), (this.ed.o = this.ed.doc.blocks[h].items.length);

@@ -524,6 +524,37 @@ test.describe('folding and the outline', () => {
     await page.keyboard.press('Control+.');
     await expect(page.locator('.block.folded')).toHaveCount(0);
   });
+  test('ctrl+. on a list item folds the items under it, and in a box the rest of the box, its first line showing', async ({ page }) => {
+    await type(page, '- top\n  - one\n  - two\n');
+    await page.keyboard.press('Shift+Tab');
+    await type(page, 'next');
+    expect(await ed(page, (e) => e.doc.blocks.map((b: any) => b.indent ?? 0))).toEqual([0, 1, 1, 0]);
+    await page.keyboard.press('Control+Home');
+    await page.keyboard.press('Control+.');
+    expect((await blocks(page)).map((b) => b.fold)).toEqual([true, false, false, false]);
+    await expect(page.locator('.block.folded')).toHaveCount(2);
+    await expect(page.locator('.foldinfo')).toHaveText('⋯ 2 lines');
+    await expect(page.locator('.foldbtn.folded')).toHaveCount(1);
+    // ↓ goes past them; nothing folds under an item with nothing under it
+    await page.keyboard.press('ArrowDown');
+    expect(await ed(page, (e) => e.b)).toBe(3);
+    await page.keyboard.press('Control+.');
+    expect((await blocks(page)).map((b) => b.fold)).toEqual([true, false, false, false]);
+    // a box: from its last line, the box folds to its first
+    await page.keyboard.press('End');
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Enter');
+    await type(page, 'Theorem. one\ntwo\nthree');
+    const n = (await blocks(page)).length;
+    expect((await blocks(page)).slice(-3).map((b) => b.box)).toEqual(['theorem', 'theorem', 'theorem']);
+    await page.keyboard.press('Control+.');
+    expect((await blocks(page))[n - 3].fold).toBe(true);
+    await expect(page.locator('.block.folded')).toHaveCount(4);
+    expect(await ed(page, (e) => e.b)).toBe(n - 3);
+    // (clicked, its fold mark opens it)
+    await page.locator(`.foldbtn[data-fold="${n - 3}"]`).dispatchEvent('mousedown');
+    expect((await blocks(page))[n - 3].fold).toBe(false);
+  });
   test('Enter at the end of a folded heading unfolds it, the new line first in its section', async ({ page }) => {
     await sections(page);
     await page.keyboard.press('Control+Home');

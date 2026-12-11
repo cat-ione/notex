@@ -57,7 +57,7 @@
       ['\\pdfpane', 'open a PDF in a new pane, like a problem set (or drop a PDF on the page)'],
       ['ctrl+shift+\\  \\duplicate', 'open this note in a second pane; typing in either shows in both'],
       ['ctrl+alt+← →  \\closepane', 'switch to the pane on the left or right; close this pane (drag the divider to resize)'],
-      ['ctrl+.  \\foldall', 'fold the section under a heading (the ▾ in the margin too)'],
+      ['ctrl+.  \\foldall', 'fold the section under a heading, the rest of a box, or the items under a list item (the ▾ in the margin too)'],
       ['ctrl+shift+o', 'outline of headings and theorems; click one to go there'],
       ['file', 'the toolbar’s file menu: new note or folder, recent notes, open, save, import, note history, recently deleted'],
       ['ctrl+o', 'recent notes, the one opened last first; type to find any note by name, folder or what it says'],
