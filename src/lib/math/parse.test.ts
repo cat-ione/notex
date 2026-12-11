@@ -62,10 +62,10 @@ describe('big operators at display size', () => {
 
 describe('array', () => {
   const B = String.fromCharCode(92);
-  it('keeps how each column is lined up, through LaTeX in and out (lines between columns dropped)', () => {
+  it('keeps how each column is lined up, and the lines between them, through LaTeX in and out', () => {
     const root = parseLatex(`${B}begin{array}{l|cr}a & b & c ${B}${B} d & e & f${B}end{array}`).row;
-    expect(root[0]).toMatchObject({ name: 'array', cols: 3, align: 'lcr' });
-    expect(toLatex(root)).toBe(`${B}begin{array}{lcr}a & b & c ${B}${B} d & e & f${B}end{array}`);
+    expect(root[0]).toMatchObject({ name: 'array', cols: 3, align: 'lcr', vlines: [0] });
+    expect(toLatex(root)).toBe(`${B}begin{array}{l|cr}a & b & c ${B}${B} d & e & f${B}end{array}`);
   });
 
   it('a column beyond its letters is lined up as the last one', () => {

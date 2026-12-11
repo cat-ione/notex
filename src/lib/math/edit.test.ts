@@ -467,6 +467,53 @@ describe('matrices', () => {
     expect(M.gridEdit(one.root, one.cur, 'col-')).toBe(false);
   });
 
+  it('an augmented matrix: a line after the caret’s column (before the last), and under its row; as an array in its brackets, read back as the matrix', async () => {
+    // (in the last column: the line goes before it)
+    const m = matrix('a&b|c&d');
+    expect(M.gridEdit(m.root, m.cur, 'vline')).toBe(true);
+    expect(m.tex()).toBe(String.raw`\left(\begin{array}{c|c}a & b \\ c & d\end{array}\right)`);
+    // (in the last row: the line goes over it)
+    M.gridEdit(m.root, m.cur, 'hline');
+    expect(m.tex()).toBe(String.raw`\left(\begin{array}{c|c}a & b \\ \hline c & d\end{array}\right)`);
+    // KaTeX draws it
+    expect(() => katex.renderToString(m.tex(), { throwOnError: true })).not.toThrow();
+    const { parseLatex } = await import('./parse');
+    const back = parseLatex(m.tex()).row[0];
+    expect(back).toMatchObject({ name: 'pmatrix', cols: 2, vlines: [0], hlines: [0] });
+    expect(back).not.toHaveProperty('align');
+    // again: gone
+    M.gridEdit(m.root, m.cur, 'vline');
+    M.gridEdit(m.root, m.cur, 'hline');
+    expect(m.tex()).toBe(env([['a', 'b'], ['c', 'd']]));
+  });
+
+  it('a matrix’s lines stay between the same columns as columns come and go, and turn with it', () => {
+    const m = matrix('a&b&c|d&e&f', 'pmatrix');
+    // (a 2x2 grown to 2x3 by typing: the caret in the last column)
+    const g = M.gridAt(m.root, m.cur)!;
+    expect(g.cols).toBeGreaterThan(1);
+    const node = g.node;
+    node.vlines = [0];
+    // a column added after the first: the line stays after the first
+    M.gridEdit(m.root, { ...m.cur, path: [{ i: 0, s: 0 }], off: 0 }, 'col+');
+    expect(node.vlines).toEqual([0]);
+    // the first column gone: the line after it goes with it
+    M.gridEdit(m.root, { ...m.cur, path: [{ i: 0, s: 0 }], off: 0 }, 'col-');
+    expect(node.vlines).toBeUndefined();
+    node.vlines = [0];
+    M.gridEdit(m.root, { ...m.cur, path: [{ i: 0, s: 0 }], off: 0 }, 'T');
+    expect(node.hlines).toEqual([0]);
+    expect(node.vlines).toBeUndefined();
+  });
+
+  it('an array’s column letters keep its lines, and \\hline its rows’ ones, both read back', async () => {
+    const { parseLatex } = await import('./parse');
+    const a = parseLatex(String.raw`\begin{array}{l|cr} 1 & 2 & 3 \\ \hline 4 & 5 & 6 \\ \hline \end{array}`).row[0];
+    expect(a).toMatchObject({ name: 'array', align: 'lcr', vlines: [0], hlines: [0] });
+    expect(toLatex([a])).toContain(String.raw`\begin{array}{l|cr}`);
+    expect(toLatex([a])).toContain(String.raw`\\ \hline 4`);
+  });
+
   it('a commutative diagram: objects with arrows to the right and down between them, labelled with what is typed there', () => {
     const m = matrix('A&f&B|g&&h|C&k&D', 'cd');
     expect(m.tex()).toBe(

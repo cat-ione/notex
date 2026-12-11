@@ -35,11 +35,19 @@ const wrap1 = (c: string): CmdDef => ({ slots: 1, latex: ([a]) => `${c}{${a}}` }
 /** A grid's cells row by row, each row written by `write` (a column at least: none would go on for ever). */
 const gridRows = (cells: string[], cols: number, write: (row: string[], i: number) => string) =>
   Array.from({ length: Math.ceil(cells.length / Math.max(1, cols)) }, (_, i) => write(cells.slice(i * Math.max(1, cols), (i + 1) * Math.max(1, cols)), i)).join(' \\\\ ');
+/** A grid's rows, with \hline over those that have a line above them. */
+const linedRows = (cells: string[], cols: number, n?: MCmd) => gridRows(cells, cols, (r, i) => (i > 0 && n?.hlines?.includes(i - 1) ? '\\hline ' : '') + r.join(' & '));
+/** Column letters, with | after the columns that have a line (not after the last). */
+export const columnSpec = (letters: string, vlines?: number[]) => [...letters].map((c, i) => c + (vlines?.includes(i) && i < letters.length - 1 ? '|' : '')).join('');
+/** The brackets round each kind of matrix, for one with lines (an array inside them, as amsmath's matrices can't have lines). */
+const MATRIX_BRACKETS: Record<string, [string, string]> = { pmatrix: ['(', ')'], bmatrix: ['[', ']'], vmatrix: ['|', '|'], Bmatrix: ['\\{', '\\}'], Vmatrix: ['\\|', '\\|'], matrix: ['.', '.'] };
 const env = (name: string): CmdDef => ({
   slots: 0,
   grid: true,
   linear: true,
-  latex: (s, cols = 1) => {
+  latex: (s, cols = 1, _t, n) => {
+    const br = MATRIX_BRACKETS[name];
+    if (br && (n?.vlines?.length || n?.hlines?.length)) return `\\left${br[0]}\\begin{array}{${columnSpec('c'.repeat(cols), n.vlines)}}${linedRows(s, cols, n)}\\end{array}\\right${br[1]}`;
     return `\\begin{${name}}${gridRows(s, cols, (r) => r.join(' & '))}\\end{${name}}`;
   },
 });
@@ -106,7 +114,7 @@ export const CMDS: Record<string, CmdDef> = {
     grid: true,
     linear: true,
     latex: (s, cols = 1, _t, n) => {
-      return `\\begin{array}{${columnAlign(n?.align, cols)}}${gridRows(s, cols, (r) => r.join(' & '))}\\end{array}`;
+      return `\\begin{array}{${columnSpec(columnAlign(n?.align, cols), n?.vlines)}}${linedRows(s, cols, n)}\\end{array}`;
     },
   },
 };

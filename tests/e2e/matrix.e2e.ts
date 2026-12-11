@@ -141,6 +141,27 @@ test('any size by its name: \pmatrix2x3, offered in the palette as it is typed',
   expect(await tex(page)).toBe(env([['', '', ''], ['', '', '']]).replace(/pmatrix/g, 'bmatrix'));
 });
 
+test('an augmented matrix: \\vline and \\hline put a line between the columns and under the row, drawn on the page; again takes them away', async ({ page }) => {
+  await matrix(page);
+  await type(page, 'a&b');
+  await page.keyboard.press('Enter');
+  await type(page, 'c&d');
+  await type(page, B + 'vline');
+  await page.keyboard.press('Enter');
+  await type(page, B + 'hline');
+  await page.keyboard.press('Enter');
+  expect(await tex(page)).toBe(String.raw`\left(\begin{array}{c|c}a & b \\ \hline c & d\end{array}\right)`);
+  // (KaTeX draws the lines)
+  await expect(page.locator('.katex .vertical-separator')).toHaveCount(1);
+  await expect(page.locator('.katex .katex-hline')).toHaveCount(1);
+  // (the caret is still in its cell, and typing goes on there)
+  await type(page, 'e');
+  expect(await tex(page)).toContain(String.raw`c & de\end{array}`);
+  await type(page, B + 'vline');
+  await page.keyboard.press('Enter');
+  expect(await tex(page)).toBe(String.raw`\left(\begin{array}{cc}a & b \\ \hline c & de\end{array}\right)`);
+});
+
 test('from the palette: transposed, and its brackets changed (the caret staying in its cell)', async ({ page }) => {
   await matrix(page);
   await type(page, 'a&b');

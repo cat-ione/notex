@@ -113,6 +113,9 @@ export const MATRIX_ACTIONS = [
   ['align:l', 'alignleft', 'align this column left'],
   ['align:c', 'aligncenter', 'center this column'],
   ['align:r', 'alignright', 'align this column right'],
+  // (a matrix's or an array's: an augmented matrix's lines)
+  ['vline', 'vline', 'a line after this column, or before the last (again to take it away)'],
+  ['hline', 'hline', 'a line under this row, or over the last (again to take it away)'],
   // (a matrix's only, not cases or aligned)
   ['T', 'transpose', 'transpose the matrix'],
   ['kind:pmatrix', 'parens', 'round brackets ( )'],
@@ -123,7 +126,11 @@ export const MATRIX_ACTIONS = [
 ] as const;
 /** The matrix actions for the grid the caret is in (a matrix's own only in a matrix). */
 export const gridActions = (name: string) =>
-  MATRIX_ACTIONS.filter(([what]) => (what.startsWith('align:') ? name === 'array' : !(what === 'T' || what.startsWith('kind:')) || (MATRICES.includes(name) && what !== `kind:${name}`)));
+  MATRIX_ACTIONS.filter(([what]) =>
+    what.startsWith('align:') ? name === 'array'
+    : what === 'vline' || what === 'hline' ? name === 'array' || MATRICES.includes(name)
+    : !(what === 'T' || what.startsWith('kind:')) || (MATRICES.includes(name) && what !== `kind:${name}`),
+  );
 /** A matrix of a chosen size (pmatrix3x3): found when typed, not listed with nothing typed. */
 export const SIZED = /\dx\d$/;
 /** A note's file; `folder`, in the browser, the folder it's kept in (none for the top). */

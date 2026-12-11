@@ -141,6 +141,14 @@ export function parseLatex(src: string): Parsed {
         const body = row(at(0), ['\\right']);
         ws();
         p++; // the closing delimiter
+        // (brackets round an array of centred columns with lines: a matrix with lines, as notex writes one)
+        const only = body.length === 1 && body[0].k === 'cmd' && body[0].name === 'array' ? body[0] : null;
+        const kind = { paren: 'pmatrix', bracket: 'bmatrix', abs: 'vmatrix', brace: 'Bmatrix', norm: 'Vmatrix' }[name];
+        if (only && kind && /^c*$/.test(only.align ?? '') && (only.vlines || only.hlines)) {
+          const { align: _, ...m } = only;
+          r.push({ ...m, name: kind });
+          continue;
+        }
         r.push(cmd(name, [body]));
         continue;
       }
@@ -173,13 +181,28 @@ export function parseLatex(src: string): Parsed {
 
       if (t === '\\begin') {
         const env = readName();
-        // (an array's columns: its l, c and r kept; lines between them, and the rest, not)
-        const spec = env === 'array' ? readName().replace(/[^lcr]/g, '') : '';
+        // (an array's columns: its l, c and r kept, and the lines between them; the rest not)
+        const raw = env === 'array' ? readName() : '';
+        const spec = raw.replace(/[^lcr]/g, '');
+        const vlines: number[] = [];
+        let seen = 0;
+        for (const ch of raw) {
+          if ('lcr'.includes(ch)) seen++;
+          else if (ch === '|' && seen > 0 && !vlines.includes(seen - 1)) vlines.push(seen - 1);
+        }
+        const hlines: number[] = [];
         const base = r.length;
         const cells: MRow[] = [];
         const lens: number[] = [];
         let n = 0;
         while (p < toks.length) {
+          // (a line over a row: under the one before it)
+          ws();
+          while (n === 0 && (toks[p] === '\\hline' || toks[p] === '\\hdashline')) {
+            if (lens.length && !hlines.includes(lens.length - 1)) hlines.push(lens.length - 1);
+            p++;
+            ws();
+          }
           cells.push(row([...path, { i: base, s: cells.length }], ['&', '\\\\', '\\end']));
           n++;
           const sep = toks[p - 1];
@@ -199,6 +222,10 @@ export function parseLatex(src: string): Parsed {
         }
         const node = cmd(ENVS[env] ?? 'matrix', grid, width);
         if (env === 'array') node.align = spec.padEnd(width, spec.slice(-1) || 'l').slice(0, width);
+        // (lines between columns and rows only: none past the last)
+        const vs = vlines.filter((k) => k < width - 1), hs = hlines.filter((k) => k < lens.length - 1);
+        if (env === 'array' && vs.length) node.vlines = vs;
+        if (env === 'array' && hs.length) node.hlines = hs;
         r.push(asDiagram(node) ?? node);
         continue;
       }

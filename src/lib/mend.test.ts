@@ -48,6 +48,14 @@ describe('a note file put right as it’s read', () => {
     expect(m).toMatchObject({ tip: 'none', mid: 'dot', dash: 'dot' });
   });
 
+  it('a formula’s grid lines are numbers, and an array’s columns only letters', () => {
+    const m = { k: 'cmd', id: 'm', name: 'array', cols: 2, align: 'c}x{l', vlines: [0, 'x', -1], hlines: 'all', slots: [[], [], [], []] };
+    const doc = open([{ kind: 'p', content: [{ m: [m], id: 'f' }] }]);
+    const node = (doc.blocks[0].items.find((it) => it.t === 'm') as { root: Record<string, unknown>[] }).root[0];
+    expect(node).toMatchObject({ align: 'cl', vlines: [0] });
+    expect(node).not.toHaveProperty('hlines');
+  });
+
   it('a shape is turned by a number of degrees, a graph not at all, and its group is a name', () => {
     const shapes = [
       { id: 'a', k: 'rect', x: 0, y: 0, w: 9, h: 9, rot: 30, group: 'g' },

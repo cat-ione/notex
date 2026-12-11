@@ -749,7 +749,7 @@ function autoReplace(root: MRow, cur: MCursor) {
 }
 
 /** What can be done to a grid: a row or column added or taken away, a matrix transposed, or its brackets changed (kind:bmatrix…). */
-export type GridEdit = 'row+' | 'row-' | 'col+' | 'col-' | 'T' | `kind:${string}` | `align:${'l' | 'c' | 'r'}`;
+export type GridEdit = 'row+' | 'row-' | 'col+' | 'col-' | 'T' | 'vline' | 'hline' | `kind:${string}` | `align:${'l' | 'c' | 'r'}`;
 
 /** An array's column letters kept with its columns: one added after `col` (lined up as `col` is), or `col` gone. */
 function alignColumns(node: MCmd, cols: number, col: number, add: boolean) {
@@ -758,6 +758,21 @@ function alignColumns(node: MCmd, cols: number, col: number, add: boolean) {
   if (add) a.splice(col + 1, 0, a[col] ?? 'l');
   else a.splice(col, 1);
   node.align = a.join('');
+}
+
+/**
+ * A grid's lines kept with its rows or columns (`key`): those after `at` move along one as a row
+ * or column is added after it, or back one as `at` goes (a line at it going with it, or, at the
+ * last, the one before it). None left: no list.
+ */
+function shiftLines(node: MCmd, key: 'vlines' | 'hlines', at: number, add: boolean, count: number) {
+  const ls = node[key];
+  if (!ls?.length) return;
+  const gone = at < count - 1 ? at : at - 1;
+  const next = add ? ls.map((k) => (k > at ? k + 1 : k)) : ls.filter((k) => k !== gone).map((k) => (k > gone ? k - 1 : k));
+  const kept = next.filter((k) => k >= 0 && k < (add ? count + 1 : count - 1) - 1);
+  if (kept.length) node[key] = kept;
+  else delete node[key];
 }
 
 /** The innermost grid (matrix, cases…) round the caret: where it is, its cell, its size. */
@@ -821,31 +836,51 @@ export function gridEdit(root: MRow, cur: MCursor, what: GridEdit): boolean {
       cdTwice = false;
     }
   }
+  if (what === 'vline' || what === 'hline') {
+    // a line after the caret's column (under its row), or before it from the last; again, gone
+    // (a matrix's or an array's, not cases, aligned steps or a diagram)
+    if (!MATRICES.includes(node.name) && node.name !== 'array') return false;
+    const [key, k, n] = what === 'vline' ? (['vlines', col, cols] as const) : (['hlines', row, rows] as const);
+    if (n < 2) return false;
+    const at = k < n - 1 ? k : k - 1, ls = node[key] ?? [];
+    const next = ls.includes(at) ? ls.filter((x) => x !== at) : [...ls, at].sort((a, b) => a - b);
+    if (next.length) node[key] = next;
+    else delete node[key];
+    return true;
+  }
   if (what === 'T') {
-    // its rows as columns: the caret stays in the same cell, now across
+    // its rows as columns: the caret stays in the same cell, now across (and its lines)
     if (!MATRICES.includes(node.name)) return false;
     node.slots = Array.from({ length: rows * cols }, (_, k) => node.slots[at(k % rows, Math.floor(k / rows))]);
     node.cols = rows;
+    const { vlines: v, hlines: h } = node;
+    delete node.vlines, delete node.hlines;
+    if (h) node.vlines = h;
+    if (v) node.hlines = v;
     toCell(cur, d, col * rows + row, node.slots, true);
     return true;
   }
   if (what === 'row+') {
+    shiftLines(node, 'hlines', row, true, rows);
     node.slots.splice(at(row + 1, 0), 0, ...Array.from({ length: cols }, () => [] as MRow));
     toCell(cur, d, at(row + 1, col), node.slots, false);
   } else if (what === 'row-') {
     if (rows <= 1) return false;
+    shiftLines(node, 'hlines', row, false, rows);
     node.slots.splice(at(row, 0), cols);
     const r = Math.min(row, rows - 2);
     toCell(cur, d, at(r, col), node.slots, true);
   } else if (what === 'col+') {
     for (let r = rows - 1; r >= 0; r--) node.slots.splice(at(r, col + 1), 0, []);
     alignColumns(node, cols, col, true);
+    shiftLines(node, 'vlines', col, true, cols);
     node.cols = cols + 1;
     toCell(cur, d, row * (cols + 1) + col + 1, node.slots, false);
   } else {
     if (cols <= 1) return false;
     for (let r = rows - 1; r >= 0; r--) node.slots.splice(at(r, col), 1);
     alignColumns(node, cols, col, false);
+    shiftLines(node, 'vlines', col, false, cols);
     node.cols = cols - 1;
     toCell(cur, d, row * (cols - 1) + Math.min(col, cols - 2), node.slots, true);
   }
