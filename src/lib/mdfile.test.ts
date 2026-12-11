@@ -31,6 +31,13 @@ describe('a note as markdown', () => {
     const d = doc([block([...chars('so '), math([sym('x'), sym('+'), sym('1')]), ...chars('.')]), block([eq]), block([math([sym('F')], true)])]);
     expect(md(d)).toBe('so $x+1$.\n\n$$\nE \\tag{1}\n$$\n\n$$\nF\n$$\n');
   });
+  it('a hint and a solution as callouts of their own, read back as their boxes', () => {
+    const p = (k: 'problem' | 'hint' | 'solution', id: string, t: string) => ({ ...block(chars(t)), box: { k, id } });
+    const text = md(doc([p('problem', 'a', 'Sum it.'), p('hint', 'b', 'Pair them up.'), p('solution', 'c', 'It is 55.')]));
+    expect(text).toContain('> [!hint]\n> Pair them up.');
+    expect(text).toContain('> [!solution]\n> It is 55.');
+    expect(shape(markdownToDoc(text))).toEqual(['p{problem} Sum it.', 'p{hint} Pair them up.', 'p{solution} It is 55.']);
+  });
   it('a formula with a tag of its own written with it, and read back so; a number read as numbered', () => {
     const eq = Object.assign(math([sym('E')], true), { tag: '1a' });
     expect(md(doc([block([eq])]))).toBe('$$\nE \\tag{1a}\n$$\n');

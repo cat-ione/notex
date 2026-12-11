@@ -680,6 +680,7 @@ export class Palette {
       { name: 'texthighlight', desc: 'highlight text, a text style ==…==  ctrl+shift+h', run: () => this.ed.formatting.toggleStyle('h'), keep: true },
       { name: 'todo', desc: 'checkbox (ctrl+enter ticks it)', run: () => this.ed.lists.toggleTasks(), keep: true, needs: 'checklists' },
       ...BOX_KINDS.map((k): PaletteEntry => ({ name: k, desc: BOX_DESC[k], run: () => this.ed.lists.setBox(k), keep: true, tags: 'box environment structure', short: BOX_SHORT[k] })),
+      { name: 'study', desc: this.ed.config.study ? 'study mode off: show the hints and solutions' : 'study mode: hide the hints and solutions until tapped (this note only)', run: () => this.ed.study.toggle(), tags: 'exercise problem hint solution answer hide quiz review revise' },
       { name: 'number', desc: 'number this display formula (1), (2)…', run: () => this.ed.refs.toggleEqNumber() },
       { name: 'tag', desc: 'a tag of its own for this display formula, (1a) or (*), in place of its number', run: () => this.ed.refs.askTag(), tags: 'number label equation' },
       { name: 'ref', desc: 'reference a numbered formula or theorem, like (3) or Theorem 2', run: () => this.openPalette('ref') },

@@ -25,7 +25,8 @@ arrows, boxes and annotations directly on the parts of an equation you want to p
   to the next one). Formulas, code and the words of mathematics are left alone.
 - **Structured lecture notes.** Theorem, definition and proof boxes, numbered equations (or
   tagged ones), captions on figures and tables, and references to any of them that stay up to
-  date. Cite sources from a BibTeX file.
+  date. Problems with hints and solutions that stay hidden until you want them. Cite sources
+  from a BibTeX file.
 - **Diagrams and graphs.** Sketch flowcharts and figures whose lines snap together, and plot
   functions, equations, inequalities, and parametric or polar curves in 2D and 3D.
 - **Pen and touch support.** Write and draw with a stylus, open tools from a menu that appears

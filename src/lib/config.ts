@@ -122,6 +122,8 @@ export type Config = {
    */
   numbering: 'through' | 'heading';
   headings: boolean;
+  /** Study mode: hints and solutions hidden, each until it's tapped (see editor/study.svelte.ts). */
+  study: boolean;
   /** How a note is laid out: on screen, an endless canvas or sheets of paper (see page.ts). */
   page: PageSetup;
   /** The note's details, for its title block and its header and footer (the title is its first # heading). */
@@ -287,6 +289,7 @@ export const DEFAULT_CONFIG: Config = {
   sketch: { penDraws: true, touch: 'auto', scratch: true, straighten: true, pressure: true, fingerTaps: true, eraserTaps: true, snap: false, join: true, guides: true, ring: { tools: [...DEFAULT_RINGS.tools], graph: [...DEFAULT_RINGS.graph], selection: [...DEFAULT_RINGS.selection] } },
   numbering: 'through',
   headings: false,
+  study: false,
   page: DEFAULT_PAGE,
   details: { author: '', course: '', instructor: '', date: '' },
   allow: { typing: true, drawing: true, annotations: true, links: true, checklists: true, pdfpages: true },
@@ -488,7 +491,7 @@ export const NOTE_KEYS = [
   'page.firstHeader', 'page.numberStyle', 'page.numberFrom',
   'details.author', 'details.course', 'details.instructor', 'details.date',
   'allow.typing', 'allow.drawing', 'allow.annotations', 'allow.links', 'allow.checklists', 'allow.pdfpages', 'cites', 'latexClass',
-  'spell.lang', 'direction',
+  'spell.lang', 'direction', 'study',
 ] as const;
 export type NoteKey = (typeof NOTE_KEYS)[number];
 
@@ -594,6 +597,7 @@ export const NOTE_LABEL: Record<NoteKey, string> = {
   'allow.links': 'note links', 'allow.checklists': 'checklists', 'allow.pdfpages': 'PDF slides', cites: 'citations', latexClass: 'LaTeX class',
   'spell.lang': 'spell check',
   direction: 'text direction',
+  study: 'study mode',
 };
 
 /** A PDF's margins in words: in inches, and centimetres. */

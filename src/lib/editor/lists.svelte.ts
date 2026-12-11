@@ -3,7 +3,7 @@
 // editor.svelte.ts).
 
 import type { Editor } from '../editor.svelte';
-import { isFigure, isListKind, itemAt, itemLines, MAX_INDENT, uid, type Block, type BoxKind, spliceItems, appendItems } from '../model';
+import { ANSWER_BOX, OWN_COUNT, isFigure, isListKind, itemAt, itemLines, MAX_INDENT, uid, type Block, type BoxKind, spliceItems, appendItems } from '../model';
 import { parseMarker } from '../numbering';
 import { BOX_WORDS } from './shared';
 
@@ -136,19 +136,23 @@ export class Lists {
 
   /**
    * `Theorem. `, `Proof. `, `Def: `… at a line's start: the line goes in that box, as `\theorem`
-   * puts it there (config typing.boxShortcuts). Only on a line of text not in a box already.
+   * puts it there (config typing.boxShortcuts). Only on a line of text not in a box already, but
+   * `Hint. ` and `Solution. ` on a line of a problem (or of its hint): its hint or solution starts
+   * there, with the lines after it.
    */
   boxShortcut(): boolean {
     if (this.ed.noteEd.note || !this.ed.config.typing.boxShortcuts) return false;
-    const blk = this.ed.blk;
-    if (blk.kind !== 'p' || blk.box || blk.indent) return false;
+    const blk = this.ed.blk, was = blk.box;
+    if (blk.kind !== 'p' || blk.indent) return false;
     const typed = blk.items.slice(0, this.ed.o).map((i) => (i.t === 'c' ? i.ch : '\0')).join('');
     const k = BOX_WORDS[/^([A-Za-z]+)[.:] $/.exec(typed)?.[1].toLowerCase() ?? ''];
-    if (!k) return false;
+    if (!k || (was && !(ANSWER_BOX.has(k) && (OWN_COUNT.has(was.k) || ANSWER_BOX.has(was.k))))) return false;
     spliceItems(blk, 0, this.ed.o);
     this.ed.o = 0;
     // (a box of its own, even under another of its kind: Theorem. on the next line is the next theorem)
     blk.box = { k, id: uid() };
+    const blocks = this.ed.doc.blocks;
+    for (let i = this.ed.b + 1; was && blocks[i]?.box?.id === was.id; i++) (blocks[i].box = blk.box), this.ed.forgetBlock(blocks[i]);
     this.ed.learned('boxes');
     return true;
   }

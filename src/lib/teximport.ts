@@ -20,7 +20,7 @@ const REF = /([^]*)([^]*)/g;
 /** Environments that are a box, by name (more come from the file's \newtheorem). */
 const BOX_ENVS: Record<string, BoxKind> = {
   thm: 'theorem', lem: 'lemma', prop: 'proposition', cor: 'corollary', defn: 'definition', def: 'definition', dfn: 'definition',
-  ex: 'example', exa: 'example', prob: 'problem', exer: 'exercise', exc: 'exercise', question: 'problem', rem: 'remark', rmk: 'remark', note: 'remark', quote: 'quote', quotation: 'quote', proof: 'proof',
+  ex: 'example', exa: 'example', prob: 'problem', exer: 'exercise', exc: 'exercise', question: 'problem', sol: 'solution', answer: 'solution', rem: 'remark', rmk: 'remark', note: 'remark', quote: 'quote', quotation: 'quote', proof: 'proof',
   ...Object.fromEntries(BOX_KINDS.map((k) => [k, k])),
 };
 /** Words a reference may follow, which a reference to a box says itself (Theorem~\ref{…}: Theorem 2). */

@@ -5,7 +5,7 @@
 // between places (arrows, circles, notes) wraps its targets in
 // \tikzmarknode{...}{...} and is drawn in a tikz overlay after the paragraph.
 
-import { BOX_NAME, NUMBERED_BOX, OWN_COUNT, isFigure, isRefItem, itemAt, type Arrow, type Block, type Align, type Box, type BoxKind, type Doc, type Id, type Item, type ListMarker, type Mark, type MRow, type MSym } from './model';
+import { ANSWER_BOX, BOX_NAME, NUMBERED_BOX, OWN_COUNT, isFigure, isRefItem, itemAt, type Arrow, type Block, type Align, type Box, type BoxKind, type Doc, type Id, type Item, type ListMarker, type Mark, type MRow, type MSym } from './model';
 import { OBJ, itemsText, citationNumbers, contentsBlock, pageBreakBlock, parseInline, ruleBlock, tableCaptionOf, type Cite, type Link, type Ref } from './markdown';
 import { cellSpans, findTables } from './tables';
 import { GIVEN, givenNumber, isTableCaption, numberingOf, unnumbered, type Numbering } from './numbering';
@@ -629,12 +629,14 @@ export function docToLatex(doc: Doc, num: Numbering = numberingOf(doc.settings),
     if (given) givens.set(box.id, given);
     if (whole) lines.push(`\\setcounter{${box.k}}{${+given! - 1}}`);
     if (given && (!whole || within)) lines.push(`\\begingroup\\renewcommand{\\the${box.k}}{${given}}`);
+    // (a hint or a solution: left out with \solutionsfalse, a sheet to hand out)
+    if (ANSWER_BOX.has(box.k)) lines.push('\\ifsolutions');
     lines.push(`\\begin{${box.k}}${name ? `[${name}]` : ''}${NUMBERED_BOX.has(box.k) ? `\\label{${labelOf(box.id)}}` : ''}`);
     return lines;
   };
   const closeBox = (box: Box) => {
     const given = givens.get(box.id), whole = !!given && /^\d+$/.test(given);
-    return `\\end{${box.k}}${given && !whole ? `\\addtocounter{${box.k}}{-1}` : ''}${given && (!whole || within) ? '\\endgroup' : ''}\n`;
+    return `\\end{${box.k}}${given && !whole ? `\\addtocounter{${box.k}}{-1}` : ''}${given && (!whole || within) ? '\\endgroup' : ''}${ANSWER_BOX.has(box.k) ? '\n\\fi' : ''}\n`;
   };
   // a paragraph's alignment as LaTeX's environment for it (justified, LaTeX's own, needs none)
   const ALIGN_ENV: Partial<Record<Align, string>> = { left: 'flushleft', center: 'center', right: 'flushright' };
@@ -863,18 +865,20 @@ export function docToLatex(doc: Doc, num: Numbering = numberingOf(doc.settings),
   const pre = [...setupLines, ...[...need].sort((x, y) => +(x === 'hyperref') - +(y === 'hyperref')).map((p) => PKG[p])];
   // the boxes' environments (theorems… examples numbered together, problems and exercises each
   // by themselves)
-  const thm = [...boxes].filter((k) => NUMBERED_BOX.has(k) || k === 'remark');
+  const thm = [...boxes].filter((k) => NUMBERED_BOX.has(k) || k === 'remark' || ANSWER_BOX.has(k));
   const shared = thm.some((k) => NUMBERED_BOX.has(k) && !OWN_COUNT.has(k));
   const own = thm.filter((k) => OWN_COUNT.has(k));
   if (thm.length) {
     const section = within ? '[section]' : '';
     const def = (k: BoxKind) =>
-      k === 'remark' ? `\\newtheorem*{remark}{Remark}` : k === 'theorem' || OWN_COUNT.has(k) ? `\\newtheorem{${k}}{${BOX_NAME[k]}}${section}` : `\\newtheorem{${k}}[theorem]{${BOX_NAME[k]}}`;
+      k === 'remark' || ANSWER_BOX.has(k) ? `\\newtheorem*{${k}}{${BOX_NAME[k]}}` : k === 'theorem' || OWN_COUNT.has(k) ? `\\newtheorem{${k}}{${BOX_NAME[k]}}${section}` : `\\newtheorem{${k}}[theorem]{${BOX_NAME[k]}}`;
     const plain = thm.filter((k) => ['lemma', 'proposition', 'corollary'].includes(k));
     const defs = thm.filter((k) => k === 'definition' || k === 'example' || OWN_COUNT.has(k));
     if (shared) pre.push(def('theorem'), ...plain.map((k) => def(k)));
     if (defs.length) pre.push('\\theoremstyle{definition}', ...defs.map((k) => def(k)));
-    if (thm.includes('remark')) pre.push('\\theoremstyle{remark}', def('remark'));
+    const remarks = thm.filter((k) => k === 'remark' || ANSWER_BOX.has(k));
+    if (remarks.length) pre.push('\\theoremstyle{remark}', ...remarks.map((k) => def(k)));
+    if (remarks.some((k) => ANSWER_BOX.has(k))) pre.push('\\newif\\ifsolutions \\solutionstrue % (\\solutionsfalse leaves the hints and solutions out)');
   }
   // numbered within headings: counted again from each section, plain before the first (as in the note)
   const plainFirst = (c: string) => `\\renewcommand{\\the${c}}{\\ifnum\\value{section}>0 \\thesection.\\fi\\arabic{${c}}}`;

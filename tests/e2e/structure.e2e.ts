@@ -619,6 +619,16 @@ test.describe('folding and the outline', () => {
     await page.keyboard.press('Control+Shift+O');
     await expect(page.locator('.outline')).toHaveCount(0);
   });
+  test('[toc] on a line of its own lists the headings after it, deeper ones set in; a click goes there', async ({ page }) => {
+    await type(page, '[toc]\n');
+    await sections(page);
+    const rows = page.locator('.tocrow');
+    await expect(rows.locator('.tt')).toHaveText(['One', 'Sub', 'Two']);
+    const x = async (i: number) => (await rows.nth(i).locator('.tt').boundingBox())!.x;
+    expect(await x(1)).toBeGreaterThan(await x(0));
+    await rows.nth(2).dispatchEvent('mousedown');
+    expect(await ed(page, (e) => e.blk.items.map((c: any) => c.ch).join(''))).toBe('# Two');
+  });
 });
 
 test.describe('find and replace', () => {

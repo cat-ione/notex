@@ -7,7 +7,6 @@
   import { isLink, shown } from '$lib/linked.svelte';
   import * as C from '$lib/config';
   import { contentsBlock, headingOf, pageBreakBlock, refDefBlock, ruleBlock } from '$lib/markdown';
-  import { pageNumber } from '$lib/page';
   import MathView from './MathView.svelte';
   import ArrowLayer from './ArrowLayer.svelte';
   import MarkLayer from './MarkLayer.svelte';
@@ -17,6 +16,7 @@
   import DrawingMenu from './DrawingMenu.svelte';
   import ColourPicker from './ColourPicker.svelte';
   import AskField from './AskField.svelte';
+  import Contents from './Contents.svelte';
   import DrawingBar from './DrawingBar.svelte';
   import FindBar from './FindBar.svelte';
   import Outline from './Outline.svelte';
@@ -28,7 +28,7 @@
   import UndoNotice from './UndoNotice.svelte';
   import CommandPalette from './CommandPalette.svelte';
   import GraphDial from './GraphDial.svelte';
-  import { BOX_NAME, isFigure, itemAt, type Block, type Char, type Item } from '$lib/model';
+  import { ANSWER_BOX, BOX_NAME, isFigure, itemAt, type Block, type Char, type Item } from '$lib/model';
   import { isTableCaption, listLabels } from '$lib/numbering';
   import { highlight, preload, whenReady, type Tk } from '$lib/highlight';
   import { cellSpans, findTables } from '$lib/tables';
@@ -531,22 +531,13 @@
     window.addEventListener('pointermove', move);
     for (const end of ['pointerup', 'pointercancel']) window.addEventListener(end, up);
   }
-  /** A heading's level (0: not a heading). */
-  const level = (blk: Block) => (blk.kind === 'h1' ? 1 : blk.kind === 'h2' ? 2 : blk.kind === 'h3' ? 3 : 0);
-  /** A click on a box to tick: ticks it (the caret stays where it was). */
-  function tick(e: MouseEvent, b: number) {
+  const level = (blk: Block) => ed.sections.level(blk);
+  /** A click on a box to tick, a heading's fold mark, a hidden solution's button: does it (the caret stays where it was). */
+  function press(e: MouseEvent, run: () => void) {
     if (e.button !== 0) return;
     e.preventDefault();
     e.stopPropagation();
-    ed.lists.toggleCheck(b);
-    ed.touch();
-  }
-  /** A click on a heading's fold mark: folds or unfolds its section. */
-  function fold(e: MouseEvent, b: number) {
-    if (e.button !== 0) return;
-    e.preventDefault();
-    e.stopPropagation();
-    ed.sections.toggleFold(b);
+    run();
     ed.touch();
   }
 
@@ -593,20 +584,6 @@
   });
   const titled = $derived(ed.sheets.titleStyle !== 'none' && ed.sheets.titleIsFirst);
 
-  /** A table of contents at block `b`: the headings after it (all of them, with none after), each with its page on paper. */
-  function contentsAt(b: number) {
-    const hs = ed.sections.outline.filter((it) => !it.box);
-    const after = hs.filter((it) => it.b > b);
-    return (after.length ? after : hs).map((it) => {
-      const k = ed.sheets.paged ? ed.sheets.pageOf[ed.doc.blocks[it.b]?.id] : undefined;
-      return { ...it, page: k === undefined ? '' : pageNumber(k, ed.config.page) };
-    });
-  }
-  function goToHeading(e: MouseEvent, b: number) {
-    e.preventDefault();
-    e.stopPropagation();
-    ed.sections.goToBlock(b);
-  }
 </script>
 
 <!-- Invisible line spacers that make room for drawings, and probes marking the
@@ -631,14 +608,11 @@
 <!-- The title block's details (author, course, instructor, date), from the note's settings. -->
 {#snippet details()}{#if ed.sheets.push.details}<div class="push" style:height="{ed.sheets.push.details}px"></div>{/if}<div class="tdetails {ed.sheets.titleStyle}" style:transform={ed.sheets.transformOf('details')} aria-label="details">{#each ed.sheets.detailLines as line, i (i)}<div>{line}</div>{/each}</div>{/snippet}
 
-<!-- A table of contents ([toc] on a line of its own): the headings, each with its page on paper; a click goes there. -->
-{#snippet contents(b: number)}<span class="tocbody" aria-label="contents"><span class="tochead">Contents</span>{#each contentsAt(b) as it (it.b)}<!-- svelte-ignore a11y_no_static_element_interactions --><span class="tocrow" style:--lv={it.level} onmousedown={(e) => goToHeading(e, it.b)}><span class="tt">{it.text}</span>{#if it.page}<span class="pg">{it.page}</span>{/if}</span>{/each}</span>{/snippet}
-
 <!-- A cell wall: no width, nothing to see (the cell's border is the wall), but a place for the caret. -->
 {#snippet cellWall(w: Item)}<span class="ch wall" data-nx={w.id}>|</span>{/snippet}
 
 <!-- What comes before a block's text: an image, a box to tick, a box's name, a heading's fold. -->
-{#snippet blockHead(blk: Block, b: number)}{#if blk.kind === 'li' && blk.check !== undefined && itemAt(ed.doc.blocks, b) === b}<span class="tick" class:on={blk.check} data-tick={b} role="checkbox" aria-checked={blk.check} tabindex="-1" onmousedown={(e) => tick(e, b)}></span>{/if}{#if level(blk) && (blk.fold || ed.sections.sectionEnd(b) > b + 1)}<span class="foldbtn" class:folded={blk.fold} data-fold={b} role="button" tabindex="-1" data-tip={blk.fold ? 'unfold' : 'fold'} data-tip-key="ctrl+." onmousedown={(e) => fold(e, b)}></span>{/if}{#if blk.box && blk.box.k !== 'quote' && ed.boxStarts(b)}<span class="boxhead">{ed.labels.get(blk.box.id) ?? BOX_NAME[blk.box.k]}.</span>{/if}{#if blk.kind === 'img'}<div class="figure">
+{#snippet blockHead(blk: Block, b: number)}{#if blk.kind === 'li' && blk.check !== undefined && itemAt(ed.doc.blocks, b) === b}<span class="tick" class:on={blk.check} data-tick={b} role="checkbox" aria-checked={blk.check} tabindex="-1" onmousedown={(e) => press(e, () => ed.lists.toggleCheck(b))}></span>{/if}{#if level(blk) && (blk.fold || ed.sections.sectionEnd(b) > b + 1)}<span class="foldbtn" class:folded={blk.fold} data-fold={b} role="button" tabindex="-1" data-tip={blk.fold ? 'unfold' : 'fold'} data-tip-key="ctrl+." onmousedown={(e) => press(e, () => ed.sections.toggleFold(b))}></span>{/if}{#if blk.box && blk.box.k !== 'quote' && ed.boxStarts(b)}{@const id = blk.box.id}<span class="boxhead">{ed.labels.get(id) ?? BOX_NAME[blk.box.k]}.</span>{#if ed.config.study && ANSWER_BOX.has(blk.box.k)}<span class="reveal" role="button" tabindex="-1" onmousedown={(e) => press(e, () => (ed.study.hidden[b] ? ed.study.show(id) : ed.study.hide(id)))}>{ed.study.hidden[b] ? 'show' : 'hide'}</span>{/if}{/if}{#if blk.kind === 'img'}<div class="figure">
       <!-- (an image's id is on the picture: drawings on it are on the picture, not its caption) -->
       <img src={shown(blk.src, ed.config.linkImages)} alt={isLink(blk.src) ? 'image from a link, not loaded' : ''} title={isLink(blk.src) && !ed.config.linkImages ? 'images from links are off (settings › notes & files)' : undefined} draggable="false" data-nx={blk.id} onload={() => blk.float && ed.pageLayout.relayoutAll()} style:width={blk.w ? `calc(${blk.w}px * var(--zoom, 1))` : undefined} />
       <!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -784,6 +758,7 @@
           class:bfirst={ed.boxStarts(b)}
           class:blast={ed.boxEnds(b)}
           class:folded={ed.sections.folded[b]}
+          class:unseen={ed.study.hidden[b]}
           data-box={blk.box?.k}
           class:hang={reveal?.b === b && !!reveal.hang}
           data-nx={isFigure(blk.kind) ? undefined : blk.id}
@@ -806,7 +781,7 @@
           style:transform={ed.sheets.transformOf(blk.id)}
         >
           <!-- (no whitespace between these: in the pre-wrap text it would show) -->
-          {#if row}{@const cells = cellSpans(blk.items)}{#each cells as [s, e], c (c)}<span class="td" class:csel={selectedCell(b, c)} data-c={c} style:text-align={row.aligns[c] ?? undefined}>{@render cellWall(blk.items[s - 1])}{#each blk.items.slice(s, e) as it, k (it.id)}{@render item(blk, b, it, s + k)}{/each}{#if c === cells.length - 1}{@render cellWall(blk.items[e])}<span class="eol" data-eol={blk.id}>&#8203;</span>{/if}</span>{/each}{:else}{@render blockHead(blk, b)}{@const sec = blk.kind === 'h1' || blk.kind === 'h2' || blk.kind === 'h3' ? secnums.get(blk.id) : undefined}{#if sec}{#each blk.items as it, o (it.id)}{@render item(blk, b, it, o)}{#if sec.at === o}<span class="secnum">{sec.n}</span>{/if}{/each}{:else}{#each runsOf(blk.items, ed.roomRev[blk.id]) as run (run.key)}{#if run.chars}{#each run.chars as it, k (it.id)}{@const v = charView(blk, it, run.o + k)}<span class={v.cls} data-tk={v.tk} title={v.title} data-n={v.n} data-nx={it.id}>{it.ch}</span>{/each}{:else}{@render item(blk, b, run.it, run.o)}{/if}{/each}{/if}<span class="eol" data-eol={blk.id}>&#8203;</span>{#if contentsBlock(blk)}{@render contents(b)}{/if}{#if blk.box?.k === 'proof' && ed.boxEnds(b)}<span class="qed">∎</span>{/if}{#if blk.fold && ed.sections.foldedCount(b)}<span class="foldinfo">⋯ {ed.sections.foldedCount(b)} {ed.sections.foldedCount(b) === 1 ? 'line' : 'lines'}</span>{/if}{/if}
+          {#if row}{@const cells = cellSpans(blk.items)}{#each cells as [s, e], c (c)}<span class="td" class:csel={selectedCell(b, c)} data-c={c} style:text-align={row.aligns[c] ?? undefined}>{@render cellWall(blk.items[s - 1])}{#each blk.items.slice(s, e) as it, k (it.id)}{@render item(blk, b, it, s + k)}{/each}{#if c === cells.length - 1}{@render cellWall(blk.items[e])}<span class="eol" data-eol={blk.id}>&#8203;</span>{/if}</span>{/each}{:else}{@render blockHead(blk, b)}{@const sec = blk.kind === 'h1' || blk.kind === 'h2' || blk.kind === 'h3' ? secnums.get(blk.id) : undefined}{#if sec}{#each blk.items as it, o (it.id)}{@render item(blk, b, it, o)}{#if sec.at === o}<span class="secnum">{sec.n}</span>{/if}{/each}{:else}{#each runsOf(blk.items, ed.roomRev[blk.id]) as run (run.key)}{#if run.chars}{#each run.chars as it, k (it.id)}{@const v = charView(blk, it, run.o + k)}<span class={v.cls} data-tk={v.tk} title={v.title} data-n={v.n} data-nx={it.id}>{it.ch}</span>{/each}{:else}{@render item(blk, b, run.it, run.o)}{/if}{/each}{/if}<span class="eol" data-eol={blk.id}>&#8203;</span>{#if contentsBlock(blk)}<Contents {ed} {b} />{/if}{#if blk.box?.k === 'proof' && ed.boxEnds(b)}<span class="qed">∎</span>{/if}{#if blk.fold && ed.sections.foldedCount(b)}<span class="foldinfo">⋯ {ed.sections.foldedCount(b)} {ed.sections.foldedCount(b) === 1 ? 'line' : 'lines'}</span>{/if}{/if}
         </div>
         {#if b === 0 && detailsAt === 'after'}{@render details()}{/if}
       {/each}
@@ -1087,13 +1062,10 @@
   .block.boxed[data-box='example'] {
     --box-c: var(--ink-blue);
   }
-  .block.boxed[data-box='problem'],
-  .block.boxed[data-box='exercise'] {
+  .block.boxed:is([data-box='problem'], [data-box='exercise'], [data-box='hint'], [data-box='solution']) {
     --box-c: var(--ink-purple);
   }
-  .block.boxed[data-box='remark'],
-  .block.boxed[data-box='proof'],
-  .block.boxed[data-box='quote'] {
+  .block.boxed:is([data-box='remark'], [data-box='proof'], [data-box='quote'], [data-box='hint'], [data-box='solution']) {
     --box-c: var(--muted);
     background: none;
   }
@@ -1130,8 +1102,7 @@
   :global(html.nx-print) .block.boxed[data-box='abstract'] {
     background: none;
   }
-  .block.boxed[data-box='proof'] .boxhead,
-  .block.boxed[data-box='remark'] .boxhead {
+  .block.boxed:is([data-box='proof'], [data-box='remark'], [data-box='hint'], [data-box='solution']) .boxhead {
     font-weight: 600;
     font-style: italic;
   }
@@ -1207,9 +1178,23 @@
     border-radius: 3px;
     user-select: none;
   }
-  /* what a folded heading hides */
-  .block.folded {
+  /* what a folded heading hides; a hint or solution hidden in study mode (all but its name and button) */
+  .block.folded,
+  .block.unseen:not(.bfirst),
+  .block.unseen > :not(.boxhead, .reveal) {
     display: none;
+  }
+  .reveal {
+    padding: 0 0.6em;
+    font: 0.8em var(--mono);
+    color: var(--muted);
+    border: 1px solid var(--border);
+    border-radius: 3px;
+    cursor: pointer;
+    user-select: none;
+  }
+  .reveal:hover {
+    color: var(--fg);
   }
   /* the touch keyboard's field: there, but not to be seen (big enough text for no zooming in) */
   .kbd-sink {
@@ -1623,48 +1608,6 @@
     font-weight: 600;
     user-select: none;
   }
-  /* a table of contents: its headings indented by level, a dotted line to each page number */
-  .tocbody {
-    display: block;
-    white-space: normal;
-    padding: 0.2em 0 0.6em;
-  }
-  .tochead {
-    display: block;
-    font-family: var(--mono);
-    font-weight: 700;
-    color: var(--heading);
-  }
-  .tocrow {
-    display: flex;
-    align-items: baseline;
-    gap: 0.4em;
-    padding-left: calc((var(--lv, 1) - 1) * 1.4em);
-    cursor: pointer;
-    user-select: none;
-  }
-  .tocrow:hover .tt {
-    color: var(--accent);
-  }
-  .tocrow .tt {
-    flex: none;
-    max-width: 85%;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .tocrow::after {
-    content: '';
-    order: 1;
-    flex: 1;
-    border-bottom: 1px dotted var(--border);
-    transform: translateY(-0.3em);
-  }
-  .tocrow .pg {
-    order: 2;
-    color: var(--muted);
-    font-variant-numeric: tabular-nums;
-  }
   /* (on paper the next page is the break: nothing of it drawn) */
   :global(html.nx-print) .block.pagebreak {
     visibility: hidden;
@@ -2019,9 +1962,13 @@
   :global(html.nx-print .nx-active-row) {
     background: none;
   }
-  /* (folded sections print: folding is how the note is looked at, not what's in it) */
+  /* (folded sections print: folding is how the note is looked at, not what's in it; a hidden
+     solution doesn't, a sheet to hand out) */
   :global(html.nx-print) .block.folded {
     display: block;
+  }
+  :global(html.nx-print) :is(.block.unseen, .reveal) {
+    display: none;
   }
   :global(html.nx-print) .block.hang {
     text-indent: 0;

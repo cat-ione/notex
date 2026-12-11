@@ -52,7 +52,9 @@ test('undoing a change in a folded section names the section', async ({ page }) 
     e.forgetBlock(e.doc.blocks[2]);
     e.touch();
     e.checkpoint();
-    e.doc.blocks[3].items.pop();
+    // (a new list, as spliceItems gives a block: the page sees it, folded or not)
+    const blk = e.doc.blocks[3];
+    blk.items = blk.items.constructor.from(blk.items.slice(0, -1));
     e.forgetBlock(e.doc.blocks[3]);
     e.touch();
   });

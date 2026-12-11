@@ -116,8 +116,9 @@ export class Sections {
     return -1;
   }
 
-  /** Unfold whatever hides block `b`. */
+  /** Unfold whatever hides block `b` (a hint or solution hidden in study mode too). */
   unfoldTo(b: number) {
+    this.ed.study.showAt(b);
     for (let h = b - 1; h >= 0 && this.folded[b]; h--) {
       const blk = this.ed.doc.blocks[h];
       if (blk.fold && this.level(blk) && this.sectionEnd(h) > b) delete blk.fold, this.ed.forgetBlock(blk);

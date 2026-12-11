@@ -31,6 +31,7 @@ export const BOX_WORDS: Record<string, BoxKind> = {
   theorem: 'theorem', thm: 'theorem', lemma: 'lemma', lem: 'lemma', proposition: 'proposition', prop: 'proposition',
   corollary: 'corollary', cor: 'corollary', definition: 'definition', def: 'definition', defn: 'definition',
   example: 'example', remark: 'remark', rem: 'remark', proof: 'proof', pf: 'proof', problem: 'problem', prob: 'problem', exercise: 'exercise',
+  hint: 'hint', solution: 'solution', sol: 'solution', soln: 'solution',
 };
 export const CLOSERS = ')]}"';
 /** Typed around a selection (config typing.pairMarkdown). */
@@ -258,6 +259,8 @@ export const BOX_DESC: Record<BoxKind, string> = {
   example: 'numbered example box',
   problem: 'problem box, numbered separately (start it with (4.12) to set the number)',
   exercise: 'exercise box, numbered separately (start it with (4.12) to set the number)',
+  hint: 'hint box, for the problem above (\\study hides it until tapped)',
+  solution: 'solution box, for the problem above (\\study hides it until tapped)',
   remark: 'remark box',
   proof: 'proof box, ending with ∎',
   quote: 'quote (or > at the start of a line)',
@@ -267,7 +270,7 @@ export const BOX_DESC: Record<BoxKind, string> = {
 /** The boxes' short names, as amsthm environments are often called (\thm finds theorem, not theme). */
 export const BOX_SHORT: Partial<Record<BoxKind, string[]>> = {
   theorem: ['thm'], lemma: ['lem'], proposition: ['prop'], corollary: ['cor'], definition: ['defn', 'def', 'dfn'],
-  example: ['ex', 'eg'], exercise: ['exer'], remark: ['rem', 'rmk'], proof: ['pf'], abstract: ['summary'],
+  example: ['ex', 'eg'], exercise: ['exer'], solution: ['sol', 'soln', 'answer'], remark: ['rem', 'rmk'], proof: ['pf'], abstract: ['summary'],
 };
 
 export const MARK_DESC: Record<MarkKind, string> = {

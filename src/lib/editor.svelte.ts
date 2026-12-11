@@ -45,6 +45,7 @@ import { Drawings } from './editor/drawings.svelte';
 import { Finder } from './editor/find.svelte';
 import { Links } from './editor/links.svelte';
 import { Sections } from './editor/sections.svelte';
+import { Study } from './editor/study.svelte';
 import { Clipboard } from './editor/clipboard.svelte';
 import { References } from './editor/refs.svelte';
 import { Tables } from './editor/tables.svelte';
@@ -165,6 +166,7 @@ export class Editor {
   finder = new Finder(this);
   links = new Links(this);
   sections = new Sections(this);
+  study = new Study(this);
   clipboard = new Clipboard(this);
   refs = new References(this);
   drawings = new Drawings(this);
@@ -415,7 +417,8 @@ export class Editor {
     const a = this.anchor, ab = a && this.doc.blocks[a.b];
     if (a && a.b !== NOTE_B && (!ab || a.o > ab.items.length)) this.anchor = ab ? { b: a.b, o: ab.items.length } : null;
     // caret moves leave the blocks as they were: keep their snapshots
-    if (this.edits !== this.touchedEdits) {
+    const edited = this.edits !== this.touchedEdits;
+    if (edited) {
       this.touchedEdits = this.edits;
       this.markDirty();
       this.derive();
@@ -426,7 +429,7 @@ export class Editor {
       this.note.changed++;
     } else if (this.frame) this.frame = { rects: new Map(), ink: new Map() };
     // the caret out of folded sections
-    if (this.b !== NOTE_B && this.doc.blocks[this.b]) this.sections.keepOutOfFolds(this.lastB);
+    if (this.b !== NOTE_B && this.doc.blocks[this.b]) this.sections.keepOutOfFolds(this.lastB), this.study.keepOut(this.lastB, edited);
     this.lastB = this.b;
     // what shows of the markdown: set once an action is done (not followed live through
     // every write to the text, which would wake every character on the page each time)

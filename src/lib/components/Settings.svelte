@@ -158,6 +158,7 @@
         step: (v) => (v === 'heading' ? 'through' : 'heading'),
       },
     },
+    { note: toggle('study', 'look', 'On: hints and solutions are hidden, each behind a button that shows it, so you can try a problem first. Saving a PDF leaves the hidden ones out (\\study changes it for one note).') },
     { note: toggle('headings', 'numbers', 'On: headings are numbered 1, 1.1, 1.1.1, kept up to date as you add or remove sections. {-} at the end of a heading leaves that one out (\\numberheadings changes it for one note).') },
     // drawing & pen
     { note: toggle('sketch.snap', 'drawing', 'On: shapes in a diagram go to a grid, and a line ending on a box meets its edge. Off: they go where you put them (a line ending on a box still moves with it). Hold Alt while drawing to do the opposite.') },

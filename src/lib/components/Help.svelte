@@ -33,6 +33,8 @@
       ['[ ] ␣   [x] ␣', 'checkbox (also after -); ctrl+enter ticks it'],
       ['\\theorem  \\definition  \\proof …', 'put the line in a numbered box (run it again to remove the box); enter adds a line to it, enter twice leaves it (shift+enter always stays in it); LaTeX’s short names work too (\\thm, \\defn, \\pf)'],
       ['\\problem  \\exercise', 'a problem or exercise box, numbered separately (Problem 1, 2…); start it with (4.12) to set the number'],
+      ['Hint. ␣  Solution. ␣', 'a hint or a solution for the problem above (\\hint, \\solution); typed on a new line of the problem, it starts there'],
+      ['\\study', 'study mode: hints and solutions hidden, each behind a show button, so you can try a problem first; a PDF leaves the hidden ones out, and in LaTeX export \\solutionsfalse does'],
       ['> ␣', 'a quote'], ['Theorem. ␣  Def: ␣  Proof. ␣', 'at the start of a line: a theorem, definition or proof box (Lemma, Example, Remark, Problem and the short forms Thm., Def., Pf. too); backspace right after takes it back'],
       ['[^1]   [^1]: …', 'a footnote, with its text on a separate line; ctrl+click or alt+enter jumps between them'],
       ['[@rudin]   [@rudin]: …', 'a citation, shown as [1] in the order cited, with the source on a separate line; LaTeX export makes a bibliography'], ['[@rudin, p. 12]   [@a; @b]', 'a citation with a page, or of several sources'], ['[@   \\importbib', 'typing [@ lists the sources to cite, from the note and from .bib files you read in (or drop on the page); picking one writes it out under References'], ['\\references', 'write out every source cited that isn’t yet'],

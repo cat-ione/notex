@@ -75,7 +75,7 @@ export function docToMarkdown(doc: Doc, num: Numbering = numberingOf(doc.setting
 const CALLOUT: Record<string, BoxKind> = {
   theorem: 'theorem', thm: 'theorem', lemma: 'lemma', lem: 'lemma', proposition: 'proposition', prop: 'proposition',
   corollary: 'corollary', cor: 'corollary', definition: 'definition', def: 'definition', example: 'example', proof: 'proof',
-  problem: 'problem', exercise: 'exercise', question: 'problem',
+  problem: 'problem', exercise: 'exercise', question: 'problem', hint: 'hint', solution: 'solution', answer: 'solution',
   remark: 'remark', note: 'remark', info: 'remark', tip: 'example', quote: 'quote', cite: 'quote',
   abstract: 'abstract', summary: 'abstract', tldr: 'abstract',
 };

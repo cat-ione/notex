@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { latexToDoc } from './teximport';
 import { docToLatex } from './export';
 import { toLatex } from './math/latex';
-import { isRefItem, type Doc, type MSym } from './model';
+import { block, chars, isRefItem, type Doc, type MSym } from './model';
 
 /** The note as lines: a block's kind, and its text with formulas as $…$ ($$…$$ for display, # for numbered). */
 function lines(doc: Doc): string[] {
@@ -61,6 +61,15 @@ describe('LaTeX import', () => {
   it('numbers equation environments, not starred ones; align as aligned', () => {
     const d = doc('\\begin{equation} E = mc^2 \\end{equation}\n\\begin{equation*} a \\end{equation*}\n\\begin{align} a &= b \\\\ c &= d \\end{align}');
     expect(lines(d)).toEqual(['$$E=mc^{2}$$#', '$$a$$', '$$\\begin{aligned}a & =b \\\\ c & =d\\end{aligned}$$#']);
+  });
+
+  it('reads solution and hint environments as their boxes, and notex’s own \\ifsolutions round them', () => {
+    const d = doc('\\begin{exercise} Add. \\end{exercise}\n\\begin{hint} Pair. \\end{hint}\n\\begin{sol} 55. \\end{sol}');
+    expect(lines(d)).toEqual(['[exercise] Add.', '[hint] Pair.', '[solution] 55.']);
+    const p = (k: 'problem' | 'hint' | 'solution', id: string, t: string) => ({ ...block(chars(t)), box: { k, id } });
+    const back = latexToDoc(docToLatex({ blocks: [p('problem', 'a', 'Sum it.'), p('hint', 'b', 'Pair them up.'), p('solution', 'c', 'It is 55.')], arrows: [], marks: [] }));
+    expect(lines(back)).toEqual(['[problem] Sum it.', '[hint] Pair them up.', '[solution] It is 55.']);
+    expect(back.dropped).toBeUndefined();
   });
 
   it('keeps a \\tag of its own on a formula, and a reference to it says it', () => {
