@@ -3,7 +3,7 @@ import {
   attachTarget, boundsOf, bounds, boxOf, boxShape, cloneShapes, detach, erased, hits, inkShape, lineEnds, lineShape, lookupIn,
   endsAt, keepJoined, scratched, snapEnd, snapMove, inPolygon, labelled, lineLabelBox, moved, nearOutline, outlinePoint, penOutline, scaled, shapeAt, shapesIn, shapesInLasso, simplify, smoothPath, type BoxShape, type LineShape,
   markPath, marksOf, nextDash, withMarks,
-  linePath, nextBend, pathAt, pathT, straightened, grouped, wholeGroups, rotated, centre, endOn, polygonPoints, sidesOf, lineCurve, nextCurve, trimPath, arcPoints, arcAngleAt,
+  linePath, nextBend, pathAt, pathT, straightened, grouped, wholeGroups, rotated, centre, endOn, polygonPoints, sidesOf, lineCurve, nextCurve, trimPath, arcPoints, arcAngleAt, crossings,
 } from './shapes';
 
 describe('turning', () => {
@@ -84,6 +84,26 @@ describe('a smooth line', () => {
   it('a path is cut short by lengths along it at either end', () => {
     const cut = trimPath([{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 10 }], 4, 15);
     expect(cut).toEqual([{ x: 4, y: 0 }, { x: 5, y: 0 }]);
+  });
+});
+
+describe('where shapes cross', () => {
+  const none = lookupIn([]);
+  it('two lines across each other cross once; lines meeting at their ends, or one ending on the other, don’t', () => {
+    const a = lineShape({ x: 0, y: 0 }, { x: 100, y: 100 }, 'none'), b = lineShape({ x: 0, y: 100 }, { x: 100, y: 0 }, 'none');
+    expect(crossings([a, b], none)).toEqual([{ x: 50, y: 50 }]);
+    const c = lineShape({ x: 100, y: 100 }, { x: 200, y: 0 }, 'none');
+    expect(crossings([a, c], none)).toEqual([]);
+    const d = lineShape({ x: 50, y: 50 }, { x: 50, y: 200 }, 'none');
+    expect(crossings([a, d], none)).toEqual([]);
+  });
+  it('a line through a box crosses its outline twice, through a circle where the circle is', () => {
+    const l = lineShape({ x: -50, y: 50 }, { x: 150, y: 50 }, 'none');
+    const box = boxShape('rect', { x: 0, y: 0, w: 100, h: 100 });
+    expect(crossings([l, box], lookupIn([l, box])).map((p) => Math.round(p.x)).sort((m, n) => m - n)).toEqual([0, 100]);
+    const circle = boxShape('ellipse', { x: 0, y: 0, w: 100, h: 100 });
+    const xs = crossings([l, circle], none).map((p) => Math.round(p.x)).sort((m, n) => m - n);
+    expect(xs).toEqual([0, 100]);
   });
 });
 

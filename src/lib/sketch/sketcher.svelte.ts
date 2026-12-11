@@ -20,7 +20,7 @@ import { svgPoint, svgScale } from '../geom';
 import {
   attachTarget, boundsOf, boxOf, boxShape, centre, cloneShapes, detach, erased, scratched, InkList, inkShape, isBox, labelled, lineShape, lookupIn,
   endOn, lineEnds, moved, movedInk, nearOutline, scaled, shapeAt, shapesIn, shapesInLasso, simplify, WIDTHS, bounds, endsAt, keepJoined, snapEnd, snapMove,
-  END_MARKS, arcAngleAt, arcEnds, grouped, linePath, lineRefs, marksOf, nextBend, nextCurve, nextDash, pointAlong, rotated, sidesOf, straightened, unbent, wholeGroups, withMarks,
+  END_MARKS, arcAngleAt, arcEnds, crossings, grouped, linePath, lineRefs, marksOf, nextBend, nextCurve, nextDash, pointAlong, rotated, sidesOf, straightened, unbent, wholeGroups, withMarks,
   type Box, type BoxKind, type BoxShape, type Dash, type End, type EndMark, type EndRef, type LineShape, type Marks, type Placed, type Pt, type Shape, type Width,
 } from './shapes';
 
@@ -1781,6 +1781,7 @@ export class Sketcher {
     // (n on a polygon: a side more, round again to a triangle after 12; u on an arc: a pie slice, or an arc again)
     if (k === 'n' && sel.some((s) => s.k === 'polygon')) return this.moreSides(), true;
     if (k === 'u' && sel.some((s) => s.k === 'arc')) return this.togglePie(), true;
+    if (k === 'x') return this.markCrossings(), true;
     const t = TOOLS.find((x) => x.key === k || x.num === k);
     if (t) {
       this.tool = t.tool;
@@ -1909,6 +1910,19 @@ export class Sketcher {
     this.write(next, lines);
   }
 
+  /** A dot where the selected shapes' lines cross one another (the dots then selected, to style or move together). */
+  markCrossings() {
+    const sel = this.selected;
+    if (sel.length < 2) return this.ed.flash('select two or more shapes that cross');
+    const list = this.shapes(), at = crossings(sel, lookupIn(list));
+    if (!at.length) return this.ed.flash('the selected shapes don’t cross');
+    const r = 3.5, dots = at.map((p) => boxShape('ellipse', { x: p.x - r, y: p.y - r, w: 2 * r, h: 2 * r }, { fill: true, ...(sel[0].color ? { color: sel[0].color } : {}) }));
+    this.ed.checkpoint();
+    this.write([...list, ...dots], new Set(dots.map((d) => d.id)));
+    this.sel = dots.map((d) => d.id);
+    this.ed.flash(at.length === 1 ? 'marked where they cross' : `marked the ${at.length} places they cross`);
+  }
+
   /** The selected arcs made pie slices (their ends joined to their middle), or arcs again. */
   togglePie() {
     const arcs = this.selected.filter((s): s is BoxShape => s.k === 'arc'), pie = !arcs.every((s) => s.pie), ids = new Set(arcs.map((s) => s.id));
@@ -2014,6 +2028,7 @@ export class Sketcher {
               ]
             : []),
           ...(sel.some((x) => x.k === 'polygon') ? [{ name: 'sides', desc: 'a side more', keys: ['n'], run: run('n') }] : []),
+          ...(sel.length > 1 ? [{ name: 'crossings', desc: 'a dot where they cross', keys: ['x'], run: run('x') }] : []),
           ...(sel.some((x) => x.k === 'arc') ? [{ name: 'pie', desc: sel.every((x) => x.k !== 'arc' || (isBox(x) && x.pie)) ? 'an arc again' : 'a pie slice', keys: ['u'], run: run('u') }] : []),
           ...(sel.some((x) => isBox(x) && x.k !== 'text') ? [{ name: 'fill', desc: sel.some((x) => isBox(x) && x.fill) ? 'not filled' : 'filled', keys: ['f'], run: run('f') }] : []),
           { name: 'delete', desc: 'delete', keys: ['Delete'], run: run('Delete'), sep: true },

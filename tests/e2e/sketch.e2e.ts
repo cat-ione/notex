@@ -276,6 +276,30 @@ test('a diagram as a picture: the right-click menu saves it as a PNG, its shapes
   expect(png.getUint32(16)).toBeGreaterThan(c.width * 1.5);
 });
 
+test('x puts a dot where the selected lines cross, the dots then selected; lines that don’t cross get none', async ({ page }) => {
+  const c = await diagram(page);
+  await page.keyboard.press('l');
+  await drag(page, c.at(60, 40), c.at(260, 200));
+  await page.keyboard.press('l');
+  await drag(page, c.at(60, 200), c.at(260, 40));
+  await page.keyboard.press('v');
+  await page.keyboard.press('Control+a');
+  await page.keyboard.press('x');
+  const list = await shapes(page);
+  expect(list).toHaveLength(3);
+  const dot = list[2];
+  expect(dot).toMatchObject({ k: 'ellipse', fill: true });
+  expect(Math.abs(dot.x + dot.w / 2 - 160)).toBeLessThan(2);
+  expect(Math.abs(dot.y + dot.h / 2 - 120)).toBeLessThan(2);
+  expect(await sk(page, (s) => s.sel)).toEqual([dot.id]);
+  // (one line alone: nothing to cross)
+  await page.keyboard.press('Control+z');
+  await page.keyboard.press('Escape');
+  await page.mouse.click(...c.at(110, 80));
+  await page.keyboard.press('x');
+  expect(await shapes(page)).toHaveLength(2);
+});
+
 test('k draws a curly brace, its label under its point', async ({ page }) => {
   const c = await diagram(page);
   await page.keyboard.press('k');

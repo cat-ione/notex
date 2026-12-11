@@ -547,6 +547,49 @@ export function wholeGroups(list: Shape[], ids: Iterable<Id>): Id[] {
   });
 }
 
+/** Where two segments cross, and how far along each (null: they don't). */
+function segCross(a: Pt, b: Pt, c: Pt, d: Pt): { p: Pt; t: number; u: number } | null {
+  const rx = b.x - a.x, ry = b.y - a.y, sx = d.x - c.x, sy = d.y - c.y, den = rx * sy - ry * sx;
+  if (Math.abs(den) < 1e-9) return null;
+  const t = ((c.x - a.x) * sy - (c.y - a.y) * sx) / den, u = ((c.x - a.x) * ry - (c.y - a.y) * rx) / den;
+  return t >= 0 && t <= 1 && u >= 0 && u <= 1 ? { p: { x: a.x + t * rx, y: a.y + t * ry }, t, u } : null;
+}
+
+/** A shape's lines as a path on the page: a line's or a stroke's; a box's outline all round (a text's and a graph's: none). */
+function outlineOf(s: Shape, find: Lookup): Pt[] {
+  if (s.k === 'line') return lineCurve(s, find);
+  if (s.k === 'ink') return inkPoints(s);
+  if (s.k === 'text' || s.k === 'plot') return [];
+  if (s.k === 'arc') return [...(s.pie ? [centre(s)] : []), ...arcPoints(s), ...(s.pie ? [centre(s)] : [])].map((p) => outOfBox(s, p));
+  const c = centre(s);
+  const ps =
+    s.k === 'ellipse' ? arcPoints({ ...s, from: 0, to: 360 }, 72)
+    : s.k === 'diamond' ? [{ x: c.x, y: s.y }, { x: s.x + s.w, y: c.y }, { x: c.x, y: s.y + s.h }, { x: s.x, y: c.y }]
+    : s.k === 'polygon' ? polygonPoints(s)
+    : [{ x: s.x, y: s.y }, { x: s.x + s.w, y: s.y }, { x: s.x + s.w, y: s.y + s.h }, { x: s.x, y: s.y + s.h }];
+  return [...ps, ps[0]].map((p) => outOfBox(s, p));
+}
+
+/**
+ * Where the lines and outlines of shapes cross one another, each point once. Not where two only
+ * meet at their ends (a joint, or a line ending on another), where nothing crosses.
+ */
+export function crossings(list: Shape[], find: Lookup): Pt[] {
+  const paths = list.map((s) => outlineOf(s, find)), out: Pt[] = [];
+  const end = (path: Pt[], i: number, f: number) => (i === 0 && f < 1e-6) || (i === path.length - 2 && f > 1 - 1e-6);
+  for (let m = 0; m < paths.length; m++)
+    for (let n = m + 1; n < paths.length; n++) {
+      const P = paths[m], Q = paths[n];
+      for (let i = 0; i + 1 < P.length; i++)
+        for (let j = 0; j + 1 < Q.length; j++) {
+          const x = segCross(P[i], P[i + 1], Q[j], Q[j + 1]);
+          if (!x || (end(P, i, x.t) && end(Q, j, x.u)) || ((end(P, i, x.t) || end(Q, j, x.u)) && list[m].k === 'line' && list[n].k === 'line')) continue;
+          if (!out.some((q) => Math.hypot(q.x - x.p.x, q.y - x.p.y) < 1)) out.push(x.p);
+        }
+    }
+  return out;
+}
+
 /** Whether a box lies wholly inside another. */
 export const within = (a: Box, b: Box) => a.x >= b.x && a.y >= b.y && a.x + a.w <= b.x + b.w && a.y + a.h <= b.y + b.h;
 

@@ -126,6 +126,7 @@ export const KEY_ACTIONS: KeyAction[] = [
   a('turnleft', 'turn by 15° anticlockwise', sketch, ['A-Left'], 'sketch'),
   a('group', 'group', sketch, ['C-g'], 'sketch'),
   a('ungroup', 'ungroup', sketch, ['C-S-g'], 'sketch'),
+  a('crossings', 'a dot where the selected shapes cross', sketch, ['x'], 'sketch'),
   // an arrow, a circle, a box… drawn on the text, selected
   a('stylecolour', 'colour', style, ['c'], 'style'),
   a('styledash', 'dashed line', style, ['d'], 'style'),
