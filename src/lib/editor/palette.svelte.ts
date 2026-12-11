@@ -700,6 +700,8 @@ export class Palette {
       { name: 'unfoldall', desc: 'unfold every section', run: () => this.ed.sections.foldAll(false) },
       { name: 'outline', desc: `${this.ed.sections.showOutline ? 'hide' : 'show'} the outline of headings and theorems  ctrl+shift+o`, run: () => this.ed.sections.toggleOutline() },
       { name: 'find', desc: 'find text and math in the note  ctrl+f', run: () => this.ed.finder.openFind(), tags: 'search look for' },
+      { name: 'spelling', desc: 'next spelling mistake, with suggestions  F7', run: () => void this.ed.spell.next(), tags: 'spell check spellcheck typo misspelled misspelling dictionary' },
+      { name: 'spellcheck', desc: `turn spell check ${this.ed.globalConfig.spell.lang === 'off' ? 'on' : 'off'}`, run: () => this.ed.setConfig('spell.lang', this.ed.globalConfig.spell.lang === 'off' ? 'auto' : 'off'), tags: 'spelling typo misspelled dictionary underline' },
       { name: 'replace', desc: 'find and replace  ctrl+h', run: () => this.ed.finder.openFind(true), tags: 'search' },
       { name: 'undo', desc: 'undo the last change  ctrl+z', run: () => this.ed.undo(), tags: 'back revert' },
       { name: 'redo', desc: 'redo what was undone  ctrl+y', run: () => this.ed.redo() },

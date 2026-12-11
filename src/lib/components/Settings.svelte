@@ -8,6 +8,7 @@
   import { allThemes, configToText, DEFAULT_CONFIG, FONTS, getPath, LATEX_CLASSES, NOTE_LABEL, noteSubs, openConfigExternally, PAPER_NAMES, showSetting, type NoteKey, type NoteSubs, type SnippetKind } from '$lib/config';
   import { describeSetup } from '$lib/presets';
   import { SUB_GROUPS } from '$lib/math/defs';
+  import { SPELL_SETTINGS } from '$lib/spell';
   import { isDesktop } from '$lib/files';
   import { canUpdate } from '$lib/updates';
   import { askReset } from '$lib/reset';
@@ -138,6 +139,7 @@
     { note: toggle('typing.boxShortcuts', 'typing', 'On: a line that starts with Theorem. , Lemma. , Definition. , Proof. , Example. , Remark. or Problem.  (or Thm. , Def. , Pf. , or a colon instead of the full stop) and a space goes in that box. Backspace right after puts back what you typed. Off: they stay as typed.') },
     flag('backspace takes back', 'typing', 'On: Backspace right after a substitution (-> made →, x^2 made math) puts back what you typed. Off: Backspace deletes as usual (ctrl+z still takes it back).', 'typing.takeBack'),
     { subs: true },
+    { note: { key: 'spell.lang', cat: 'typing', tip: 'Words spelled wrong are underlined. Right-click one for suggestions or to add it to the dictionary, and F7 goes to the next one. System language checks in English as written where your computer is set (US or UK) and is off for other languages. Words of mathematics, formulas, code and links aren’t checked. Words you add are kept under "spell" in the config file.', step: (v, d) => cycle(SPELL_SETTINGS, v, d) } },
     flag('suggest notes', 'typing', 'Typing [[ in text lists your notes so you can link to one: keep typing to filter, and press enter to pick. A name with no note yet links to a new note.', 'suggestNotes'),
     flag('suggest sources', 'typing', 'Typing [@ in text lists the sources you can cite: the note’s own and those read from .bib files (\\importbib). Pick one and it’s written out under the note’s References.', 'suggestSources'),
     // math

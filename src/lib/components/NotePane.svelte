@@ -11,6 +11,7 @@
   import MathView from './MathView.svelte';
   import ArrowLayer from './ArrowLayer.svelte';
   import MarkLayer from './MarkLayer.svelte';
+  import SpellMarks from './SpellMarks.svelte';
   import LabelLayer from './LabelLayer.svelte';
   import DrawingMenu from './DrawingMenu.svelte';
   import ImageLink from './ImageLink.svelte';
@@ -756,6 +757,7 @@
       {#each ed.selRects as r, i (i)}
         <div class="selrect" style="transform: translate({r.x}px, {r.y}px); width: {r.w}px; height: {r.h}px;"></div>
       {/each}
+      <SpellMarks rects={ed.spellRects} />
       {#each ed.findRects as f, i (i)}
         <div class="findhit" class:cur={f.cur} style="transform: translate({f.r.x - 1}px, {f.r.y}px); width: {f.r.w + 2}px; height: {f.r.h}px;"></div>
       {/each}

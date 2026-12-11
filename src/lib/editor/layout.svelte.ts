@@ -104,6 +104,7 @@ export class PageLayout {
     // Drawings are laid out near the screen only (see `near`); the others keep their
     // last geometry while the text above them hasn't moved, else they wait to be scrolled to.
     const near = this.nearScreen(origin);
+    this.ed.spellRects = this.ed.spell.rects(origin, near.lo, near.hi);
     const kept = (id: Id, tops: number[]) => {
       const k = this.geoTops.get(id);
       return !!k && k.epoch === this.geoEpoch && k.tops.length === tops.length && k.tops.every((t, i) => Math.abs(t - tops[i]) < 0.5);
@@ -329,7 +330,7 @@ export class PageLayout {
     const has = (bi: number) => (bi >= lo && bi <= hi) || extra.has(bi);
     /** Whether any of the blocks from `a` to `b` is near. */
     const spans = (a: number, b: number) => (a <= hi && b >= lo) || [...extra].some((e) => e >= a && e <= b);
-    return { has, spans, top, at };
+    return { has, spans, top, at, lo, hi };
   }
 
   /** On scroll: lay out again once the screen gets near the edge of what was laid out. */

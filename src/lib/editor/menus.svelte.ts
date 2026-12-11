@@ -37,8 +37,11 @@ export class Menus {
     const sel = !!this.ed.selection || !!this.ed.mathSelRange;
     const what = sel ? 'the selection' : 'something';
     const clip = (cmd: 'copy' | 'cut') => () => document.execCommand(cmd);
+    // (on a word spelled wrong: its suggestions first)
+    const spelling = this.ed.mode === 'text' ? this.ed.spell.menuActions() : [];
     return [
-      { name: 'cut', desc: 'cut', keys: ['C-x'], run: clip('cut'), off: !sel },
+      ...spelling.map((a): DrawingAction => ({ ...a, keys: [''] })),
+      { name: 'cut', desc: 'cut', keys: ['C-x'], run: clip('cut'), off: !sel, sep: spelling.length ? true : undefined },
       { name: 'copy', desc: 'copy', keys: ['C-c'], run: clip('copy'), off: !sel },
       { name: 'paste', desc: 'paste', keys: ['C-v'], run: () => void this.pasteFromClipboard() },
       { name: 'all', desc: this.ed.mode === 'math' ? 'select the formula' : 'select everything', keys: ['C-a'], run: () => this.runKey('C-a') },
@@ -207,6 +210,8 @@ export class Menus {
       const s = this.ed.selection;
       const inSel = !!s && !!h && !h.math && cmpPos(h.pos, s.s) >= 0 && cmpPos(h.pos, s.e) <= 0;
       const inFormula = !!h?.math && this.ed.mode === 'math' && h.pos.b === this.ed.b && h.pos.o === this.ed.o && !!this.ed.mathSelRange;
+      if (h && !h.math) this.ed.spell.menuAt(h.pos.b, h.pos.o);
+      else this.ed.spell.word = null;
       if (h && !inSel && !inFormula) {
         this.ed.anchor = null;
         this.ed.msel = null;
@@ -219,6 +224,16 @@ export class Menus {
       this.menu = { id: null, x: e.clientX, y: e.clientY, sel: Math.max(0, this.pageActions().findIndex((a) => !a.off)) };
       this.ed.touch();
     });
+  }
+
+  /** The page's menu under word `w` of block `b`, spelled wrong (F7 goes to it). */
+  openSpellMenu(b: number, w: { s: number; e: number }) {
+    const items = this.ed.doc.blocks[b]?.items;
+    const r = items && this.ed.rectOfIds(items.slice(w.s, w.e).map((i) => i.id));
+    if (!r) return;
+    this.ed.spell.menuAt(b, w.s);
+    this.menuAt = { x: r.x, y: r.y + r.h + 2 };
+    this.menu = { id: null, x: r.x, y: r.y + r.h + 2, sel: 0 };
   }
 
   /** Paste from the clipboard (from the menu: there's no paste event to read it from). */

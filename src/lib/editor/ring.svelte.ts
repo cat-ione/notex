@@ -90,11 +90,23 @@ export class Ring {
       return null;
     };
     const items = ringOf(this.ed.config.sketch.ring, ctx).map(make).filter((x): x is RadialItem => !!x);
+    // (on a word spelled wrong in the text, a pen or finger's way to its suggestions, first)
+    const spelling = ctx === 'tools' && !sk.active && !this.canvas ? this.spellingAt(x, y) : null;
+    if (spelling) items.unshift(spelling);
     // (what it is, in the middle: one shape's kind, or how many)
     const name = (s: Shape) =>
       s.k === 'ink' ? (s.hl ? 'highlight' : 'stroke') : s.k === 'line' ? (s.head === 'none' ? 'line' : 'arrow') : ({ rect: 'box', ellipse: 'ellipse', diamond: 'diamond', text: 'text', plot: 'graph' } as const)[s.k];
     const title = one ? name(one) : sel.length ? `${sel.length} selected` : g ? 'graph' : sk.active ? 'tools' : 'draw';
     this.menu = { x, y, title, items, ...(pointer !== undefined ? { pointer } : {}) };
+  }
+
+  /** On a word spelled wrong at (x, y): a ring of its suggestions (asked for now), and adding it to the dictionary. */
+  private spellingAt(x: number, y: number): RadialItem | null {
+    const h = this.ed.withFrame(() => this.ed.mouse.hitTest(x, y));
+    if (!h || h.math || !this.ed.spell.wrongAt(h.pos.b, h.pos.o)) return null;
+    this.ed.spell.menuAt(h.pos.b, h.pos.o);
+    const items = () => this.ed.spell.menuActions().map((a): RadialItem => ({ label: a.desc, icon: '', run: a.run, off: a.off }));
+    return { label: 'spelling', icon: '', sub: items };
   }
 
   close() {

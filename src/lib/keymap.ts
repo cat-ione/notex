@@ -50,6 +50,7 @@ export const KEY_ACTIONS: KeyAction[] = [
   a('replace', 'find and replace', any, ['C-h'], 'view'),
   a('findnext', 'next match', any, ['F3'], 'view'),
   a('findprev', 'previous match', any, ['S-F3'], 'view'),
+  a('spelling', 'next spelling mistake', any, ['F7'], 'view'),
   a('pane', 'a note in a new pane', any, ['C-\\'], 'view'),
   a('duplicate', 'the same note in a second pane', any, ['C-S-\\', 'C-S-|'], 'view'),
   a('paneleft', 'the pane to the left', any, ['C-A-Left'], 'view'),

@@ -57,6 +57,7 @@ import { Tips } from './editor/tips.svelte';
 import { Ring } from './editor/ring.svelte';
 import { Lists } from './editor/lists.svelte';
 import { Typing } from './editor/typing.svelte';
+import { Spell } from './editor/spell.svelte';
 import { InkList, type Placed } from './sketch/shapes';
 import { rememberRecent } from './recent';
 import { block, chars, cmd, isFigure, math, plainCopy, OWN_COUNT, noteId, type Attach, type Char, type Block, type Mark, type MarkKind, type BlockKind, type Doc, type Id, type Item, type MathItem, type MRow, spliceItems, appendItems, editItems, charWith, ItemList, itemList } from './model';
@@ -186,6 +187,7 @@ export class Editor {
   ring = new Ring(this);
   lists = new Lists(this);
   typing = new Typing(this);
+  spell = new Spell(this);
   mode = $state<Mode>('text');
   /** Block index and item offset of the text caret (0..items.length). */
   b = $state(0);
@@ -249,6 +251,8 @@ export class Editor {
   find = $state<{ q: string; i: number; replace?: boolean; with?: string } | null>(null);
   /** The matches drawn on the page (page coordinates), the current one marked. */
   findRects = $state.raw<{ r: Rect; cur: boolean }[]>([]);
+  /** Words spelled wrong, underlined (page coordinates). */
+  spellRects = $state.raw<Rect[]>([]);
   /** The frame around the formula being edited (page coordinates). */
   mathFrame = $state.raw<Rect | null>(null);
   pickRects = $state<{ cur: Rect | null; from: Rect | null }>({ cur: null, from: null });
@@ -1384,6 +1388,11 @@ export class Editor {
     if (this.mode === 'sketch' && this.sketch.editing) return;
     if (k === 'C-d' && this.mode !== 'sketch' && this.openDrawMenu()) {
       e.preventDefault();
+      return;
+    }
+    if (k === 'F7') {
+      e.preventDefault();
+      void this.spell.next();
       return;
     }
     if (k === 'C-f' || k === 'C-h' || k === 'F3' || k === 'S-F3') {

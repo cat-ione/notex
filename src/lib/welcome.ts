@@ -68,9 +68,9 @@ export function welcomeDoc(touch = touchFirst()): Doc {
   const eulerAfter = P('Each circle is attached to part of the formula, and the arrow starts at a phrase in the sentence above. Edit either one and the drawings move with it.');
 
   const density = M('f(x)=\\frac{1}{\\sqrt{2\\pi}}e^{-x^2/2}');
-  const normal = T(['The standard normal density is ', density, ' and it is normalized:']);
+  const normal = T(['The standard normal density is ', density, ' and it is normalised:']);
   const total = M('\\int_{-\\infty}^{\\infty} f(x)\\,dx = 1', true);
-  arrows.push(arrow([command(density, 'frac')], word(normal, 'normalized'), { bend: 0.45, dash: true, label: 'makes total mass 1' }));
+  arrows.push(arrow([command(density, 'frac')], word(normal, 'normalised'), { bend: 0.45, dash: true, label: 'makes total mass 1' }));
   marks.push(mark('highlight', [command(density, 'sup')], { color: 'green' }));
   marks.push(mark('brace', [total.id], { color: 'blue', label: 'total probability' }));
   marks.push(mark('note', word(normal, 'standard normal'), { color: 'blue', label: 'mean 0, variance 1' }));
@@ -301,6 +301,7 @@ export function welcomeDoc(touch = touchFirst()): Doc {
 
       P('Finding your way around', 'h2'),
       P(K('Ctrl+F finds text and math, and Ctrl+H replaces it.', 'Tap / in the toolbar to find text and math, and \\replace replaces it.'), 'li'),
+      P(K('Words spelled wrong are underlined in red. Right-click one for suggestions or to add it to the dictionary, and F7 goes to the next one.', 'Words spelled wrong are underlined in red. Press and hold one for its suggestions in the ring menu.') + ' Formulas, code and the words of mathematics aren’t checked.', 'li'),
       P(K('Ctrl+. folds the section under a heading, and Ctrl+Shift+O shows an outline of the note.', '\\fold folds the section under a heading, and \\outline shows an outline of the note.'), 'li'),
       ...(touch ? [] : [P('Alt+↑ and Alt+↓ move a paragraph up or down. Lines you cut or copy paste back as they were, lists, tables and drawings included.', 'li')]),
       P(K('Ctrl+D opens the draw menu', '✎ in the toolbar opens the draw menu') + '. Paste or drop an image to add it to the note. The toolbar’s image menu also takes an image’s link, or puts a small image in the line of text, and typing ![caption](address) does the same. An image from a link is loaded each time the note opens: turn off images from links in the settings to stop that. With the caret on an image, the format menu places it or makes the text wrap round it.', 'li'),
@@ -342,6 +343,8 @@ export function welcomeDoc(touch = touchFirst()): Doc {
     ],
     arrows,
     marks,
+    // (written in British English: checked in it, wherever it's read)
+    settings: { spell: { lang: 'en-GB' } },
   };
   return withMarkdown(doc);
 }

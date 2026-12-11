@@ -20,6 +20,8 @@ arrows, boxes and annotations directly on the parts of an equation you want to p
   editing mode. The format menu adds underline, superscript, subscript and colour, and aligns,
   indents and spaces paragraphs, images and tables. Images come from a file, a link or
   `![caption](address)`, on their own line, in a line of text, or with the text wrapping round.
+- **Spell check.** Words spelled wrong are underlined, with suggestions on right-click (F7 goes
+  to the next one). Formulas, code and the words of mathematics are left alone.
 - **Structured lecture notes.** Theorem, definition and proof boxes, numbered equations, and
   cross-references that stay up to date. Cite sources from a BibTeX file.
 - **Diagrams and graphs.** Sketch flowcharts and figures whose lines snap together, and plot

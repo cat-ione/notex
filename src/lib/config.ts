@@ -7,6 +7,7 @@ import { DEFAULT_RINGS, type RingContext } from './sketch/ring';
 import { isDesktop } from './files';
 import { SUB_DEFAULTS, SUB_GROUPS } from './math/defs';
 import { cleanBound, DRAG_KEYS, type Bound, type DragKey } from './keymap';
+import { SPELL_LANGS, SPELL_SETTINGS, type SpellSetting } from './spell';
 
 export type ThemeDef = { base?: string; colors: Record<string, string> };
 
@@ -65,6 +66,11 @@ export type Config = {
   suggestNotes: boolean;
   /** Typing [@ lists the sources to cite (the note's, and those read from .bib files). */
   suggestSources: boolean;
+  /**
+   * Spell check: the language words are checked in (`auto`: the system's, when it's English;
+   * `off`: none), and the words you've added to the dictionary.
+   */
+  spell: { lang: SpellSetting; words: string[] };
   /** Copying gives apps that read formatted text (Word, OneNote) the formulas as equations (MathML), as well as the plain text. */
   copyEquations: boolean;
   /** Images from a web address in a note are loaded and shown (off: a note someone sends can't tell them you opened it). */
@@ -266,6 +272,7 @@ export const DEFAULT_CONFIG: Config = {
   rememberCommands: true,
   suggestNotes: true,
   suggestSources: true,
+  spell: { lang: 'auto', words: [] },
   copyEquations: true,
   linkImages: true,
   keys: { bound: {}, drag: 'alt' },
@@ -316,6 +323,10 @@ export function withDefaults(user: Partial<Config> | null | undefined): Config {
       footer: { ...DEFAULT_PAGE.footer, ...(u.page?.footer ?? {}) },
     },
     details: { ...DEFAULT_CONFIG.details, ...(u.details ?? {}) },
+    spell: {
+      lang: SPELL_SETTINGS.includes(u.spell?.lang as SpellSetting) ? (u.spell!.lang as SpellSetting) : 'auto',
+      words: Array.isArray(u.spell?.words) ? u.spell!.words.filter((w): w is string => typeof w === 'string') : [],
+    },
     allow: { ...DEFAULT_CONFIG.allow, ...(u.allow ?? {}) },
     // (an older version's “ask when making a note”: the new-note window always shows now)
     newNote: (({ ask: _ask, ...n }: Config['newNote'] & { ask?: boolean }) => ({ ...DEFAULT_CONFIG.newNote, ...n }))(u.newNote ?? DEFAULT_CONFIG.newNote),
@@ -468,6 +479,7 @@ export const NOTE_KEYS = [
   'page.firstHeader', 'page.numberStyle', 'page.numberFrom',
   'details.author', 'details.course', 'details.instructor', 'details.date',
   'allow.typing', 'allow.drawing', 'allow.annotations', 'allow.links', 'allow.checklists', 'allow.pdfpages', 'cites', 'latexClass',
+  'spell.lang',
 ] as const;
 export type NoteKey = (typeof NOTE_KEYS)[number];
 
@@ -571,6 +583,7 @@ export const NOTE_LABEL: Record<NoteKey, string> = {
   'details.author': 'author', 'details.course': 'course', 'details.instructor': 'instructor', 'details.date': 'date',
   'allow.typing': 'typing', 'allow.drawing': 'drawing', 'allow.annotations': 'annotations',
   'allow.links': 'note links', 'allow.checklists': 'checklists', 'allow.pdfpages': 'PDF slides', cites: 'citations', latexClass: 'LaTeX class',
+  'spell.lang': 'spell check',
 };
 
 /** A PDF's margins in words: in inches, and centimetres. */
@@ -595,6 +608,7 @@ export function showSetting(key: NoteKey, v: unknown): string {
   if (key === 'page.numberFrom' || key === 'page.columns') return String(v);
   if (key.startsWith('page.margins.')) return showMargin(Number(v));
   if (key === 'cites') return v === 'author-year' ? 'author and year' : 'numbers';
+  if (key === 'spell.lang') return v === 'auto' ? 'system language' : v === 'off' ? 'off' : (SPELL_LANGS[v as keyof typeof SPELL_LANGS] ?? String(v));
   if (typeof v === 'string' && (key.startsWith('page.') || key.startsWith('details.'))) return v ? `“${v}”` : 'empty';
   if (typeof v === 'boolean') return v ? 'on' : 'off';
   return typeof v === 'number' ? `${v}px` : String(v);
