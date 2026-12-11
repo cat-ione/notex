@@ -6,7 +6,7 @@ import type { Editor } from '../editor.svelte';
 import type { Id } from '../model';
 import { INKS } from '../marks';
 import type { Target, Tool } from '../sketch/sketcher.svelte';
-import { isBox, labelled, strokePx, WIDTHS, type Shape } from '../sketch/shapes';
+import { isBox, labelled, marksOf, nextDash, strokePx, WIDTHS, type Shape } from '../sketch/shapes';
 import { ringOf, RING_ITEMS, type RingContext, type RingId } from '../sketch/ring';
 import type { IconName } from '../icons';
 import { cmpPos, type RadialItem } from './shared';
@@ -52,7 +52,7 @@ export class Ring {
       },
     });
     // (the style shown: what's selected has, else what new shapes get)
-    const dash = sel.length ? sel.every((s) => s.dash) : sk.dash;
+    const dash = sel.length ? (sel[0].dash ?? false) : sk.dash;
     const fill = sel.length ? sel.every((s) => isBox(s) && s.fill) : sk.fill;
     const TOOL_IDS: RingId[] = ['pen', 'marker', 'eraser', 'select', 'line', 'arrow', 'rect', 'ellipse', 'diamond', 'text', 'plot'];
     /** An item as set for the ring (see ring.ts), or null where it can't be used. */
@@ -78,7 +78,8 @@ export class Ring {
         // (showing the colour now in use)
         case 'colour': return { label: r.label, icon: r.icon, color: sk.color ? `var(--ink-${sk.color})` : 'var(--fg)', sub: colours };
         case 'width': return { label: r.label, icon: r.icon, sub: () => WIDTHS.map((w) => ({ label: ['thin', 'normal', 'bold'][w - 1], icon: '', width: strokePx(w) * 1.6, on: sk.width === w, run: () => sk.restyle({ width: w }) })) };
-        case 'dash': return it(() => sk.restyle({ dash: !dash }), dash);
+        // (solid, dashed, dotted and round again)
+        case 'dash': return { ...it(() => sk.restyle({ dash: nextDash(dash) }), !!dash), ...(dash === 'dot' ? { label: 'dotted' } : {}) };
         case 'fill': return it(() => sk.restyle({ fill: !fill }), fill);
         // (a pen or finger has no ctrl to hold: snapping to shapes is switched off here instead)
         case 'snap': return it(() => sk.toggleJoin(), sk.joining());
@@ -97,7 +98,7 @@ export class Ring {
     if (ctx === 'tools' && !sk.active && !this.canvas) items.unshift(...this.colourAt(x, y));
     // (what it is, in the middle: one shape's kind, or how many)
     const name = (s: Shape) =>
-      s.k === 'ink' ? (s.hl ? 'highlight' : 'stroke') : s.k === 'line' ? (s.head === 'none' ? 'line' : 'arrow') : ({ rect: 'box', ellipse: 'ellipse', diamond: 'diamond', text: 'text', plot: 'graph' } as const)[s.k];
+      s.k === 'ink' ? (s.hl ? 'highlight' : 'stroke') : s.k === 'line' ? (Object.values(marksOf(s)).some((m) => m === 'arrow' || m === 'triangle') ? 'arrow' : 'line') : ({ rect: 'box', ellipse: 'ellipse', diamond: 'diamond', text: 'text', plot: 'graph' } as const)[s.k];
     const title = one ? name(one) : sel.length ? `${sel.length} selected` : g ? 'graph' : sk.active ? 'tools' : 'draw';
     this.menu = { x, y, title, items, ...(pointer !== undefined ? { pointer } : {}) };
   }

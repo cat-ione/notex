@@ -105,6 +105,20 @@ describe('laying a graph out', () => {
   });
 });
 
+describe('a line’s marks in LaTeX', () => {
+  it('an arrow is TikZ’s own; other marks are arrows.meta’s tips, and one in the middle a marking; dots are dotted', async () => {
+    const { diagramTikz, marksLibraries } = await import('./tikz');
+    const { lineShape, withMarks } = await import('./shapes');
+    const plain = lineShape({ x: 0, y: 0 }, { x: 100, y: 0 }, 'both', { dash: 'dot' });
+    const own = withMarks(lineShape({ x: 0, y: 0 }, { x: 100, y: 0 }, 'end'), { a: 'bar', b: 'triangle', mid: 'arrow' });
+    const tex = diagramTikz([plain, own], 200, (c) => c, (t) => t).join('\n');
+    expect(tex).toContain('\\draw[semithick, dotted, <->] (0,0) -- (100,0);');
+    expect(tex).toContain('\\draw[semithick, {Bar}-{Latex}, postaction={decorate, decoration={markings, mark=at position 0.5 with {\\arrow{To}}}}] (0,0) -- (100,0);');
+    expect(marksLibraries(tex)).toEqual(['arrows.meta', 'decorations.markings']);
+    expect(marksLibraries(diagramTikz([plain], 200, (c) => c, (t) => t).join('\n'))).toEqual([]);
+  });
+});
+
 describe('a graph in LaTeX', () => {
   it('its axes, ticks and curves (each a plot through its points)', async () => {
     const { diagramTikz } = await import('./tikz');

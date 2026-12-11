@@ -1,7 +1,7 @@
 // A diagram as TikZ: its shapes in a tikzpicture as wide as the text (the diagram was as wide
 // as the page's text), y going down as on the page.
 
-import { centre, inkPoints, lineEnds, lookupIn, simplify, type Shape } from './shapes';
+import { centre, inkPoints, lineEnds, lookupIn, marksOf, simplify, type EndMark, type Shape } from './shapes';
 import { parsePlot, plot3dGeometry, plotGeometry, VIEW } from './plot';
 import type { Defs } from '../math/read';
 
@@ -13,6 +13,11 @@ const tickTex = (l: string) => (/[−π]/.test(l) ? `$${l.replace(/−/g, '-').r
 const n = (v: number) => String(Math.round(v * 10) / 10);
 const pt = (x: number, y: number) => `(${n(x)},${n(y)})`;
 const WIDTH = ['thin', 'semithick', 'very thick'];
+/** A line's marks as arrows.meta's tips. */
+const TIP: Record<EndMark, string> = { arrow: 'To', triangle: 'Latex', bar: 'Bar', dot: 'Circle', circle: 'Circle[open]' };
+/** The TikZ libraries the marks of `tikz` (a diagram's) need, if any (arrows.meta, decorations.markings). */
+export const marksLibraries = (tikz: string) =>
+  [/-\{|\}-|\\arrow\{/.test(tikz) && 'arrows.meta', /markings/.test(tikz) && 'decorations.markings'].filter((x): x is string => !!x);
 
 /**
  * The tikzpicture for a diagram `w` wide. `color` turns an ink into a TikZ colour (null: the
@@ -30,7 +35,7 @@ export function diagramTikz(shapes: Shape[], w: number, color: (c: string) => st
   const k = (1 / Math.max(1, w)).toFixed(6);
   const out = [`\\begin{tikzpicture}[x=${k}\\linewidth, y=-${k}\\linewidth]`];
   for (const s of shapes) {
-    const st = [WIDTH[(s.width ?? 2) - 1], ...(s.dash ? ['dashed'] : []), ...(s.color ? [color(s.color)] : [])];
+    const st = [WIDTH[(s.width ?? 2) - 1], ...(s.dash ? [s.dash === 'dot' ? 'dotted' : 'dashed'] : []), ...(s.color ? [color(s.color)] : [])];
     const fill = 'fill' in s && s.fill ? [`fill=${s.color ? color(s.color) : 'black'}!12`] : [];
     const opt = (more: string[] = []) => `[${[...st, ...more].join(', ')}]`;
     const label = (x: number, y: number) => ('label' in s && s.label ? [`\\node[align=center${s.color ? `, ${color(s.color)}` : ''}] at ${pt(x, y)} {${text(s.label)}};`] : []);
@@ -48,9 +53,14 @@ export function diagramTikz(shapes: Shape[], w: number, color: (c: string) => st
       }
       case 'line': {
         const [a, b] = lineEnds(s, find);
-        const tip = s.head === 'both' ? '<->' : s.head === 'end' ? '->' : '-';
+        const m = marksOf(s);
+        // (arrowheads as TikZ's own -> where that's all there is; else arrows.meta's tips, and a mark
+        // in the middle put there by decorations.markings)
+        const plain = (!m.a || m.a === 'arrow') && (!m.b || m.b === 'arrow') && !m.mid;
+        const tip = plain ? `${m.a ? '<' : ''}-${m.b ? '>' : ''}` : `{${m.a ? TIP[m.a] : ''}}-{${m.b ? TIP[m.b] : ''}}`;
+        const mid = m.mid ? [`postaction={decorate, decoration={markings, mark=at position 0.5 with {\\arrow{${TIP[m.mid]}}}}}`] : [];
         const lbl = s.label ? ` node[midway, fill=white, inner sep=1.5pt${s.color ? `, ${color(s.color)}` : ''}] {${text(s.label)}}` : '';
-        out.push(`  \\draw${opt([tip])} ${pt(a.x, a.y)} --${lbl} ${pt(b.x, b.y)};`);
+        out.push(`  \\draw${opt([tip, ...mid])} ${pt(a.x, a.y)} --${lbl} ${pt(b.x, b.y)};`);
         break;
       }
       case 'rect':
@@ -114,7 +124,7 @@ export function diagramTikz(shapes: Shape[], w: number, color: (c: string) => st
             const ps = seg.split('L').map((q) => q.split(',').map(Number)).filter((q) => q.length === 2 && q.every(Number.isFinite));
             // (within the graph's box: what's beyond it is cut off, as on the page)
             const inBox = ps.map(([x, y]) => [x, Math.max(g.area.y, Math.min(g.area.y + g.area.h, y))]);
-            if (inBox.length > 1) out.push(`  \\draw[${col}${s.width ? `, ${WIDTH[(s.width ?? 2) - 1]}` : ''}${s.dash || c.dash ? ', dashed' : ''}] plot coordinates {${inBox.map(([x, y]) => pt(x, y)).join(' ')}};`);
+            if (inBox.length > 1) out.push(`  \\draw[${col}${s.width ? `, ${WIDTH[(s.width ?? 2) - 1]}` : ''}${s.dash === 'dot' ? ', dotted' : s.dash || c.dash ? ', dashed' : ''}] plot coordinates {${inBox.map(([x, y]) => pt(x, y)).join(' ')}};`);
           }
         }
         // the points, as dots (those in the box)

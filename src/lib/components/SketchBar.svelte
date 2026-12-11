@@ -7,7 +7,7 @@
   import type { Editor } from '$lib/editor.svelte';
   import { INKS, inkVar } from '$lib/marks';
   import { TOOLS, type Tool } from '$lib/sketch/sketcher.svelte';
-  import { WIDTHS, isBox } from '$lib/sketch/shapes';
+  import { WIDTHS, isBox, markPath, marksOf, nextDash, type EndMark, type LineShape, type Marks } from '$lib/sketch/shapes';
   import Icon from './Icon.svelte';
 
   let { ed }: { ed: Editor } = $props();
@@ -17,7 +17,22 @@
   const one = $derived(sk.selected.length === 1 ? sk.selected[0] : null);
   const color = $derived(one ? (one.color ?? '') : sk.color);
   const width = $derived(one ? (one.width ?? 2) : sk.width);
-  const dash = $derived(one ? !!one.dash : sk.dash);
+  const dash = $derived(one ? (one.dash ?? false) : sk.dash);
+  // a selected line's marks, at its start, middle and end
+  const line = $derived(sk.selected.find((s): s is LineShape => s.k === 'line'));
+  const marks = $derived(line ? marksOf(line) : null);
+  const ENDS: { at: keyof Marks; key: string; tip: string }[] = [
+    { at: 'a', key: '<', tip: 'mark at the start' },
+    { at: 'mid', key: 'm', tip: 'mark in the middle' },
+    { at: 'b', key: '>', tip: 'mark at the end' },
+  ];
+  /** A mark's look on its button: a short line with the mark where it goes. */
+  const markIcon = (at: keyof Marks, m: EndMark | null) => {
+    const a = { x: 3, y: 8 }, b = { x: 27, y: 8 };
+    if (!m) return { line: `M${a.x},8L${b.x},8`, d: '', filled: false };
+    const p = at === 'a' ? markPath(m, b, a, 1.25) : at === 'b' ? markPath(m, a, b, 1.25) : markPath(m, a, { x: 15, y: 8 }, 1.25, true);
+    return { line: `M${at === 'a' ? a.x + p.back : a.x},8L${at === 'b' ? b.x - p.back : b.x},8`, d: p.d, filled: p.filled };
+  };
   const fill = $derived(one ? isBox(one) && !!one.fill : sk.fill);
 
   const down = (e: Event) => {
@@ -54,9 +69,22 @@
         <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><line x1="3" y1="8" x2="13" y2="8" style="stroke-width: {[1, 2, 3.5][w - 1]}" /></svg>
       </button>
     {/each}
-    <button class:on={dash} aria-pressed={dash} data-tip="dashed" data-tip-key="-" aria-label="dashed" onpointerdown={act(() => sk.restyle({ dash: !dash }))}><Icon name="dash" /></button>
+    <!-- (solid, dashed, dotted and round again) -->
+    <button class:on={!!dash} aria-pressed={!!dash} data-tip={dash === 'dot' ? 'dotted (press for solid)' : dash ? 'dashed (press for dotted)' : 'dashed'} data-tip-key="-" aria-label={dash === 'dot' ? 'dotted' : 'dashed'} onpointerdown={act(() => sk.restyle({ dash: nextDash(dash) }))}>
+      {#if dash === 'dot'}<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><line class="dots" x1="3" y1="8" x2="13" y2="8" /></svg>{:else}<Icon name="dash" />{/if}
+    </button>
     <button class:on={fill} aria-pressed={fill} data-tip="filled (boxes, ellipses, diamonds)" data-tip-key="f" aria-label="filled" onpointerdown={act(() => sk.restyle({ fill: !fill }))}><Icon name="fill" /></button>
   </div>
+  {#if marks}
+    <div class="group">
+      {#each ENDS as e (e.at)}
+        {@const ic = markIcon(e.at, marks[e.at])}
+        <button class="mark" class:on={!!marks[e.at]} data-tip="{e.tip}: {marks[e.at] ?? 'none'} (press for the next)" data-tip-key={e.key} aria-label="{e.tip}: {marks[e.at] ?? 'none'}" onpointerdown={act(() => sk.cycleMark(e.at))}>
+          <svg viewBox="0 0 30 16" width="24" height="13" aria-hidden="true"><path d={ic.line} />{#if ic.d}<path class:filled={ic.filled} d={ic.d} />{/if}</svg>
+        </button>
+      {/each}
+    </div>
+  {/if}
   <div class="group">
     <button data-tip="undo" data-tip-key="ctrl+z" aria-label="undo" onpointerdown={act(() => ed.undo())}><Icon name="undo" /></button>
     <button data-tip="redo" data-tip-key="ctrl+y" aria-label="redo" onpointerdown={act(() => ed.redo())}><Icon name="redo" /></button>
@@ -159,6 +187,18 @@
     stroke-width: 1.3;
     stroke-linecap: round;
     stroke-linejoin: round;
+  }
+  svg .filled {
+    fill: currentColor;
+  }
+  svg .dots {
+    stroke-width: 1.8;
+    stroke-dasharray: 0 3.3;
+  }
+  /* (a line's marks: wider buttons, the line across them) */
+  .mark {
+    width: auto;
+    padding: 0 4px;
   }
   .ink span {
     width: 11px;

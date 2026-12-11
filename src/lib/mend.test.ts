@@ -35,6 +35,19 @@ describe('a note file put right as it’s read', () => {
     expect(got[0]).toMatchObject({ colors: ['red', null] });
   });
 
+  it('a line’s marks are ones it can have, and its dashes dashed or dotted', () => {
+    const shapes = [
+      { id: 'l', k: 'line', a: { x: 0, y: 0 }, b: { x: 9, y: 9 }, head: 'end', tail: 'bar', tip: '<script>', mid: 'none', dash: 'wavy' },
+      { id: 'm', k: 'line', a: { x: 0, y: 0 }, b: { x: 9, y: 9 }, head: 'end', tip: 'none', mid: 'dot', dash: 'dot' },
+    ];
+    const [l, m] = open([{ kind: 'diagram', content: [], shapes }]).blocks[0].shapes!;
+    expect(l).toMatchObject({ tail: 'bar' });
+    expect(l).not.toHaveProperty('tip');
+    expect(l).not.toHaveProperty('mid');
+    expect(l).not.toHaveProperty('dash');
+    expect(m).toMatchObject({ tip: 'none', mid: 'dot', dash: 'dot' });
+  });
+
   it('an image is only ever an image', () => {
     expect(open([{ kind: 'img', content: [], src: 'javascript:alert(1)' }]).blocks[0].src).toBeUndefined();
     expect(open([{ kind: 'img', content: [], src: 'data:text/html,<b>' }]).blocks[0].src).toBeUndefined();

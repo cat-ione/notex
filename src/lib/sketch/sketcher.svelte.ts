@@ -20,7 +20,8 @@ import { svgPoint, svgScale } from '../geom';
 import {
   attachTarget, boundsOf, boxOf, boxShape, centre, cloneShapes, detach, erased, scratched, InkList, inkShape, isBox, labelled, lineShape, lookupIn,
   endOn, lineEnds, moved, movedInk, nearOutline, scaled, shapeAt, shapesIn, shapesInLasso, simplify, WIDTHS, bounds, endsAt, keepJoined, snapEnd, snapMove,
-  type Box, type BoxKind, type BoxShape, type End, type EndRef, type LineShape, type Placed, type Pt, type Shape, type Width,
+  END_MARKS, marksOf, nextDash, withMarks,
+  type Box, type BoxKind, type BoxShape, type Dash, type End, type EndMark, type EndRef, type LineShape, type Marks, type Placed, type Pt, type Shape, type Width,
 } from './shapes';
 
 export type Tool = 'select' | 'pen' | 'marker' | 'line' | 'arrow' | 'rect' | 'ellipse' | 'diamond' | 'text' | 'plot' | 'eraser';
@@ -114,7 +115,7 @@ export class Sketcher {
   private turnFrame = 0;
   color = $state('');
   width = $state<Width>(2);
-  dash = $state(false);
+  dash = $state<Dash | false>(false);
   fill = $state(false);
   sel = $state<Id[]>([]);
   /** The shape being drawn, in the target's coordinates. */
@@ -1104,7 +1105,7 @@ export class Sketcher {
   }
 
   private style(): Partial<Shape> {
-    return { ...(this.color ? { color: this.color } : {}), ...(this.width !== 2 ? { width: this.width } : {}), ...(this.dash ? { dash: true } : {}) };
+    return { ...(this.color ? { color: this.color } : {}), ...(this.width !== 2 ? { width: this.width } : {}), ...(this.dash ? { dash: this.dash } : {}) };
   }
 
   /** The box a tool makes from a to b (shift: square). */
@@ -1780,7 +1781,10 @@ export class Sketcher {
       case 'w':
         return this.restyle({ width: next(WIDTHS, this.width, 1) }), true;
       case '-':
-        return this.restyle({ dash: !this.dash }), true;
+        // (solid, dashed, dotted, as what's selected is)
+        return this.restyle({ dash: nextDash(sel.length ? sel[0].dash : this.dash) }), true;
+      case '<': case '>': case 'm':
+        return this.cycleMark(k === '<' ? 'a' : k === '>' ? 'b' : 'mid'), true;
       case 'f':
         return this.restyle({ fill: !this.fill }), true;
       case 's':
@@ -1796,7 +1800,7 @@ export class Sketcher {
    * A style for new shapes, and for the selected ones if any: the colour, width, dashes and
    * fill (of what can be filled).
    */
-  restyle(o: { color?: string; width?: Width; dash?: boolean; fill?: boolean }) {
+  restyle(o: { color?: string; width?: Width; dash?: Dash | false; fill?: boolean }) {
     if (o.color !== undefined) this.color = o.color;
     if (o.width !== undefined) this.width = o.width;
     if (o.dash !== undefined) this.dash = o.dash;
@@ -1809,11 +1813,28 @@ export class Sketcher {
       const n = { ...s } as Shape & { fill?: boolean };
       if (o.color !== undefined) o.color ? (n.color = o.color) : delete n.color;
       if (o.width !== undefined) o.width !== 2 ? (n.width = o.width) : delete n.width;
-      if (o.dash !== undefined) o.dash ? (n.dash = true) : delete n.dash;
+      if (o.dash !== undefined) o.dash ? (n.dash = o.dash) : delete n.dash;
       if (o.fill !== undefined && isBox(n) && n.k !== 'text') o.fill ? (n.fill = true) : delete n.fill;
       return n;
     });
     this.write(list, sel);
+  }
+
+  /**
+   * The selected lines' mark at one end (`a`, where each was drawn from; `b`) or the middle, set
+   * (null: none), or the next one along (an arrowhead, a filled one, a bar, a dot, a circle, none).
+   */
+  setMark(at: keyof Marks, mark: EndMark | null) {
+    const lines = new Set(this.selected.filter((s) => s.k === 'line').map((s) => s.id));
+    if (!lines.size) return;
+    this.ed.checkpoint('style');
+    this.write(this.shapes().map((s) => (s.k === 'line' && lines.has(s.id) ? withMarks(s, { ...marksOf(s), [at]: mark }) : s)), lines);
+  }
+  cycleMark(at: keyof Marks) {
+    const line = this.selected.find((s): s is LineShape => s.k === 'line');
+    if (!line) return this.ed.flash('select a line first');
+    const now = marksOf(line)[at], i = now ? END_MARKS.indexOf(now) : -1;
+    this.setMark(at, END_MARKS[i + 1] ?? null);
   }
 
   /** A right-click: the shape there selected (unless it already is, with others). */
@@ -1840,7 +1861,14 @@ export class Sketcher {
           { name: 'front', desc: 'bring to front', keys: [']'], run: run(']') },
           { name: 'back', desc: 'send to back', keys: ['['], run: run('[') },
           { name: 'colour', desc: 'next colour', keys: ['c'], run: run('c'), sep: true },
-          { name: 'dash', desc: (one ?? sel[0]).dash ? 'solid' : 'dashed', keys: ['-'], run: run('-') },
+          { name: 'dash', desc: ['dashed', 'dotted', 'solid'][[undefined, true, 'dot'].indexOf((one ?? sel[0]).dash)], keys: ['-'], run: run('-') },
+          ...(sel.some((x) => x.k === 'line')
+            ? [
+                { name: 'tip', desc: 'next mark at the end', keys: ['>'], run: run('>') },
+                { name: 'tail', desc: 'next mark at the start', keys: ['<'], run: run('<') },
+                { name: 'middle', desc: 'next mark in the middle', keys: ['m'], run: run('m') },
+              ]
+            : []),
           ...(sel.some((x) => isBox(x) && x.k !== 'text') ? [{ name: 'fill', desc: sel.some((x) => isBox(x) && x.fill) ? 'not filled' : 'filled', keys: ['f'], run: run('f') }] : []),
           { name: 'delete', desc: 'delete', keys: ['Delete'], run: run('Delete'), sep: true },
         ]
@@ -2025,5 +2053,5 @@ function next<T>(list: readonly T[], cur: T, d: number): T {
 
 /** The style of a shape, to give another. */
 function pick(s: BoxShape): Partial<BoxShape> {
-  return { ...(s.color ? { color: s.color } : {}), ...(s.width ? { width: s.width } : {}), ...(s.dash ? { dash: true } : {}), ...(s.fill ? { fill: true } : {}) };
+  return { ...(s.color ? { color: s.color } : {}), ...(s.width ? { width: s.width } : {}), ...(s.dash ? { dash: s.dash } : {}), ...(s.fill ? { fill: true } : {}) };
 }

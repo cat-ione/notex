@@ -7,7 +7,7 @@ import { itemsText } from './markdown';
 import { inBrowserTab, isDesktop } from './files';
 import { touchFirst } from './onboarding';
 import { parseLatex } from './math/parse';
-import { boxShape, inkShape, lineShape, type Shape } from './sketch/shapes';
+import { boxShape, inkShape, lineShape, withMarks, type Shape } from './sketch/shapes';
 import { block, chars, math, uid, type Arrow, type Block, type BlockKind, type BoxKind, type Doc, type Id, type Item, type Mark, type MarkKind, type MathItem, type MCmd, type MNode, type MRow } from './model';
 
 /** A formula from LaTeX. */
@@ -143,6 +143,18 @@ export function welcomeDoc(touch = touchFirst()): Doc {
       // (its foot on the base, wherever the base goes)
       lineShape({ ...P3 }, { x: P3.x, y: P1.y, to: base.id, t: (P3.x - P1.x) / (P2.x - P1.x) }, 'none', { dash: true, color: 'blue' }),
       boxShape('text', { x: P3.x + 6, y: 82, w: 20, h: 22 }, { label: '$h$', color: 'blue' }),
+    ] as Shape[],
+  });
+
+  // ── a line's marks ──
+  const at = (x0: number, x1: number) => [{ x: x0, y: 40 }, { x: x1, y: 40 }] as const;
+  const ends = Object.assign(block(chars(K('A line can end in an arrowhead, a filled one, a bar, a dot or a circle, and have one in its middle: select it and press >, < or m. Press - for dashed, then dotted', 'A line can end in an arrowhead, a filled one, a bar, a dot or a circle, and have one in its middle: select it and use the buttons in the bar')), 'diagram'), {
+    w: 680,
+    h: 80,
+    shapes: [
+      withMarks(lineShape(...at(40, 200), 'end'), { a: 'dot', b: 'triangle', mid: null }),
+      withMarks(lineShape(...at(260, 420), 'none', { dash: 'dot' }), { a: 'bar', b: 'bar', mid: null }),
+      withMarks(lineShape(...at(480, 640), 'none', { color: 'blue' }), { a: 'circle', b: null, mid: 'arrow' }),
     ] as Shape[],
   });
 
@@ -301,6 +313,7 @@ export function welcomeDoc(touch = touchFirst()): Doc {
       P('\\diagram inserts a diagram. Draw boxes, ellipses and diamonds with $math$ in their labels, connect them with arrows, or draw freely with the pen.' + K(' Ctrl+arrow on a box adds a connected box.', '')),
       diagram,
       joined,
+      ends,
       P('The end of a line snaps onto another line’s end, onto a line, or onto a box, and a box you move snaps to the corners of other boxes. Lines that meet stay joined, so dragging the point where they meet, or one of the lines, moves the others too. ' + K('Hold Ctrl while dragging to place something exactly, or press S to turn snapping off. On a tablet, use snap to shapes in the ring menu.', 'To place something exactly, turn off snap to shapes in the ring menu.')),
 
       P('Graphs', 'h2'),

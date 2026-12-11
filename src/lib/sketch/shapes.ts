@@ -16,12 +16,17 @@ export const WIDTHS: Width[] = [1, 2, 3];
 /** The line's width in pixels (a pen stroke's at full pressure). */
 export const strokePx = (w: Width | undefined) => [1.25, 2, 3.5][(w ?? 2) - 1];
 
+/** How a shape's lines are drawn when not solid: dashed, or dotted. */
+export type Dash = true | 'dot';
+/** Solid, dashed, dotted, and round again (the - key and the dashes button). */
+export const nextDash = (d: Dash | false | undefined): Dash | false => (!d ? true : d === true ? 'dot' : false);
+
 type Base = {
   id: Id;
   /** An ink colour (see INKS); absent: the text colour. */
   color?: string;
   width?: Width;
-  dash?: boolean;
+  dash?: Dash;
   /** The graph it's drawn on: it follows the graph's values (see ongraph.ts). */
   on?: Id;
 };
@@ -41,8 +46,17 @@ export const HL_PX = 16;
  */
 export type End = Pt & { to?: Id; at?: Pt; t?: number };
 export type Head = 'none' | 'end' | 'both';
-/** A line, with an optional label at its middle. */
-export type LineShape = Base & { k: 'line'; a: End; b: End; head: Head; label?: string };
+/** What a line's end (or its middle) can have: an arrowhead, a filled one, a bar across it, a dot, an open circle. */
+export type EndMark = 'arrow' | 'triangle' | 'bar' | 'dot' | 'circle';
+export const END_MARKS: EndMark[] = ['arrow', 'triangle', 'bar', 'dot', 'circle'];
+/**
+ * A line, with an optional label at its middle. `head`: which ends have an arrowhead, unless
+ * `tail` (at `a`) or `tip` (at `b`) says what that end has; `mid`: a mark at its middle,
+ * pointing the way it goes. (See marksOf.)
+ */
+export type LineShape = Base & { k: 'line'; a: End; b: End; head: Head; tail?: EndMark | 'none'; tip?: EndMark | 'none'; mid?: EndMark; label?: string };
+/** A line's marks: at its first end, its other end, and its middle (null: none). */
+export type Marks = { a: EndMark | null; b: EndMark | null; mid: EndMark | null };
 /** A box, ellipse or diamond (with a label inside), or a text (a label with no outline). */
 /**
  * `plot`: a graph of the functions its label says (see plot.ts); `view`: how a 3D one is turned;
@@ -66,6 +80,47 @@ export const isBox = (s: Shape): s is BoxShape => s.k === 'rect' || s.k === 'ell
 
 export const inkShape = (pts: number[], pen: boolean, style: Partial<Base> = {}): InkShape => ({ id: uid(), k: 'ink', pts, ...(pen ? { pen: true as const } : {}), ...style });
 export const lineShape = (a: End, b: End, head: Head, style: Partial<Base> = {}): LineShape => ({ id: uid(), k: 'line', a, b, head, ...style });
+
+/** What a line has at its ends and its middle (see LineShape). */
+export function marksOf(s: LineShape): Marks {
+  const at = (own: EndMark | 'none' | undefined, arrow: boolean) => (own === 'none' ? null : (own ?? (arrow ? 'arrow' : null)));
+  return { a: at(s.tail, s.head === 'both'), b: at(s.tip, s.head !== 'none'), mid: s.mid ?? null };
+}
+
+/** Line `s` with marks `m`: its arrowheads in `head` where that says it, the rest in `tail`, `tip` and `mid`. */
+export function withMarks(s: LineShape, m: Marks): LineShape {
+  const { tail: _t, tip: _p, mid: _m, ...rest } = s;
+  const n: LineShape = { ...rest, head: m.b === 'arrow' ? (m.a === 'arrow' ? 'both' : 'end') : 'none' };
+  const plain = marksOf(n);
+  if (plain.a !== m.a) n.tail = m.a ?? 'none';
+  if (plain.b !== m.b) n.tip = m.b ?? 'none';
+  if (m.mid) n.mid = m.mid;
+  return n;
+}
+
+/**
+ * Mark `kind` drawn at `at`, on a line coming from `from` (`w`: the line's width), as SVG path
+ * data: whether it's filled, and how far short of `at` the line stops (so it doesn't poke
+ * through an arrowhead's point, or into a circle). In the middle (`mid`), an arrowhead's point
+ * goes past `at` by half its length, so it's centred there.
+ */
+export function markPath(kind: EndMark, from: Pt, at: Pt, w: number, mid = false): { d: string; filled: boolean; back: number } {
+  const len = Math.hypot(at.x - from.x, at.y - from.y) || 1, ux = (at.x - from.x) / len, uy = (at.y - from.y) / len;
+  const f = (x: number, y: number) => `${r1(x)},${r1(y)}`;
+  if (kind === 'arrow' || kind === 'triangle') {
+    const L = 7 + w * 2.2, W = kind === 'arrow' ? 0.42 : 0.36, c = Math.cos(W) * L, s = Math.sin(W) * L;
+    const tx = at.x + (mid ? (ux * L) / 2 : 0), ty = at.y + (mid ? (uy * L) / 2 : 0);
+    const p1 = f(tx - ux * c - uy * s, ty - uy * c + ux * s), p2 = f(tx - ux * c + uy * s, ty - uy * c - ux * s);
+    return kind === 'arrow' ? { d: `M${p1}L${f(tx, ty)}L${p2}`, filled: false, back: w } : { d: `M${p1}L${f(tx, ty)}L${p2}Z`, filled: true, back: c * 0.85 };
+  }
+  if (kind === 'bar') {
+    const h = 4 + w * 1.5;
+    return { d: `M${f(at.x - uy * h, at.y + ux * h)}L${f(at.x + uy * h, at.y - ux * h)}`, filled: false, back: 0 };
+  }
+  const r = kind === 'dot' ? 2 + w * 0.9 : 2.5 + w;
+  const circle = `M${f(at.x - r, at.y)}a${r1(r)},${r1(r)} 0 1,0 ${r1(2 * r)},0a${r1(r)},${r1(r)} 0 1,0 ${r1(-2 * r)},0Z`;
+  return { d: circle, filled: kind === 'dot', back: kind === 'circle' && !mid ? r : 0 };
+}
 export const boxShape = (k: BoxKind, box: Box, style: Partial<Base> & { label?: string; fill?: boolean; view?: [number, number]; params?: Record<string, number> } = {}): BoxShape => ({ id: uid(), k, ...normBox(box), ...style });
 
 /** A box with a positive width and height (dragged up or left, it's turned round). */

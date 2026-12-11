@@ -13,7 +13,7 @@ import { TEXT_ESC, toLatex, toLatexWrapped, type Wraps } from './math/latex';
 import { CMDS } from './math/defs';
 import { noteRuns, noteTex } from './labels';
 import { lineIds, sideBrace } from './marks';
-import { diagramTikz } from './sketch/tikz';
+import { diagramTikz, marksLibraries } from './sketch/tikz';
 import { definitions } from './math/definitions';
 import { DEFAULT_CONFIG, forNote, titleDetailsOf, type Config, type Paper } from './config';
 import { isPaged } from './page';
@@ -223,6 +223,8 @@ export function docToLatex(doc: Doc, num: Numbering = numberingOf(doc.settings),
   const firstSection = doc.blocks.findIndex((b) => b.kind === 'h1' && !unnumbered(b));
   const subFirst = numberedHeadings && doc.blocks.some((b, i) => b.kind === 'h2' && !unnumbered(b) && (firstSection < 0 || i < firstSection));
   const need = new Set<keyof typeof PKG>();
+  /** More TikZ libraries a diagram uses (see marksLibraries), loaded with TikZ. */
+  const tikzLibs = new Set<string>();
   const taken: Span[] = [];
   let skipped = 0;
 
@@ -714,7 +716,9 @@ export function docToLatex(doc: Doc, num: Numbering = numberingOf(doc.settings),
       need.add('tikz');
       if (blk.shapes?.some((x) => x.color)) need.add('xcolor');
       const caption = inline(blk.items, b);
-      out.push('\\begin{figure}[h]', `  ${ALIGN_FIG[blk.align ?? 'center'] ?? '\\centering'}`, ...diagramTikz(blk.shapes ?? [], blk.w ?? 720, (c) => INK_TEX[c] ?? c, escText, blk.shapes?.some((sh) => sh.k === 'plot') ? defsOf() : undefined).map((l) => '  ' + l));
+      const pic = diagramTikz(blk.shapes ?? [], blk.w ?? 720, (c) => INK_TEX[c] ?? c, escText, blk.shapes?.some((sh) => sh.k === 'plot') ? defsOf() : undefined);
+      for (const l of marksLibraries(pic.join('\n'))) tikzLibs.add(l);
+      out.push('\\begin{figure}[h]', `  ${ALIGN_FIG[blk.align ?? 'center'] ?? '\\centering'}`, ...pic.map((l) => '  ' + l));
       if (caption) out.push(captionTex(caption, blk.id));
       out.push('\\end{figure}\n');
       return;
@@ -869,7 +873,7 @@ export function docToLatex(doc: Doc, num: Numbering = numberingOf(doc.settings),
   // (what the formulas, prose symbols and diagrams' labels use, by name)
   for (const p of packagesFor(out.join('\n'))) need.add(p);
   // (hyperref last, as it asks to be)
-  const pre = [...setupLines, ...[...need].sort((x, y) => +(x === 'hyperref') - +(y === 'hyperref')).map((p) => PKG[p])];
+  const pre = [...setupLines, ...[...need].sort((x, y) => +(x === 'hyperref') - +(y === 'hyperref')).map((p) => (p === 'tikz' && tikzLibs.size ? `${PKG.tikz} \\usetikzlibrary{${[...tikzLibs].join(',')}}` : PKG[p]))];
   // the boxes' environments (theorems… examples numbered together, problems and exercises each
   // by themselves)
   const thm = [...boxes].filter((k) => NUMBERED_BOX.has(k) || k === 'remark' || ANSWER_BOX.has(k));

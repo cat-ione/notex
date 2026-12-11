@@ -35,7 +35,7 @@
   import { plotLineTex, renderLabel } from '$lib/labels';
   import { svgPoint } from '$lib/geom';
   import {
-    diamondPath, HL_PX, isBox, lineEnds, lineLabelBox, lookupIn, movedFrom,
+    diamondPath, HL_PX, isBox, lineEnds, lineLabelBox, lookupIn, markPath, marksOf, movedFrom, pointAlong,
     type Box, type Pt, type Shape,
   } from '$lib/sketch/shapes';
 
@@ -90,13 +90,6 @@
   const ink = (c: string | undefined) => (c ? `var(--ink-${c})` : 'var(--fg)');
   const selected = $derived(new Set(sel));
 
-  /** An arrowhead at `b`, coming from `a`. */
-  function head(a: Pt, b: Pt, w: number): string {
-    const ang = Math.atan2(b.y - a.y, b.x - a.x), L = 7 + w * 2.2, W = 0.42;
-    const p1 = { x: b.x - L * Math.cos(ang - W), y: b.y - L * Math.sin(ang - W) };
-    const p2 = { x: b.x - L * Math.cos(ang + W), y: b.y - L * Math.sin(ang + W) };
-    return `M${p1.x.toFixed(1)},${p1.y.toFixed(1)}L${b.x.toFixed(1)},${b.y.toFixed(1)}L${p2.x.toFixed(1)},${p2.y.toFixed(1)}`;
-  }
   /** About how wide a legend's formula is drawn (from its text: a LaTeX command is a letter or two). */
   function legendWidth(f: string): number {
     const plain = f.replace(/\$/g, '').replace(/\\[a-zA-Z]+/g, 'mm').replace(/[{}\\]/g, '').replace(/\s+/g, '');
@@ -344,7 +337,7 @@
 {#snippet one(s: Shape, isDraft: boolean)}
   {@const w = strokePx(s.width)}
   {@const c = ink(s.color)}
-  <g class="shape k-{s.k}" class:sel={selected.has(s.id)} class:draft={isDraft} class:plain={!s.color} data-sid={s.id} style="--c: {c}">
+  <g class="shape k-{s.k}" class:sel={selected.has(s.id)} class:draft={isDraft} class:plain={!s.color} data-sid={s.id} style="--c: {c}; --dot: {(w * 2.4).toFixed(1)}px">
     {#if s.k === 'ink'}
       <!-- (on the note: drawn where it's kept, once, and moved to where its line is) -->
       {@const was = movedFrom(s)}
@@ -355,22 +348,23 @@
       {:else if s.pen}
         {#if s.dash}
           <!-- (dashed: an even line, as a pen's outline can't be dashed) -->
-          <path class="stroke dash" {d} transform={at} stroke-width={w * 1.2} />
+          <path class="stroke" class:dash={s.dash === true} class:dot={s.dash === 'dot'} {d} transform={at} stroke-width={w * 1.2} />
         {:else}
           <path class="fillink" {d} transform={at} />
         {/if}
       {:else}
-        <path class="stroke" class:dash={s.dash} {d} transform={at} stroke-width={w} />
+        <path class="stroke" class:dash={s.dash === true} class:dot={s.dash === 'dot'} {d} transform={at} stroke-width={w} />
       {/if}
     {:else if s.k === 'line'}
       {@const [a, b] = lineEnds(s, find)}
-      {@const hb = s.head !== 'none'}
-      {@const ha = s.head === 'both'}
-      {@const pa = ha ? short(b, a, w) : a}
-      {@const pb = hb ? short(a, b, w) : b}
-      <line class="stroke" class:dash={s.dash} x1={pa.x} y1={pa.y} x2={pb.x} y2={pb.y} stroke-width={w} />
-      {#if hb}<path class="head" d={head(a, b, w)} stroke-width={w} />{/if}
-      {#if ha}<path class="head" d={head(b, a, w)} stroke-width={w} />{/if}
+      {@const mk = marksOf(s)}
+      {@const ea = mk.a ? markPath(mk.a, b, a, w) : null}
+      {@const eb = mk.b ? markPath(mk.b, a, b, w) : null}
+      {@const em = mk.mid ? markPath(mk.mid, a, pointAlong([a, b], 0.5), w, true) : null}
+      {@const pa = ea?.back ? short(b, a, ea.back) : a}
+      {@const pb = eb?.back ? short(a, b, eb.back) : b}
+      <line class="stroke" class:dash={s.dash === true} class:dot={s.dash === 'dot'} x1={pa.x} y1={pa.y} x2={pb.x} y2={pb.y} stroke-width={w} />
+      {#each [ea, eb, em] as m, i (i)}{#if m}<path class="head" class:filled={m.filled} d={m.d} stroke-width={w} />{/if}{/each}
       {#if s.label && editing !== s.id}
         {@const lb = lineLabelBox(s, find, 240, 40)}
         <!-- (on the line, over it: the line stops either side of the words; a short line: above it) -->
@@ -477,11 +471,11 @@
       </g>
     {:else}
       {#if s.k === 'rect'}
-        <rect class="stroke" class:dash={s.dash} class:filled={s.fill} x={s.x} y={s.y} width={s.w} height={s.h} rx="4" stroke-width={w} />
+        <rect class="stroke" class:dash={s.dash === true} class:dot={s.dash === 'dot'} class:filled={s.fill} x={s.x} y={s.y} width={s.w} height={s.h} rx="4" stroke-width={w} />
       {:else if s.k === 'ellipse'}
-        <ellipse class="stroke" class:dash={s.dash} class:filled={s.fill} cx={s.x + s.w / 2} cy={s.y + s.h / 2} rx={s.w / 2} ry={s.h / 2} stroke-width={w} />
+        <ellipse class="stroke" class:dash={s.dash === true} class:dot={s.dash === 'dot'} class:filled={s.fill} cx={s.x + s.w / 2} cy={s.y + s.h / 2} rx={s.w / 2} ry={s.h / 2} stroke-width={w} />
       {:else if s.k === 'diamond'}
-        <path class="stroke" class:dash={s.dash} class:filled={s.fill} d={diamondPath(s)} stroke-width={w} />
+        <path class="stroke" class:dash={s.dash === true} class:dot={s.dash === 'dot'} class:filled={s.fill} d={diamondPath(s)} stroke-width={w} />
       {/if}
       {#if s.label && editing !== s.id}
         <foreignObject x={s.x} y={s.y} width={Math.max(1, s.w)} height={Math.max(1, s.h)}>
@@ -525,6 +519,11 @@
   }
   .stroke.filled {
     fill: color-mix(in srgb, var(--c) 14%, transparent);
+  }
+  /* (dots: a dash of no length, round) */
+  .stroke.dot {
+    stroke-dasharray: 0 var(--dot, 5px);
+    stroke-linecap: round;
   }
   .stroke.dash {
     stroke-dasharray: 6 5;
@@ -694,6 +693,9 @@
     stroke: var(--c);
     stroke-linecap: round;
     stroke-linejoin: round;
+  }
+  .head.filled {
+    fill: var(--c);
   }
   /* a highlighter: wide and see-through, the text showing under it */
   .stroke.hl {

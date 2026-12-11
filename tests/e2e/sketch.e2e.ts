@@ -257,6 +257,49 @@ test('arrows nudge the selection; ctrl+d copies it; c, w, - and f restyle it', a
   expect(await sk(page, (s) => s.sel)).toEqual([list[1].id]);
 });
 
+test('a line’s marks: > < and m (or the bar’s buttons) go through an arrowhead, a filled one, a bar, a dot and a circle at its end, start and middle; - goes dashed, dotted, solid', async ({ page }) => {
+  const c = await diagram(page);
+  await page.keyboard.press('a');
+  await drag(page, c.at(80, 80), c.at(360, 80));
+  await page.keyboard.press('v');
+  await page.mouse.click(...c.at(220, 80));
+  expect(await sk(page, (s) => s.sel.length)).toBe(1);
+  const line = async () => (await shapes(page)).find((s) => s.k === 'line');
+  // (an arrow: an arrowhead at its end, and the bar showing it, the start and middle bare)
+  const marks = page.locator('.sbar button.mark');
+  await expect(marks).toHaveCount(3);
+  await expect(marks.nth(2)).toHaveAttribute('aria-label', 'mark at the end: arrow');
+  await page.keyboard.press('>');
+  expect(await line()).toMatchObject({ head: 'none', tip: 'triangle' });
+  await expect(page.locator('svg.canvas .head.filled')).toHaveCount(1);
+  await page.keyboard.press('<');
+  await page.keyboard.press('<');
+  await marks.nth(1).click();
+  expect(await line()).toMatchObject({ tail: 'triangle', tip: 'triangle', mid: 'arrow' });
+  await expect(page.locator('svg.canvas .head')).toHaveCount(3);
+  await expect(marks.nth(0)).toHaveAttribute('aria-label', 'mark at the start: triangle');
+  // a bar, a dot, a circle, then none at the end
+  for (const want of ['bar', 'dot', 'circle', 'none']) {
+    await page.keyboard.press('>');
+    // (none at the end: nothing kept for it, as the line has no arrowhead there anyway)
+    expect((await line()).tip ?? 'none').toBe(want);
+  }
+  await page.keyboard.press('-');
+  expect((await line()).dash).toBe(true);
+  await page.keyboard.press('-');
+  expect((await line()).dash).toBe('dot');
+  await expect(page.locator('svg.canvas line.stroke.dot')).toHaveCount(1);
+  await expect(page.locator('.sbar button[aria-label="dotted"]')).toHaveClass(/on/);
+  // in LaTeX: dotted, the marks as arrows.meta's
+  const tex: string = await page.evaluate(() => (window as any).__nx.tex());
+  expect(tex).toMatch(/\\draw\[semithick, dotted, \{Latex\}-\{\}, postaction=\{decorate, decoration=\{markings, mark=at position 0\.5 with \{\\arrow\{To\}\}\}\}\]/);
+  await page.keyboard.press('-');
+  expect(await line()).not.toHaveProperty('dash');
+  // (undone, a step at a time)
+  await page.keyboard.press('Control+z');
+  expect((await line()).dash).toBe('dot');
+});
+
 test('a corner handle resizes; a line end dragged onto another box attaches to it', async ({ page }) => {
   const c = await diagram(page);
   await page.mouse.click(...c.at(100, 60)); // box at 40,32 120×56

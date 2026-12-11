@@ -2,7 +2,47 @@ import { describe, expect, it } from 'vitest';
 import {
   attachTarget, boundsOf, bounds, boxOf, boxShape, cloneShapes, detach, erased, hits, inkShape, lineEnds, lineShape, lookupIn,
   endsAt, keepJoined, scratched, snapEnd, snapMove, inPolygon, labelled, lineLabelBox, moved, nearOutline, outlinePoint, penOutline, scaled, shapeAt, shapesIn, shapesInLasso, simplify, smoothPath, type BoxShape, type LineShape,
+  markPath, marksOf, nextDash, withMarks,
 } from './shapes';
+
+describe('a line’s marks', () => {
+  const line = (head: LineShape['head']) => lineShape({ x: 0, y: 0 }, { x: 100, y: 0 }, head);
+
+  it('an arrow has an arrowhead at its end, both ways at both; a mark of its own at either end, or none', () => {
+    expect(marksOf(line('end'))).toEqual({ a: null, b: 'arrow', mid: null });
+    expect(marksOf(line('both'))).toEqual({ a: 'arrow', b: 'arrow', mid: null });
+    expect(marksOf({ ...line('both'), tail: 'none', tip: 'dot', mid: 'arrow' })).toEqual({ a: null, b: 'dot', mid: 'arrow' });
+  });
+
+  it('marks set keep to the arrowheads where those say it, and store the rest', () => {
+    const plain = withMarks(line('none'), { a: null, b: 'arrow', mid: null });
+    expect(plain).toMatchObject({ head: 'end' });
+    expect(plain).not.toHaveProperty('tip');
+    const own = withMarks(line('end'), { a: 'bar', b: 'circle', mid: 'triangle' });
+    expect(own).toMatchObject({ head: 'none', tail: 'bar', tip: 'circle', mid: 'triangle' });
+    expect(marksOf(own)).toEqual({ a: 'bar', b: 'circle', mid: 'triangle' });
+    // (back to an arrow: nothing of its own left)
+    const back = withMarks(own, { a: null, b: 'arrow', mid: null });
+    expect(back).toEqual({ ...line('end'), id: own.id });
+  });
+
+  it('a line stops short of an arrowhead’s point and at an open circle’s edge, and goes into a dot or a bar', () => {
+    const a = { x: 0, y: 0 }, b = { x: 100, y: 0 };
+    expect(markPath('arrow', a, b, 2)).toMatchObject({ filled: false, back: 2 });
+    expect(markPath('triangle', a, b, 2).filled).toBe(true);
+    expect(markPath('triangle', a, b, 2).back).toBeGreaterThan(5);
+    expect(markPath('circle', a, b, 2)).toMatchObject({ filled: false, back: 4.5 });
+    expect(markPath('dot', a, b, 2)).toMatchObject({ filled: true, back: 0 });
+    // a bar across the line, at its end
+    expect(markPath('bar', a, b, 2).d).toBe('M100,7L100,-7');
+    // (in the middle, an arrowhead's point is past the middle by half its length)
+    expect(markPath('arrow', a, { x: 50, y: 0 }, 2, true).d).toContain('L55.7,0L');
+  });
+
+  it('lines go solid, dashed, dotted and round again', () => {
+    expect([nextDash(undefined), nextDash(true), nextDash('dot')]).toEqual([true, 'dot', false]);
+  });
+});
 
 const rect = (x: number, y: number, w = 100, h = 50, k: BoxShape['k'] = 'rect') => boxShape(k, { x, y, w, h });
 

@@ -6,7 +6,7 @@ import { isImageSrc } from './images';
 import { CMDS } from './math/defs';
 import { INKS } from './marks';
 import { block, uid, type Arrow, type Block, type BlockKind, type Doc, type Id, type Item, type Mark, type MRow } from './model';
-import type { BoxShape, Shape } from './sketch/shapes';
+import { END_MARKS, type BoxShape, type LineShape, type Shape } from './sketch/shapes';
 
 const KINDS: BlockKind[] = ['p', 'h1', 'h2', 'h3', 'li', 'ol', 'code', 'fence', 'img', 'tr', 'diagram'];
 const BOXES = ['rect', 'ellipse', 'diamond', 'text', 'plot'];
@@ -52,6 +52,14 @@ export function mendShapes<S extends Shape>(list: unknown, seen = new Set<Id>())
     if (b.label !== undefined && typeof b.label !== 'string') delete b.label;
     if (b.opacity !== undefined && !isNum(b.opacity)) delete b.opacity;
     if (b.colors !== undefined) b.colors = Array.isArray(b.colors) ? b.colors.map((c) => (isInk(c) ? c : null)) : undefined;
+    // (dashed or dotted, else solid; a line's marks, those there are)
+    if (s.dash !== undefined && s.dash !== true && s.dash !== 'dot') delete s.dash;
+    if (s.k === 'line') {
+      const l = s as LineShape, ok = (v: unknown, none: boolean) => (END_MARKS as unknown[]).includes(v) || (none && v === 'none');
+      if (l.tail !== undefined && !ok(l.tail, true)) delete l.tail;
+      if (l.tip !== undefined && !ok(l.tip, true)) delete l.tip;
+      if (l.mid !== undefined && !ok(l.mid, false)) delete l.mid;
+    }
     return true;
   });
 }
