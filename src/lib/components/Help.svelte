@@ -140,6 +140,7 @@
       ['>  <  m', 'a selected line’s mark at its end, its start or its middle: an arrowhead, a filled one, a bar, a dot, a circle, then none (or use the three buttons in the bar)'],
       ['drag the middle of a selected line', 'bends it there (each straight part of it shows a small dot in its middle to drag); drag a bend point to move it, back in line to take it out, or double-click it'],
       ['b', 'bend a selected line at a square corner, then the other way, then straight again'],
+      ['shift+b', 'make a selected line a smooth curve through its bend points (a straight one bows out into a curved arrow); again for its corners back'],
       ['drag the handle above the selection  /  alt+← →', 'turn it round its middle (hold shift to turn by 15° at a time); alt+← → turns it by 15°; a graph moves round but stays upright'],
       ['ctrl+g  ctrl+shift+g', 'group the selected shapes, so a click picks them all and they move and copy together; ungroup them'],
       ['ctrl+d  del', 'copy, delete'], [']  [', 'to the front / back'], ['ctrl+a', 'select all'], ['right-click', 'more actions'], ['esc', 'deselect, then go back to the text'],

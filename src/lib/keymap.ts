@@ -119,6 +119,7 @@ export const KEY_ACTIONS: KeyAction[] = [
   a('marktail', 'a line’s mark at its start', sketch, ['<'], 'sketch'),
   a('markmid', 'a line’s mark in its middle', sketch, ['m'], 'sketch'),
   a('bend', 'bend a line at a square corner', sketch, ['b'], 'sketch'),
+  a('curve', 'a smooth curve through a line’s bends', sketch, ['S-b'], 'sketch'),
   a('turnright', 'turn by 15° clockwise', sketch, ['A-Right'], 'sketch'),
   a('turnleft', 'turn by 15° anticlockwise', sketch, ['A-Left'], 'sketch'),
   a('group', 'group', sketch, ['C-g'], 'sketch'),

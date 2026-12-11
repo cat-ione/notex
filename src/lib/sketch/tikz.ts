@@ -1,7 +1,7 @@
 // A diagram as TikZ: its shapes in a tikzpicture as wide as the text (the diagram was as wide
 // as the page's text), y going down as on the page.
 
-import { centre, inkPoints, isBox, linePath, lookupIn, marksOf, pathAt, polygonPoints, simplify, turn, type EndMark, type Shape } from './shapes';
+import { centre, inkPoints, isBox, lineCurve, linePath, lookupIn, marksOf, pathAt, polygonPoints, simplify, turn, type EndMark, type Shape } from './shapes';
 import { parsePlot, plot3dGeometry, plotGeometry, VIEW } from './plot';
 import type { Defs } from '../math/read';
 
@@ -66,8 +66,10 @@ export function diagramTikz(shapes: Shape[], w: number, color: (c: string) => st
         const style = `fill=white, inner sep=1.5pt${s.color ? `, ${color(s.color)}` : ''}`;
         if (path.length > 2) {
           // (bent: its label at the middle of the whole path, not of one of its segments)
-          const c = pathAt(path, 0.5);
-          out.push(`  \\draw${opt([tip, ...mid])} ${path.map((p) => pt(p.x, p.y)).join(' -- ')};`, ...(s.label ? [`  \\node[${style}] at ${pt(c.x, c.y)} {${text(s.label)}};`] : []));
+          // (smooth: a curve through them, as plot draws it)
+          const c = pathAt(lineCurve(s, find), 0.5);
+          const route = s.smooth ? `plot[smooth, tension=0.5] coordinates {${path.map((p) => pt(p.x, p.y)).join(' ')}}` : path.map((p) => pt(p.x, p.y)).join(' -- ');
+          out.push(`  \\draw${opt([tip, ...mid])} ${route};`, ...(s.label ? [`  \\node[${style}] at ${pt(c.x, c.y)} {${text(s.label)}};`] : []));
           break;
         }
         const [a, b] = path;

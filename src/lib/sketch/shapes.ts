@@ -56,7 +56,7 @@ export const END_MARKS: EndMark[] = ['arrow', 'triangle', 'bar', 'dot', 'circle'
  * `tail` (at `a`) or `tip` (at `b`) says what that end has; `mid`: a mark at its middle,
  * pointing the way it goes. (See marksOf.)
  */
-export type LineShape = Base & { k: 'line'; a: End; b: End; head: Head; tail?: EndMark | 'none'; tip?: EndMark | 'none'; mid?: EndMark; label?: string; via?: Pt[] };
+export type LineShape = Base & { k: 'line'; a: End; b: End; head: Head; tail?: EndMark | 'none'; tip?: EndMark | 'none'; mid?: EndMark; label?: string; via?: Pt[]; smooth?: true };
 /** A line's marks: at its first end, its other end, and its middle (null: none). */
 export type Marks = { a: EndMark | null; b: EndMark | null; mid: EndMark | null };
 /** A box, ellipse or diamond (with a label inside), or a text (a label with no outline). */
@@ -226,7 +226,7 @@ export function lineEnds(s: LineShape, find: Lookup, depth = 0): [Pt, Pt] {
   // (an end at its spot on a box: there, wherever the box is now)
   const spot = (box: BoxShape | undefined, e: End) => (box && e.at ? outOfBox(box, { x: box.x + e.at.x * box.w, y: box.y + e.at.y * box.h }) : null);
   // (an end on a line: at its place along it; lines on lines on lines... only so deep, so a loop of them ends)
-  const along = (t: Shape | undefined, e: End) => (t?.k === 'line' && depth < 4 ? pathAt(linePath(t, find, depth + 1), e.t ?? 0.5) : null);
+  const along = (t: Shape | undefined, e: End) => (t?.k === 'line' && depth < 4 ? pathAt(lineCurve(t, find, depth + 1), e.t ?? 0.5) : null);
   const xa = spot(A, s.a) ?? along(ta, s.a), xb = spot(B, s.b) ?? along(tb, s.b);
   const pa = xa ?? (A ? outlinePoint(A, first ?? xb ?? (B ? centre(B) : { x: s.b.x, y: s.b.y })) : { x: s.a.x, y: s.a.y });
   const pb = xb ?? (B ? outlinePoint(B, last ?? xa ?? (A ? centre(A) : pa)) : { x: s.b.x, y: s.b.y });
@@ -238,6 +238,51 @@ export function lineEnds(s: LineShape, find: Lookup, depth = 0): [Pt, Pt] {
 export function linePath(s: LineShape, find: Lookup, depth = 0): Pt[] {
   const [a, b] = lineEnds(s, find, depth);
   return s.via?.length ? [a, ...s.via, b] : [a, b];
+}
+
+/**
+ * The curve through points (Catmull-Rom, as cubic Béziers): each stretch's two control points,
+ * set by the points either side, so it goes through every point without a corner.
+ */
+export function curveControls(ps: Pt[]): [Pt, Pt][] {
+  const at = (i: number) => ps[Math.max(0, Math.min(ps.length - 1, i))];
+  return ps.slice(1).map((q, i) => {
+    const p0 = at(i - 1), p1 = ps[i], p3 = at(i + 2);
+    return [{ x: p1.x + (q.x - p0.x) / 6, y: p1.y + (q.y - p0.y) / 6 }, { x: q.x - (p3.x - p1.x) / 6, y: q.y - (p3.y - p1.y) / 6 }];
+  });
+}
+
+/** A line as drawn: its path, or for a smooth one, points close along the curve through it. */
+export function lineCurve(s: LineShape, find: Lookup, depth = 0): Pt[] {
+  const path = linePath(s, find, depth);
+  if (!s.smooth || path.length < 3) return path;
+  const out: Pt[] = [path[0]], n = 16;
+  curveControls(path).forEach(([c1, c2], i) => {
+    const a = path[i], b = path[i + 1];
+    for (let k = 1; k <= n; k++) {
+      const t = k / n, u = 1 - t;
+      out.push({ x: u * u * u * a.x + 3 * u * u * t * c1.x + 3 * u * t * t * c2.x + t * t * t * b.x, y: u * u * u * a.y + 3 * u * u * t * c1.y + 3 * u * t * t * c2.y + t * t * t * b.y });
+    }
+  });
+  return out;
+}
+
+/** A path with `a` cut off its start and `b` off its end, along it. */
+export function trimPath(ps: Pt[], a: number, b: number): Pt[] {
+  const cut = (list: Pt[], by: number) => {
+    let i = 0;
+    while (by > 0 && i < list.length - 2) {
+      const d = Math.hypot(list[i + 1].x - list[i].x, list[i + 1].y - list[i].y);
+      if (d > by) break;
+      by -= d;
+      i++;
+    }
+    const d = Math.hypot(list[i + 1].x - list[i].x, list[i + 1].y - list[i].y);
+    return [d ? pointAlong([list[i], list[i + 1]], Math.min(1, by / d)) : list[i], ...list.slice(i + 1)];
+  };
+  if (ps.length < 2) return ps;
+  const front = a > 0 ? cut(ps, a) : ps;
+  return b > 0 ? cut(front.slice().reverse(), b).reverse() : front;
 }
 
 /**
@@ -256,8 +301,8 @@ export function lineRefs(s: LineShape, find: Lookup): Pt[] {
 
 /** A line without its bend points. */
 export function unbent(s: LineShape): LineShape {
-  if (!s.via) return s;
-  const { via: _, ...rest } = s;
+  if (!s.via && !s.smooth) return s;
+  const { via: _, smooth: __, ...rest } = s;
   return rest;
 }
 
@@ -271,6 +316,22 @@ export function nextBend(s: LineShape, find: Lookup): LineShape {
   if (s.via?.length) return s.via.length === 1 && samePt(s.via[0], { x: b.x, y: a.y }) ? { ...straight, via: [{ x: a.x, y: b.y }] } : straight;
   if (Math.abs(a.x - b.x) < 1 || Math.abs(a.y - b.y) < 1) return s;
   return { ...straight, via: [{ x: b.x, y: a.y }] };
+}
+
+/**
+ * A line smooth or not (shift+b): a bent one a curve through its bend points; a straight one
+ * bowed out to the left of the way it goes, a quarter as far as it's long (a curved arrow); a
+ * smooth one bent at corners again.
+ */
+export function nextCurve(s: LineShape, find: Lookup): LineShape {
+  if (s.smooth) {
+    const { smooth: _, ...rest } = s;
+    return rest;
+  }
+  if (s.via?.length) return { ...s, smooth: true };
+  const [a, b] = lineEnds(s, find), dx = b.x - a.x, dy = b.y - a.y;
+  const r = (v: number) => Math.round(v * 10) / 10;
+  return { ...s, via: [{ x: r((a.x + b.x) / 2 + dy / 4), y: r((a.y + b.y) / 2 - dx / 4) }], smooth: true };
 }
 
 /** A line without the bend points that are in line with the points either side of them (within `tol`), as when one is dragged back straight. */
@@ -335,7 +396,7 @@ export const endOn = (p: Pt, b: Box & { id: Id; rot?: number }): End => {
 
 /** Where a line's label goes: a box round its middle. */
 export function lineLabelBox(s: LineShape, find: Lookup, w = 160, h = 26): Box {
-  const m = pathAt(linePath(s, find), 0.5);
+  const m = pathAt(lineCurve(s, find), 0.5);
   return { x: m.x - w / 2, y: m.y - h / 2, w, h };
 }
 
@@ -391,7 +452,7 @@ export function bounds(s: Shape, find: Lookup = () => undefined): Box {
     if (!b) boxes.set(was.s, (b = bounds(was.s)));
     return { ...b, x: b.x + was.dx, y: b.y + was.dy };
   }
-  const ps = s.k === 'ink' ? inkPoints(s) : linePath(s, find);
+  const ps = s.k === 'ink' ? inkPoints(s) : lineCurve(s, find);
   const xs = ps.map((p) => p.x), ys = ps.map((p) => p.y);
   const x = Math.min(...xs), y = Math.min(...ys);
   return { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y };
@@ -436,7 +497,7 @@ function inside(s: BoxShape, p: Pt): boolean {
 export function hits(s: Shape, p: Pt, tol: number, find: Lookup = () => undefined): boolean {
   const w = s.k === 'ink' && s.hl ? HL_PX / 2 : strokePx(s.width) / 2;
   if (s.k === 'ink') return polyDist(p, inkPoints(s)) <= tol + w;
-  if (s.k === 'line') return polyDist(p, linePath(s, find)) <= tol + w;
+  if (s.k === 'line') return polyDist(p, lineCurve(s, find)) <= tol + w;
   if (inside(s, p)) return true;
   // just outside: near the outline
   const grown = { ...s, x: s.x - tol, y: s.y - tol, w: s.w + 2 * tol, h: s.h + 2 * tol };
@@ -510,7 +571,7 @@ export function shapesInLasso(list: Shape[], poly: Pt[], find: Lookup = lookupIn
     if (s.k === 'ink') return inkPoints(s);
     if (s.k === 'line') {
       const ps = linePath(s, find);
-      return [...ps, pathAt(ps, 0.5)];
+      return [...ps, pathAt(lineCurve(s, find), 0.5)];
     }
     const b = bounds(s, find);
     // (the middles of its sides, not its corners: a snug loop round a box misses those)
@@ -562,7 +623,7 @@ export function scratched(list: Shape[], passes: number[][], tol: number, find: 
     if (s.k === 'plot' || !near(s)) return false;
     let ps: Pt[];
     if (s.k === 'ink') ps = along(inkPoints(s));
-    else if (s.k === 'line') ps = along(linePath(s, find));
+    else if (s.k === 'line') ps = along(lineCurve(s, find));
     else {
       const b = bounds(s, find);
       ps = along([{ x: b.x, y: b.y }, { x: b.x + b.w, y: b.y }, { x: b.x + b.w, y: b.y + b.h }, { x: b.x, y: b.y + b.h }, { x: b.x, y: b.y }]);
@@ -692,7 +753,7 @@ export function snapEnd(list: Shape[], p: Pt, tol: number, not: Set<Id>, find: L
   let on: { id: Id; t: number; q: Pt } | null = null;
   d = tol;
   for (const s of lines) {
-    const path = linePath(s, find), t = Math.round(pathT(path, p) * 1000) / 1000, q = pathAt(path, t);
+    const path = lineCurve(s, find), t = Math.round(pathT(path, p) * 1000) / 1000, q = pathAt(path, t);
     const dq = Math.hypot(q.x - p.x, q.y - p.y);
     if (dq <= d) (d = dq), (on = { id: s.id, t, q });
   }

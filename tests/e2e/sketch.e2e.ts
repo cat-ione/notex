@@ -357,6 +357,34 @@ test('ctrl+g groups the selection: a click picks the whole group and it moves as
   expect(await sk(page, (s) => s.sel.length)).toBe(1);
 });
 
+test('shift+b curves a selected arrow out to its left, through a bend point to drag; again, it has its corner back', async ({ page }) => {
+  const c = await diagram(page);
+  await page.keyboard.press('a');
+  await drag(page, c.at(80, 160), c.at(360, 160));
+  await page.keyboard.press('v');
+  await page.mouse.click(...c.at(140, 160));
+  await page.keyboard.press('Shift+B');
+  const line = async () => (await shapes(page)).find((s) => s.k === 'line');
+  let l = await line();
+  expect(l.smooth).toBe(true);
+  expect(l.via).toHaveLength(1);
+  expect(l.via[0].y).toBeLessThan(120);
+  // (drawn along the curve, finely; its arrowhead at its end)
+  const pts = (await page.locator('svg.canvas polyline.stroke').getAttribute('points'))!.split(' ');
+  expect(pts.length).toBeGreaterThan(20);
+  await expect(page.locator('svg.canvas .head')).toHaveCount(1);
+  const tex: string = await page.evaluate(() => (window as any).__nx.tex());
+  expect(tex).toMatch(/\\draw\[semithick, ->\] plot\[smooth, tension=0\.5\] coordinates \{\([\d.]+,[\d.]+\) \([\d.]+,[\d.]+\) \([\d.]+,[\d.]+\)\};/);
+  // picked up on the curve, above where the straight line was
+  await page.keyboard.press('Escape');
+  await page.mouse.click(...c.at(220, l.via[0].y + 2));
+  expect(await sk(page, (s) => s.sel.length)).toBe(1);
+  await page.keyboard.press('Shift+B');
+  l = await line();
+  expect(l).not.toHaveProperty('smooth');
+  expect(l.via).toHaveLength(1);
+});
+
 test('a line bends: the middle of a selected line dragged out is a bend point, b bends it at a square corner, and a double-click on a bend point takes it out', async ({ page }) => {
   const c = await diagram(page);
   await page.keyboard.press('l');

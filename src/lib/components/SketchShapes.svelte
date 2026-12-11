@@ -35,7 +35,7 @@
   import { plotLineTex, renderLabel } from '$lib/labels';
   import { svgPoint } from '$lib/geom';
   import {
-    diamondPath, HL_PX, isBox, polygonPath, lineLabelBox, linePath, lookupIn, markPath, marksOf, movedFrom, pathLength, pathPlace,
+    diamondPath, HL_PX, isBox, polygonPath, lineLabelBox, lineCurve, lookupIn, markPath, marksOf, movedFrom, pathLength, pathPlace, trimPath,
     type Box, type Pt, type Shape,
   } from '$lib/sketch/shapes';
 
@@ -327,11 +327,6 @@
     return { update: draw };
   }
 
-  /** The line stops short of a head's point (so it doesn't poke through it). */
-  function short(a: Pt, b: Pt, by: number): Pt {
-    const l = Math.hypot(b.x - a.x, b.y - a.y) || 1;
-    return { x: b.x - ((b.x - a.x) / l) * by, y: b.y - ((b.y - a.y) / l) * by };
-  }
 </script>
 
 {#snippet one(s: Shape, isDraft: boolean)}
@@ -357,7 +352,8 @@
       {/if}
     {:else if s.k === 'line'}
       <!-- (its marks along its first and last segments, the one in the middle the way the line goes there) -->
-      {@const path = linePath(s, find)}
+      <!-- (a smooth one along its curve; its ends cut short where a mark takes their place) -->
+      {@const path = lineCurve(s, find)}
       {@const n = path.length}
       {@const a = path[0]}
       {@const b = path[n - 1]}
@@ -366,12 +362,11 @@
       {@const eb = mk.b ? markPath(mk.b, path[n - 2], b, w) : null}
       {@const half = pathPlace(path, 0.5)}
       {@const em = mk.mid ? markPath(mk.mid, path[half.i], half.p, w, true) : null}
-      {@const pa = ea?.back ? short(path[1], a, ea.back) : a}
-      {@const pb = eb?.back ? short(path[n - 2], b, eb.back) : b}
+      {@const drawn = trimPath(path, ea?.back ?? 0, eb?.back ?? 0)}
       {#if n > 2}
-        <polyline class="stroke" class:dash={s.dash === true} class:dot={s.dash === 'dot'} points={[pa, ...path.slice(1, -1), pb].map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ')} stroke-width={w} />
+        <polyline class="stroke" class:dash={s.dash === true} class:dot={s.dash === 'dot'} points={drawn.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ')} stroke-width={w} />
       {:else}
-        <line class="stroke" class:dash={s.dash === true} class:dot={s.dash === 'dot'} x1={pa.x} y1={pa.y} x2={pb.x} y2={pb.y} stroke-width={w} />
+        <line class="stroke" class:dash={s.dash === true} class:dot={s.dash === 'dot'} x1={drawn[0].x} y1={drawn[0].y} x2={drawn[1].x} y2={drawn[1].y} stroke-width={w} />
       {/if}
       {#each [ea, eb, em] as m, i (i)}{#if m}<path class="head" class:filled={m.filled} d={m.d} stroke-width={w} />{/if}{/each}
       {#if s.label && editing !== s.id}

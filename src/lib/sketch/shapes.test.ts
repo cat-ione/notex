@@ -3,7 +3,7 @@ import {
   attachTarget, boundsOf, bounds, boxOf, boxShape, cloneShapes, detach, erased, hits, inkShape, lineEnds, lineShape, lookupIn,
   endsAt, keepJoined, scratched, snapEnd, snapMove, inPolygon, labelled, lineLabelBox, moved, nearOutline, outlinePoint, penOutline, scaled, shapeAt, shapesIn, shapesInLasso, simplify, smoothPath, type BoxShape, type LineShape,
   markPath, marksOf, nextDash, withMarks,
-  linePath, nextBend, pathAt, pathT, straightened, grouped, wholeGroups, rotated, centre, endOn, polygonPoints, sidesOf,
+  linePath, nextBend, pathAt, pathT, straightened, grouped, wholeGroups, rotated, centre, endOn, polygonPoints, sidesOf, lineCurve, nextCurve, trimPath,
 } from './shapes';
 
 describe('turning', () => {
@@ -53,6 +53,37 @@ describe('turning', () => {
     near(lineEnds(l, lookupIn([t, l]))[0], { x: 50, y: 60 });
     const free = lineShape({ x: 50, y: 10, to: t.id }, { x: 50, y: 200 }, 'none');
     near(lineEnds(free, lookupIn([t, free]))[0], { x: 50, y: 63 });
+  });
+});
+
+describe('a smooth line', () => {
+  const none = lookupIn([]);
+  const bent = () => ({ ...lineShape({ x: 0, y: 0 }, { x: 200, y: 0 }, 'none'), via: [{ x: 100, y: -100 }] });
+
+  it('goes through its bend points without a corner, and is picked up along the curve', () => {
+    const s = { ...bent(), smooth: true as const }, c = lineCurve(s, none);
+    expect(c[0]).toEqual({ x: 0, y: 0 });
+    expect(c[c.length - 1]).toEqual({ x: 200, y: 0 });
+    expect(c.some((p) => Math.abs(p.x - 100) < 1e-9 && Math.abs(p.y + 100) < 1e-9)).toBe(true);
+    // (round the top, not to its corner: a point under the corner is on the curve, the corner's sides aren't)
+    expect(hits(s, { x: 50, y: -50 }, 2)).toBe(false);
+    expect(hits(bent(), { x: 50, y: -50 }, 2)).toBe(true);
+    expect(lineCurve(bent(), none)).toHaveLength(3);
+  });
+
+  it('shift+b bows a straight line out to its left, makes a bent one smooth, and gives a smooth one its corners back', () => {
+    const l = lineShape({ x: 0, y: 0 }, { x: 200, y: 0 }, 'none');
+    const bowed = nextCurve(l, none);
+    expect(bowed).toMatchObject({ via: [{ x: 100, y: -50 }], smooth: true });
+    expect(nextCurve(bent(), none).smooth).toBe(true);
+    expect(nextCurve({ ...bent(), smooth: true }, none)).not.toHaveProperty('smooth');
+    // (straightened: not smooth any more either)
+    expect(nextBend(nextBend(nextBend(bowed, none), none), none)).not.toHaveProperty('smooth');
+  });
+
+  it('a path is cut short by lengths along it at either end', () => {
+    const cut = trimPath([{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 10 }], 4, 15);
+    expect(cut).toEqual([{ x: 4, y: 0 }, { x: 5, y: 0 }]);
   });
 });
 

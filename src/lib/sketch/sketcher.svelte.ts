@@ -20,7 +20,7 @@ import { svgPoint, svgScale } from '../geom';
 import {
   attachTarget, boundsOf, boxOf, boxShape, centre, cloneShapes, detach, erased, scratched, InkList, inkShape, isBox, labelled, lineShape, lookupIn,
   endOn, lineEnds, moved, movedInk, nearOutline, scaled, shapeAt, shapesIn, shapesInLasso, simplify, WIDTHS, bounds, endsAt, keepJoined, snapEnd, snapMove,
-  END_MARKS, grouped, linePath, lineRefs, marksOf, nextBend, nextDash, pointAlong, rotated, sidesOf, straightened, unbent, wholeGroups, withMarks,
+  END_MARKS, grouped, linePath, lineRefs, marksOf, nextBend, nextCurve, nextDash, pointAlong, rotated, sidesOf, straightened, unbent, wholeGroups, withMarks,
   type Box, type BoxKind, type BoxShape, type Dash, type End, type EndMark, type EndRef, type LineShape, type Marks, type Placed, type Pt, type Shape, type Width,
 } from './shapes';
 
@@ -1835,6 +1835,8 @@ export class Sketcher {
         return this.cycleMark(k === '<' ? 'a' : k === '>' ? 'b' : 'mid'), true;
       case 'b':
         return this.bend(), true;
+      case 'S-b': case 'B':
+        return this.curve(), true;
       case 'C-g':
         return this.group(), true;
       case 'C-S-g':
@@ -1929,6 +1931,15 @@ export class Sketcher {
     this.ed.flash('ungrouped');
   }
 
+  /** The selected lines smooth, or bent at corners again (see nextCurve). */
+  curve() {
+    const lines = new Set(this.selected.filter((s) => s.k === 'line').map((s) => s.id));
+    if (!lines.size) return this.ed.flash('select a line first');
+    const list = this.shapes(), find = lookupIn(list);
+    this.ed.checkpoint('style');
+    this.write(list.map((s) => (s.k === 'line' && lines.has(s.id) ? nextCurve(s, find) : s)), lines);
+  }
+
   /** A line's bend point taken out. */
   unbend(id: Id, i: number) {
     const list = this.shapes();
@@ -1980,6 +1991,7 @@ export class Sketcher {
                 { name: 'tail', desc: 'next mark at the start', keys: ['<'], run: run('<') },
                 { name: 'middle', desc: 'next mark in the middle', keys: ['m'], run: run('m') },
                 { name: 'bend', desc: sel.some((x) => x.k === 'line' && x.via?.length) ? 'bend the other way, or straighten' : 'bend at a square corner', keys: ['b'], run: run('b') },
+                { name: 'curve', desc: sel.some((x) => x.k === 'line' && x.smooth) ? 'corners again' : 'a smooth curve through its bends', keys: ['S-b'], run: run('S-b') },
               ]
             : []),
           ...(sel.some((x) => x.k === 'polygon') ? [{ name: 'sides', desc: 'a side more', keys: ['n'], run: run('n') }] : []),
