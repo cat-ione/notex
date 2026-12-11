@@ -4,4 +4,4 @@
 export type IconName =
   | 'select' | 'pen' | 'marker' | 'eraser' | 'line' | 'arrow' | 'rect' | 'ellipse' | 'diamond' | 'text' | 'plot'
   | 'colour' | 'width' | 'dash' | 'fill' | 'snap' | 'grid' | 'undo' | 'redo' | 'delete' | 'done'
-  | 'zoom' | 'pan' | 'duplicate' | 'front' | 'back' | 'label';
+  | 'zoom' | 'pan' | 'duplicate' | 'front' | 'back' | 'label' | 'group';

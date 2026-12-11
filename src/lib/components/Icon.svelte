@@ -30,6 +30,7 @@
   {:else if name === 'zoom'}<circle cx="7" cy="7" r="4.5" /><path d="M10.4,10.4 L14,14 M5,7 H9 M7,5 V9" />
   {:else if name === 'pan'}<path d="M5.5,8.5 V4 A1,1 0 0 1 7.5,4 V7.5 V3 A1,1 0 0 1 9.5,3 V7.5 V4 A1,1 0 0 1 11.5,4 V9.5 A4.5,4.5 0 0 1 7,14 H6.8 A4,4 0 0 1 3.6,12.4 L2.3,10.2 A1,1 0 0 1 4,9.1 L5.5,10.5 Z" />
   {:else if name === 'duplicate'}<rect x="5.5" y="5.5" width="8" height="8" rx="1.5" /><path d="M10.5,3.5 V3 A0.5,0.5 0 0 0 10,2.5 H3 A0.5,0.5 0 0 0 2.5,3 V10 A0.5,0.5 0 0 0 3,10.5 H3.5" />
+  {:else if name === 'group'}<rect x="2.5" y="2.5" width="5" height="5" rx="1" /><rect x="8.5" y="8.5" width="5" height="5" rx="1" /><rect x="1" y="1" width="14" height="14" rx="2" stroke-dasharray="2 2" />
   {:else if name === 'front'}<path d="M3,2.5 H13 M8,14 V5.5 M5,8.5 L8,5.5 L11,8.5" />
   {:else if name === 'back'}<path d="M3,13.5 H13 M8,2 V10.5 M5,7.5 L8,10.5 L11,7.5" />
   {:else}<text x="8" y="11.5" text-anchor="middle">Aa</text>{/if}

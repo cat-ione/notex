@@ -71,6 +71,11 @@ export class Ring {
         case 'duplicate': return sel.length ? it(() => void sk.key('C-d')) : null;
         case 'front': return sel.length ? it(() => sk.restack(1)) : null;
         case 'back': return sel.length ? it(() => sk.restack(-1)) : null;
+        // (one group selected: ungroup it; else several: group them)
+        case 'group': {
+          const one = sel.length > 1 && sel.every((s) => s.group && s.group === sel[0].group);
+          return one ? { ...it(() => sk.ungroup()), label: 'ungroup' } : sel.length > 1 ? it(() => sk.group()) : null;
+        }
         // (always at the bottom, out of the way of the rest, wherever it is in the order)
         case 'delete': return sel.length ? { ...it(() => sk.removeSelected()), bottom: true } : null;
         case 'zoom': return g ? it(() => (this.dial = { kind: 'zoom', x, y, t: g.t, id: g.id })) : null;

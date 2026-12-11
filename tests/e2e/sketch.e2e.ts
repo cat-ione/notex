@@ -257,6 +257,50 @@ test('arrows nudge the selection; ctrl+d copies it; c, w, - and f restyle it', a
   expect(await sk(page, (s) => s.sel)).toEqual([list[1].id]);
 });
 
+test('ctrl+g groups the selection: a click picks the whole group and it moves as one; a box round part of it picks none of it; ctrl+shift+g ungroups', async ({ page }) => {
+  const c = await diagram(page);
+  await page.keyboard.press('r');
+  await drag(page, c.at(40, 40), c.at(120, 100));
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('r');
+  await drag(page, c.at(200, 40), c.at(280, 100));
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('v');
+  await page.keyboard.press('Control+a');
+  await page.keyboard.press('Control+g');
+  let [a, b] = await shapes(page);
+  expect(a.group).toBeTruthy();
+  expect(b.group).toBe(a.group);
+  // one taken hold of: both, and they move together
+  await page.keyboard.press('Escape');
+  await drag(page, c.at(80, 70), c.at(80, 110));
+  expect(await sk(page, (s) => s.sel.length)).toBe(2);
+  const [a1, b1] = await shapes(page);
+  expect(a1.y - a.y).toBeGreaterThan(30);
+  expect(b1.y - b.y).toBeCloseTo(a1.y - a.y);
+  // a box round only one of them: neither
+  await page.keyboard.press('Escape');
+  await drag(page, c.at(20, 60), c.at(150, 180));
+  expect(await sk(page, (s) => s.sel.length)).toBe(0);
+  // ctrl+d: the copies are a group of their own
+  await page.mouse.click(...c.at(80, 110));
+  await page.keyboard.press('Control+d');
+  const list = await shapes(page);
+  expect(list).toHaveLength(4);
+  expect(list[2].group).toBe(list[3].group);
+  expect(list[2].group).not.toBe(a.group);
+  // ungrouped: a click picks one
+  await page.keyboard.press('Control+Shift+g');
+  [a, b] = await shapes(page);
+  expect(a.group).toBeTruthy();
+  await page.keyboard.press('Escape');
+  await page.mouse.click(...c.at(80, 110));
+  await page.keyboard.press('Control+Shift+g');
+  await page.keyboard.press('Escape');
+  await page.mouse.click(...c.at(80, 110));
+  expect(await sk(page, (s) => s.sel.length)).toBe(1);
+});
+
 test('a line bends: the middle of a selected line dragged out is a bend point, b bends it at a square corner, and a double-click on a bend point takes it out', async ({ page }) => {
   const c = await diagram(page);
   await page.keyboard.press('l');

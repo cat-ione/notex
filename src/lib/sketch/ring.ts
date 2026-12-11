@@ -16,7 +16,7 @@ export const RING_CONTEXTS: { id: RingContext; label: string; desc: string }[] =
 export type RingId =
   | 'pen' | 'marker' | 'eraser' | 'select' | 'line' | 'arrow' | 'rect' | 'ellipse' | 'diamond' | 'text' | 'plot'
   | 'colour' | 'width' | 'dash' | 'fill' | 'snap' | 'grid' | 'undo' | 'redo' | 'done'
-  | 'zoom' | 'pan' | 'label' | 'duplicate' | 'front' | 'back' | 'delete';
+  | 'zoom' | 'pan' | 'label' | 'duplicate' | 'front' | 'back' | 'group' | 'delete';
 
 const ALL: RingContext[] = ['tools', 'graph', 'selection'];
 const SEL: RingContext[] = ['selection'];
@@ -39,6 +39,7 @@ export const RING_ITEMS: { id: RingId; label: string; icon: IconName; desc: stri
   { id: 'duplicate', label: 'duplicate', icon: 'duplicate', desc: 'a copy of what’s selected', in: SEL },
   { id: 'front', label: 'to front', icon: 'front', desc: 'bring what’s selected to the front', in: SEL },
   { id: 'back', label: 'to back', icon: 'back', desc: 'send what’s selected to the back', in: SEL },
+  { id: 'group', label: 'group', icon: 'group', desc: 'group what’s selected, or ungroup it if it’s one group', in: SEL },
   { id: 'delete', label: 'delete', icon: 'delete', desc: 'delete what’s selected', in: SEL },
   { id: 'zoom', label: 'zoom', icon: 'zoom', desc: 'zoom the graph with a dial (only on a graph)', in: GRAPH },
   { id: 'pan', label: 'pan', icon: 'pan', desc: 'pan the graph by dragging (only on a graph)', in: GRAPH },
@@ -56,7 +57,7 @@ export const RING_ITEMS: { id: RingId; label: string; icon: IconName; desc: stri
 export const DEFAULT_RINGS: Record<RingContext, RingId[]> = {
   tools: ['pen', 'marker', 'arrow', 'rect', 'ellipse', 'plot', 'eraser', 'colour'],
   graph: ['zoom', 'pan', 'label', 'pen', 'marker', 'arrow', 'eraser', 'colour'],
-  selection: ['label', 'zoom', 'pan', 'duplicate', 'front', 'back', 'delete', 'colour', 'snap'],
+  selection: ['label', 'zoom', 'pan', 'duplicate', 'front', 'back', 'group', 'delete', 'colour', 'snap'],
 };
 
 /** The items that can go in a context's ring. */
