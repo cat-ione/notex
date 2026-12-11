@@ -23,13 +23,16 @@ export type MRow = MNode[];
  * text; `m` one of the markers (** ` # ~~ == [[ …).
  */
 /**
- * A character: its flags read from the text's markdown (bold… a marker, a link's), and `k`,
- * its colour, which markdown can't say (one of the inks: red, green, blue, purple). An image
- * in a line of text is a character too (its `ch` the object character), with its `src`.
+ * A character: its flags read from the text's markdown (bold… a marker, a link's), and what
+ * markdown can't say: `k`, its colour, and `hk`, the colour of its highlight (==…==), each one
+ * of the inks (red, green, blue, purple) or any colour as #rrggbb. An image in a line of text
+ * is a character too (its `ch` the object character), with its `src`.
  */
-export type Char = { t: 'c'; id: Id; ch: string; b?: true; i?: true; c?: true; m?: true; s?: true; h?: true; l?: true; fn?: true; cn?: true; cell?: true; u?: true; sup?: true; sub?: true; k?: string; src?: string };
-/** The colours text can be: the inks drawings have, so a theme colours them alike. */
+export type Char = { t: 'c'; id: Id; ch: string; b?: true; i?: true; c?: true; m?: true; s?: true; h?: true; l?: true; fn?: true; cn?: true; cell?: true; u?: true; sup?: true; sub?: true; k?: string; hk?: string; src?: string };
+/** The colours text can be by name: the inks drawings have, so a theme colours them alike. */
 export const TEXT_COLOURS = ['red', 'green', 'blue', 'purple'] as const;
+/** Whether `k` is a colour text can be: an ink, or #rrggbb. */
+export const isTextColour = (k: unknown): k is string => typeof k === 'string' && ((TEXT_COLOURS as readonly string[]).includes(k) || /^#[0-9a-f]{6}$/.test(k));
 /** A formula; `num`: a display formula with a number, (1), (2)… */
 export type MathItem = { t: 'm'; id: Id; root: MRow; display: boolean; num?: true };
 export type Item = Char | MathItem;

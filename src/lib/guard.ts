@@ -8,6 +8,7 @@ import { tick } from 'svelte';
 import { PageLayout } from './editor/layout.svelte';
 import type { Editor } from './editor.svelte';
 import type { Char } from './model';
+import { colourClass, highlightClass } from './textcolour';
 
 export function guard() {
   const layout = PageLayout.prototype.layout;
@@ -58,7 +59,8 @@ export function differs(ed: Editor): string | null {
         ? [['mk', true]]
         : [['mk', false], ['b', !!c.b], ['i', !!c.i], ['s', !!c.s], ['hl', !!c.h], ['ln', !!c.l], ['fn', !!c.fn], ['u', !!c.u], ['sup', !!c.sup], ['sub', !c.sup && !!c.sub]];
       flags.push(['cn', !!c.cn], ['c', !!c.c]);
-      if (c.k) flags.push([`k-${c.k}`, true]);
+      if (c.k) flags.push([colourClass(c.k), true]);
+      if (c.h && !c.m && c.hk) flags.push([highlightClass(c.hk), true]);
       for (const [name, on] of flags) if (e.classList.contains(name) !== on) return `${at} is ${on ? 'not ' : ''}“${name}” on the page`;
     }
   }

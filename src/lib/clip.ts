@@ -44,7 +44,7 @@ export function takeLines(doc: Doc, r: Range, text: string, cut: boolean): Clip 
 }
 
 /** What's text, or a name: never an id, whatever it says. */
-const TEXT = new Set(['ch', 'v', 'src', 'label', 'lang', 'name', 'kind', 'k', 'color']);
+const TEXT = new Set(['ch', 'v', 'src', 'label', 'lang', 'name', 'kind', 'k', 'hk', 'color']);
 
 /**
  * A copy of the clip to put in `doc`. An id that's free there stays, so what points at a line

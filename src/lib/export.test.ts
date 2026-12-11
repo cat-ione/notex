@@ -6,7 +6,7 @@ import { boxShape, inkShape, lineShape } from './sketch/shapes';
 import { markdownToDoc } from './mdfile';
 import { lineIds } from './marks';
 import { parseLatex } from './math/parse';
-import { MARK, SUB, SUP, UNDER, parseInline } from './markdown';
+import { HIGHLIGHT, MARK, SUB, SUP, UNDER, parseInline } from './markdown';
 
 const mark = (kind: Mark['kind'], at: string[], extra: Partial<Mark> = {}): Mark => ({ id: 'k' + kind, kind, at, dash: false, label: '', ...extra });
 
@@ -560,6 +560,25 @@ describe('alignment', () => {
     expect(tex).toContain(String.raw`a \uline{u} x\textsuperscript{2} H\textsubscript{2}O \textcolor{red!80!black}{red}`);
     expect(tex).toContain(String.raw`\usepackage[normalem]{ulem}`);
     expect(tex).toContain('xcolor');
+  });
+
+  it('text in any colour, and a highlight in a colour, as LaTeX writes them', () => {
+    const items = chars('a orange ==lit== ==inked== b');
+    for (const it of items.slice(2, 8)) it.k = '#e8871e';
+    for (const it of items.slice(9, 16)) it.hk = '#ffd54f';
+    for (const it of items.slice(18, 27)) it.hk = 'green';
+    const { flags } = parseInline(items.map((i) => (i.t === 'c' ? i.ch : '')).join(''));
+    items.forEach((it, o) => {
+      if (it.t !== 'c') return;
+      if (flags[o] & MARK) it.m = true;
+      if (flags[o] & HIGHLIGHT) it.h = true;
+    });
+    const tex = docToLatex({ blocks: [block(items)], arrows: [], marks: [] });
+    expect(tex).toContain(String.raw`a \textcolor[HTML]{E8871E}{orange} `);
+    expect(tex).toContain(String.raw`{\definecolor{nxhl}{HTML}{FFD54F}\sethlcolor{nxhl}\hl{lit}}`);
+    expect(tex).toContain(String.raw`{\colorlet{nxhl}{green!50!black!30}\sethlcolor{nxhl}\hl{inked}} b`);
+    expect(tex).toContain(String.raw`\usepackage{soul}`);
+    expect(tex).toContain(String.raw`\usepackage{xcolor}`);
   });
 
   it('an image the text wraps round is a wrapfigure; one in a line, an \includegraphics the text’s height', () => {

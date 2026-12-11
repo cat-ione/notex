@@ -509,10 +509,30 @@ export function docToLatex(doc: Doc, num: Numbering = numberingOf(doc.settings),
     R: `\\textcolor{${INK_TEX.red}}{`, G: `\\textcolor{${INK_TEX.green}}{`, B: `\\textcolor{${INK_TEX.blue}}{`, P: `\\textcolor{${INK_TEX.purple}}{`,
   };
   const COLOUR: Record<string, string> = { red: 'R', green: 'G', blue: 'B', purple: 'P' };
+  // (a colour chosen freely, and a highlight's colour: each a code of its own, made as it comes,
+  // with what opens it and closes it; a highlight's colour set for soul's \hl in a group)
+  const CLOSES: Record<string, string> = {};
+  const codes = new Map<string, string>();
+  const codeOf = (key: string, open: string, close: string, soul: boolean) => {
+    let c = codes.get(key);
+    if (!c) {
+      codes.set(key, (c = String.fromCharCode(0xe000 + codes.size)));
+      (OPENS[c] = open), (CLOSES[c] = close);
+      need.add('xcolor');
+      if (soul) need.add('soul');
+    }
+    return c;
+  };
+  const hexTex = (h: string) => h.slice(1).toUpperCase();
+  const textColour = (k: string) => COLOUR[k] ?? (/^#[0-9a-f]{6}$/.test(k) ? codeOf(`k${k}`, `\\textcolor[HTML]{${hexTex(k)}}{`, '}', false) : '');
+  const hlColour = (hk: string) =>
+    hk.startsWith('#')
+      ? codeOf(`h${hk}`, `{\\definecolor{nxhl}{HTML}{${hexTex(hk)}}\\sethlcolor{nxhl}\\hl{`, '}}', true)
+      : INK_TEX[hk] ? codeOf(`h${hk}`, `{\\colorlet{nxhl}{${INK_TEX[hk]}!30}\\sethlcolor{nxhl}\\hl{`, '}}', true) : 'h';
   const styleOf = (it: Item) =>
-    it.t !== 'c' ? '' : (it.k ? (COLOUR[it.k] ?? '') : '') + (it.c ? 'c' : (it.h ? 'h' : '') + (it.s ? 's' : '') + (it.u ? 'u' : '') + (it.b ? 'b' : '') + (it.i ? 'i' : '') + (it.sup ? 'p' : it.sub ? 'd' : ''));
+    it.t !== 'c' ? '' : (it.k ? textColour(it.k) : '') + (it.c ? 'c' : (it.h ? (it.hk ? hlColour(it.hk) : 'h') : '') + (it.s ? 's' : '') + (it.u ? 'u' : '') + (it.b ? 'b' : '') + (it.i ? 'i' : '') + (it.sup ? 'p' : it.sub ? 'd' : ''));
   const OPEN = (st: string) => [...st].map((c) => OPENS[c]).join('');
-  const CLOSE = (st: string) => '}'.repeat(st.length);
+  const CLOSE = (st: string) => [...st].map((c) => CLOSES[c] ?? '}').join('');
   // (`base`: where `items` start in their block, for a cell of a table row)
   // (a footnote in a box that can't break over lines would lose its text: it's put after the box)
   const boxed = wraps.filter((w) => !w.sp.math && /^\\(tikzmarknode|colorbox|fbox)/.test(w.open));

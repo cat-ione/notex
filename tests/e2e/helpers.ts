@@ -26,6 +26,21 @@ export async function until(page: Page, f: () => unknown, timeout = 30_000) {
     .toBe(true);
 }
 
+/** Where an item of the ring menu is (by what it's called), once the ring has come to rest. */
+export async function ringItem(page: Page, label: string) {
+  const item = page.locator(`.radial .item[aria-label="${label}"]`);
+  await expect(item).toBeVisible();
+  // (where it comes to rest: the ring grows as it opens, and one going away shrinks)
+  await until(page, () => [...document.querySelectorAll('.radial')].every((r) => !r.getAnimations({ subtree: true }).length));
+  const b = (await item.boundingBox())!;
+  return [b.x + b.width / 2, b.y + b.height / 2] as [number, number];
+}
+
+/** Tap an item of the ring menu (with the mouse), where it comes to rest. */
+export async function tapRing(page: Page, label: string) {
+  await page.mouse.click(...(await ringItem(page, label)));
+}
+
 /**
  * Open the app (fresh storage: a new test context) and wait for it to be ready. On an empty
  * note: drawing the welcome note, with every kind of drawing in it, took most of what a test

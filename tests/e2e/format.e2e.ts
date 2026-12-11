@@ -1,6 +1,6 @@
 // Formatting as in a word processor: the format menu (the toolbar's, and the right-click
 // menu's), a paragraph's alignment, an image's and a table's place across the page.
-import { test, expect, open, fresh, type, ed } from './helpers';
+import { test, expect, open, fresh, type, ed, rectOfText, tapRing } from './helpers';
 import type { Page } from '@playwright/test';
 
 test.beforeEach(async ({ page }) => {
@@ -204,6 +204,91 @@ test('selected text coloured red stays red as you type on from it, and clear for
   await page.keyboard.press('Enter');
   expect(await line(page)).toBe('a warning! here');
   expect(await ed(page, (e) => e.doc.blocks[0].items.some((i: any) => i.k))).toBe(false);
+});
+
+test('more colours… colours the selected text in a colour typed as #rrggbb, which is kept among the colours to pick', async ({ page }) => {
+  await type(page, 'a navy word');
+  await page.keyboard.press('Control+ArrowLeft');
+  await selectBack(page, 5);
+  await page.locator('.toolbar .b-format').click();
+  await choose(page, 'more colours…');
+  const picker = page.locator('.cpick');
+  await expect(picker).toBeVisible();
+  // (the field has the keys: what's typed there isn't the note's)
+  await page.keyboard.type('#123456');
+  await expect(picker.locator('.preview')).toBeVisible();
+  await page.keyboard.press('Enter');
+  await expect(picker).toBeHidden();
+  expect(await line(page)).toBe('a navy word');
+  expect(await ed(page, (e) => e.doc.blocks[0].items.map((i: any) => (i.k ? i.ch : '')).join(''))).toBe('navy ');
+  expect(await page.locator('.ch.k-123456').first().evaluate((el) => getComputedStyle(el).color)).toBe('rgb(18, 52, 86)');
+  // (remembered: offered the next time, here and in another note)
+  expect(await ed(page, (e) => e.globalConfig.recentColours)).toEqual(['#123456']);
+  await page.locator('.toolbar .b-format').click();
+  await choose(page, 'more colours…');
+  await expect(picker.locator('.sw[aria-label="#123456"]')).toBeVisible();
+  // a swatch clicked takes its colour at once; esc leaves it as it was
+  await picker.locator('.sw[aria-label="green"]').click();
+  await expect(picker).toBeHidden();
+  expect(await ed(page, (e) => e.doc.blocks[0].items.filter((i: any) => i.k === 'green').length)).toBe(5);
+  await page.locator('.toolbar .b-format').click();
+  await choose(page, 'more colours…');
+  await page.keyboard.press('Escape');
+  await expect(picker).toBeHidden();
+  expect(await line(page)).toBe('a navy word');
+  // one undo for each colour
+  await page.keyboard.press('Control+z');
+  expect(await ed(page, (e) => e.doc.blocks[0].items.filter((i: any) => i.k === '#123456').length)).toBe(5);
+  await page.keyboard.press('Control+z');
+  expect(await ed(page, (e) => e.doc.blocks[0].items.some((i: any) => i.k))).toBe(false);
+});
+
+test('highlight colour… highlights the selected text in a colour, ==…== put round it, and one undo takes both off', async ({ page }) => {
+  await type(page, 'a key idea');
+  await page.keyboard.press('Control+ArrowLeft');
+  await page.keyboard.press('ArrowLeft');
+  await selectBack(page, 3);
+  await page.locator('.toolbar .b-format').click();
+  await choose(page, 'highlight colour…');
+  await page.locator('.cpick .sw[aria-label="#80deea"]').click();
+  expect(await line(page)).toBe('a ==key== idea');
+  const lit = page.locator('.ch.hl.hk-80deea');
+  await expect(lit).toHaveCount(3);
+  const bg = await lit.first().evaluate((el) => getComputedStyle(el).backgroundColor);
+  const usual = await page.evaluate(() => {
+    const d = Object.assign(document.createElement('span'), { className: 'ch hl' });
+    document.querySelector('.page')!.append(d);
+    const out = getComputedStyle(d).backgroundColor;
+    d.remove();
+    return out;
+  });
+  expect(bg).not.toBe(usual);
+  // typed on inside it: the same colour
+  await page.keyboard.press('ArrowRight');
+  await type(page, 's');
+  expect(await line(page)).toBe('a ==keys== idea');
+  await expect(lit).toHaveCount(4);
+  await page.keyboard.press('Control+z');
+  await page.keyboard.press('Control+z');
+  expect(await line(page)).toBe('a key idea');
+});
+
+test('a long press on selected text puts its colour and its highlight in the ring menu', async ({ page }) => {
+  await type(page, 'pen colours');
+  await selectBack(page, 7);
+  const r = await rectOfText(page, 'colours');
+  // (a long press is a right-click from a touch screen)
+  await page.evaluate(([x, y]) => document.elementFromPoint(x, y)!.dispatchEvent(new PointerEvent('contextmenu', { pointerType: 'touch', clientX: x, clientY: y, bubbles: true, cancelable: true })), [r.cx, r.cy]);
+  await tapRing(page, 'text colour');
+  await tapRing(page, 'purple');
+  expect(await ed(page, (e) => e.doc.blocks[0].items.filter((i: any) => i.k === 'purple').length)).toBe(7);
+  await page.evaluate(([x, y]) => document.elementFromPoint(x, y)!.dispatchEvent(new PointerEvent('contextmenu', { pointerType: 'touch', clientX: x, clientY: y, bubbles: true, cancelable: true })), [r.cx, r.cy]);
+  await tapRing(page, 'highlight');
+  await tapRing(page, 'more…');
+  await expect(page.locator('.cpick')).toBeVisible();
+  await page.locator('.cpick .sw[aria-label="#ffd54f"]').click();
+  expect(await line(page)).toBe('pen ==colours==');
+  await expect(page.locator('.ch.hl.hk-ffd54f')).toHaveCount(7);
 });
 
 // ── images ──

@@ -19,12 +19,26 @@ export function mathML(root: MRow, display = false): string {
 }
 
 /** A run of text and formulas as HTML: its markdown's markers left out, its styles as tags. */
+/** The inks as the light theme has them (a document elsewhere is on white). */
+const INKS: Record<string, string> = { red: '#c92a2a', green: '#2b8a3e', blue: '#1971c2', purple: '#862e9c' };
+/** A text colour as a colour for a document elsewhere: an ink's, or #rrggbb as it is. */
+const wordColour = (k: string) => INKS[k] ?? (/^#[0-9a-f]{6}$/.test(k) ? k : '');
+
 export function itemsHtml(items: Item[]): string {
   let out = '';
   let open: string[] = [];
-  const tagsOf = (c: Item) => (c.t !== 'c' ? [] : [c.b && 'b', c.i && 'i', c.c && 'code', c.s && 's', c.u && 'u', c.h && 'mark', c.sup && 'sup', c.sub && 'sub'].filter((t): t is string => !!t));
+  // (a colour as a span round the rest; a highlight's colour on its <mark>)
+  const tagsOf = (c: Item) =>
+    c.t !== 'c'
+      ? []
+      : [
+          c.k && wordColour(c.k) && `span style="color: ${wordColour(c.k)}"`,
+          c.b && 'b', c.i && 'i', c.c && 'code', c.s && 's', c.u && 'u',
+          c.h && (c.hk && wordColour(c.hk) ? `mark style="background: ${wordColour(c.hk)}"` : 'mark'),
+          c.sup && 'sup', c.sub && 'sub',
+        ].filter((t): t is string => !!t);
   const close = () => {
-    out += open.map((t) => `</${t}>`).reverse().join('');
+    out += open.map((t) => `</${t.split(' ')[0]}>`).reverse().join('');
     open = [];
   };
   for (const it of items) {

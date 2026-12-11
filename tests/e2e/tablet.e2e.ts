@@ -1,7 +1,7 @@
 // A tablet's way: the ring menu round the pen or finger (the pen's side button tapped, a
 // finger held, a long press), the ⋯ beside a selection, fingers tapped together for undo and
 // redo.
-import { test, expect, open, fresh, type, ed, text, rectOfText, drag, until } from './helpers';
+import { test, expect, open, fresh, type, ed, text, rectOfText, drag, until, ringItem } from './helpers';
 import type { Page } from '@playwright/test';
 
 const B = String.fromCharCode(92);
@@ -25,16 +25,6 @@ async function pointer(page: Page, kind: 'pen' | 'touch', pts: [number, number][
   for (const [x, y] of pts.slice(1)) await fire('pointermove', x, y);
   const [x1, y1] = pts[pts.length - 1];
   await fire('pointerup', x1, y1);
-}
-
-/** Where an item of the ring is (by what it's called). */
-async function ringItem(page: Page, label: string) {
-  const item = page.locator(`.radial .item[aria-label="${label}"]`);
-  await expect(item).toBeVisible();
-  // (where it comes to rest: the ring grows as it opens, and one going away shrinks)
-  await until(page, () => [...document.querySelectorAll('.radial')].every((r) => !r.getAnimations({ subtree: true }).length));
-  const b = (await item.boundingBox())!;
-  return [b.x + b.width / 2, b.y + b.height / 2] as [number, number];
 }
 
 const shapes = (page: Page) => ed(page, (e) => JSON.parse(JSON.stringify(e.doc.blocks.find((b: any) => b.kind === 'diagram')?.shapes ?? [])));

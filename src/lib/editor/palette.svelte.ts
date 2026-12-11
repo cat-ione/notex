@@ -671,6 +671,8 @@ export class Palette {
       { name: 'subscript', desc: 'lower text ~…~ (H~2~O)', run: () => this.ed.formatting.toggleStyle('sub'), keep: true, tags: 'style format text lowered' },
       ...TEXT_COLOURS.map((k): PaletteEntry => ({ name: `${k}text`, desc: `colour the selected text ${k}`, run: () => this.ed.formatting.colour(k), keep: true, tags: 'colour color style format text' })),
       { name: 'nocolour', desc: 'the selected text back in the usual colour', run: () => this.ed.formatting.colour(null), keep: true, tags: 'colour color style format text' },
+      { name: 'colours', desc: 'colour the selected text: any colour, or #rrggbb', run: () => this.ed.formatting.openPicker('text'), tags: 'colour color colours colors picker hex style format text font' },
+      { name: 'highlightcolour', desc: 'highlight the selected text in a colour', run: () => this.ed.formatting.openPicker('highlight'), tags: 'colour color highlighter marker background picker hex style format text' },
       { name: 'clearformatting', desc: 'take every style off the selected text (bold, italic, colour…)', run: () => this.ed.formatting.clear(), keep: true, tags: 'style format text plain remove' },
       { name: 'texthighlight', desc: 'highlight text, a text style ==…==  ctrl+shift+h', run: () => this.ed.formatting.toggleStyle('h'), keep: true },
       { name: 'todo', desc: 'checkbox (ctrl+enter ticks it)', run: () => this.ed.lists.toggleTasks(), keep: true, needs: 'checklists' },

@@ -1,7 +1,7 @@
 // Spell check: words spelled wrong underlined once the caret has left them, suggestions on
 // right-click, words added to the dictionary, F7 going from one mistake to the next; formulas,
 // code and the words of mathematics left alone.
-import { test, expect, open, fresh, type, text, ed, rectOfText, until } from './helpers';
+import { test, expect, open, fresh, type, text, ed, rectOfText, until, tapRing } from './helpers';
 import type { Page } from '@playwright/test';
 
 test.beforeEach(async ({ page }) => {
@@ -118,11 +118,7 @@ test('a long press on a word spelled wrong puts its suggestions in the ring menu
   const r = await rectOfText(page, 'theorm');
   // (a long press is a right-click from a touch screen)
   await page.evaluate(([x, y]) => document.elementFromPoint(x, y)!.dispatchEvent(new PointerEvent('contextmenu', { pointerType: 'touch', clientX: x, clientY: y, bubbles: true, cancelable: true })), [r.cx, r.cy]);
-  const item = page.locator('.radial .item[aria-label="spelling"]');
-  await expect(item).toBeVisible();
-  await item.click();
-  const fix = page.locator('.radial .item[aria-label="theorem"]');
-  await expect(fix).toBeVisible();
-  await fix.click();
+  await tapRing(page, 'spelling');
+  await tapRing(page, 'theorem');
   await expect.poll(() => text(page)).toBe('the theorem holds');
 });

@@ -12,8 +12,10 @@
   import ArrowLayer from './ArrowLayer.svelte';
   import MarkLayer from './MarkLayer.svelte';
   import SpellMarks from './SpellMarks.svelte';
+  import { colourClass, highlightClass } from '$lib/textcolour';
   import LabelLayer from './LabelLayer.svelte';
   import DrawingMenu from './DrawingMenu.svelte';
+  import ColourPicker from './ColourPicker.svelte';
   import ImageLink from './ImageLink.svelte';
   import DrawingBar from './DrawingBar.svelte';
   import FindBar from './FindBar.svelte';
@@ -351,14 +353,14 @@
       if (it.b) c += ' b';
       if (it.i) c += ' i';
       if (it.s) c += ' s';
-      if (it.h) c += ' hl';
+      if (it.h) c += it.hk ? ` hl ${highlightClass(it.hk)}` : ' hl';
       if (it.l) c += ' ln';
       if (it.fn) c += ' fn';
       if (it.u) c += ' u';
       if (it.sup) c += ' sup';
       else if (it.sub) c += ' sub';
     }
-    if (it.k) c += ` k-${it.k}`;
+    if (it.k) c += ` ${colourClass(it.k)}`;
     if (it.cn) c += ' cn';
     if (it.c) c += ' c';
     if (codeText(it)) {
@@ -667,6 +669,7 @@
 
 <div class="pane-note" class:active={ed.ws.ed === ed} bind:this={root}>
   <DrawingMenu {ed} />
+  <ColourPicker {ed} />
   {#if ed.images.asking}<ImageLink {ed} />{/if}
   <FindBar {ed} />
   {#if ed.ring.menu}

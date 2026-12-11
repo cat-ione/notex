@@ -9,7 +9,7 @@ import type { Target, Tool } from '../sketch/sketcher.svelte';
 import { isBox, labelled, strokePx, WIDTHS, type Shape } from '../sketch/shapes';
 import { ringOf, RING_ITEMS, type RingContext, type RingId } from '../sketch/ring';
 import type { IconName } from '../icons';
-import type { RadialItem } from './shared';
+import { cmpPos, type RadialItem } from './shared';
 
 export class Ring {
   constructor(private ed: Editor) {}
@@ -93,6 +93,8 @@ export class Ring {
     // (on a word spelled wrong in the text, a pen or finger's way to its suggestions, first)
     const spelling = ctx === 'tools' && !sk.active && !this.canvas ? this.spellingAt(x, y) : null;
     if (spelling) items.unshift(spelling);
+    // (on selected text: its colour and its highlight's, first)
+    if (ctx === 'tools' && !sk.active && !this.canvas) items.unshift(...this.colourAt(x, y));
     // (what it is, in the middle: one shape's kind, or how many)
     const name = (s: Shape) =>
       s.k === 'ink' ? (s.hl ? 'highlight' : 'stroke') : s.k === 'line' ? (s.head === 'none' ? 'line' : 'arrow') : ({ rect: 'box', ellipse: 'ellipse', diamond: 'diamond', text: 'text', plot: 'graph' } as const)[s.k];
@@ -107,6 +109,28 @@ export class Ring {
     this.ed.spell.menuAt(h.pos.b, h.pos.o);
     const items = () => this.ed.spell.menuActions().map((a): RadialItem => ({ label: a.desc, icon: '', run: a.run, off: a.off }));
     return { label: 'spelling', icon: '', sub: items };
+  }
+
+  /** On selected text at (x, y): rings of colours for the text and for its highlight, each with the colour picker for more. */
+  private colourAt(x: number, y: number): RadialItem[] {
+    const s = this.ed.selection;
+    if (!s) return [];
+    const h = this.ed.withFrame(() => this.ed.mouse.hitTest(x, y));
+    if (!h || h.math || cmpPos(h.pos, s.s) < 0 || cmpPos(h.pos, s.e) > 0) return [];
+    const f = this.ed.formatting;
+    const ring = (mode: 'text' | 'highlight') => (): RadialItem[] => [
+      ...f.pickerColours(mode).slice(0, 7).map((c): RadialItem => ({
+        label: c === null ? (mode === 'text' ? 'no colour' : 'usual highlight') : c,
+        icon: '',
+        color: c === null ? 'var(--fg)' : c.startsWith('#') ? c : `var(--ink-${c})`,
+        run: () => (mode === 'text' ? f.colour(c) : f.highlight(c)),
+      })),
+      { label: 'more…', icon: '', run: () => f.openPicker(mode, { x, y }) },
+    ];
+    return [
+      { label: 'text colour', icon: 'colour', sub: ring('text') },
+      { label: 'highlight', icon: 'marker', sub: ring('highlight') },
+    ];
   }
 
   close() {

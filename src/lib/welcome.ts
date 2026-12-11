@@ -20,6 +20,15 @@ const T = (parts: (string | MathItem)[], kind: BlockKind = 'p', indent = 0): Blo
   return b;
 };
 const P = (s: string, kind: BlockKind = 'p', indent = 0) => T([s], kind, indent);
+/** A block with the first time each word comes coloured (`k`) or highlighted in a colour (`hk`). */
+const tint = (b: Block, words: [string, { k?: string; hk?: string }][]): Block => {
+  const text = b.items.map((it) => (it.t === 'c' ? it.ch : '￼')).join('');
+  for (const [w, patch] of words) {
+    const at = text.indexOf(w);
+    for (let o = at; at >= 0 && o < at + w.length; o++) Object.assign(b.items[o], patch);
+  }
+  return b;
+};
 
 /** The id of the `n`th node in a formula (depth first) that `hit` accepts. */
 function node(m: MathItem, hit: (n: MNode) => boolean, n = 0): Id {
@@ -263,6 +272,10 @@ export function welcomeDoc(touch = touchFirst()): Doc {
       P('Three dashes on a line of their own make a horizontal line:'),
       P('---'),
       P(K('The format menu, in the toolbar or by right-clicking, has the text styles (underline, ctrl+u, superscript, subscript, colours and clear formatting too), aligns a paragraph left, centred, right or justified, indents it (Tab does too) and sets the space above and below it.', 'The format menu in the toolbar has the text styles (underline, superscript, subscript, colours and clear formatting too), aligns a paragraph left, centred, right or justified, indents it and sets the space above and below it.') + ' With the caret on an image it places the image, and in a table it places the table.'),
+      tint(
+        P(K('Text can be any colour, and so can a ==highlight==: more colours… and highlight colour… in the format menu open the colour picker, where you can also type a colour as #rrggbb.', 'Text can be any colour, and so can a ==highlight==: more colours… and highlight colour… in the format menu open the colour picker, and a long press on selected text has them in the ring menu.')),
+        [['any colour', { k: '#e8871e' }], ['highlight', { hk: '#80deea' }]],
+      ),
       { ...P('This line is centred (\\center).'), align: 'center' as const },
 
       P('Theorems, references and citations', 'h2'),

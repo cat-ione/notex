@@ -376,6 +376,8 @@ export class Typing {
       // (typed on from coloured text: in its colour, as a word processor does)
       const c = ch(k), prev = this.ed.blk.items[this.ed.o - 1];
       if (prev?.t === 'c' && prev.k && !literal) c.k = prev.k;
+      // (and inside a highlight, in its colour)
+      if (prev?.t === 'c' && prev.hk && !literal) c.hk = prev.hk;
       spliceItems(this.ed.blk, this.ed.o, 0, [c]);
       this.ed.o++;
       if (this.ed.b !== NOTE_B) this.growAnchors(this.ed.blk.items, this.ed.o - 1);

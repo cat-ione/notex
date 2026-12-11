@@ -2,7 +2,8 @@
 // place across the page), and the format menu (the toolbar's, and the right-click menu's)
 // that lists it with the text's styles. Part of the Editor (see editor.svelte.ts).
 
-import { MAX_INDENT, SPACINGS, TEXT_COLOURS, chars, isFigure, isListKind, itemAt, itemLines, type Align, type Block, type Id, spliceItems, setItem, charWith, itemList } from '../model';
+import { MAX_INDENT, SPACINGS, TEXT_COLOURS, chars, isFigure, isListKind, isTextColour, itemAt, itemLines, type Align, type Block, type Id, spliceItems, setItem, charWith, itemList } from '../model';
+import { MORE_COLOURS, MORE_HIGHLIGHTS } from '../textcolour';
 import { findTables } from '../tables';
 import { OBJ, parseInline } from '../markdown';
 import type { Editor } from '../editor.svelte';
@@ -121,10 +122,11 @@ export class Formatting {
     return out;
   }
 
-  /** The selected text in a colour (null: in the text's own again). */
-  colour(k: (typeof TEXT_COLOURS)[number] | null) {
+  /** The selected text in a colour, an ink or #rrggbb (null: in the text's own again). */
+  colour(k: string | null) {
     const runs = this.selectedRuns();
     if (!runs.length) return this.ed.flash('select the text to colour first');
+    if (k !== null && !isTextColour(k)) return;
     this.ed.checkpoint();
     for (const [b, from, to] of runs) {
       const blk = this.ed.doc.blocks[b];
@@ -134,6 +136,64 @@ export class Formatting {
       }
       this.ed.forgetBlock(blk);
     }
+  }
+
+  /**
+   * The selected text highlighted in a colour, an ink or #rrggbb (null: the usual highlight's):
+   * ==…== put round it first if it isn't highlighted yet.
+   */
+  highlight(hk: string | null) {
+    const runs = this.selectedRuns();
+    if (!runs.length) return this.ed.flash('select the text to highlight first');
+    if (hk !== null && !isTextColour(hk)) return;
+    const lit = runs.every(([b, from, to]) => this.ed.doc.blocks[b].items.slice(from, to).every((it) => it.t !== 'c' || it.h || /\s/.test(it.ch)));
+    if (lit) this.ed.checkpoint();
+    else if (runs.length > 1) return this.ed.flash('select within one paragraph');
+    // (the markers put round it, the same text selected: one undo step with its colour)
+    else this.toggleStyle('h');
+    for (const [b, from, to] of this.selectedRuns()) {
+      const blk = this.ed.doc.blocks[b];
+      for (let o = from; o < to; o++) {
+        const it = blk.items[o];
+        if (it.t === 'c' && it.hk !== (hk ?? undefined)) setItem(blk, o, charWith(it, { hk: hk ?? undefined }));
+      }
+      this.ed.forgetBlock(blk);
+    }
+  }
+
+  /** The colour picker, for the text's colour or its highlight's, where it opened (window coordinates), and when. */
+  picker = $state<{ mode: 'text' | 'highlight'; x: number; y: number; since: number } | null>(null);
+
+  /** Open the colour picker at (x, y), or under the selection. */
+  openPicker(mode: 'text' | 'highlight', at?: { x: number; y: number }) {
+    if (!this.ed.selection) return this.ed.flash(`select the text to ${mode === 'text' ? 'colour' : 'highlight'} first`);
+    if (!at) {
+      const e = this.ed.selection.e, r = this.ed.stopRect(e.b, e.o);
+      at = r ? { x: r.left, y: r.bottom + 4 } : { x: innerWidth / 2 - 120, y: innerHeight / 3 };
+    }
+    this.picker = { mode, ...at, since: performance.now() };
+  }
+
+  /** The colours the picker offers: none, the inks, the others, and those you chose yourself lately. */
+  pickerColours(mode: 'text' | 'highlight'): (string | null)[] {
+    const more: readonly string[] = mode === 'text' ? MORE_COLOURS : MORE_HIGHLIGHTS;
+    const own = this.ed.globalConfig.recentColours.filter((c) => !more.includes(c));
+    return [null, ...TEXT_COLOURS, ...more, ...own];
+  }
+
+  /** A colour chosen in the picker: the selection in it, and one of your own remembered (the last eight). */
+  pick(c: string | null) {
+    const p = this.picker;
+    if (!p) return;
+    this.picker = null;
+    if (p.mode === 'text') this.colour(c);
+    else this.highlight(c);
+    const more: readonly string[] = p.mode === 'text' ? MORE_COLOURS : MORE_HIGHLIGHTS;
+    if (c && c.startsWith('#') && !more.includes(c)) {
+      const recent = this.ed.globalConfig.recentColours;
+      this.ed.setConfig('recentColours', [c, ...recent.filter((x) => x !== c)].slice(0, 8));
+    }
+    this.ed.touch();
   }
 
   /**
@@ -155,7 +215,7 @@ export class Formatting {
       }
       for (let o = from; o < to; o++) {
         const it = blk.items[o];
-        if (it.t === 'c' && it.k) setItem(blk, o, charWith(it, { k: undefined }));
+        if (it.t === 'c' && (it.k || it.hk)) setItem(blk, o, charWith(it, { k: undefined, hk: undefined }));
       }
       const drop = new Set(gone);
       blk.items = itemList(blk.items.filter((_, o) => !drop.has(o)));
@@ -232,6 +292,8 @@ export class Formatting {
       { name: 'subscript', desc: 'subscript', keys: ['\\subscript'], run: () => ed.formatting.toggleStyle('sub'), off: !text },
       ...TEXT_COLOURS.map((k, i): DrawingAction => ({ name: `${k}text`, desc: `${k} text`, keys: [`\\${k}text`], run: () => this.colour(k), off: !sel, ...(i === 0 ? { sep: true as const } : {}) })),
       { name: 'nocolour', desc: 'no colour', keys: ['\\nocolour'], run: () => this.colour(null), off: !sel },
+      { name: 'colours', desc: 'more colours…', keys: ['\\colours'], run: () => this.openPicker('text', ed.menus.menuAt), off: !sel },
+      { name: 'highlightcolour', desc: 'highlight colour…', keys: ['\\highlightcolour'], run: () => this.openPicker('highlight', ed.menus.menuAt), off: !sel },
       { name: 'clearformatting', desc: 'clear formatting', keys: ['\\clearformatting'], run: () => this.clear(), off: !sel },
       ...aligns.map(([a, name, desc], i): DrawingAction => ({ name, desc, keys: [`\\${name}`], run: () => this.align(a), off: !alignable, on: alignable && cur === a, ...(i === 0 ? { sep: true as const } : {}) })),
       ...(blk.kind === 'img'

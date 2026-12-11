@@ -148,6 +148,12 @@ describe('boxes, numbered formulas and references', () => {
     expect(file.blocks[0].content).toEqual([{ s: 'red', k: 'red' }, ' and plain']);
     const back = decode(file).blocks[0].items;
     expect(back.map((i) => (i.t === 'c' ? (i.k ?? '-') : '?')).join(',')).toBe('red,red,red' + ',-'.repeat(10));
+    // (any colour as #rrggbb, and a highlight's colour, kept by run too)
+    const more = chars('ab cd');
+    more[0].k = more[1].k = '#e8871e';
+    more[3].hk = more[4].hk = 'green';
+    const kept = decode(encode({ blocks: [block(more)], arrows: [], marks: [] })).blocks[0].items;
+    expect(kept.map((i) => (i.t === 'c' ? `${i.k ?? ''}/${i.hk ?? ''}` : '?'))).toEqual(['#e8871e/', '#e8871e/', '/', '/green', '/green']);
     // (a colour it doesn't know: none)
     expect((decode({ format: 'notex', version: 3, blocks: [{ kind: 'p', content: [{ s: 'x', k: 'chartreuse' }] }], arrows: [] }).blocks[0].items[0] as any).k).toBeUndefined();
   });

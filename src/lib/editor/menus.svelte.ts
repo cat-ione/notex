@@ -71,11 +71,12 @@ export class Menus {
   }
 
   /** Where the menu last opened, for one opened from it in its place (the format menu). */
-  private menuAt = { x: 0, y: 0 };
+  menuAt = { x: 0, y: 0 };
 
   /** The format menu: under the toolbar's button, or where the right-click menu was. */
   openFormatMenu(at: { x: number; y: number } | DOMRect) {
     const x = 'left' in at ? at.left : at.x, y = 'bottom' in at ? at.bottom + 2 : at.y;
+    this.menuAt = { x, y };
     this.menu = { id: null, x, y, sel: 0, format: true };
     this.menu.sel = Math.max(0, this.menuItems.findIndex((a) => !a.off));
   }

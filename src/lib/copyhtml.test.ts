@@ -5,7 +5,7 @@ import { parseLatex } from './math/parse';
 
 const f = (tex: string, display = false) => math(parseLatex(tex).row, display);
 /** Characters with flags, as the editor reads them from markdown. */
-const styled = (s: string, flags: Record<string, true>): Item[] => chars(s).map((c) => ({ ...c, ...flags }));
+const styled = (s: string, flags: Record<string, true | string>): Item[] => chars(s).map((c) => ({ ...c, ...flags }));
 
 describe('copying as HTML', () => {
   it('writes a formula as MathML, without the LaTeX beside it', () => {
@@ -19,6 +19,11 @@ describe('copying as HTML', () => {
   it('keeps bold, italic and code, and leaves markdown markers out', () => {
     const items = [...chars('so '), ...styled('**', { m: true }), ...styled('big', { b: true }), ...styled('**', { m: true }), ...chars(' and '), ...styled('x<y', { c: true }), ...chars(' '), f('a_n')];
     expect(itemsHtml(items)).toMatch(/^so <b>big<\/b> and <code>x&lt;y<\/code> <math.*<\/math>$/);
+  });
+
+  it('keeps the text’s colour and a highlight’s colour', () => {
+    const items = [...styled('red', { k: 'red' }), ...chars(' '), ...styled('lit', { h: true, hk: '#ffd54f' }), ...styled('own', { k: '#e8871e', b: true })];
+    expect(itemsHtml(items)).toBe('<span style="color: #c92a2a">red</span> <mark style="background: #ffd54f">lit</mark><span style="color: #e8871e"><b>own</b></span>');
   });
 
   it('puts a line going on in a list item in that item', () => {

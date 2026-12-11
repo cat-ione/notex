@@ -15,6 +15,7 @@
       ['ctrl+u', 'underline (or ++underlined++)'],
       ['^raised^  ~lowered~', 'superscript and subscript in text (or \\superscript, \\subscript), as 2^nd^ or H~2~O'],
       ['\\redtext  \\clearformatting', 'colour the selected text (red, green, blue, purple; \\nocolour takes it off), or take every style off it'],
+      ['\\colours  \\highlightcolour', 'colour the selected text, or highlight it, in any colour: pick one or type #rrggbb (also in the format menu, and in the ring menu on a long press on selected text)'],
       ['format (toolbar)', 'the text styles, and alignment; right-click and choose format for the same menu'],
       ['\\center  \\justify', 'centre or justify the paragraph (\\flushleft, \\flushright for left and right); on an image, place it'],
       ['tab  shift+tab', 'in a paragraph, indent it a step more or less (in a list, nest the item)'],

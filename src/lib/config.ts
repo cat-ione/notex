@@ -71,6 +71,8 @@ export type Config = {
    * `off`: none), and the words you've added to the dictionary.
    */
   spell: { lang: SpellSetting; words: string[] };
+  /** Colours you've chosen for text and highlights in the colour picker, the latest first. */
+  recentColours: string[];
   /** Copying gives apps that read formatted text (Word, OneNote) the formulas as equations (MathML), as well as the plain text. */
   copyEquations: boolean;
   /** Images from a web address in a note are loaded and shown (off: a note someone sends can't tell them you opened it). */
@@ -273,6 +275,7 @@ export const DEFAULT_CONFIG: Config = {
   suggestNotes: true,
   suggestSources: true,
   spell: { lang: 'auto', words: [] },
+  recentColours: [],
   copyEquations: true,
   linkImages: true,
   keys: { bound: {}, drag: 'alt' },
@@ -327,6 +330,7 @@ export function withDefaults(user: Partial<Config> | null | undefined): Config {
       lang: SPELL_SETTINGS.includes(u.spell?.lang as SpellSetting) ? (u.spell!.lang as SpellSetting) : 'auto',
       words: Array.isArray(u.spell?.words) ? u.spell!.words.filter((w): w is string => typeof w === 'string') : [],
     },
+    recentColours: Array.isArray(u.recentColours) ? u.recentColours.filter((c): c is string => typeof c === 'string' && /^#[0-9a-f]{6}$/.test(c)).slice(0, 8) : [],
     allow: { ...DEFAULT_CONFIG.allow, ...(u.allow ?? {}) },
     // (an older version's “ask when making a note”: the new-note window always shows now)
     newNote: (({ ask: _ask, ...n }: Config['newNote'] & { ask?: boolean }) => ({ ...DEFAULT_CONFIG.newNote, ...n }))(u.newNote ?? DEFAULT_CONFIG.newNote),
