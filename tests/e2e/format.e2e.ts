@@ -392,3 +392,35 @@ test('the selected text in a typeface or a size of its own: from the palette, ty
   await page.keyboard.press('Enter');
   await expect(page.locator('.ch.fz-Large, .ch.ff-serif')).toHaveCount(0);
 });
+
+test('a bulleted list in another style of bullet, and a numbered one numbered with its levels together; new items go on in them', async ({ page }) => {
+  await type(page, '- one');
+  await page.keyboard.press('Enter');
+  await type(page, 'two');
+  await type(page, String.fromCharCode(92) + 'bullets');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.block.li[data-bullet="dot"]')).toHaveCount(2);
+  await type(page, String.fromCharCode(92) + 'bullets');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.block.li[data-bullet="circle"]')).toHaveCount(2);
+  await page.keyboard.press('End');
+  await page.keyboard.press('Enter');
+  await type(page, 'three');
+  await expect(page.locator('.block.li[data-bullet="circle"]')).toHaveCount(3);
+  // a numbered list, nested, numbered 1., 1.1., 2.
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Enter');
+  await type(page, '1. first');
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Tab');
+  await type(page, 'inner');
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Shift+Tab');
+  await type(page, 'second');
+  await type(page, String.fromCharCode(92) + 'numberlevels');
+  await page.keyboard.press('Enter');
+  expect(await page.locator('.block.ol').evaluateAll((els) => els.map((e) => e.getAttribute('data-n')))).toEqual(['1.', '1.1.', '2.']);
+  const tex = await page.evaluate(() => (window as any).__nx.tex() as string);
+  expect(tex).toContain('\\begin{itemize}[label=$\\circ$]');
+  expect(tex).toContain('\\begin{enumerate}[label*=\\arabic*.]');
+});

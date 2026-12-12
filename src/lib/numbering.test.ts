@@ -71,6 +71,13 @@ describe('numbered list items', () => {
     const blocks = [ol(), ol('a)', 1), ol('a)', 1), ol(), ol('(i)', 1), ol('a)', 1), block(chars('p')), ol('a)')];
     expect(listLabels(blocks)).toEqual(['1.', 'a)', 'b)', '2.', '(i)', 'a)', undefined, 'a)']);
   });
+  it('numbered with their levels together, each with the numbers of the items it’s in: 1., 1.1., 1.1.1., 1.2., 2.', () => {
+    const blocks = [ol('1.1.'), ol('1.1.', 1), ol('1.1.', 2), ol('1.1.', 1), ol('1.1.'), block(chars('p')), ol('1.1.')];
+    expect(listLabels(blocks)).toEqual(['1.', '1.1.', '1.1.1.', '1.2.', '2.', undefined, '1.']);
+    // (under a bullet: the numbered levels only)
+    const mixed = [block(chars('b'), 'li'), ol('1.1.', 1), ol('1.1.', 1)];
+    expect(listLabels(mixed)).toEqual([undefined, '1.', '2.']);
+  });
   it('an item with a number of its own starts the count again from it, in its style', () => {
     const blocks = [ol(), ol(), { ...ol(), start: 1 }, ol(), { ...ol('a)'), start: 4 }, ol('a)')];
     expect(listLabels(blocks)).toEqual(['1.', '2.', '1.', '2.', 'd)', 'e)']);

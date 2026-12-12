@@ -349,6 +349,9 @@ export class Formatting {
             ([side, name, desc], i): DrawingAction => ({ name, desc, keys: [`\\${name}`], run: () => ed.images.wrap(side), on: (blk.float ?? null) === side, ...(i === 0 ? { sep: true as const } : {}) }),
           )
         : []),
+      // (in a list: its bullets' style, or its levels numbered together)
+      ...(blk.kind === 'li' ? [{ name: 'bullets', desc: 'bullet style', keys: ['\\bullets'], run: () => ed.lists.nextBullet(), sep: true } as DrawingAction] : []),
+      ...(blk.kind === 'ol' ? [{ name: 'numberlevels', desc: 'number levels together (1.1.)', keys: ['\\numberlevels'], run: () => ed.lists.numberLevels(), on: blk.marker === '1.1.', sep: true } as DrawingAction] : []),
       { name: 'indentmore', desc: 'indent', keys: ['Tab'], run: () => this.indent(1), off: !indentable, sep: true },
       { name: 'indentless', desc: 'indent less', keys: ['S-Tab'], run: () => this.indent(-1), off: !indentable || !blk.indent },
       { name: 'spacebefore', desc: `space before: ${this.spaceWords('before')}`, keys: ['\\spacebefore'], run: () => this.space('before') },

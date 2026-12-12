@@ -724,6 +724,8 @@ export class Palette {
       { name: 'usualsize', desc: 'the selected text back at the usual size', run: () => this.ed.formatting.size(null), keep: true, tags: 'size font style format text normal' },
       { name: 'texthighlight', desc: 'highlight text, a text style ==…==  ctrl+shift+h', run: () => this.ed.formatting.toggleStyle('h'), keep: true },
       { name: 'todo', desc: 'checkbox (ctrl+enter ticks it)', run: () => this.ed.lists.toggleTasks(), keep: true, needs: 'checklists' },
+      { name: 'bullets', desc: 'another style of bullet for this list: •, ◦, ▪, –, ★, ➤ (again for the next)', run: () => this.ed.lists.nextBullet(), keep: true, tags: 'list bullet bullets style marker format' },
+      { name: 'numberlevels', desc: 'number this list with its levels together, 1., 1.1., 1.1.1. (again for each level on its own)', run: () => this.ed.lists.numberLevels(), keep: true, tags: 'list numbered numbering levels nested outline legal format' },
       { name: 'restart', desc: 'number this item 1 again (or, restarted, count on from the items above)', run: () => this.ed.lists.restartNumbering(), keep: true, tags: 'list numbered numbering start continue count' },
       ...BOX_KINDS.map((k): PaletteEntry => ({ name: k, desc: BOX_DESC[k], run: () => this.ed.lists.setBox(k), keep: true, tags: 'box environment structure', short: BOX_SHORT[k] })),
       { name: 'study', desc: this.ed.config.study ? 'study mode off: show the hints and solutions' : 'study mode: hide the hints and solutions until tapped (this note only)', run: () => this.ed.study.toggle(), tags: 'exercise problem hint solution answer hide quiz review revise' },

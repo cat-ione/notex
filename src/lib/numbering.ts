@@ -120,7 +120,15 @@ export function listLabel(n: number, marker?: ListMarker): string {
  * isn't a list starts again (going back out keeps the outer count).
  */
 export function listLabels(blocks: Block[]): (string | undefined)[] {
-  return listCounts(blocks).map((n, b) => (n ? listLabel(n, blocks[b].marker) : undefined));
+  // (numbered 1.1.: with the numbers of the items it's in, each the last at its depth)
+  const path: number[] = [];
+  return listCounts(blocks).map((n, b) => {
+    const blk = blocks[b], d = blk.indent ?? 0;
+    if (blk.kind !== 'li' && blk.kind !== 'ol') path.length = 0;
+    else if (itemAt(blocks, b) === b) (path.length = d + 1), (path[d] = n);
+    if (!n) return undefined;
+    return blk.marker === '1.1.' ? `${path.filter((v) => v > 0).join('.')}.` : listLabel(n, blk.marker);
+  });
 }
 
 /** Each numbered item's number (0 for anything else), counting on in a list of one style, or from an item's own start. */

@@ -14,7 +14,7 @@
 // Anchor forms: `c<block>.<offset>` a character, `b<block>` a whole block,
 // anything else a math item / math node id.
 
-import { ALIGNS, TEXT_FONTS, TEXT_SIZES, cleanTag, isTextColour, block, ch, chars, spliceItems, type TextFont, type TextSize, type Align, type Arrow, type Box, type Mark, type Block, type BlockKind, type Doc, type Id, type Item, type ListMarker, type MRow, type NoteSettings } from './model';
+import { ALIGNS, BULLETS, TEXT_FONTS, TEXT_SIZES, type Bullet, cleanTag, isTextColour, block, ch, chars, spliceItems, type TextFont, type TextSize, type Align, type Arrow, type Box, type Mark, type Block, type BlockKind, type Doc, type Id, type Item, type ListMarker, type MRow, type NoteSettings } from './model';
 import { moved, type Placed, type Shape } from './sketch/shapes';
 import { headingOf } from './markdown';
 import { isImageSrc } from './images';
@@ -28,7 +28,7 @@ type Content = string | { s: string; b?: 1; i?: 1; c?: 1; k?: string; hk?: strin
  * A table row (`tr`) is its text with | for each cell wall; `lit` lists the | that are typed
  * text, not walls. Its table's header has `head` and the columns' alignment.
  */
-type FileBlock = { kind: BlockKind; content: Content[]; indent?: number; lang?: string; src?: string; w?: number; h?: number; shapes?: Shape[]; head?: 1; aligns?: Block['aligns']; lit?: number[]; check?: boolean; box?: Box; fold?: 1; marker?: ListMarker; start?: number; more?: 1; align?: Align; before?: number; after?: number; float?: 'left' | 'right' };
+type FileBlock = { kind: BlockKind; content: Content[]; indent?: number; lang?: string; src?: string; w?: number; h?: number; shapes?: Shape[]; head?: 1; aligns?: Block['aligns']; lit?: number[]; check?: boolean; box?: Box; fold?: 1; marker?: ListMarker; bullet?: Bullet; start?: number; more?: 1; align?: Align; before?: number; after?: number; float?: 'left' | 'right' };
 type FileArrow = Omit<Arrow, 'id'>;
 type FileMark = Omit<Mark, 'id'>;
 /** What's drawn on the note: what each shape is pinned to (`at`), a block or a character of its text, as an anchor. */
@@ -122,6 +122,7 @@ function encodeBlock(b: Block): FileBlock {
     ...(b.box ? { box: { k: b.box.k, id: b.box.id } } : {}),
     ...(b.fold ? { fold: 1 as const } : {}),
     ...(b.kind === 'ol' && b.marker ? { marker: b.marker } : {}),
+    ...(b.kind === 'li' && b.bullet ? { bullet: b.bullet } : {}),
     ...(b.kind === 'ol' && b.start !== undefined ? { start: b.start } : {}),
     ...(b.more && (b.kind === 'li' || b.kind === 'ol') ? { more: 1 as const } : {}),
     ...(b.align ? { align: b.align } : {}),
@@ -168,6 +169,7 @@ export function decode(file: NoteFile): Doc {
     if (fb.box) blk.box = { k: fb.box.k, id: fb.box.id };
     if (fb.fold) blk.fold = true;
     if (fb.kind === 'ol' && fb.marker) blk.marker = fb.marker;
+    if (fb.kind === 'li' && BULLETS.includes(fb.bullet!)) blk.bullet = fb.bullet;
     // (a number to start from: a whole one, not too long to show)
     if (fb.kind === 'ol' && Number.isInteger(fb.start) && fb.start! >= 1 && fb.start! < 10000) blk.start = fb.start;
     if (fb.more && (fb.kind === 'li' || fb.kind === 'ol')) blk.more = true;

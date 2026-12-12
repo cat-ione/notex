@@ -5,7 +5,7 @@
 // between places (arrows, circles, notes) wraps its targets in
 // \tikzmarknode{...}{...} and is drawn in a tikz overlay after the paragraph.
 
-import { ANSWER_BOX, BOX_NAME, NUMBERED_BOX, OWN_COUNT, isFigure, isRefItem, itemAt, type Arrow, type Block, type Align, type Box, type BoxKind, type Char, type Doc, type Id, type Item, type ListMarker, type Mark, type MRow, type MSym, type TextFont, type TextSize } from './model';
+import { ANSWER_BOX, BOX_NAME, NUMBERED_BOX, OWN_COUNT, isFigure, isRefItem, itemAt, type Arrow, type Block, type Align, type Box, type BoxKind, type Char, type Doc, type Id, type Item, type ListMarker, type Mark, type MRow, type MSym, type TextFont, type TextSize, type Bullet } from './model';
 import { OBJ, itemsText, citationNumbers, contentsKind, linesBlock, pageBreakBlock, parseInline, ruleBlock, tableCaptionOf, type Cite, type Link, type Ref } from './markdown';
 import { cellSpans, findTables } from './tables';
 import { GIVEN, givenNumber, isTableCaption, numberedRows, numberingOf, unnumbered, type Numbering } from './numbering';
@@ -196,8 +196,11 @@ const PKG = {
   libertinus: '\\usepackage{libertinus}',
   mathtools: '\\usepackage{mathtools}',
 };
+/** A bullet's style as enumitem's label. */
+const BULLET_TEX: Record<Bullet, string> = { dot: '\\textbullet', circle: '$\\circ$', square: '\\raisebox{0.15ex}{\\tiny$\\blacksquare$}', dash: '--', star: '$\\star$', arrow: '$\\triangleright$' };
 /** A numbered list's style as enumitem's label. */
 const ENUM_LABEL: Record<ListMarker, string> = {
+  '1.1.': '\\arabic*.',
   '1)': '\\arabic*)', 'a.': '\\alph*.', 'a)': '\\alph*)', '(a)': '(\\alph*)', 'i.': '\\roman*.', 'i)': '\\roman*)', '(i)': '(\\roman*)',
 };
 
@@ -775,8 +778,12 @@ export function docToLatex(doc: Doc, num: Numbering = numberingOf(doc.settings),
     // (a line going on in an item: in the list that's open at its depth, whatever its kind)
     const goesOn = list && lists.length >= depth && itemAt(doc.blocks, b) !== b;
     // (a numbered list in another style, a) or (ii): enumitem's label; a new style, a new list)
-    const env = blk.kind === 'ol' ? `enumerate${blk.marker ? `[label=${ENUM_LABEL[blk.marker]}]` : ''}` : 'itemize';
-    if (blk.kind === 'ol' && blk.marker && !goesOn) need.add('enumitem');
+    // (numbered 1.1.: each level's label after the one it's in, label*; a bullet's own style, its label)
+    const env = blk.kind === 'ol'
+      ? `enumerate${blk.marker === '1.1.' ? '[label*=\\arabic*.]' : blk.marker ? `[label=${ENUM_LABEL[blk.marker]}]` : ''}`
+      : `itemize${blk.kind === 'li' && blk.bullet ? `[label=${BULLET_TEX[blk.bullet]}]` : ''}`;
+    if (((blk.kind === 'ol' && blk.marker) || (blk.kind === 'li' && blk.bullet)) && !goesOn) need.add('enumitem');
+    if (blk.kind === 'li' && blk.bullet === 'square') need.add('amssymb');
     while (lists.length > depth || (depth && !goesOn && lists.length === depth && lists[depth - 1] !== env)) closeList();
     while (lists.length < depth) {
       const e = lists.length === depth - 1 ? env : 'itemize';

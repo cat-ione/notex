@@ -100,6 +100,7 @@ export type Block = {
   box?: Box;
   fold?: true;
   marker?: ListMarker;
+  bullet?: Bullet;
   /** A numbered item's own number: the count starts again from it (5. typed, or restarted at 1). */
   start?: number;
   more?: true;
@@ -112,8 +113,14 @@ export type Block = {
 export const SPACINGS = [0.5, 1, 2];
 export type Align = 'left' | 'center' | 'right' | 'justify';
 export const ALIGNS: Align[] = ['left', 'center', 'right', 'justify'];
-/** How a numbered list item (`ol`) is numbered, when not 1. 2. 3.: by letters or Roman numerals. */
-export type ListMarker = '1)' | 'a.' | 'a)' | '(a)' | 'i.' | 'i)' | '(i)';
+/**
+ * How a numbered list item (`ol`) is numbered, when not 1. 2. 3.: by letters or Roman numerals,
+ * or (`1.1.`) with the numbers of the items it's in, 1., 1.1., 1.1.1.
+ */
+export type ListMarker = '1)' | 'a.' | 'a)' | '(a)' | 'i.' | 'i)' | '(i)' | '1.1.';
+/** How a bulleted item (`li`) is marked when not as its depth has it (▸ ◦ ▹). */
+export type Bullet = 'dot' | 'circle' | 'square' | 'dash' | 'star' | 'arrow';
+export const BULLETS: Bullet[] = ['dot', 'circle', 'square', 'dash', 'star', 'arrow'];
 /**
  * The kinds of box: numbered ones (theorem… example) count together, as in many books; a
  * problem and an exercise each count on their own, and can take the number they're given; a

@@ -3,7 +3,7 @@
 // editor.svelte.ts).
 
 import type { Editor } from '../editor.svelte';
-import { ANSWER_BOX, OWN_COUNT, chars, isFigure, isListKind, itemAt, itemLines, MAX_INDENT, uid, type Block, type BoxKind, spliceItems, appendItems } from '../model';
+import { ANSWER_BOX, BULLETS, OWN_COUNT, chars, isFigure, isListKind, itemAt, itemLines, MAX_INDENT, uid, type Block, type BoxKind, spliceItems, appendItems } from '../model';
 import { listCounts, parseMarker } from '../numbering';
 import { BOX_WORDS } from './shared';
 import { linesBlock } from '../markdown';
@@ -17,15 +17,67 @@ export class Lists {
    */
   takeListStyle(b: number) {
     const blk = this.ed.doc.blocks[b], d = blk.indent ?? 0;
-    if (blk.kind !== 'ol') return;
+    if (blk.kind !== 'ol' && blk.kind !== 'li') return;
     for (let k = b - 1; k >= 0; k--) {
       const prev = this.ed.doc.blocks[k], pd = prev.indent ?? 0;
       if (!isListKind(prev.kind) || pd < d) return;
       if (pd > d || prev.more) continue;
+      // (a bullet's style too, from the bullet before it at its depth)
+      if (blk.kind === 'li') {
+        if (prev.kind === 'li' && prev.bullet) blk.bullet = prev.bullet;
+        else delete blk.bullet;
+        return;
+      }
       if (prev.kind === 'ol' && prev.marker) blk.marker = prev.marker;
       else delete blk.marker;
       return;
     }
+  }
+
+  /** The items of the list the caret's item is in at its depth (those round it, as far as the list goes, none deeper). */
+  private siblings(): number[] {
+    const blocks = this.ed.doc.blocks, b = this.ed.b, d = blocks[b].indent ?? 0, out: number[] = [];
+    const same = (k: number) => isListKind(blocks[k]?.kind) && (blocks[k].indent ?? 0) >= d;
+    let a = b;
+    while (a > 0 && same(a - 1)) a--;
+    for (let k = a; k < blocks.length && same(k); k++) if ((blocks[k].indent ?? 0) === d && blocks[k].kind === blocks[b].kind) out.push(k);
+    return out;
+  }
+
+  /** The caret's bulleted list (at its depth) marked with the next style of bullet: a dot, a circle, a square… then as its depth has it. */
+  nextBullet() {
+    if (this.ed.blk.kind !== 'li') return this.ed.flash('not in a bulleted list');
+    const now = this.ed.blk.bullet, next = BULLETS[(now ? BULLETS.indexOf(now) : -1) + 1];
+    this.ed.checkpoint();
+    for (const k of this.siblings()) {
+      const blk = this.ed.doc.blocks[k];
+      if (next) blk.bullet = next;
+      else delete blk.bullet;
+      this.ed.forgetBlock(blk);
+    }
+    this.ed.flash(next ? `bullets: ${{ dot: '•', circle: '◦', square: '▪', dash: '–', star: '★', arrow: '➤' }[next]}` : 'bullets as their depth has them');
+  }
+
+  /**
+   * The caret's numbered list numbered with its levels together, 1., 1.1., 1.1.1. (every numbered
+   * item in it, at every depth), or each level on its own again.
+   */
+  numberLevels() {
+    const blocks = this.ed.doc.blocks, b = this.ed.b;
+    if (blocks[b].kind !== 'ol') return this.ed.flash('not in a numbered list');
+    let a = b, z = b;
+    while (a > 0 && isListKind(blocks[a - 1].kind)) a--;
+    while (z + 1 < blocks.length && isListKind(blocks[z + 1].kind)) z++;
+    const on = blocks[b].marker !== '1.1.';
+    this.ed.checkpoint();
+    for (let k = a; k <= z; k++) {
+      const blk = blocks[k];
+      if (blk.kind !== 'ol') continue;
+      if (on) blk.marker = '1.1.';
+      else if (blk.marker === '1.1.') delete blk.marker;
+      this.ed.forgetBlock(blk);
+    }
+    this.ed.flash(on ? 'numbered 1., 1.1., 1.1.1.' : 'each level numbered on its own');
   }
 
   /** Line `blk` made an item like `item`: its kind, depth and style, and a box to tick (unticked) if it has one. */
@@ -35,6 +87,8 @@ export class Lists {
     if (item.indent) blk.indent = item.indent;
     if (item.marker) blk.marker = item.marker;
     else delete blk.marker;
+    if (item.bullet) blk.bullet = item.bullet;
+    else delete blk.bullet;
     if (item.kind === 'li' && item.check !== undefined) blk.check = false;
   }
 

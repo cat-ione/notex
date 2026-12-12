@@ -175,6 +175,12 @@ describe('boxes, numbered formulas and references', () => {
     const odd = decode({ format: 'notex', version: 3, blocks: [{ kind: 'p', content: [{ s: 'x', ff: 'comic', fz: 'gigantic' }] }], arrows: [] }).blocks[0].items[0] as any;
     expect([odd.ff, odd.fz]).toEqual([undefined, undefined]);
   });
+  it('keep a bulleted list’s own style of bullet, and levels numbered together', () => {
+    const items = [Object.assign(block(chars('x'), 'li'), { bullet: 'dash' as const }), Object.assign(block(chars('y'), 'ol'), { marker: '1.1.' as const })];
+    const back = deserialize(serialize({ blocks: items, arrows: [], marks: [] })).blocks;
+    expect([back[0].bullet, back[1].marker]).toEqual(['dash', '1.1.']);
+    expect(decode({ format: 'notex', version: 3, blocks: [{ kind: 'li', content: ['z'], bullet: 'heart' as never }], arrows: [] }).blocks[0].bullet).toBeUndefined();
+  });
   it('keep their indent and the room above and below them', () => {
     const a = Object.assign(block(chars('in')), { indent: 2, before: 1, after: 0.5 });
     const back = deserialize(serialize({ blocks: [a, block(chars('plain'))], arrows: [], marks: [] }));

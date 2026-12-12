@@ -682,6 +682,12 @@ describe('alignment', () => {
     for (const it of sized.slice(6, 10)) it.ff = 'sans';
     const st = docToLatex({ blocks: [block(sized)], arrows: [], marks: [] });
     expect(st).toContain(String.raw`a {\large big} \textsf{sans} word`);
+    // (a list's bullets in a style of its own, and levels numbered together)
+    const lists = [Object.assign(block(chars('one'), 'li'), { bullet: 'star' as const }), Object.assign(block(chars('two'), 'li'), { bullet: 'star' as const }), block(chars('p')), Object.assign(block(chars('a'), 'ol'), { marker: '1.1.' as const }), Object.assign(block(chars('b'), 'ol'), { marker: '1.1.' as const, indent: 1 })];
+    const lt = docToLatex({ blocks: lists, arrows: [], marks: [] });
+    expect(lt).toContain(String.raw`\begin{itemize}[label=$\star$]`);
+    expect(lt.match(/\\begin\{enumerate\}\[label\*=\\arabic\*\.\]/g)).toHaveLength(2);
+    expect(lt).toContain(String.raw`\usepackage{enumitem}`);
     expect(tex).toContain(String.raw`{\definecolor{nxhl}{HTML}{FFD54F}\sethlcolor{nxhl}\hl{lit}}`);
     expect(tex).toContain(String.raw`{\colorlet{nxhl}{green!50!black!30}\sethlcolor{nxhl}\hl{inked}} b`);
     expect(tex).toContain(String.raw`\usepackage{soul}`);

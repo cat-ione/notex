@@ -769,6 +769,7 @@
           data-nx={isFigure(blk.kind) ? undefined : blk.id}
           data-bid={blk.id}
           data-depth={blk.indent || undefined}
+          data-bullet={blk.kind === 'li' ? blk.bullet : undefined}
           dir={ed.formatting.dirOf(b) === 'rtl' ? 'rtl' : undefined}
           data-n={blk.kind === 'ol' ? listNums[b] : undefined}
           data-lang={blk.kind === 'fence' ? blk.lang : undefined}

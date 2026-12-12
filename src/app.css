@@ -21,6 +21,13 @@
 .ch.fz-large { font-size: 1.2em; }
 .ch.fz-Large { font-size: 1.44em; }
 .ch.fz-huge { font-size: 1.73em; }
+/* a bulleted list's own style of bullet (see BULLETS in model.ts), over its depth's */
+:root .block.li[data-bullet='dot']::after { content: '•'; }
+:root .block.li[data-bullet='circle']::after { content: '◦'; }
+:root .block.li[data-bullet='square']::after { content: '▪'; }
+:root .block.li[data-bullet='dash']::after { content: '–'; }
+:root .block.li[data-bullet='star']::after { content: '★'; }
+:root .block.li[data-bullet='arrow']::after { content: '➤'; }
 :root .katex {
   font-family: var(--math-font, KaTeX_Main), KaTeX_Main, 'Times New Roman', serif;
 }

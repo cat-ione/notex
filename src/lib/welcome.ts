@@ -298,6 +298,7 @@ export function welcomeDoc(touch = touchFirst()): Doc {
       P(K('Press Tab to indent an item and Shift+Tab to outdent it', 'The format menu indents an item and outdents it'), 'ol'),
       P('like this', 'li', 1),
       P('and this', 'li', 2),
+      { ...P('\\bullets gives a list another style of bullet, and \\numberlevels numbers a list 1., 1.1., 1.1.1.', 'li', 1), bullet: 'star' },
       { ...P('Start a line with a), (a), a., i. or (i) for a lettered or Roman numeral list, useful for the parts of a problem', 'ol', 1), marker: 'a)' },
       { ...P('Press Enter to continue with b), (ii) and so on', 'ol', 1), marker: 'a)' },
       P('Press Shift+Enter for a new line in the same item,', 'ol'),
