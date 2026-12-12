@@ -23,7 +23,8 @@ export type Config = {
    *  (empty: the code font; 'body': the prose one). */
   fonts: { prose: string; mono: string; heading: string };
   /** Display formulas: centred or at the left (indented), and their numbers at the right or the left. */
-  formulas: { align: 'center' | 'left'; numbers: 'right' | 'left' };
+  /** (`font`: the typeface of formulas' letters and digits, see MATH_FONTS; '' KaTeX's own) */
+  formulas: { align: 'center' | 'left'; numbers: 'right' | 'left'; font: MathFont };
   /**
    * Your own substitutions, made as you type their trigger (they win over the built-in ones).
    * math: trigger → LaTeX (`#` marks where the caret goes).
@@ -258,7 +259,7 @@ export const DEFAULT_CONFIG: Config = {
   pageWidth: 820,
   lineHeight: 2.1,
   fonts: { prose: '', mono: '', heading: '' },
-  formulas: { align: 'center', numbers: 'right' },
+  formulas: { align: 'center', numbers: 'right', font: '' },
   snippets: {
     math: {},
     text: {
@@ -418,6 +419,8 @@ export function themeVars(c: Config): { base: string; vars: [string, string][] }
   // (at the left, indented: past the numbers when they're at the left too)
   if (c.formulas.align === 'left') vars.push(['--display-align', 'left'], ['--display-indent', c.formulas.numbers === 'left' ? '4em' : '2em']);
   if (c.formulas.numbers === 'left') vars.push(['--eqn-left', '0'], ['--eqn-right', 'auto']);
+  const mathFont = MATH_FONT_STACK[c.formulas.font];
+  if (mathFont) vars.push(['--math-font', mathFont]);
   if (c.fonts.prose) vars.push(['--prose', c.fonts.prose]);
   if (c.fonts.mono) vars.push(['--mono', c.fonts.mono]);
   if (c.fonts.heading) vars.push(['--heading-font', c.fonts.heading === 'body' ? 'var(--prose)' : c.fonts.heading]);
@@ -486,7 +489,7 @@ export const allThemes =(c: Config) => [...BUILTIN_THEMES, ...Object.keys(c.them
 
 /** The settings a note can set for itself (dotted paths into Config). */
 export const NOTE_KEYS = [
-  'numbering', 'headings', 'theme', 'fontSize', 'pageWidth', 'lineHeight', 'fonts.prose', 'fonts.mono', 'fonts.heading', 'formulas.align', 'formulas.numbers',
+  'numbering', 'headings', 'theme', 'fontSize', 'pageWidth', 'lineHeight', 'fonts.prose', 'fonts.mono', 'fonts.heading', 'formulas.align', 'formulas.numbers', 'formulas.font',
   'typing.latexScripts', 'typing.autoMath', 'typing.pairBrackets', 'typing.pairMarkdown', 'typing.listShortcuts', 'typing.boxShortcuts', 'highlightCode',
   'sketch.snap', 'sketch.join',
   'page.size', 'page.landscape', 'page.view', 'page.columns', 'page.indent', 'page.titleBlock', 'page.titleDetails', 'page.breakHeadings', 'page.figureNumbers',
@@ -587,7 +590,7 @@ export const NOTE_LABEL: Record<NoteKey, string> = {
   numbering: 'numbering', headings: 'heading numbers', theme: 'theme', fontSize: 'text size', pageWidth: 'page width',
   'typing.latexScripts': 'superscripts & subscripts', 'typing.autoMath': 'detect math in text', 'typing.pairBrackets': 'close brackets',
   'typing.pairMarkdown': 'close markdown', highlightCode: 'code colours', 'sketch.snap': 'snap to the grid', 'sketch.join': 'snap to shapes',
-  lineHeight: 'line spacing', 'fonts.prose': 'text font', 'fonts.mono': 'code font', 'fonts.heading': 'heading font', 'formulas.align': 'display formulas', 'formulas.numbers': 'formula numbers',
+  lineHeight: 'line spacing', 'fonts.prose': 'text font', 'fonts.mono': 'code font', 'fonts.heading': 'heading font', 'formulas.align': 'display formulas', 'formulas.font': 'math font', 'formulas.numbers': 'formula numbers',
   'typing.listShortcuts': 'start lists as you type',
   'typing.boxShortcuts': 'start boxes as you type',
   'page.size': 'layout', 'page.landscape': 'orientation', 'page.view': 'view', 'page.columns': 'columns', 'page.indent': 'first-line indent',
@@ -614,6 +617,7 @@ export function showSetting(key: NoteKey, v: unknown): string {
   if (key === 'typing.latexScripts') return v ? 'LaTeX-style' : 'end with space';
   if (key === 'lineHeight') return `${v}×`;
   if (key === 'formulas.align') return v === 'left' ? 'left-aligned' : 'centred';
+  if (key === 'formulas.font') return MATH_FONT_NAME[v as MathFont] ?? String(v);
   if (key === 'formulas.numbers') return v === 'left' ? 'on the left' : 'on the right';
   if (key === 'fonts.prose' || key === 'fonts.mono') return fontName(String(v));
   if (key === 'fonts.heading') return headingFontName(String(v));
@@ -632,6 +636,17 @@ export function showSetting(key: NoteKey, v: unknown): string {
   if (typeof v === 'boolean') return v ? 'on' : 'off';
   return typeof v === 'number' ? `${v}px` : String(v);
 }
+
+/**
+ * The typefaces formulas' letters and digits can be in (KaTeX draws the symbols, operators and
+ * brackets in its own): KaTeX's own, Computer Modern's (''), or one bundled with notex (see
+ * src/lib/fonts), or Cambria Math where it's installed.
+ */
+export type MathFont = '' | 'latin-modern' | 'stix' | 'fira' | 'libertinus' | 'cambria';
+export const MATH_FONTS: MathFont[] = ['', 'latin-modern', 'stix', 'fira', 'libertinus', 'cambria'];
+export const MATH_FONT_NAME: Record<MathFont, string> = { '': 'KaTeX', 'latin-modern': 'Latin Modern', stix: 'STIX Two', fira: 'Fira', libertinus: 'Libertinus', cambria: 'Cambria Math' };
+/** Each as CSS names it (see app.css: the bundled ones under names of their own). */
+export const MATH_FONT_STACK: Record<string, string | undefined> = { 'latin-modern': "'nx Latin Modern'", stix: "'nx STIX Two'", fira: "'nx Fira'", libertinus: "'nx Libertinus'", cambria: "'Cambria Math', Cambria" };
 
 /** Fonts to choose from in settings (another one set in the config file is kept among them). */
 export const FONTS = {

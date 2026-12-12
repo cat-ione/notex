@@ -86,9 +86,13 @@ describe('the newer settings', () => {
     expect([c.lineHeight, c.fonts.prose, c.fonts.mono, c.formulas.align, c.formulas.numbers, c.pdf.margin]).toEqual([1.8, 'Georgia, serif', '', 'center', 'left', 0.7]);
   });
   it('the look reaches the page as CSS variables', () => {
-    const vars = Object.fromEntries(themeVars(forNote(DEFAULT_CONFIG, { lineHeight: 1.8, formulas: { align: 'left', numbers: 'left' } })).vars);
-    expect(vars).toMatchObject({ '--line-height': '1.8', '--display-align': 'left', '--display-indent': '4em', '--eqn-left': '0' });
+    const vars = Object.fromEntries(themeVars(forNote(DEFAULT_CONFIG, { lineHeight: 1.8, formulas: { align: 'left', numbers: 'left', font: 'stix' } })).vars);
+    expect(vars).toMatchObject({ '--line-height': '1.8', '--display-align': 'left', '--display-indent': '4em', '--eqn-left': '0', '--math-font': "'nx STIX Two'" });
     expect(themeVars(DEFAULT_CONFIG).vars.map(([k]) => k)).not.toContain('--display-align');
+    // (KaTeX's own font, or one this notex hasn't: none set)
+    expect(themeVars(DEFAULT_CONFIG).vars.map(([k]) => k)).not.toContain('--math-font');
+    expect(themeVars(forNote(DEFAULT_CONFIG, { formulas: { align: 'center', numbers: 'right', font: 'comic' as never } })).vars.map(([k]) => k)).not.toContain('--math-font');
+    expect(showSetting('formulas.font', 'libertinus')).toBe('Libertinus');
   });
   it('in words', () => {
     expect(showSetting('lineHeight', 2.2)).toBe('2.2×');

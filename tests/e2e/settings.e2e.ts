@@ -205,3 +205,15 @@ test('a substitution added in this note works only in it, and a group switched f
   await type(page, 'a iff b');
   expect(await text(page)).toBe('a iff b');
 });
+
+test('the math font setting draws formulas’ letters and digits in that typeface, and KaTeX’s own again', async ({ page }) => {
+  await type(page, '$x^2 + 1$ ');
+  const fontOf = () => page.locator('.math .mathnormal').first().evaluate((el) => getComputedStyle(el).fontFamily);
+  expect(await fontOf()).toMatch(/^KaTeX_Math/);
+  await page.evaluate(() => { const e = (window as any).__nx.ed; e.updateConfig({ formulas: { ...e.config.formulas, font: 'libertinus' } }); });
+  await expect.poll(fontOf).toMatch(/^"?nx Libertinus/);
+  // (the face itself, bundled and loaded once it's used)
+  await expect.poll(() => page.evaluate(() => document.fonts.check('italic 16px "nx Libertinus"'))).toBe(true);
+  await page.evaluate(() => { const e = (window as any).__nx.ed; e.updateConfig({ formulas: { ...e.config.formulas, font: '' } }); });
+  await expect.poll(fontOf).toMatch(/^KaTeX_Math/);
+});

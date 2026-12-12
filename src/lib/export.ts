@@ -189,6 +189,11 @@ const PKG = {
   caption: '\\usepackage{caption}',
   tikzcd: '\\usepackage{tikz-cd}',
   xy: '\\usepackage[all]{xy}',
+  // (a math font: its letters and digits, as on the page)
+  'latin-modern': '\\usepackage{lmodern}',
+  stix: '\\usepackage{stix2}',
+  fira: '\\usepackage[sfdefault]{FiraSans} \\usepackage{newtxsf}',
+  libertinus: '\\usepackage{libertinus}',
   mathtools: '\\usepackage{mathtools}',
 };
 /** A numbered list's style as enumitem's label. */
@@ -237,6 +242,8 @@ export function docToLatex(doc: Doc, num: Numbering = numberingOf(doc.settings),
   const firstSection = doc.blocks.findIndex((b) => b.kind === 'h1' && !unnumbered(b));
   const subFirst = numberedHeadings && doc.blocks.some((b, i) => b.kind === 'h2' && !unnumbered(b) && (firstSection < 0 || i < firstSection));
   const need = new Set<keyof typeof PKG>();
+  // (the math font, for LaTeX too: Cambria Math has no package for pdfLaTeX)
+  if (c.formulas.font && c.formulas.font !== 'cambria' && c.formulas.font in PKG) need.add(c.formulas.font as keyof typeof PKG);
   /** More TikZ libraries a diagram uses (see marksLibraries), loaded with TikZ. */
   const tikzLibs = new Set<string>();
   const taken: Span[] = [];

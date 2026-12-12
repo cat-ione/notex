@@ -5,7 +5,7 @@
   import { mouseMoved } from '$lib/geom';
   import { keyName, type Editor } from '$lib/editor.svelte';
   import { bindKey, cannotBind, DRAG_KEYS, KEY_ACTIONS, KEY_GROUPS, keyAction, keyLabel, keysOf, resetKey } from '$lib/keymap';
-  import { allThemes, configToText, DEFAULT_CONFIG, FONTS, getPath, LATEX_CLASSES, NOTE_LABEL, noteSubs, openConfigExternally, PAPER_NAMES, showSetting, type NoteKey, type NoteSubs, type SnippetKind } from '$lib/config';
+  import { allThemes, configToText, DEFAULT_CONFIG, FONTS, getPath, LATEX_CLASSES, MATH_FONTS, NOTE_LABEL, noteSubs, openConfigExternally, PAPER_NAMES, showSetting, type NoteKey, type NoteSubs, type SnippetKind } from '$lib/config';
   import { describeSetup } from '$lib/presets';
   import { SUB_GROUPS } from '$lib/math/defs';
   import { SPELL_SETTINGS } from '$lib/spell';
@@ -148,6 +148,7 @@
     // math
     { note: toggle('typing.latexScripts', 'math', 'LaTeX-style: ^ and _ take the next character or (…) group, so x^2+1 keeps +1 on the line. End with space: everything typed stays in the script until you press space.') },
     { note: { key: 'formulas.align', cat: 'math', tip: 'Display formulas ($$) centred on the page, or at the left with a small indent, as some books and papers set them.', step: (v) => (v === 'left' ? 'center' : 'left') } },
+    { note: { key: 'formulas.font', cat: 'math', tip: 'The typeface of letters and digits in formulas: KaTeX’s own (Computer Modern), Latin Modern, STIX Two, Fira or Libertinus (these come with notex), or Cambria Math where it’s installed. KaTeX still draws the symbols, big operators and brackets. LaTeX files get the package for it.', step: (v, d) => cycle(MATH_FONTS, v, d) } },
     { note: { key: 'formulas.numbers', cat: 'math', tip: 'Where a numbered formula’s number goes: at the right, as in most books, or at the left.', step: (v) => (v === 'left' ? 'right' : 'left') } },
     flag('copy as equations', 'math', 'On: text you copy pastes into Word and OneNote with its formulas as real equations, and with bold, headings and lists kept. Apps that take plain text, like Discord or Overleaf, still get the LaTeX. Turn it off if formulas paste badly somewhere.', 'copyEquations'),
     // numbering

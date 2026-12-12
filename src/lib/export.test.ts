@@ -542,6 +542,9 @@ describe('LaTeX export of a note’s setup', () => {
     expect(xy).toContain('\\usepackage[all]{xy}');
     expect(xy).toContain('\\xymatrix{\nA \\ar[r]^{f} & B\n}');
     expect(docToLatex(note(cd, {}))).toContain('\\begin{tikzcd}');
+    // (a math font, as the note shows it: its package)
+    expect(docToLatex(note('$x$', { formulas: { align: 'center', numbers: 'right', font: 'stix' } }))).toContain('\\usepackage{stix2}');
+    expect(docToLatex(note('$x$', { formulas: { align: 'center', numbers: 'right', font: 'cambria' } }))).not.toMatch(/usepackage\{(stix2|lmodern|libertinus)\}/);
   });
 
   it('double spaces a double-spaced paper', () => {

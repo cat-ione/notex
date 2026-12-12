@@ -1,5 +1,29 @@
 /* Themes are plain CSS variables so they can later be overridden by user themes. */
 
+/* Formulas' letters and digits in another typeface (the math font setting: --math-font, see
+   MATH_FONTS in config.ts), each a text face's regular and italic; KaTeX's own fonts still draw
+   the symbols, big operators and brackets, and anything a face hasn't (Latin Modern's Greek).
+   A face is fetched only once it's used. */
+@font-face { font-family: 'nx Latin Modern'; src: url('./lib/fonts/lmroman10-regular.otf') format('opentype'); font-style: normal; font-display: swap; }
+@font-face { font-family: 'nx Latin Modern'; src: url('./lib/fonts/lmroman10-italic.otf') format('opentype'); font-style: italic; font-display: swap; }
+@font-face { font-family: 'nx STIX Two'; src: url('./lib/fonts/STIXTwoText-Regular.woff2') format('woff2'); font-style: normal; font-display: swap; }
+@font-face { font-family: 'nx STIX Two'; src: url('./lib/fonts/STIXTwoText-Italic.woff2') format('woff2'); font-style: italic; font-display: swap; }
+@font-face { font-family: 'nx Fira'; src: url('./lib/fonts/FiraSans-Regular.woff2') format('woff2'); font-style: normal; font-display: swap; }
+@font-face { font-family: 'nx Fira'; src: url('./lib/fonts/FiraSans-Italic.woff2') format('woff2'); font-style: italic; font-display: swap; }
+@font-face { font-family: 'nx Libertinus'; src: url('./lib/fonts/LibertinusSerif-Regular.woff2') format('woff2'); font-style: normal; font-display: swap; }
+@font-face { font-family: 'nx Libertinus'; src: url('./lib/fonts/LibertinusSerif-Italic.woff2') format('woff2'); font-style: italic; font-display: swap; }
+:root .katex {
+  font-family: var(--math-font, KaTeX_Main), KaTeX_Main, 'Times New Roman', serif;
+}
+:root .katex .mathnormal {
+  font-family: var(--math-font, KaTeX_Math), KaTeX_Math;
+}
+:root .katex .mathit,
+:root .katex .mainrm,
+:root .katex .textrm {
+  font-family: var(--math-font, KaTeX_Main), KaTeX_Main;
+}
+
 :root {
   --mono: 'JetBrains Mono', 'Cascadia Code', 'Fira Code', 'SF Mono', Consolas, monospace;
   --prose: 'iA Writer Quattro', 'IBM Plex Sans', 'Inter', 'Segoe UI', system-ui, sans-serif;
