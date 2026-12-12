@@ -5,7 +5,7 @@
   import { mouseMoved } from '$lib/geom';
   import { keyName, type Editor } from '$lib/editor.svelte';
   import { bindKey, cannotBind, DRAG_KEYS, KEY_ACTIONS, KEY_GROUPS, keyAction, keyLabel, keysOf, resetKey } from '$lib/keymap';
-  import { allThemes, configToText, DEFAULT_CONFIG, FONTS, getPath, LATEX_CLASSES, MATH_FONTS, NOTE_LABEL, noteSubs, openConfigExternally, PAPER_NAMES, showSetting, type NoteKey, type NoteSubs, type SnippetKind } from '$lib/config';
+  import { allThemes, configToText, DEFAULT_CONFIG, FONTS, getPath, LATEX_CLASSES, MATH_FONTS, SPACING_STEPS, NOTE_LABEL, noteSubs, openConfigExternally, PAPER_NAMES, showSetting, type NoteKey, type NoteSubs, type SnippetKind } from '$lib/config';
   import { describeSetup } from '$lib/presets';
   import { SUB_GROUPS } from '$lib/math/defs';
   import { SPELL_SETTINGS } from '$lib/spell';
@@ -101,6 +101,10 @@
     { note: { key: 'fontSize', cat: 'look', tip: 'Font size of the note, in pixels.', step: (v, d) => clamp(v + d, 11, 28) } },
     { note: { key: 'lineHeight', cat: 'look', tip: 'The space each line of text takes, as a multiple of the text size. Smaller fits more on the screen; larger leaves room to write between the lines.', step: (v, d) => stepBy(v, d, 0.1, 1.4, 3) } },
     { note: { key: 'pageWidth', cat: 'look', tip: 'Maximum width of the page, in pixels. Wider pages fit more on a line.', step: (v, d) => clamp(v + d * 40, 480, 1600) } },
+    { note: { key: 'spacing.h1', cat: 'look', tip: 'The room above and below # headings, in lines of text (as the page has it, or more, less, none). LaTeX files get it too.', step: (v, d) => cycle(SPACING_STEPS.heading, v, d) } },
+    { note: { key: 'spacing.h2', cat: 'look', tip: 'The room above and below ## headings, in lines of text.', step: (v, d) => cycle(SPACING_STEPS.heading, v, d) } },
+    { note: { key: 'spacing.h3', cat: 'look', tip: 'The room above and below ### headings, in lines of text.', step: (v, d) => cycle(SPACING_STEPS.heading, v, d) } },
+    { note: { key: 'spacing.p', cat: 'look', tip: 'The room between paragraphs of text, in lines (\\spacebefore and \\spaceafter give one paragraph room of its own).', step: (v, d) => cycle(SPACING_STEPS.p, v, d) } },
     { note: { key: 'fonts.prose', cat: 'look', tip: 'The font for text: the theme’s own, a serif, a sans-serif or a monospace one. Any font installed can be set under "fonts" in the config file.', step: (v, d) => cycle(fontsWith(FONTS.prose, v), v, d) } },
     { note: { key: 'fonts.mono', cat: 'look', tip: 'The font for code and the interface’s monospace parts. Any font installed can be set under "fonts" in the config file.', step: (v, d) => cycle(fontsWith(FONTS.mono, v), v, d) } },
     { note: { key: 'fonts.heading', cat: 'look', tip: 'The font for headings: the code font, the same font as the text, or another one. Papers and reports set headings in the text font.', step: (v, d) => cycle(fontsWith(FONTS.heading, v), v, d) } },

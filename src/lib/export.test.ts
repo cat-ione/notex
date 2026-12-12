@@ -542,6 +542,13 @@ describe('LaTeX export of a note’s setup', () => {
     expect(xy).toContain('\\usepackage[all]{xy}');
     expect(xy).toContain('\\xymatrix{\nA \\ar[r]^{f} & B\n}');
     expect(docToLatex(note(cd, {}))).toContain('\\begin{tikzcd}');
+    // (room round headings and between paragraphs, as set: titlesec's, \\parskip)
+    const roomy = docToLatex(note('# One\n\n## Two\n\nText.', { spacing: { h1: '2/1', h2: '1/', h3: '', p: '0/0.5' } }));
+    expect(roomy).toContain('\\usepackage{titlesec}');
+    expect(roomy).toContain('\\titlespacing*{\\section}{0pt}{2\\baselineskip}{1\\baselineskip}');
+    expect(roomy).toContain('\\titlespacing*{\\subsection}{0pt}{1\\baselineskip}{1.5ex plus .2ex}');
+    expect(roomy).not.toContain('{\\subsubsection}');
+    expect(roomy).toContain('\\setlength{\\parskip}{0.5\\baselineskip}');
     // (a math font, as the note shows it: its package)
     expect(docToLatex(note('$x$', { formulas: { align: 'center', numbers: 'right', font: 'stix' } }))).toContain('\\usepackage{stix2}');
     expect(docToLatex(note('$x$', { formulas: { align: 'center', numbers: 'right', font: 'cambria' } }))).not.toMatch(/usepackage\{(stix2|lmodern|libertinus)\}/);

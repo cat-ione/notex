@@ -21,6 +21,17 @@
 .ch.fz-large { font-size: 1.2em; }
 .ch.fz-Large { font-size: 1.44em; }
 .ch.fz-huge { font-size: 1.73em; }
+/* the room above and below each kind of paragraph, the spacing settings (see themeVars), where
+   the page's own rules have none (# and ## headings' room above is in theirs); as padding, which
+   stays where it is on paper */
+:root .page .block.h3 { margin-top: var(--h3-before, 0px); }
+:root .page.paged .block.h3,
+html.nx-print .page .block.h3 { margin-top: 0; padding-top: var(--h3-before, 0px); }
+:root .page .block.h1 { padding-bottom: var(--h1-after, 0px); }
+:root .page .block.h2 { padding-bottom: var(--h2-after, 0px); }
+:root .page .block.h3 { padding-bottom: var(--h3-after, 0px); }
+:root .page .block.p { padding-top: var(--p-before, 0px); padding-bottom: var(--p-after, 0px); }
+
 /* a bulleted list's own style of bullet (see BULLETS in model.ts), over its depth's */
 :root .block.li[data-bullet='dot']::after { content: '•'; }
 :root .block.li[data-bullet='circle']::after { content: '◦'; }

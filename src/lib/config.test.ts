@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { allThemes, configToText, DEFAULT_CONFIG, fontName, forNote, getPath, noteSubs, parseConfig, setPath, settingChanges, showMargin, showSetting, themeVars, withDefaults, withNoteSubs } from './config';
+import { allThemes, configToText, DEFAULT_CONFIG, fontName, forNote, getPath, noteSubs, parseConfig, setPath, settingChanges, showMargin, showSetting, spaceOf, themeVars, withDefaults, withNoteSubs } from './config';
 
 describe('config', () => {
   it('fills in missing fields from defaults', () => {
@@ -93,6 +93,13 @@ describe('the newer settings', () => {
     expect(themeVars(DEFAULT_CONFIG).vars.map(([k]) => k)).not.toContain('--math-font');
     expect(themeVars(forNote(DEFAULT_CONFIG, { formulas: { align: 'center', numbers: 'right', font: 'comic' as never } })).vars.map(([k]) => k)).not.toContain('--math-font');
     expect(showSetting('formulas.font', 'libertinus')).toBe('Libertinus');
+    // (room round headings and between paragraphs: in lines of the text, as pixels)
+    const sp = Object.fromEntries(themeVars(forNote(DEFAULT_CONFIG, { fontSize: 20, lineHeight: 2, spacing: { h1: '1/0.5', h2: '', h3: '0/0', p: '0/0.25' } })).vars);
+    expect(sp).toMatchObject({ '--h1-before': '40px', '--h1-after': '20px', '--h3-before': '0px', '--h3-after': '0px', '--p-before': '0px', '--p-after': '10px' });
+    expect(Object.keys(sp)).not.toContain('--h2-before');
+    expect([showSetting('spacing.h1', '1/0.5'), showSetting('spacing.h2', ''), showSetting('spacing.h3', '0/0'), showSetting('spacing.p', '0/0.25')]).toEqual(['1 line above, ½ line below', 'usual', 'none', '¼ line below']);
+    // (one written in the config file that isn't one: as usual)
+    expect(spaceOf('lots')).toBeNull();
   });
   it('in words', () => {
     expect(showSetting('lineHeight', 2.2)).toBe('2.2×');

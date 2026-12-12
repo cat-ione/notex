@@ -15,7 +15,7 @@ import { noteRuns, noteTex } from './labels';
 import { lineIds, sideBrace } from './marks';
 import { diagramTikz, marksLibraries } from './sketch/tikz';
 import { definitions } from './math/definitions';
-import { DEFAULT_CONFIG, forNote, titleDetailsOf, type Config, type Paper } from './config';
+import { DEFAULT_CONFIG, forNote, spaceOf, titleDetailsOf, type Config, type Paper } from './config';
 import { isPaged } from './page';
 import { authorYear } from './bib';
 
@@ -923,6 +923,17 @@ export function docToLatex(doc: Doc, num: Numbering = numberingOf(doc.settings),
       setupLines.push(`\\title{${titleTex}}`, `\\author{${who}}`, `\\date{${under.includes('date') ? escText(d.date.trim()) : ''}}`);
     }
   }
+  // the room round headings and between paragraphs, as the spacing settings have it (titlesec's,
+  // each heading's own room where only the other is set; \parskip, above and below together)
+  const levels: Record<'h1' | 'h2' | 'h3', string> = chapters ? { h1: 'chapter', h2: 'section', h3: 'subsection' } : { h1: 'section', h2: 'subsection', h3: 'subsubsection' };
+  const usual: Record<string, [string, string]> = { chapter: ['50pt', '40pt'], section: ['3.5ex plus 1ex minus .2ex', '2.3ex plus .2ex'], subsection: ['3.25ex plus 1ex minus .2ex', '1.5ex plus .2ex'], subsubsection: ['3.25ex plus 1ex minus .2ex', '1.5ex plus .2ex'] };
+  const spaced = (['h1', 'h2', 'h3'] as const).flatMap((k) => {
+    const sp = spaceOf(c.spacing?.[k]), cmd = levels[k];
+    return sp ? [`\\titlespacing*{\\${cmd}}{0pt}{${sp.before !== undefined ? `${sp.before}\\baselineskip` : usual[cmd][0]}}{${sp.after !== undefined ? `${sp.after}\\baselineskip` : usual[cmd][1]}}`] : [];
+  });
+  if (spaced.length) setupLines.push('\\usepackage{titlesec}', ...spaced);
+  const between = spaceOf(c.spacing?.p);
+  if (between) setupLines.push(`\\setlength{\\parskip}{${(between.before ?? 0) + (between.after ?? 0)}\\baselineskip}`);
   if (byAuthor && [...written.keys()].some((k) => k.startsWith('cite:'))) setupLines.push('\\usepackage[authoryear]{natbib}');
   // (what the formulas, prose symbols and diagrams' labels use, by name)
   for (const p of packagesFor(out.join('\n'))) need.add(p);

@@ -217,3 +217,21 @@ test('the math font setting draws formulas’ letters and digits in that typefac
   await page.evaluate(() => { const e = (window as any).__nx.ed; e.updateConfig({ formulas: { ...e.config.formulas, font: '' } }); });
   await expect.poll(fontOf).toMatch(/^KaTeX_Math/);
 });
+
+test('the room round each level of heading and between paragraphs, from the settings: on the page in lines of text, as usual again', async ({ page }) => {
+  await type(page, '## A heading');
+  await page.keyboard.press('Enter');
+  await type(page, 'one');
+  await page.keyboard.press('Enter');
+  await type(page, 'two');
+  const room = () => page.evaluate(() => {
+    const [h, p] = [document.querySelector('.block.h2')!, document.querySelectorAll('.block.p')[1]!];
+    return { above: parseFloat(getComputedStyle(h).marginTop), below: parseFloat(getComputedStyle(h).paddingBottom), para: parseFloat(getComputedStyle(p).paddingBottom) };
+  });
+  const usual = await room();
+  await page.evaluate(() => { const e = (window as any).__nx.ed; e.updateConfig({ spacing: { ...e.config.spacing, h2: '2/1', p: '0/0.5' } }); });
+  const lh = await ed(page, (e) => e.config.fontSize * e.config.lineHeight);
+  await expect.poll(room).toEqual({ above: lh * 2, below: lh, para: lh / 2 });
+  await page.evaluate(() => { const e = (window as any).__nx.ed; e.updateConfig({ spacing: { h1: '', h2: '', h3: '', p: '' } }); });
+  await expect.poll(room).toEqual(usual);
+});

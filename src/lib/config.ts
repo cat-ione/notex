@@ -25,6 +25,8 @@ export type Config = {
   /** Display formulas: centred or at the left (indented), and their numbers at the right or the left. */
   /** (`font`: the typeface of formulas' letters and digits, see MATH_FONTS; '' KaTeX's own) */
   formulas: { align: 'center' | 'left'; numbers: 'right' | 'left'; font: MathFont };
+  /** The room above and below each kind of paragraph, as `before/after` in lines of text ('' as the page has it; see SPACINGS). */
+  spacing: { h1: string; h2: string; h3: string; p: string };
   /**
    * Your own substitutions, made as you type their trigger (they win over the built-in ones).
    * math: trigger → LaTeX (`#` marks where the caret goes).
@@ -260,6 +262,7 @@ export const DEFAULT_CONFIG: Config = {
   lineHeight: 2.1,
   fonts: { prose: '', mono: '', heading: '' },
   formulas: { align: 'center', numbers: 'right', font: '' },
+  spacing: { h1: '', h2: '', h3: '', p: '' },
   snippets: {
     math: {},
     text: {
@@ -315,6 +318,7 @@ export function withDefaults(user: Partial<Config> | null | undefined): Config {
     ...u,
     fonts: { ...DEFAULT_CONFIG.fonts, ...(u.fonts ?? {}) },
     formulas: { ...DEFAULT_CONFIG.formulas, ...(u.formulas ?? {}) },
+    spacing: { ...DEFAULT_CONFIG.spacing, ...(u.spacing ?? {}) },
     files: { ...DEFAULT_CONFIG.files, ...(u.files ?? {}) },
     snippets: {
       math: oldDefaults(u.snippets?.math) ? {} : (u.snippets?.math ?? DEFAULT_CONFIG.snippets.math),
@@ -419,6 +423,13 @@ export function themeVars(c: Config): { base: string; vars: [string, string][] }
   // (at the left, indented: past the numbers when they're at the left too)
   if (c.formulas.align === 'left') vars.push(['--display-align', 'left'], ['--display-indent', c.formulas.numbers === 'left' ? '4em' : '2em']);
   if (c.formulas.numbers === 'left') vars.push(['--eqn-left', '0'], ['--eqn-right', 'auto']);
+  // (room above and below each kind of paragraph, in lines of the text)
+  for (const kind of ['h1', 'h2', 'h3', 'p'] as const) {
+    const sp = spaceOf(c.spacing?.[kind]);
+    if (!sp) continue;
+    if (sp.before !== undefined) vars.push([`--${kind}-before`, `${+(sp.before * c.lineHeight * c.fontSize).toFixed(1)}px`]);
+    if (sp.after !== undefined) vars.push([`--${kind}-after`, `${+(sp.after * c.lineHeight * c.fontSize).toFixed(1)}px`]);
+  }
   const mathFont = MATH_FONT_STACK[c.formulas.font];
   if (mathFont) vars.push(['--math-font', mathFont]);
   if (c.fonts.prose) vars.push(['--prose', c.fonts.prose]);
@@ -489,7 +500,7 @@ export const allThemes =(c: Config) => [...BUILTIN_THEMES, ...Object.keys(c.them
 
 /** The settings a note can set for itself (dotted paths into Config). */
 export const NOTE_KEYS = [
-  'numbering', 'headings', 'theme', 'fontSize', 'pageWidth', 'lineHeight', 'fonts.prose', 'fonts.mono', 'fonts.heading', 'formulas.align', 'formulas.numbers', 'formulas.font',
+  'numbering', 'headings', 'theme', 'fontSize', 'pageWidth', 'lineHeight', 'fonts.prose', 'fonts.mono', 'fonts.heading', 'formulas.align', 'formulas.numbers', 'formulas.font', 'spacing.h1', 'spacing.h2', 'spacing.h3', 'spacing.p',
   'typing.latexScripts', 'typing.autoMath', 'typing.pairBrackets', 'typing.pairMarkdown', 'typing.listShortcuts', 'typing.boxShortcuts', 'highlightCode',
   'sketch.snap', 'sketch.join',
   'page.size', 'page.landscape', 'page.view', 'page.columns', 'page.indent', 'page.titleBlock', 'page.titleDetails', 'page.breakHeadings', 'page.figureNumbers',
@@ -590,7 +601,7 @@ export const NOTE_LABEL: Record<NoteKey, string> = {
   numbering: 'numbering', headings: 'heading numbers', theme: 'theme', fontSize: 'text size', pageWidth: 'page width',
   'typing.latexScripts': 'superscripts & subscripts', 'typing.autoMath': 'detect math in text', 'typing.pairBrackets': 'close brackets',
   'typing.pairMarkdown': 'close markdown', highlightCode: 'code colours', 'sketch.snap': 'snap to the grid', 'sketch.join': 'snap to shapes',
-  lineHeight: 'line spacing', 'fonts.prose': 'text font', 'fonts.mono': 'code font', 'fonts.heading': 'heading font', 'formulas.align': 'display formulas', 'formulas.font': 'math font', 'formulas.numbers': 'formula numbers',
+  lineHeight: 'line spacing', 'fonts.prose': 'text font', 'fonts.mono': 'code font', 'fonts.heading': 'heading font', 'formulas.align': 'display formulas', 'formulas.font': 'math font', 'spacing.h1': 'space round # headings', 'spacing.h2': 'space round ## headings', 'spacing.h3': 'space round ### headings', 'spacing.p': 'space between paragraphs', 'formulas.numbers': 'formula numbers',
   'typing.listShortcuts': 'start lists as you type',
   'typing.boxShortcuts': 'start boxes as you type',
   'page.size': 'layout', 'page.landscape': 'orientation', 'page.view': 'view', 'page.columns': 'columns', 'page.indent': 'first-line indent',
@@ -618,6 +629,7 @@ export function showSetting(key: NoteKey, v: unknown): string {
   if (key === 'lineHeight') return `${v}×`;
   if (key === 'formulas.align') return v === 'left' ? 'left-aligned' : 'centred';
   if (key === 'formulas.font') return MATH_FONT_NAME[v as MathFont] ?? String(v);
+  if (key.startsWith('spacing.')) return spaceWords(String(v));
   if (key === 'formulas.numbers') return v === 'left' ? 'on the left' : 'on the right';
   if (key === 'fonts.prose' || key === 'fonts.mono') return fontName(String(v));
   if (key === 'fonts.heading') return headingFontName(String(v));
@@ -635,6 +647,27 @@ export function showSetting(key: NoteKey, v: unknown): string {
   if (typeof v === 'string' && (key.startsWith('page.') || key.startsWith('details.'))) return v ? `“${v}”` : 'empty';
   if (typeof v === 'boolean') return v ? 'on' : 'off';
   return typeof v === 'number' ? `${v}px` : String(v);
+}
+
+/**
+ * The room a kind of paragraph can have above and below it, as the spacing settings step through
+ * them (`before/after`, in lines of text; '' as the page has it): headings' and paragraphs'.
+ */
+export const SPACING_STEPS = { heading: ['', '0.5/0', '1/0', '1/0.5', '1.5/0.5', '2/1', '0/0'], p: ['', '0/0.25', '0/0.5', '0/1'] };
+/** A spacing setting read: lines above and below (null: as the page has it, or not one). */
+export function spaceOf(v: string | undefined): { before?: number; after?: number } | null {
+  const m = /^\s*(\d+(?:\.\d+)?)?\s*\/\s*(\d+(?:\.\d+)?)?\s*$/.exec(v ?? '');
+  if (!m || (m[1] === undefined && m[2] === undefined)) return null;
+  const n = (s?: string) => (s === undefined ? undefined : Math.min(6, +s));
+  return { before: n(m[1]), after: n(m[2]) };
+}
+/** A spacing setting in words: 1 line above, ½ below. */
+export function spaceWords(v: string): string {
+  const sp = spaceOf(v);
+  if (!sp) return 'usual';
+  const lines = (n: number) => `${n === 0.5 ? '½' : n === 0.25 ? '¼' : n === 1.5 ? '1½' : n} line${n <= 1 ? '' : 's'}`;
+  if (!sp.before && !sp.after) return 'none';
+  return [sp.before ? `${lines(sp.before)} above` : '', sp.after ? `${lines(sp.after)} below` : ''].filter(Boolean).join(', ');
 }
 
 /**

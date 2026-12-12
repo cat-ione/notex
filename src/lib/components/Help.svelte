@@ -22,7 +22,7 @@
       ['format (toolbar)', 'the text styles, and alignment; right-click and choose format for the same menu'],
       ['\\center  \\justify', 'centre or justify the paragraph (\\flushleft, \\flushright for left and right); on an image, place it'],
       ['tab  shift+tab', 'in a paragraph, indent it a step more or less (in a list, nest the item)'],
-      ['\\spacebefore  \\spaceafter', 'room above or below the paragraph: ½ line, 1, 2, then the usual'],
+      ['\\spacebefore  \\spaceafter', 'room above or below the paragraph: ½ line, 1, 2, then the usual (settings › look sets the room round each level of heading and between paragraphs for the whole note)'],
       ['\\tablecenter', 'in a table, put the table in the middle of the page (\\tableleft, \\tableright)'],
       ['paste / drop / \\image', 'insert an image (type under it for a caption)'],
       ['![caption](address)', 'an image from the web, kept in the note: alone on a line, a figure; in a line of text, an image in the line (\\imagelink asks for the address; settings › images from links stops images that aren’t kept from loading)'],

@@ -944,7 +944,7 @@
     font-size: 1.7em;
     font-weight: 700;
     line-height: 1.6;
-    margin-top: 0.4em;
+    margin-top: var(--h1-before, 0.4em);
     color: var(--heading);
   }
   .block.h1::after {
@@ -957,7 +957,7 @@
     font-family: var(--heading-font, var(--mono));
     font-size: 1.25em;
     font-weight: 600;
-    margin-top: 0.6em;
+    margin-top: var(--h2-before, 0.6em);
     color: var(--heading);
   }
   .block.h3 {
@@ -1852,11 +1852,11 @@
      (as on paper, see below) */
   .page.paged .block.h1 {
     margin-top: 0;
-    padding-top: 0.4em;
+    padding-top: var(--h1-before, 0.4em);
   }
   .page.paged .block.h2 {
     margin-top: 0;
-    padding-top: 0.6em;
+    padding-top: var(--h2-before, 0.6em);
   }
   .sheet-bg {
     position: absolute;
@@ -1970,11 +1970,11 @@
      was measured: padding and borders instead, which stay */
   :global(html.nx-print) .block.h1 {
     margin-top: 0;
-    padding-top: 0.4em;
+    padding-top: var(--h1-before, 0.4em);
   }
   :global(html.nx-print) .block.h2 {
     margin-top: 0;
-    padding-top: 0.6em;
+    padding-top: var(--h2-before, 0.6em);
   }
   :global(html.nx-print) .block.cfirst {
     margin-top: 0;
