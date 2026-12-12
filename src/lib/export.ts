@@ -5,9 +5,9 @@
 // between places (arrows, circles, notes) wraps its targets in
 // \tikzmarknode{...}{...} and is drawn in a tikz overlay after the paragraph.
 
-import { ANSWER_BOX, BOX_NAME, NUMBERED_BOX, OWN_COUNT, isFigure, isRefItem, itemAt, type Arrow, type Block, type Align, type Box, type BoxKind, type Char, type Doc, type Id, type Item, type ListMarker, type Mark, type MRow, type MSym, type TextFont, type TextSize, type Bullet } from './model';
+import { ANSWER_BOX, BOX_NAME, NUMBERED_BOX, OWN_COUNT, isFigure, isRefItem, itemAt, type Arrow, type Block, type Align, type Box, type BoxKind, type Char, type Doc, type Id, type Item, type ListMarker, type Mark, type MRow, type MSym, type TextFont, type TextSize, type Bullet, type Edge } from './model';
 import { OBJ, itemsText, citationNumbers, contentsKind, linesBlock, pageBreakBlock, parseInline, refDefOf, ruleBlock, sourceLists, tableCaptionOf, type Cite, type Link, type Ref } from './markdown';
-import { cellSpans, findTables, mergedInto } from './tables';
+import { cellRegion, cellSpans, findTables, tableGrid } from './tables';
 import { GIVEN, givenNumber, isTableCaption, numberedRows, numberingOf, unnumbered, type Numbering } from './numbering';
 import { TEXT_ESC, alignedRows, toLatex, toLatexWrapped, type Wraps } from './math/latex';
 import { CMDS } from './math/defs';
@@ -198,6 +198,9 @@ const PKG = {
   mathtools: '\\usepackage{mathtools}',
   multirow: '\\usepackage{multirow}',
   array: '\\usepackage{array}',
+  hhline: '\\usepackage{hhline}',
+  // (after xcolor)
+  colortbl: '\\usepackage{colortbl}',
 };
 /** The paragraphs that run one way or the other (code and tables always left to right). */
 const RUNS = new Set<string | undefined>(['p', 'h1', 'h2', 'h3', 'li', 'ol']);
@@ -765,6 +768,9 @@ export function docToLatex(doc: Doc, num: Numbering = numberingOf(doc.settings),
     const blk = doc.blocks[c], p = tableCaptionOf(itemsText(blk.items));
     return captionTex(inline(blk.items.slice(p), c, p).trim(), blk.id);
   };
+  // each table as a grid, its lines down (in its columns, where every row has the same) and across
+  const grids = new Map<number, ReturnType<typeof texTable>>();
+  const tableOf = (head: number) => grids.get(head) ?? grids.set(head, texTable(doc.blocks, head, need)).get(head)!;
   const emit = (blk: Block, b: number) => {
     // a table's caption: with its table (see below)
     if (captions.has(b)) return;
@@ -772,39 +778,48 @@ export function docToLatex(doc: Doc, num: Numbering = numberingOf(doc.settings),
     // table float, the caption above or below it as it is on the page)
     const row = tables.get(b);
     if (row) {
-      const texts = cellSpans(blk.items).map(([s, e]) => inline(blk.items.slice(s, e), b, s).trim());
+      const t = tableOf(row.table), g = t.g, i = g.rows.indexOf(b);
       const cap = tableCaps.get(row.table);
       const letter = (c: number) => ({ left: 'l', center: 'c', right: 'r' })[row.aligns[c] ?? 'left'] ?? 'l';
-      // merged cells: \multicolumn across, \multirow down; the cells one takes in left out, or
-      // empty under a \multirow, as wide as it
+      // each cell: merged ones \multicolumn across and \multirow down (the places a merge takes in
+      // left out, or under a \multirow empty, as wide as it); one with lines down its sides that
+      // the columns haven't, a \multicolumn of one with them; shaded, \cellcolor
       const cells: string[] = [];
-      texts.forEach((t, c) => {
-        const look = blk.cells?.[c], into = look?.span || look?.down ? null : mergedInto(doc.blocks, b, c);
-        if (into) {
-          const m = doc.blocks[into[0]].cells![into[1]]!;
-          if (into[0] !== b && c === into[1]) cells.push(m.span ? `\\multicolumn{${m.span + 1}}{${letter(c)}}{}` : '');
-          return;
+      for (let c = 0; c < g.cols; c++) {
+        const [oi, oc] = g.owner[i]?.[c] ?? [i, c];
+        if (oc !== c) continue;
+        const m = cellRegion(g, oi, oc), look = t.look([oi, oc]);
+        // (shaded and down several rows: its text in the last of them, \multirow up from there,
+        // so the rows under it don't paint over it)
+        const textRow = look?.bg && m.i1 > m.i0 ? m.i1 : m.i0;
+        let x = '';
+        if (i === textRow) {
+          const ob = g.rows[oi], [s, e] = cellSpans(doc.blocks[ob].items)[oc] ?? [0, 0];
+          x = inline(doc.blocks[ob].items.slice(s, e), ob, s).trim();
+          if (m.i1 > m.i0) need.add('multirow'), (x = `\\multirow{${textRow === m.i0 ? '' : '-'}${m.i1 - m.i0 + 1}}{*}{${x}}`);
         }
-        if (look?.down) need.add('multirow'), (t = `\\multirow{${look.down + 1}}{*}{${t}}`);
-        cells.push(look?.span ? `\\multicolumn{${look.span + 1}}{${letter(c)}}{${t}}` : t);
-      });
-      // (a thick line under a cell, or a thick one round it: a line under it)
-      const under = texts.map((_, c) => blk.cells?.[c]?.line === 'under' || blk.cells?.[c]?.line === 'thick');
-      const clines = under.every(Boolean) && !row.last ? ' \\hline' : under.flatMap((u, c) => (u ? [` \\cline{${c + 1}-${c + 1}}`] : [])).join('');
+        if (look?.bg) need.add('xcolor'), need.add('colortbl'), (x = `\\cellcolor[HTML]{${look.bg.slice(1).toUpperCase()}}${x}`);
+        // (a row taller than its text: a strut as tall)
+        if (c === 0 && blk.height) x = `\\rule{0pt}{${Math.round(blk.height * 0.6)}pt}${x}`;
+        const left = m.c0 === 0 ? texMark(look?.l) : '', right = texMark(look?.r);
+        cells.push(m.c1 === m.c0 && (m.c0 > 0 || left === t.spec[0]) && right === t.spec[m.c1 + 1] ? x : `\\multicolumn{${m.c1 - m.c0 + 1}}{${left}${letter(m.c0)}${right}}{${x}}`);
+      }
+      const under = t.hline(i);
       if (row.role === 'head') {
-        const n = Math.max(texts.length, row.aligns.length);
+        const n = g.cols;
         // (a column of its own width: as wide as on the page, lined up as it is, array's)
         const widths = doc.blocks[row.table].widths;
         if (widths?.some(Boolean)) need.add('array');
         const cols = Array.from({ length: n }, (_, c) => {
           const w = widths?.[c];
-          return w ? `>{${{ l: '\\raggedright', c: '\\centering', r: '\\raggedleft' }[letter(c)]}\\arraybackslash}p{${Math.round(w * 0.75)}pt}` : letter(c);
+          return (c === 0 ? t.spec[0] : '') + (w ? `>{${{ l: '\\raggedright', c: '\\centering', r: '\\raggedleft' }[letter(c)]}\\arraybackslash}p{${Math.round(w * 0.75)}pt}` : letter(c)) + t.spec[c + 1];
         }).join(' ');
         const place = tablePlace(row.table);
         if (cap !== undefined) out.push('\\begin{table}[h]', `  ${ALIGN_FIG[doc.blocks[row.table].align ?? 'left'] ?? '\\centering'}`, ...(cap < b ? [tableCaption(cap)] : []));
         else if (place) out.push(`\\begin{${place}}`);
-        out.push(`\\begin{tabular}{${cols}}`, `  ${cells.join(' & ')} \\\\ \\hline`);
-      } else out.push(`  ${cells.join(' & ')} \\\\${clines}`);
+        const over = t.hline(-1);
+        out.push(`\\begin{tabular}{${cols}}`, ...(over ? [` ${over}`] : []), `  ${cells.join(' & ')} \\\\${under}`);
+      } else out.push(`  ${cells.join(' & ')} \\\\${under}`);
       if (row.last) {
         const place = tablePlace(row.table);
         if (cap !== undefined) out.push('\\end{tabular}', ...(cap > b ? [tableCaption(cap)] : []), '\\end{table}\n');
@@ -1143,4 +1158,52 @@ function arrowCmd(a: Arrow, from: string, to: string): string {
   const label = a.label ? ` node[midway, above, font=\\scriptsize] {${escText(a.label)}}` : '';
   const boxes = a.boxed ? [from, to].map((n) => `\\node[draw, dashed, rounded corners=2pt, inner sep=1pt, fit=(${n})] {};`).join(' ') + ' ' : '';
   return `${boxes}\\draw[${style}] (${from}) ${path}${label} (${to});`;
+}
+
+/** A cell's line down its side as a tabular's column spec has it: |, || (double), or none. */
+const texMark = (e: Edge | undefined) => (!e || e === 'none' ? '' : e === 'double' ? '||' : '|');
+
+/**
+ * A table as LaTeX lays it out: its grid; each cell's own look; the lines down between columns
+ * (`spec[k]` before column k, the last after the last column) where every row has the same
+ * there, else none (a cell with others: a \multicolumn of its own); and the lines across under
+ * row i (-1: over the first), as \hline, \cline or \hhline. The header has a line under it
+ * unless it's set to none; elsewhere only the lines set are drawn, as LaTeX's tables usually are.
+ */
+function texTable(blocks: Block[], head: number, need: Set<string>) {
+  const g = tableGrid(blocks, head);
+  const look = ([oi, oc]: [number, number]) => blocks[g.rows[oi]]?.cells?.[oc] ?? undefined;
+  const spec = Array.from({ length: g.cols + 1 }, (_, k) => {
+    const marks = g.rows.flatMap((_, i) => {
+      if (k === 0) return [texMark(look(g.owner[i][0])?.l)];
+      const a = g.owner[i][k - 1], z = g.owner[i][k];
+      return z && a[0] === z[0] && a[1] === z[1] ? [] : [texMark(look(a)?.r)];
+    });
+    return marks.length && marks.every((x) => x === marks[0]) ? marks[0] : '';
+  });
+  const hline = (i: number) => {
+    const edges = Array.from({ length: g.cols }, (_, k): Edge => {
+      const a = i >= 0 ? g.owner[i][k] : null, z = i + 1 < g.rows.length ? g.owner[i + 1][k] : null;
+      if (a && z && a[0] === z[0] && a[1] === z[1]) return 'none';
+      return (a ? look(a)?.b : undefined) ?? (z ? look(z)?.t : undefined) ?? (i === 0 ? 'thin' : 'none');
+    });
+    const ch = edges.map((e) => (e === 'none' ? '~' : e === 'double' ? '=' : '-'));
+    if (ch.every((x) => x === '~')) return '';
+    if (ch.every((x) => x === '-')) return edges.every((e) => e === 'thick') ? ' \\noalign{\\hrule height 0.8pt}' : ' \\hline';
+    if (ch.every((x) => x === '=')) return ' \\hline\\hline';
+    if (!ch.includes('=')) {
+      let out = '';
+      for (let k = 0; k < ch.length; k++) {
+        if (ch[k] !== '-') continue;
+        let z = k;
+        while (ch[z + 1] === '-') z++;
+        out += ` \\cline{${k + 1}-${z + 1}}`;
+        k = z;
+      }
+      return out;
+    }
+    need.add('hhline');
+    return ` \\hhline{${ch.join('')}}`;
+  };
+  return { g, look, spec, hline };
 }

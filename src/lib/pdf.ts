@@ -341,7 +341,7 @@ export const PAPER_STYLES = [
   'align-items', 'align-self', 'align-content', 'justify-content', 'justify-items', 'justify-self', 'row-gap', 'column-gap',
   'grid-template-columns', 'grid-template-rows', 'grid-template-areas', 'grid-auto-flow', 'grid-auto-columns', 'grid-auto-rows',
   'grid-column-start', 'grid-column-end', 'grid-row-start', 'grid-row-end',
-  'table-layout', 'border-collapse', 'border-spacing', 'caption-side', 'empty-cells', 'column-count', 'column-width',
+  'table-layout', 'border-collapse', 'border-spacing', '-webkit-border-horizontal-spacing', '-webkit-border-vertical-spacing', 'caption-side', 'empty-cells', 'column-count', 'column-width',
   'list-style-type', 'list-style-position', 'list-style-image', 'content', 'quotes', 'counter-reset', 'counter-increment', 'counter-set',
   // how the box looks
   'background-color', 'background-image', 'background-position', 'background-size', 'background-repeat', 'background-clip',

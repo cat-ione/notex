@@ -30,7 +30,6 @@ export class PageLayout {
   layout() {
     if (!this.ed.page) return;
     // (tables placed across the page first: they move with their text)
-    this.ed.formatting.placeTables();
     // (on paper: the blocks pushed onto their sheets first, as everything else is measured from them)
     this.ed.sheets.paginate();
     const outer = this.ed.frame;

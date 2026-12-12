@@ -49,6 +49,7 @@ import { Study } from './editor/study.svelte';
 import { Clipboard } from './editor/clipboard.svelte';
 import { References } from './editor/refs.svelte';
 import { Tables } from './editor/tables.svelte';
+import { blockElements } from './tables';
 import { Formatting } from './editor/formatting.svelte';
 import { NoteImages } from './editor/images.svelte';
 import { ScreenReader } from './editor/reader.svelte';
@@ -947,8 +948,8 @@ export class Editor {
 
   blockEl(bi: number): Element | undefined {
     const f = this.frame!;
-    // (children, not a ':scope > .block' query: that still walks every descendant)
-    f.blockEls ??= [...this.page!.children].filter((e) => e.classList.contains('block'));
+    // (children, not a ':scope > .block' query: that still walks every descendant; a table's rows in it)
+    f.blockEls ??= blockElements(this.page!);
     return f.blockEls[bi];
   }
 

@@ -152,9 +152,9 @@ export class References {
 
   /** \\theoremprefix, \\theoremsuffix: the field asking what goes before (or after) theorems' numbers in this note. */
   askTheoremAffix(which: 'prefix' | 'suffix') {
-    const r = this.ed.page?.getBoundingClientRect();
+    // (where the palette was: under the caret)
     this.ed.menus.ask = {
-      x: r ? r.left + r.width / 2 - 130 : 120, y: r ? r.top + 80 : 120, width: 260, label: which === 'prefix' ? 'before theorem numbers' : 'after theorem numbers', value: this.ed.config.theorems?.[which] ?? '',
+      ...this.ed.menus.askPlace(), width: 260, label: which === 'prefix' ? 'before theorem numbers' : 'after theorem numbers', value: this.ed.config.theorems?.[which] ?? '',
       placeholder: which === 'prefix' ? 'A. for Theorem A.1, or nothing' : '′ for Lemma 3′, or nothing', hint: 'enter sets it · esc closes',
       done: (v) => {
         this.ed.switchNoteSetting(`theorems.${which}`, v.trim().slice(0, 20));

@@ -10,7 +10,7 @@ import { block, cmd, math, type Id } from '../model';
 import * as F from '../files';
 import { keepsNotes, oneNote, usesLibrary, vault } from '../vault.svelte';
 import type { Editor } from '../editor.svelte';
-import { type DrawingAction, TABLE_ACTIONS, gridActions, cmpPos, round, MARK_VERB } from './shared';
+import { type DrawingAction, TABLE_ACTIONS, TABLE_MENU, gridActions, cmpPos, round, MARK_VERB } from './shared';
 
 /** Where the desktop app is downloaded (the web version is a preview of it). */
 export const DESKTOP_URL = 'https://github.com/cat-ione/notex/releases/tag/release';
@@ -79,6 +79,16 @@ export class Menus {
    */
   ask = $state<{ x: number; y: number; label: string; placeholder: string; hint: string; value?: string; url?: boolean; width?: number; done: (v: string) => void } | null>(null);
 
+  /**
+   * Where a field asked for from the palette opens: where the palette was, just under the caret
+   * (in the page's window coordinates), or near the top of the page without one.
+   */
+  askPlace(): { x: number; y: number } {
+    const c = this.ed.caret?.r, page = this.ed.page?.getBoundingClientRect();
+    if (c && page) return { x: page.left + c.x, y: page.top + c.y + c.h + 6 };
+    return page ? { x: page.left + 40, y: page.top + 80 } : { x: 120, y: 120 };
+  }
+
   /** The format menu: under the toolbar's button, or where the right-click menu was. */
   openFormatMenu(at: { x: number; y: number } | DOMRect) {
     const x = 'left' in at ? at.left : at.x, y = 'bottom' in at ? at.bottom + 2 : at.y;
@@ -133,7 +143,7 @@ export class Menus {
 
   /** A table's rows, columns and alignment, as menu entries. */
   tableActions(): DrawingAction[] {
-    return TABLE_ACTIONS.map(([what, name, desc], i): DrawingAction => ({ name, desc, keys: [`\\${name}`], run: () => this.ed.tables.tableCommand(what), ...(i === 0 ? { sep: true as const } : {}) }));
+    return TABLE_ACTIONS.filter(([, name]) => TABLE_MENU.has(name)).map(([what, name, desc], i): DrawingAction => ({ name, desc, keys: [`\\${name}`], run: () => this.ed.tables.tableCommand(what), ...(i === 0 || what === 'merge' || what === 'table-' ? { sep: true as const } : {}) }));
   }
 
   /** In a formula: the commonest structures (wrapping the selection, if any), and the rest of math's commands. */

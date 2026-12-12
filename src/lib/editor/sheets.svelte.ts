@@ -103,7 +103,8 @@ export class Sheets {
   paginate(): boolean {
     const page = this.ed.page, g = this.geo;
     if (!page || !g || !this.paged) return this.clear();
-    const els = [...page.children].filter((e): e is HTMLElement => e instanceof HTMLElement && (e.classList.contains('block') || e.classList.contains('tdetails')));
+    // (a table is one, its rows in it: none of them can be pushed on its own)
+    const els = [...page.children].filter((e): e is HTMLElement => e instanceof HTMLElement && (e.classList.contains('block') || e.classList.contains('tdetails') || e.classList.contains('ntable')));
     const blocks = this.ed.doc.blocks;
     const byId = new Map(blocks.map((b, i) => [b.id, i]));
     // the units laid out down the page: each block (a table's rows together), the details
@@ -113,7 +114,7 @@ export class Sheets {
     let breakNext = false;
     const headingsBreak = this.setup.breakHeadings;
     for (const el of els) {
-      const key = el.dataset.bid ?? 'details';
+      const key = el.dataset.bid ?? el.dataset.table ?? 'details';
       const own = this.push[key] ?? 0;
       // (hidden, a folded line: nothing to place)
       if (!el.offsetParent) continue;
@@ -121,18 +122,12 @@ export class Sheets {
       const top = el.offsetTop - pushed, h = el.offsetHeight;
       const bi = byId.get(key);
       const blk = bi === undefined ? undefined : blocks[bi];
-      const last = units[units.length - 1];
-      // (a table's rows are one: none of them can be pushed on its own)
-      if (blk?.kind === 'tr' && last && blocks[byId.get(last.last) ?? -1]?.kind === 'tr' && el.previousElementSibling?.classList.contains('tr')) {
-        last.h = top + h - last.top;
-        last.last = key;
-        continue;
-      }
       const kind = blk?.kind ?? '';
       const heading = kind === 'h1' || kind === 'h2' || kind === 'h3';
       units.push({
         key,
-        last: key,
+        // (a table: to its last row, for what's drawn on its rows)
+        last: el.classList.contains('ntable') ? ((el.querySelector(':scope > tbody > tr:last-child') as HTMLElement | null)?.dataset.bid ?? key) : key,
         top,
         h,
         breakBefore: breakNext || (headingsBreak && kind === 'h1'),

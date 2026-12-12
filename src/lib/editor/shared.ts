@@ -95,20 +95,39 @@ export const MATH_WRAP = ['frac', 'sqrt', 'hat', 'bar', 'vec', 'boxed', 'cancel'
 
 /** What can be done to a table (the palette, and the right-click menu in a table). */
 export const TABLE_ACTIONS = [
-  ['row+', 'addrow', 'add a row under this one'],
-  ['row-', 'deleterow', 'delete this row'],
-  ['col+', 'addcolumn', 'add a column after this one'],
-  ['col-', 'deletecolumn', 'delete this column'],
+  ['row+', 'addrow', 'add a row under this one (as many as are selected)'],
+  ['row^', 'addrowabove', 'add a row above this one (as many as are selected)'],
+  ['col+', 'addcolumn', 'add a column after this one (as many as are selected)'],
+  ['col<', 'addcolumnbefore', 'add a column before this one (as many as are selected)'],
+  ['row-', 'deleterow', 'delete this row (or the rows selected)'],
+  ['col-', 'deletecolumn', 'delete this column (or the columns selected)'],
+  ['merge', 'mergecells', 'merge the cells selected into one'],
+  ['split', 'splitcells', 'split the cell into columns and rows'],
+  ['lines', 'celllines', 'show the table bar, for lines and shading'],
   ['left', 'alignleft', 'align this column left'],
   ['center', 'aligncenter', 'center this column'],
   ['right', 'alignright', 'align this column right'],
   ['v-top', 'celltop', 'the text at the top of the cell (or the cells selected)'],
   ['v-middle', 'cellmiddle', 'the text in the middle of the cell, up and down'],
   ['v-bottom', 'cellbottom', 'the text at the bottom of the cell'],
-  ['lines', 'celllines', 'the cell’s lines: none, thick, a thick one under it, then the usual'],
-  ['merge', 'mergecells', 'merge the cells selected into one'],
-  ['split', 'splitcells', 'split merged cells apart again'],
+  ['even', 'evencolumns', 'make the columns selected (or all) as wide as each other'],
+  ['fit', 'fitcolumns', 'fit the columns and rows to their text again'],
   ['table-', 'deletetable', 'delete this table'],
+] as const;
+/** The table actions in its right-click menu (the rest are in the table bar and the palette). */
+export const TABLE_MENU = new Set(['addrowabove', 'addrow', 'addcolumnbefore', 'addcolumn', 'deleterow', 'deletecolumn', 'mergecells', 'splitcells', 'celllines', 'deletetable']);
+/** Lines round and between a table's cells, as Word's borders button has them: the palette's. */
+export const TABLE_LINES = [
+  ['all', 'linesall', 'lines round and between the cells'],
+  ['outside', 'linesoutside', 'lines round the cells'],
+  ['inside', 'linesinside', 'lines between the cells'],
+  ['insideh', 'linesbetweenrows', 'lines between the rows'],
+  ['insidev', 'linesbetweencolumns', 'lines between the columns'],
+  ['top', 'linestop', 'a line over the cells'],
+  ['bottom', 'linesbottom', 'a line under the cells'],
+  ['left', 'linesleft', 'a line at the left of the cells'],
+  ['right', 'linesright', 'a line at the right of the cells'],
+  ['none', 'linesnone', 'no lines round or between the cells'],
 ] as const;
 /** What can be done to a matrix (or cases, aligned…) the caret is in: the palette, and the right-click menu. */
 export const MATRIX_ACTIONS = [

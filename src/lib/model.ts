@@ -105,6 +105,8 @@ export type Block = {
   /** A table row's cells' own looks (see CellLook), by column; a header's columns' widths (px, null: as wide as they need). */
   cells?: (CellLook | null)[];
   widths?: (number | null)[];
+  /** A table row's own height (px, at least: taller text makes it taller). */
+  height?: number;
   /** A numbered item's own number: the count starts again from it (5. typed, or restarted at 1). */
   start?: number;
   more?: true;
@@ -122,12 +124,16 @@ export const ALIGNS: Align[] = ['left', 'center', 'right', 'justify'];
  * or (`1.1.`) with the numbers of the items it's in, 1., 1.1., 1.1.1.
  */
 export type ListMarker = '1)' | 'a.' | 'a)' | '(a)' | 'i.' | 'i)' | '(i)' | '1.1.';
+/** A line round a table cell, as a word processor has them (none set: the table's usual thin line). */
+export type Edge = 'none' | 'thin' | 'thick' | 'double' | 'dashed' | 'dotted';
+export const EDGES: Edge[] = ['none', 'thin', 'thick', 'double', 'dashed', 'dotted'];
 /**
- * A table cell's own look: `v`, where its text sits, top, middle or bottom; `line`, its lines:
- * none, thick, or only a thick one under it; `span` and `down`, how many columns to its right
- * and rows under it it takes in (merged with it, their own text gone into it).
+ * A table cell's own look: `v`, where its text sits, top, middle or bottom; `span` and `down`,
+ * how many columns to its right and rows under it it takes in (merged with it, their own text
+ * gone into it); `t`, `r`, `b`, `l`, its line on each side (a line two cells share is set on
+ * both); `bg`, its shading (a highlight's colour, #rrggbb).
  */
-export type CellLook = { v?: 'top' | 'middle' | 'bottom'; line?: 'none' | 'thick' | 'under'; span?: number; down?: number };
+export type CellLook = { v?: 'top' | 'middle' | 'bottom'; span?: number; down?: number; t?: Edge; r?: Edge; b?: Edge; l?: Edge; bg?: string };
 /** How a bulleted item (`li`) is marked when not as its depth has it (▸ ◦ ▹). */
 export type Bullet = 'dot' | 'circle' | 'square' | 'dash' | 'star' | 'arrow';
 export const BULLETS: Bullet[] = ['dot', 'circle', 'square', 'dash', 'star', 'arrow'];

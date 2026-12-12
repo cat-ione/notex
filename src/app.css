@@ -32,15 +32,26 @@ html.nx-print .page .block.h3 { margin-top: 0; padding-top: var(--h3-before, 0px
 :root .page .block.h3 { padding-bottom: var(--h3-after, 0px); }
 :root .page .block.p { padding-top: var(--p-before, 0px); padding-bottom: var(--p-after, 0px); }
 
-/* a table cell's own look (see CellLook): its lines (none, thick, a thick one under it); in a
-   merge, none inside it, and text across one runs on over the cells it takes in */
-:root .block.tr > .td[data-look~='line-none'] { border-right-color: transparent; border-bottom-color: transparent; }
-:root .block.tr > .td[data-look~='line-thick'] { border-right: 2px solid color-mix(in srgb, var(--fg) 75%, transparent); border-bottom: 2px solid color-mix(in srgb, var(--fg) 75%, transparent); }
-:root .block.tr > .td[data-look~='line-under'] { border-bottom: 2px solid color-mix(in srgb, var(--fg) 75%, transparent); }
-:root .block.tr > .td[data-look~='no-right'] { border-right-color: transparent; }
-:root .block.tr > .td[data-look~='no-bottom'] { border-bottom-color: transparent; }
-:root .block.tr > .td[data-look~='spans'] { white-space: nowrap; }
-:root .page.colresize { cursor: col-resize; }
+/* a table: a table of its own on the page, its rows the note's table rows (see NotePane), each
+   line drawn once where cells meet (a cell's own line, CellLook's, over the usual one); a merged
+   cell across the columns and rows it takes in, those not drawn; the walls between cells are
+   no characters to see or reach */
+:root .ntable { border-collapse: collapse; }
+:root .ntable[data-align='center'] { margin-inline: auto; }
+:root .ntable[data-align='right'] { margin-left: auto; }
+:root .block.tr { display: table-row; content-visibility: visible; }
+/* (a row's marks beside it, as the current line's, aren't cells of it: none) */
+:root .block.tr::before, :root .block.tr::after { content: none; }
+/* (folded away as any line is; on paper, where everything shows, still a row) */
+:root .block.tr.folded { display: none; }
+html.nx-print .block.tr.folded { display: table-row; }
+:root .block.tr > .td { display: table-cell; padding: 0 0.7em; min-width: 3em; border: 1px solid var(--border); }
+:root .block.tr.thead > .td { font-weight: 600; color: var(--heading); background-color: color-mix(in srgb, var(--fg) 4%, transparent); }
+:root .block.tr > .td.covered { display: none; }
+/* (selected: over its shading) */
+:root .block.tr > .td.csel { background-image: linear-gradient(var(--text-sel), var(--text-sel)); }
+:root .page.colresize, :root .page.colresize * { cursor: col-resize; }
+:root .page.rowresize, :root .page.rowresize * { cursor: row-resize; }
 
 /* a bulleted list's own style of bullet (see BULLETS in model.ts), over its depth's */
 :root .block.li[data-bullet='dot']::after { content: '•'; }

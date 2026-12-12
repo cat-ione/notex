@@ -14,7 +14,7 @@
 // Anchor forms: `c<block>.<offset>` a character, `b<block>` a whole block,
 // anything else a math item / math node id.
 
-import { ALIGNS, BULLETS, TEXT_FONTS, TEXT_SIZES, type Bullet, type CellLook, cleanTag, isTextColour, block, ch, chars, spliceItems, type TextFont, type TextSize, type Align, type Arrow, type Box, type Mark, type Block, type BlockKind, type Doc, type Id, type Item, type ListMarker, type MRow, type NoteSettings } from './model';
+import { ALIGNS, BULLETS, EDGES, TEXT_FONTS, TEXT_SIZES, type Bullet, type CellLook, type Edge, cleanTag, isTextColour, block, ch, chars, spliceItems, type TextFont, type TextSize, type Align, type Arrow, type Box, type Mark, type Block, type BlockKind, type Doc, type Id, type Item, type ListMarker, type MRow, type NoteSettings } from './model';
 import { moved, type Placed, type Shape } from './sketch/shapes';
 import { headingOf } from './markdown';
 import { isImageSrc } from './images';
@@ -28,7 +28,7 @@ type Content = string | { s: string; b?: 1; i?: 1; c?: 1; k?: string; hk?: strin
  * A table row (`tr`) is its text with | for each cell wall; `lit` lists the | that are typed
  * text, not walls. Its table's header has `head` and the columns' alignment.
  */
-type FileBlock = { kind: BlockKind; content: Content[]; indent?: number; lang?: string; src?: string; w?: number; h?: number; shapes?: Shape[]; head?: 1; aligns?: Block['aligns']; lit?: number[]; check?: boolean; box?: Box; fold?: 1; marker?: ListMarker; bullet?: Bullet; cells?: (CellLook | null)[]; widths?: (number | null)[]; start?: number; more?: 1; align?: Align; before?: number; after?: number; float?: 'left' | 'right' };
+type FileBlock = { kind: BlockKind; content: Content[]; indent?: number; lang?: string; src?: string; w?: number; h?: number; shapes?: Shape[]; head?: 1; aligns?: Block['aligns']; lit?: number[]; check?: boolean; box?: Box; fold?: 1; marker?: ListMarker; bullet?: Bullet; cells?: (CellLook | null)[]; widths?: (number | null)[]; height?: number; start?: number; more?: 1; align?: Align; before?: number; after?: number; float?: 'left' | 'right' };
 type FileArrow = Omit<Arrow, 'id'>;
 type FileMark = Omit<Mark, 'id'>;
 /** What's drawn on the note: what each shape is pinned to (`at`), a block or a character of its text, as an anchor. */
@@ -125,6 +125,7 @@ function encodeBlock(b: Block): FileBlock {
     ...(b.kind === 'li' && b.bullet ? { bullet: b.bullet } : {}),
     ...(b.kind === 'tr' && b.cells ? { cells: b.cells } : {}),
     ...(b.kind === 'tr' && b.head && b.widths ? { widths: b.widths } : {}),
+    ...(b.kind === 'tr' && b.height ? { height: b.height } : {}),
     ...(b.kind === 'ol' && b.start !== undefined ? { start: b.start } : {}),
     ...(b.more && (b.kind === 'li' || b.kind === 'ol') ? { more: 1 as const } : {}),
     ...(b.align ? { align: b.align } : {}),
@@ -175,9 +176,16 @@ export function decode(file: NoteFile): Doc {
     // (a table's cells' looks and columns' widths: each as it can be, the rest as usual)
     if (fb.kind === 'tr' && Array.isArray(fb.cells)) {
       const n = (v: unknown) => (Number.isInteger(v) && (v as number) > 0 && (v as number) < 100 ? (v as number) : undefined);
+      const edge = (v: unknown) => (EDGES.includes(v as Edge) ? (v as Edge) : undefined);
       const cells = fb.cells.map((x): CellLook | null => {
         if (!x || typeof x !== 'object') return null;
-        const look: CellLook = { v: ['top', 'middle', 'bottom'].includes(x.v!) ? x.v : undefined, line: ['none', 'thick', 'under'].includes(x.line!) ? x.line : undefined, span: n(x.span), down: n(x.down) };
+        // (lines as notes saved before sides of their own had them: none or thick at the right and under, or thick under)
+        const old = (x as { line?: string }).line, legacy = old === 'none' ? 'none' : old === 'thick' || old === 'under' ? 'thick' : undefined;
+        const look: CellLook = {
+          v: ['top', 'middle', 'bottom'].includes(x.v!) ? x.v : undefined, span: n(x.span), down: n(x.down),
+          t: edge(x.t), r: edge(x.r) ?? (old !== 'under' ? legacy : undefined), b: edge(x.b) ?? legacy, l: edge(x.l),
+          bg: typeof x.bg === 'string' && /^#[0-9a-f]{6}$/i.test(x.bg) ? x.bg.toLowerCase() : undefined,
+        };
         for (const k of Object.keys(look) as (keyof CellLook)[]) if (look[k] === undefined) delete look[k];
         return Object.keys(look).length ? look : null;
       });
@@ -187,6 +195,7 @@ export function decode(file: NoteFile): Doc {
       const widths = fb.widths.map((w) => (typeof w === 'number' && w >= 10 && w <= 4000 ? w : null));
       if (widths.some((w) => w !== null)) blk.widths = widths;
     }
+    if (fb.kind === 'tr' && typeof fb.height === 'number' && fb.height >= 8 && fb.height <= 2000) blk.height = Math.round(fb.height);
     // (a number to start from: a whole one, not too long to show)
     if (fb.kind === 'ol' && Number.isInteger(fb.start) && fb.start! >= 1 && fb.start! < 10000) blk.start = fb.start;
     if (fb.more && (fb.kind === 'li' || fb.kind === 'ol')) blk.more = true;

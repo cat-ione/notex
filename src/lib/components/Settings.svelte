@@ -110,6 +110,7 @@
     { note: { key: 'fonts.heading', cat: 'look', tip: 'The font for headings: the code font, the same font as the text, or another one. Papers and reports set headings in the text font.', step: (v, d) => cycle(fontsWith(FONTS.heading, v), v, d) } },
     { note: toggle('highlightCode', 'look', 'Colour code blocks by their language: ```py, ```js, ```cpp, ```julia, ```r, ```matlab and more. A theme sets the colours (--code-kw, --code-str, …).') },
     flag('caret blinks', 'look', 'On: the caret blinks while it rests. Off: it stays solid.', 'ui.caretBlink'),
+    flag('table bar', 'look', 'On: selecting cells of a table shows the table bar over it, for lines, shading, rows and columns. Off: only its handle at the table’s corner, or \celllines, shows it.', 'ui.tableBar'),
     flag('animations', 'look', 'On: menus, panels and drawings slide and fade in. Off: everything appears at once (the system’s "reduce motion" does this too).', 'ui.motion'),
     // page & layout
     {

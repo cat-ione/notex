@@ -13,7 +13,7 @@ import * as M from '../math/edit';
 import { type MCursor, type Step, slotPath } from '../math/latex';
 import { type Rect, fromDOM, relTo, sharedRange, union } from '../geom';
 import { attachAt, curveThrough } from '../arrows';
-import { isWall } from '../tables';
+import { blockElements, cellRegion, isWall } from '../tables';
 import { labelOffsetAt } from '../labels';
 import type { Pt } from '../sketch/shapes';
 import { dragHeld } from '../keymap';
@@ -110,7 +110,7 @@ export class PointerInput {
   private textAt(x: number, y: number): { pos: Pos } | null {
     if (!this.ed.page) return null;
     // Find the block under (or nearest to) y, then the nearest caret stop on that line.
-    const blocks = [...this.ed.page.children].filter((e) => e.classList.contains('block'));
+    const blocks = blockElements(this.ed.page);
     let bi = 0, bd = Infinity;
     blocks.forEach((el, i) => {
       const r = el.getBoundingClientRect();
@@ -167,12 +167,28 @@ export class PointerInput {
   }
 
   private mouseDownInner(e: MouseEvent) {
-    // a column's right edge: dragged, the column as wide as it's left (one undo step)
-    const edge = e.button === 0 && this.ed.mode === 'text' ? this.columnEdge(e) : null;
+    // a line of a table: dragged, the columns beside it as wide (the rows as tall) as it's
+    // left, as in a word processor (one undo step); double-clicked, they fit their text again
+    const edge = e.button === 0 && this.ed.mode === 'text' ? this.tableEdge(e) : null;
     if (edge) {
       e.preventDefault();
+      this.ed.learned('table-drag');
       this.ed.checkpoint('style');
-      this.colDrag = { head: edge.head, c: edge.c, x: e.clientX, w: edge.td.getBoundingClientRect().width / (this.ed.zoom || 1) };
+      if (e.detail === 2) {
+        if (edge.kind === 'col') this.ed.tables.setColumnWidth(edge.head, edge.c, null);
+        else this.ed.tables.setRowHeight(edge.b, null);
+        this.ed.flash(edge.kind === 'col' ? 'the column fits its text' : 'the row fits its text');
+        return this.ed.touch();
+      }
+      if (edge.kind === 'row') {
+        this.rowDrag = { b: edge.b, y: e.clientY, h: edge.size };
+        return;
+      }
+      const g = this.ed.tables.grid(edge.head)!.g, shown = this.ed.tables.shownWidths(edge.head, g);
+      // (the column after it narrower as it widens, the table as wide; shift held, or the
+      // table's right edge: the table wider)
+      const next = !e.shiftKey && edge.c + 1 < g.cols ? shown[edge.c + 1] : 0;
+      this.colDrag = { head: edge.head, c: edge.c, x: e.clientX, w: shown[edge.c], next };
       return;
     }
     // (the find bar stays open, but typing goes to the page again: its matches still
@@ -885,25 +901,55 @@ export class PointerInput {
     this.ed.touch();
   }
 
-  // ── a table's columns, as wide as they're dragged ──
+  // ── a table's columns and rows, as wide and as tall as they're dragged ──
 
-  /** A column's right edge being dragged: its table's header, the column, where it started and how wide it was. */
-  private colDrag: { head: number; c: number; x: number; w: number } | null = null;
-  /** The column whose right edge, in its header, is under the pointer (within a few pixels), if any: its table's header and its cell. */
-  private columnEdge(e: MouseEvent): { head: number; c: number; td: HTMLElement } | null {
-    const td = (e.target as Element | null)?.closest?.('.block.tr.thead > .td') as HTMLElement | null;
-    if (!td || Math.abs(e.clientX - td.getBoundingClientRect().right) > 4) return null;
-    const id = (td.closest('[data-bid]') as HTMLElement | null)?.dataset.bid, b = this.ed.doc.blocks.findIndex((x) => x.id === id), row = b < 0 ? null : this.ed.tables.tableRow(b);
-    return row ? { head: row.table, c: +td.dataset.c!, td } : null;
+  /** A line between columns being dragged: its table's header, the column before it, where it started, how wide that was and the next (0: left as it is). */
+  private colDrag: { head: number; c: number; x: number; w: number; next: number } | null = null;
+  /** A line under a row being dragged: the row, where it started and how tall the row was. */
+  private rowDrag: { b: number; y: number; h: number } | null = null;
+  /**
+   * The line of a table under the pointer (within a few pixels), if any: one down between
+   * columns (the column before it, by its table's header), or one across under a row (that
+   * row, and how tall it is).
+   */
+  private tableEdge(e: MouseEvent): { kind: 'col'; head: number; c: number } | { kind: 'row'; head: number; b: number; size: number } | null {
+    const td = (e.target as Element | null)?.closest?.('.ntable .td') as HTMLElement | null;
+    if (!td) return null;
+    const id = (td.closest('[data-bid]') as HTMLElement | null)?.dataset.bid, b = this.ed.doc.blocks.findIndex((x) => x.id === id);
+    const t = b < 0 ? null : this.ed.tables.grid(b);
+    if (!t) return null;
+    const r = td.getBoundingClientRect(), m = cellRegion(t.g, t.i, +td.dataset.c!), near = 3;
+    if (Math.abs(e.clientX - r.right) <= near) return { kind: 'col', head: t.head, c: m.c1 };
+    if (Math.abs(e.clientX - r.left) <= near && m.c0 > 0) return { kind: 'col', head: t.head, c: m.c0 - 1 };
+    const row = (i: number) => {
+      const rb = t.g.rows[i], el = this.ed.withFrame(() => this.ed.blockEl(rb));
+      return { kind: 'row' as const, head: t.head, b: rb, size: (el?.getBoundingClientRect().height ?? 24) / (this.ed.zoom || 1) };
+    };
+    if (Math.abs(e.clientY - r.bottom) <= near) return row(m.i1);
+    if (Math.abs(e.clientY - r.top) <= near && m.i0 > 0) return row(m.i0 - 1);
+    return null;
   }
 
   mouseMove(e: MouseEvent) {
     const lk = this.wheelLock;
     if (lk && Math.hypot(e.clientX - lk.x, e.clientY - lk.y) >= 4) this.wheelLock = null;
-    const cd = this.colDrag;
-    if (cd) return void this.ed.withFrame(() => (this.ed.tables.setColumnWidth(cd.head, cd.c, cd.w + (e.clientX - cd.x) / (this.ed.zoom || 1)), this.ed.touch()));
-    // (over a column's edge: the pointer says it can be dragged)
-    if (!this.ed.dragging && e.buttons === 0) this.ed.page?.classList.toggle('colresize', !!this.columnEdge(e));
+    const cd = this.colDrag, rd = this.rowDrag;
+    if (cd)
+      return void this.ed.withFrame(() => {
+        // (neither column narrower than a little)
+        let d = (e.clientX - cd.x) / (this.ed.zoom || 1);
+        d = Math.max(24 - cd.w, cd.next ? Math.min(cd.next - 24, d) : d);
+        this.ed.tables.setColumnWidth(cd.head, cd.c, cd.w + d);
+        if (cd.next) this.ed.tables.setColumnWidth(cd.head, cd.c + 1, cd.next - d);
+        this.ed.touch();
+      });
+    if (rd) return void this.ed.withFrame(() => (this.ed.tables.setRowHeight(rd.b, rd.h + (e.clientY - rd.y) / (this.ed.zoom || 1)), this.ed.touch()));
+    // (over a table's line: the pointer says it can be dragged)
+    if (!this.ed.dragging && e.buttons === 0) {
+      const edge = this.ed.mode === 'text' ? this.tableEdge(e) : null;
+      this.ed.page?.classList.toggle('colresize', edge?.kind === 'col');
+      this.ed.page?.classList.toggle('rowresize', edge?.kind === 'row');
+    }
     if (!this.ed.handleDrag && !this.ed.dragging && !this.noteDrag && !this.altDraw && !this.bodyDrag) return;
     this.ed.withFrame(() => this.mouseMoveInner(e));
   }
@@ -941,7 +987,7 @@ export class PointerInput {
   }
 
   mouseUp() {
-    if (this.colDrag) (this.colDrag = null), this.ed.changed(), this.ed.touch();
+    if (this.colDrag || this.rowDrag) (this.colDrag = this.rowDrag = null), this.ed.changed(), this.ed.touch();
     if (this.altDraw) this.endAltDraw();
     // (a pause in the drag may have saved it partway)
     if (this.noteDrag?.moved || this.bodyDrag?.moved || (this.ed.handleDrag && !this.ed.pick)) this.ed.changed(), this.ed.touch();

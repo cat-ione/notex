@@ -1048,7 +1048,13 @@ test('theorems numbered with something before and after their numbers, Theorem A
   await page.keyboard.press('Enter');
   await expect(page.locator('.boxhead').first()).toHaveText('Theorem 1.');
   await type(page, B + 'theoremprefix');
+  // (the field where the palette was: just under the caret)
+  const at = (await ed(page, (e) => e.caret.r)) as { x: number; y: number; h: number };
+  const page0 = (await page.locator('.page').boundingBox())!;
   await page.keyboard.press('Enter');
+  const field2 = (await page.locator('.ask').boundingBox())!;
+  expect(Math.abs(field2.y - (page0.y + at.y + at.h + 6))).toBeLessThan(40);
+  expect(Math.abs(field2.x - (page0.x + at.x))).toBeLessThan(80);
   await page.keyboard.type('A.');
   await page.keyboard.press('Enter');
   await page.evaluate(() => (window as any).__nx.ed.switchNoteSetting('theorems.suffix', '′'));

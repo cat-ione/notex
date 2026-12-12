@@ -38,7 +38,7 @@ async function rightClick(page: Page, at: { cx: number; cy: number }) {
 test('in a table, the palette starts with the table’s commands', async ({ page }) => {
   await table(page);
   await type(page, '\\');
-  expect((await names(page)).slice(0, 7)).toEqual(['addrow', 'deleterow', 'addcolumn', 'deletecolumn', 'alignleft', 'aligncenter', 'alignright']);
+  expect((await names(page)).slice(0, 7)).toEqual(['addrow', 'addrowabove', 'addcolumn', 'addcolumnbefore', 'deleterow', 'deletecolumn', 'mergecells']);
   expect(await rules(page)).toBe(1);
   await page.keyboard.press('Enter');
   expect(await rows(page)).toBe(3);
@@ -129,8 +129,8 @@ test('right-click in a table: its commands come right after the clipboard', asyn
   await table(page);
   await rightClick(page, await rectOfText(page, '2'));
   const shown = await menu(page);
-  expect(shown.slice(4, 6)).toEqual(['add a row under this one', 'delete this row']);
-  expect(shown.indexOf('add a row under this one')).toBeLessThan(shown.indexOf('insert math'));
+  expect(shown.slice(4, 6)).toEqual(['add a row under this one (as many as are selected)', 'add a row above this one (as many as are selected)']);
+  expect(shown.indexOf('add a row under this one (as many as are selected)')).toBeLessThan(shown.indexOf('insert math'));
 });
 
 test('right-click on a formula in a table: math, not the table', async ({ page }) => {
@@ -186,9 +186,8 @@ test('in a table, the toolbar’s table button opens the table’s menu; again, 
   await expect(button).toHaveClass(/here/);
   await button.click();
   expect(await menu(page)).toEqual([
-    'add a row under this one', 'delete this row', 'add a column after this one', 'delete this column', 'align this column left', 'center this column', 'align this column right',
-    'the text at the top of the cell (or the cells selected)', 'the text in the middle of the cell, up and down', 'the text at the bottom of the cell', 'the cell’s lines: none, thick, a thick one under it, then the usual',
-    'merge the cells selected into one', 'split merged cells apart again', 'delete this table',
+    'add a row under this one (as many as are selected)', 'add a row above this one (as many as are selected)', 'add a column after this one (as many as are selected)', 'add a column before this one (as many as are selected)',
+    'delete this row (or the rows selected)', 'delete this column (or the columns selected)', 'merge the cells selected into one', 'split the cell into columns and rows', 'show the table bar, for lines and shading', 'delete this table',
   ]);
   await button.click();
   await expect(page.locator('.dmenu')).toHaveCount(0);
@@ -354,8 +353,8 @@ test('in a table, the table’s commands stay first, the most used of them on to
   await type(page, '\\');
   const shown = await names(page);
   expect(shown.slice(0, 2)).toEqual(['alignright', 'addrow']);
-  // (after the table's fourteen)
-  expect(shown[14]).toBe('theme');
+  // (after the table's eighteen)
+  expect(shown[18]).toBe('theme');
   expect(await rules(page)).toBe(1);
 });
 

@@ -308,8 +308,8 @@ export function welcomeDoc(touch = touchFirst()): Doc {
       { ...P('def mean(xs):', 'code'), lang: 'py' },
       P('    return sum(xs) / len(xs)', 'code'),
       P(K(
-        'Tables use markdown syntax, or \\table. Tab moves to the next cell, Enter adds a row, and ↓ from the last row leaves the table. Right-click a cell to add or remove rows and columns, and use \\deletetable to remove the table. Select cells and use \\mergecells to merge them; \\celltop and \\celllines set where a cell’s text sits and its lines, dragging a column’s edge sets its width, and cells copied from a spreadsheet paste as a table.',
-        'Tables use markdown syntax, or \\table. Enter adds a row. With the caret in a table, ▦ in the toolbar adds or removes rows and columns, and \\deletetable removes the table. \\mergecells merges the cells selected, and cells copied from a spreadsheet paste as a table.',
+        'Tables use markdown syntax, or \\table. Tab moves to the next cell, Enter adds a row, and ↓ from the last row leaves the table. Right-click a cell to add or remove rows and columns, and use \\deletetable to remove the table. Select cells and use \\mergecells to merge them into one cell, and \\splitcells splits a cell into columns and rows. The ⊞ at a table’s corner opens its bar, with lines round and between the cells, shading, and rows and columns. Drag any line of a table to size its columns and rows, and cells copied from a spreadsheet paste as a table.',
+        'Tables use markdown syntax, or \\table. Enter adds a row. With the caret in a table, ▦ in the toolbar adds or removes rows and columns, and \\deletetable removes the table. \\mergecells merges the cells selected, the ⊞ at a table’s corner has lines and shading, and cells copied from a spreadsheet paste as a table.',
       )),
       P('| test | the series converges when |'),
       P('| --- | --- |'),

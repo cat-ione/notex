@@ -101,7 +101,7 @@ test('cells pasted from a spreadsheet (Excel, Google Sheets) are a table, number
   expect(await view(page)).toEqual(['before ', 'H Name | Score', '  Ada | 92', '  Alan | 87', '  Grace | 95', 'after']);
 });
 
-test('cells merged, their text where it sits and their lines their own, and a column dragged wider; kept, and in LaTeX', async ({ page }) => {
+test('cells merged into one, their text where it sits, a line under them and a column dragged wider; kept, and in LaTeX', async ({ page }) => {
   await paste(page, 'Name\tScore\tNote\r\nAda\t92\tfirst\r\nAlan\t87\tsecond\r\nGrace\t95\tthird\r\n');
   const doc = () => page.evaluate(() => (window as any).__nx.ed.doc.blocks.filter((b: any) => b.kind === 'tr').map((b: any) => ({ cells: b.cells ?? null, widths: b.widths ?? null })));
   const C = String.fromCharCode(92);
@@ -109,37 +109,51 @@ test('cells merged, their text where it sits and their lines their own, and a co
     await type(page, C + name);
     await page.keyboard.press('Enter');
   };
-  // the header's last two cells merged: one across them
+  // the header's last two cells merged: one cell across them, the one it takes in not there
   await ed(page, (e) => { const b = e.doc.blocks.findIndex((x: any) => x.head); const sp = e.tables.cellSpans(b); e.b = b; e.anchor = { b, o: sp[1][0] }; e.o = sp[2][1]; });
   await command('mergecells');
   await expect(page.locator('.status .msg, .toast')).toContainText('2 cells merged');
   expect((await doc())[0].cells).toEqual([null, { span: 1 }]);
-  expect(await page.locator('.block.tr.thead .td').nth(1).getAttribute('data-look')).toBe('spans no-right');
-  expect(await page.locator('.block.tr.thead .td').nth(2).getAttribute('data-look')).toBe('covered');
-  expect(await page.locator('.block.tr.thead .td').nth(1).innerText()).toContain('Score Note');
-  // Ada's and Alan's names merged down: one cell, its text at the top
+  const head = page.locator('.block.tr.thead > .td');
+  await expect(head.nth(1)).toHaveAttribute('colspan', '2');
+  await expect(head.nth(2)).toBeHidden();
+  expect(await head.nth(1).innerText()).toContain('Score Note');
+  // (one cell: from its end, → goes on to the next row)
+  await page.keyboard.press('End');
+  await page.keyboard.press('ArrowRight');
+  expect(await ed(page, (e) => [e.b - e.doc.blocks.findIndex((x: any) => x.head), e.tables.cellAt(e.b, e.o)])).toEqual([1, 0]);
+  // Ada's and Alan's names merged down: one cell two rows tall, its text at the top
   await ed(page, (e) => { const b = e.doc.blocks.findIndex((x: any) => x.head) + 1; const sp = e.tables.cellSpans(b), sq = e.tables.cellSpans(b + 1); e.b = b + 1; e.anchor = { b, o: sp[0][0] }; e.o = sq[0][1]; });
   await command('mergecells');
   await command('celltop');
   expect((await doc())[1].cells).toEqual([{ down: 1, v: 'top' }]);
-  expect(await page.locator('.block.tr').nth(1).locator('.td').first().getAttribute('style')).toContain('vertical-align: top');
-  // the lines: none, thick, under, the usual
-  await command('celllines');
-  expect((await doc())[1].cells[0].line).toBe('none');
-  await command('celllines');
-  await command('celllines');
-  expect((await doc())[1].cells[0].line).toBe('under');
-  // the first column dragged 60px wider by its right edge, in the header
-  const first = page.locator('.block.tr.thead .td').first();
-  const r = (await first.boundingBox())!;
+  const ada = page.locator('.block.tr').nth(1).locator('.td').first();
+  await expect(ada).toHaveAttribute('rowspan', '2');
+  expect(await ada.getAttribute('style')).toContain('vertical-align: top');
+  // (↓ from it: past both its rows, to Grace)
+  await page.keyboard.press('ArrowDown');
+  expect(await ed(page, (e) => e.b - e.doc.blocks.findIndex((x: any) => x.head))).toBe(3);
+  await page.keyboard.press('ArrowUp');
+  expect(await ed(page, (e) => [e.b - e.doc.blocks.findIndex((x: any) => x.head), e.tables.cellAt(e.b, e.o)])).toEqual([1, 0]);
+  // a thick line under it (thick: the style lines are drawn in to start with), on Grace's cell too
+  await command('linesbottom');
+  expect((await doc())[1].cells).toEqual([{ down: 1, v: 'top', b: 'thick' }]);
+  expect((await doc())[3].cells).toEqual([{ t: 'thick' }]);
+  expect(await ada.getAttribute('style')).toContain('border-bottom: 2px solid');
+  // the first column dragged 60px wider by its line in Grace's row; shift held, the table wider
+  const grace = page.locator('.block.tr').nth(3).locator('.td').first();
+  const r = (await grace.boundingBox())!;
   await page.mouse.move(r.x + r.width - 1, r.y + r.height / 2);
   await expect(page.locator('.page.colresize')).toHaveCount(1);
+  await page.keyboard.down('Shift');
   await page.mouse.down();
   await page.mouse.move(r.x + r.width + 59, r.y + r.height / 2, { steps: 4 });
   await page.mouse.up();
+  await page.keyboard.up('Shift');
   const w = (await doc())[0].widths[0];
-  expect(Math.abs(w - (r.width + 60))).toBeLessThan(3);
-  expect(Math.abs((await first.boundingBox())!.width - w)).toBeLessThan(3);
+  expect(Math.abs(w - (r.width + 60))).toBeLessThan(4);
+  expect((await doc())[0].widths[1] ?? null).toBeNull();
+  expect(Math.abs((await grace.boundingBox())!.width - w)).toBeLessThan(4);
   // undone, as it was before the drag
   await page.keyboard.press('Control+z');
   expect((await doc())[0].widths).toBeNull();
@@ -150,9 +164,12 @@ test('cells merged, their text where it sits and their lines their own, and a co
   expect(tex).toContain('\\multirow{2}{*}{Ada Alan}');
   expect(tex).toMatch(/\\begin\{tabular\}\{>\{\\raggedright\\arraybackslash\}p\{\d+pt\} r l\}/);
   expect(tex).toContain('\\cline{1-1}');
-  // split again
+  // split again, into the rows it took in (the field asks, as it was to start with)
+  await ed(page, (e) => { const b = e.doc.blocks.findIndex((x: any) => x.head) + 1; e.anchor = null; e.b = b; e.o = e.tables.cellSpans(b)[0][0]; });
   await command('splitcells');
-  expect((await doc())[1].cells).toEqual([{ v: 'top', line: 'under' }]);
+  await expect(page.locator('.ask input')).toHaveValue('1 × 2');
+  await page.keyboard.press('Enter');
+  expect((await doc()).slice(1, 3).map((x: any) => x.cells)).toEqual([[{ v: 'top' }], [{ v: 'top', b: 'thick' }]]);
 });
 
 // ── typing in cells ──
@@ -256,7 +273,8 @@ test('a click in a cell lands in that cell, even an empty one and beside its tex
   const cells = page.locator('.block.tr').nth(3).locator(':scope > .td');
   for (let c = 0; c < 2; c++) {
     const box = (await cells.nth(c).boundingBox())!;
-    for (const fx of [0.05, 0.5, 0.95]) {
+    // (not on its lines: those are dragged)
+    for (const fx of [0.12, 0.5, 0.88]) {
       await page.mouse.click(box.x + box.width * fx, box.y + box.height / 2);
       expect(await ed(page, (e) => e.tables.cellAt(e.b, e.o)), `cell ${c} at ${fx}`).toBe(c);
       expect(await ed(page, (e) => e.b)).toBe(4);
@@ -264,7 +282,7 @@ test('a click in a cell lands in that cell, even an empty one and beside its tex
   }
   // far right of a cell with text: its end
   const b = (await page.locator('.block.tr').nth(1).locator(':scope > .td').nth(0).boundingBox())!;
-  await page.mouse.click(b.x + b.width - 3, b.y + b.height / 2);
+  await page.mouse.click(b.x + b.width - 6, b.y + b.height / 2);
   expect(await caret(page)).toEqual([2, 2]);
 });
 
@@ -273,7 +291,7 @@ test('there is no line between the header and the rows to click into', async ({ 
   const head = (await page.locator('.block.tr.thead').boundingBox())!;
   const row = (await page.locator('.block.tr').nth(1).boundingBox())!;
   expect(Math.abs(row.y - (head.y + head.height))).toBeLessThan(2);
-  await page.mouse.click(head.x + 20, head.y + head.height);
+  await page.mouse.click(head.x + 20, head.y + head.height + 5);
   expect([1, 2]).toContain(await ed(page, (e) => e.b));
   expect(await ed(page, (e) => e.tables.cellAt(e.b, e.o))).toBeGreaterThanOrEqual(0);
 });
@@ -418,9 +436,10 @@ test('rows and columns added and removed, columns aligned', async ({ page }) => 
   await page.keyboard.press('ArrowDown');
   await run('deleterow');
   expect(await view(page)).toEqual(['Above', 'H a | b', '  3 | 4', 'Below']);
+  // (the caret stays in its column: the second)
   await run('aligncenter');
-  expect(await ed(page, (e) => e.doc.blocks[1].aligns)).toEqual(['center', null]);
-  await expect(page.locator('.block.tr').nth(1).locator(':scope > .td').first()).toHaveCSS('text-align', 'center');
+  expect(await ed(page, (e) => e.doc.blocks[1].aligns)).toEqual([null, 'center']);
+  await expect(page.locator('.block.tr').nth(1).locator(':scope > .td').last()).toHaveCSS('text-align', 'center');
 });
 
 // ── outside the editor ──
@@ -721,4 +740,152 @@ test('right from the last cell’s end, at the end of the note, leaves the table
   await page.keyboard.press('ArrowRight');
   await type(page, 'after');
   expect(await view(page)).toEqual(['H a | b', '  1 | 2', 'after']);
+});
+
+// ── as a word processor's tables ──
+
+/** Each row's cells' own looks (null: none). */
+const looks = (page: Page) => ed(page, (e) => e.doc.blocks.filter((b: any) => b.kind === 'tr').map((b: any) => b.cells ?? null));
+/** The palette's command `name` run. */
+const command = async (page: Page, name: string) => {
+  await type(page, String.fromCharCode(92) + name);
+  await page.keyboard.press('Enter');
+};
+
+test('a cell split into columns: a new column, the cells over and under it across both', async ({ page }) => {
+  await table(page);
+  await page.keyboard.press('ArrowDown'); // in "1"
+  await command(page, 'splitcells');
+  await expect(page.locator('.ask input')).toHaveValue('2 × 1');
+  await page.keyboard.press('Enter');
+  expect(await view(page)).toEqual(['Above', 'H a |  | b', '  1 |  | 2', '  3 |  | 4', 'Below']);
+  expect(await looks(page)).toEqual([[{ span: 1 }], null, [{ span: 1 }]]);
+  await expect(page.locator('.block.tr').nth(0).locator(':scope > .td').first()).toHaveAttribute('colspan', '2');
+  // tab: from "1" to the new cell beside it, then past the merged "3" to "4"
+  await page.keyboard.press('Tab');
+  expect(await ed(page, (e) => [e.b, e.tables.cellAt(e.b, e.o)])).toEqual([2, 1]);
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Tab');
+  expect(await ed(page, (e) => [e.b, e.tables.cellAt(e.b, e.o)])).toEqual([3, 2]);
+  // the column taken away again: the merges a column narrower, no merge left
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Shift+Tab');
+  await command(page, 'deletecolumn');
+  expect(await view(page)).toEqual(['Above', 'H a | b', '  1 | 2', '  3 | 4', 'Below']);
+  expect(await looks(page)).toEqual([null, null, null]);
+});
+
+test('rows added inside a merge lengthen it, and rows taken away shorten it', async ({ page }) => {
+  await table(page);
+  // "a" and "1" merged down, then a row added under "b": inside the merge
+  await ed(page, (e) => { e.anchor = { b: 1, o: 1 }; e.b = 2; e.o = 2; });
+  await command(page, 'mergecells');
+  expect(await looks(page)).toEqual([[{ down: 1 }], null, null]);
+  await ed(page, (e) => { e.b = 1; e.o = e.tables.cellSpans(1)[1][0]; });
+  await command(page, 'addrow');
+  expect(await looks(page)).toEqual([[{ down: 2 }], null, null, null]);
+  // (the caret in the new row: in its cell beside the merge)
+  expect(await ed(page, (e) => [e.b, e.tables.cellAt(e.b, e.o)])).toEqual([2, 1]);
+  await command(page, 'deleterow');
+  expect(await looks(page)).toEqual([[{ down: 1 }], null, null]);
+  // ↓ from the merged cell: past its rows, into "3"
+  await ed(page, (e) => { e.anchor = null; e.b = 1; e.o = 1; });
+  await page.keyboard.press('ArrowDown');
+  expect(await ed(page, (e) => [e.b, e.tables.cellAt(e.b, e.o)])).toEqual([3, 0]);
+});
+
+test('the table bar: lines round the cells in the style picked, shading, and esc closes it', async ({ page }) => {
+  await table(page);
+  // its handle, at the table's corner
+  await page.locator('.thandle').click();
+  await expect(page.locator('.tbar')).toBeVisible();
+  // double lines round the whole table: the cells selected from "a" to "4"
+  await ed(page, (e) => { e.anchor = { b: 1, o: 1 }; e.b = 3; e.o = 4; });
+  await page.locator('.tbar button[aria-label="double lines"]').click();
+  await page.locator('.tbar button[aria-label="lines round the cells"]').click();
+  expect(await looks(page)).toEqual([[{ t: 'double', l: 'double' }, { t: 'double', r: 'double' }], [{ l: 'double' }, { r: 'double' }], [{ b: 'double', l: 'double' }, { r: 'double', b: 'double' }]]);
+  // again: they go (as Word's borders button)
+  await page.locator('.tbar button[aria-label="lines round the cells"]').click();
+  expect((await looks(page))[0]).toEqual([{ t: 'none', l: 'none' }, { t: 'none', r: 'none' }]);
+  await page.locator('.tbar button[aria-label="no lines round or between the cells"]').click();
+  await page.locator('.tbar button[aria-label="cyan shading"]').click();
+  expect((await looks(page))[1]).toEqual([{ t: 'none', r: 'none', b: 'none', l: 'none', bg: '#80deea' }, { t: 'none', r: 'none', b: 'none', l: 'none', bg: '#80deea' }]);
+  expect(await page.locator('.block.tr').nth(1).locator('.td').first().getAttribute('style')).toContain('background-color');
+  const tex = await page.evaluate(() => (window as any).__nx.tex() as string);
+  expect(tex).toContain('\\cellcolor[HTML]{80DEEA}1');
+  // one step to undo each
+  await page.keyboard.press('Control+z');
+  expect((await looks(page))[1]).toEqual([{ t: 'none', r: 'none', b: 'none', l: 'none' }, { t: 'none', r: 'none', b: 'none', l: 'none' }]);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.tbar')).toHaveCount(0);
+  await expect(page.locator('.thandle')).toBeVisible();
+});
+
+test('lines in LaTeX: down the columns where every row has them, across as \\hline, \\cline and \\hhline', async ({ page }) => {
+  await table(page);
+  await ed(page, (e) => { e.anchor = { b: 1, o: 1 }; e.b = 3; e.o = 4; });
+  await command(page, 'linesall');
+  let tex = await page.evaluate(() => (window as any).__nx.tex() as string);
+  expect(tex).toContain('\\begin{tabular}{|l| l|}');
+  expect(tex.match(/\\noalign\{\\hrule height 0\.8pt\}/g)?.length).toBe(4);
+  // a double line under "3" alone
+  await ed(page, (e) => { e.anchor = null; e.b = 3; e.o = 1; });
+  await command(page, 'linestyle'); // thick → double
+  await command(page, 'linesbottom');
+  tex = await page.evaluate(() => (window as any).__nx.tex() as string);
+  expect(tex).toContain('\\hhline{=-}');
+  expect(tex).toContain('\\usepackage{hhline}');
+});
+
+test('a table’s lines dragged: any column’s, the next column narrower as it widens; a row’s, taller; double-clicked, they fit again', async ({ page }) => {
+  await table(page);
+  const cell = (r: number, c: number) => page.locator('.block.tr').nth(r).locator(':scope > .td').nth(c);
+  const widths = () => ed(page, (e) => e.doc.blocks[1].widths ?? null);
+  const a = (await cell(2, 0).boundingBox())!, b = (await cell(2, 1).boundingBox())!;
+  // the line between the columns, in the last row: 20px to the right
+  await page.mouse.move(a.x + a.width, a.y + a.height / 2);
+  await expect(page.locator('.page.colresize')).toHaveCount(1);
+  await page.mouse.down();
+  await page.mouse.move(a.x + a.width + 20, a.y + a.height / 2, { steps: 3 });
+  await page.mouse.up();
+  const [w0, w1] = (await widths())!;
+  expect(Math.abs(w0 - (a.width + 20))).toBeLessThan(4);
+  expect(Math.abs(w1 - (b.width - 20))).toBeLessThan(4);
+  // the line under the first row: 30px lower
+  const r = (await cell(1, 0).boundingBox())!;
+  await page.mouse.move(r.x + 10, r.y + r.height);
+  await expect(page.locator('.page.rowresize')).toHaveCount(1);
+  await page.mouse.down();
+  await page.mouse.move(r.x + 10, r.y + r.height + 30, { steps: 3 });
+  await page.mouse.up();
+  expect(Math.abs((await ed(page, (e) => e.doc.blocks[2].height)) - (r.height + 30))).toBeLessThan(4);
+  expect(Math.abs((await cell(1, 0).boundingBox())!.height - (r.height + 30))).toBeLessThan(4);
+  // double-clicked: the row and the column fit their text
+  const r2 = (await cell(1, 0).boundingBox())!;
+  await page.mouse.dblclick(r2.x + 10, r2.y + r2.height);
+  expect(await ed(page, (e) => e.doc.blocks[2].height ?? null)).toBeNull();
+  const a2 = (await cell(2, 0).boundingBox())!;
+  await page.mouse.dblclick(a2.x + a2.width, a2.y + a2.height / 2);
+  expect((await widths())![0]).toBeNull();
+  // keys: alt+→ a column wider, alt+shift+↓ a row taller
+  await page.keyboard.press('Control+Home');
+  await page.keyboard.press('ArrowDown');
+  const before = (await cell(0, 0).boundingBox())!.width;
+  await page.keyboard.press('Alt+ArrowRight');
+  expect((await cell(0, 0).boundingBox())!.width).toBeGreaterThan(before + 3);
+  await page.keyboard.press('Alt+Shift+ArrowDown');
+  expect(await ed(page, (e) => e.doc.blocks[1].height)).toBeGreaterThan(20);
+});
+
+test('selecting cells shows the table bar, unless the setting is off', async ({ page }) => {
+  await table(page);
+  await page.keyboard.press('Shift+ArrowDown');
+  await expect(page.locator('.tbar')).toBeVisible();
+  await page.keyboard.press('ArrowLeft');
+  await expect(page.locator('.tbar')).toHaveCount(0);
+  await page.evaluate(() => (window as any).__nx.ed.config.ui.tableBar = false);
+  await page.keyboard.press('Shift+ArrowDown');
+  await expect(page.locator('.tbar')).toHaveCount(0);
 });

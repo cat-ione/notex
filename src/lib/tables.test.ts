@@ -130,25 +130,28 @@ describe('cells copied from a spreadsheet', () => {
 describe('cells with looks of their own', () => {
   /** A table of `rows` rows of three cells (the first its header). */
   const grid = (rows: number) => Array.from({ length: rows }, (_, r) => Object.assign(block(rowItems([chars('a'), chars('b'), chars('c')]), 'tr'), r === 0 ? { head: true as const, aligns: [null, null, null] } : {}));
-  it('a merge takes in the cells across and under it, with no lines inside it', () => {
+  it('a merge takes in the cells across and under it, which aren’t drawn', () => {
     const t = grid(3);
     t[0].cells = [{ span: 1, down: 1 }];
     const row = { table: 0, aligns: [] };
     expect([mergedInto(t, 0, 1), mergedInto(t, 1, 0), mergedInto(t, 1, 1), mergedInto(t, 1, 2), mergedInto(t, 2, 0)]).toEqual([[0, 0], [0, 0], [0, 0], null, null]);
-    expect([0, 1, 2].flatMap((b) => [0, 1].map((c) => cellView(t, b, c, row).look))).toEqual(['spans no-right no-bottom', 'covered no-bottom', 'covered no-right', 'covered', '', '']);
+    expect([0, 1, 2].flatMap((b) => [0, 1].map((c) => { const v = cellView(t, b, c, row); return v.covered ? 'covered' : `${v.span}×${v.down}`; }))).toEqual(['2×2', 'covered', 'covered', 'covered', '1×1', '1×1']);
   });
-  it('drawn with its own alignment up and down, its lines, and its column’s width', () => {
+  it('drawn with its own alignment up and down, and its lines', () => {
     const t = grid(2);
-    t[0].widths = [120];
-    t[1].cells = [{ v: 'bottom', line: 'under' }];
-    expect(cellView(t, 1, 0, { table: 0, aligns: ['center'] })).toEqual({ style: 'text-align: center; vertical-align: bottom; width: 120px; min-width: 120px; max-width: 120px', look: 'line-under' });
+    t[1].cells = [{ v: 'bottom', b: 'none', r: 'double' }];
+    expect(cellView(t, 1, 0, { table: 0, aligns: ['center'] }).style).toBe('text-align: center; vertical-align: bottom; border-right: 3px double color-mix(in srgb, var(--fg) 65%, transparent); border-bottom: hidden');
   });
   it('are kept in a note’s file, and what a file has that isn’t one is left out', () => {
     const t = grid(2);
     t[0].widths = [null, 90, null];
-    t[1].cells = [{ v: 'middle', span: 1 }, null, { line: 'thick' }];
+    t[1].cells = [{ v: 'middle', span: 1 }, null, { t: 'thick', b: 'dashed', bg: '#FFD54F' }];
+    t[1].height = 60;
     const back = deserialize(serialize({ blocks: t, arrows: [], marks: [] })).blocks;
-    expect([back[0].widths, back[1].cells]).toEqual([[null, 90, null], [{ v: 'middle', span: 1 }, null, { line: 'thick' }]]);
+    expect([back[0].widths, back[1].cells, back[1].height]).toEqual([[null, 90, null], [{ v: 'middle', span: 1 }, null, { t: 'thick', b: 'dashed', bg: '#ffd54f' }], 60]);
+    // (lines kept by older versions: as lines on its sides)
+    const old = deserialize(serialize({ blocks: grid(2), arrows: [], marks: [] }).replace(/("kind":"tr")(?![^}]*"head")/, '$1,"cells":[{"line":"under"},{"line":"none"}]')).blocks[1];
+    expect(old.cells).toEqual([{ b: 'thick' }, { r: 'none', b: 'none' }]);
     const odd = deserialize(serialize({ blocks: grid(1), arrows: [], marks: [] }).replace('"tr"', '"tr","cells":[{"v":"sideways","span":-2}],"widths":["wide"]')).blocks[0];
     expect([odd.cells, odd.widths]).toEqual([undefined, undefined]);
   });

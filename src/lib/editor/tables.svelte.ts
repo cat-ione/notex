@@ -1,21 +1,47 @@
 // Tables: rows of cells between wall characters (see tables.ts), as the editor types in them,
-// moves through them and changes them. Part of the Editor (see editor.svelte.ts).
+// moves through them and changes them, as a word processor does (see tablegrid.ts). Part of the
+// Editor (see editor.svelte.ts).
 
 import { inlineItems } from '../paste';
-import { cellSpans, emptyRow, findTables, isSeparator, isWall, markdownCells, mergedInto, rowItems, rowLike, structureTables, tableRowAt, wall } from '../tables';
+import { blockElements, cellRegion, cellSpans, emptyRow, findTables, isSeparator, isWall, markdownCells, rowItems, rowLike, structureTables, tableBlocks, tableGrid, tableRowAt, wall, type Grid } from '../tables';
+import { addColumns, addRows, expandRect, mergeCells, removeColumn, removeRow, setEdges, setLook, shadeCells, splitCell, type Rect, type Sides } from '../tablegrid';
+import { MORE_HIGHLIGHTS } from '../textcolour';
 import * as C from '../config';
-import { block, chars, type CellLook, type Doc, type Item, spliceItems, appendItems } from '../model';
+import { block, chars, EDGES, type CellLook, type Doc, type Edge, spliceItems, appendItems } from '../model';
 import type { Editor } from '../editor.svelte';
 import { type Pos, NOTE_B, cmpPos, plainText } from './shared';
 
+/** What the table commands do (see TABLE_ACTIONS). */
+export type TableWhat =
+  | 'row^' | 'row+' | 'row-' | 'col<' | 'col+' | 'col-' | 'left' | 'center' | 'right' | 'table-'
+  | 'v-top' | 'v-middle' | 'v-bottom' | 'lines' | 'merge' | 'split' | 'even' | 'fit';
+
+/** The shades a cell can have, by name (the text highlight's colours). */
+export const SHADES: [string, string][] = MORE_HIGHLIGHTS.map((c, k) => [c, ['yellow', 'orange', 'green', 'cyan', 'pink', 'lavender'][k] ?? c]);
+/** How each style of line is named. */
+export const EDGE_NAME: Record<Edge, string> = { none: 'no line', thin: 'thin', thick: 'thick', double: 'double', dashed: 'dashed', dotted: 'dotted' };
+
 export class Tables {
   constructor(private ed: Editor) {}
+
+  /** The table bar opened (with the caret in a table): see TableBar. Cells selected open it too. */
+  barOpen = $state(false);
+  /** The style lines are drawn in, from the table bar or \linestyle. */
+  lineStyle = $state<Edge>('thick');
 
   // ── tables (row blocks with cell walls, see tables.ts) ──
 
   /** The table row a block is, if it is one. */
   tableRow(b = this.ed.b) {
     return tableRowAt(this.ed.doc.blocks, b);
+  }
+
+  /** The table block `b` is a row of, as a grid, and which of its rows `b` is (null: not a row). */
+  grid(b = this.ed.b): { head: number; g: Grid; i: number } | null {
+    const row = this.tableRow(b);
+    if (!row) return null;
+    const g = tableGrid(this.ed.doc.blocks, row.table);
+    return { head: row.table, g, i: g.rows.indexOf(b) };
   }
 
   /** A row's cells, [start, end) between its walls (null: not a row). */
@@ -41,19 +67,57 @@ export class Tables {
     this.ed.anchor = s < e ? { b, o: s } : null;
   }
 
+  /** Where a grid place's cell is in the note: [start, end) of row block `b`. */
+  private span(t: { g: Grid }, i: number, c: number): { b: number; s: number; e: number } {
+    const b = t.g.rows[i], [s, e] = cellSpans(this.ed.doc.blocks[b].items)[c] ?? [0, 0];
+    return { b, s, e };
+  }
+
+  /**
+   * The next cell after place (i, c) in reading order (`dir` -1: the one before), skipping the
+   * places a merge takes in (and the rest of the merge (i, c) is in); null past the table's end.
+   */
+  private cellAfter(t: { g: Grid }, i: number, c: number, dir: 1 | -1): [number, number] | null {
+    const { g } = t, here = g.owner[i]?.[c] ?? [i, c];
+    for (let k = i * g.cols + c + dir; k >= 0 && k < g.rows.length * g.cols; k += dir) {
+      const ki = Math.floor(k / g.cols), kc = k % g.cols, o = g.owner[ki][kc];
+      if (o[0] === ki && o[1] === kc && (ki !== here[0] || kc !== here[1])) return [ki, kc];
+    }
+    return null;
+  }
+
   /**
    * A position in a row moved into a cell: only before the first wall and after the last
    * are outside one; forward (`dir` 1) that's the next cell or line, back (-1) the
-   * previous, and (0) the nearer.
+   * previous, and (0) the nearer. A cell a merge takes in isn't one to be in: from it, on to
+   * the next cell there is (back, the one before), or (0) into the merge.
    */
   private snapPos(pos: Pos, dir: -1 | 0 | 1 = 0): Pos {
     if (pos.b === NOTE_B) return pos;
     const spans = this.cellSpans(pos.b);
-    if (!spans?.length || spans.some(([s, e]) => pos.o >= s && pos.o <= e)) return pos;
+    if (!spans?.length) return pos;
+    const c = spans.findIndex(([s, e]) => pos.o >= s && pos.o <= e);
+    if (c >= 0) {
+      const t = this.grid(pos.b), o = t?.g.owner[t.i]?.[c];
+      if (!t || !o || (o[0] === t.i && o[1] === c)) return pos;
+      if (dir === 0) {
+        const at = this.span(t, o[0], o[1]);
+        return { b: at.b, o: at.e };
+      }
+      const next = this.cellAfter(t, t.i, c, dir);
+      if (next) {
+        const at = this.span(t, ...next);
+        return { b: at.b, o: dir > 0 ? at.s : at.e };
+      }
+      // (past the table's end: the line after it, or before it)
+      const out = dir > 0 ? t.g.rows[t.g.rows.length - 1] + 1 : t.head - 1;
+      if (out >= 0 && out < this.ed.doc.blocks.length) return this.snapPos({ b: out, o: dir > 0 ? 0 : this.ed.doc.blocks[out].items.length }, dir);
+      return this.snapPos(pos, 0);
+    }
     const atStart = pos.o < spans[0][0];
-    if (dir === 0 || (dir > 0 && atStart) || (dir < 0 && !atStart)) return { b: pos.b, o: atStart ? spans[0][0] : spans[spans.length - 1][1] };
+    if (dir === 0 || (dir > 0 && atStart) || (dir < 0 && !atStart)) return this.snapPos({ b: pos.b, o: atStart ? spans[0][0] : spans[spans.length - 1][1] }, dir);
     const b = pos.b + dir;
-    if (b < 0 || b >= this.ed.doc.blocks.length) return { b: pos.b, o: dir > 0 ? spans[spans.length - 1][1] : spans[0][0] };
+    if (b < 0 || b >= this.ed.doc.blocks.length) return this.snapPos({ b: pos.b, o: dir > 0 ? spans[spans.length - 1][1] : spans[0][0] }, 0);
     return this.snapPos({ b, o: dir > 0 ? 0 : this.ed.doc.blocks[b].items.length }, dir);
   }
 
@@ -63,10 +127,13 @@ export class Tables {
     if (!spans) return pos;
     const td = (document.elementFromPoint(x, y) as HTMLElement | null)?.closest('.td') as HTMLElement | null;
     const c = td ? Number(td.dataset.c) : -1;
-    if (c >= 0 && spans[c] && td?.closest('.block')?.getAttribute('data-nx') === this.ed.doc.blocks[pos.b].id) {
-      const [s, e] = spans[c];
-      if (pos.o >= s && pos.o <= e) return pos;
-      return { b: pos.b, o: pos.o < s ? s : e };
+    const tb = td?.closest('.block')?.getAttribute('data-nx');
+    // (a merged cell: the row it starts in, which may not be the one under the pointer)
+    const b = tb ? this.ed.doc.blocks.findIndex((x) => x.id === tb) : -1;
+    if (c >= 0 && b >= 0 && this.cellSpans(b)?.[c]) {
+      const [s, e] = this.cellSpans(b)![c];
+      if (b === pos.b && pos.o >= s && pos.o <= e) return pos;
+      return { b, o: b !== pos.b ? e : pos.o < s ? s : e };
     }
     return this.snapPos(pos);
   }
@@ -109,6 +176,8 @@ export class Tables {
       }
       this.tablesAt = { edits: this.ed.edits, doc: this.ed.doc };
     }
+    // (the table bar: closed once the caret's out of the table)
+    if (this.barOpen && !this.tableRow()) this.barOpen = false;
     if (this.ed.mode === 'text' && !this.ed.noteEd.note) {
       const p = this.snapPos({ b: this.ed.b, o: this.ed.o });
       this.ed.b = p.b;
@@ -145,6 +214,37 @@ export class Tables {
     return false;
   }
 
+  /**
+   * ↑ or ↓ from the cell at (b, o) into the table's row above or below it (past a merge it's
+   * in), at `gx` across: the cell there, as [row block, column]; a position, out of the table
+   * past a merge reaching its edge; null when the move isn't from one row to another.
+   */
+  cellBeyond(b: number, o: number, dir: 1 | -1, gx: number): [number, number] | Pos | null {
+    const t = this.grid(b), c = this.cellAt(b, o);
+    if (!t || c < 0) return null;
+    const m = cellRegion(t.g, t.i, c), i = dir > 0 ? m.i1 + 1 : m.i0 - 1;
+    if (i < 0 || i >= t.g.rows.length) {
+      if (m.i0 === m.i1) return null;
+      const out = dir > 0 ? t.g.rows[t.g.rows.length - 1] + 1 : t.head - 1;
+      return out >= 0 && out < this.ed.doc.blocks.length ? { b: out, o: dir > 0 ? 0 : this.ed.doc.blocks[out].items.length } : null;
+    }
+    // the cell in that row under the goal (each of its places' cells, by where they are on the
+    // page), the goal kept within the caret's own cell (at its end, the caret is where the next
+    // cell starts)
+    const els = this.ed.page ? blockElements(this.ed.page) : [];
+    const own = els[b]?.querySelector(`:scope > .td[data-c="${c}"]`)?.getBoundingClientRect();
+    if (own) gx = Math.max(own.left + 1, Math.min(own.right - 1, gx));
+    let best: [number, number] | null = null, bestD = Infinity;
+    for (let k = 0; k < t.g.cols; k++) {
+      const [oi, oc] = t.g.owner[i][k];
+      const td = els[t.g.rows[oi]]?.querySelector(`:scope > .td[data-c="${oc}"]`);
+      const r = td?.getBoundingClientRect();
+      const d = !r ? Infinity : gx < r.left ? r.left - gx : gx > r.right ? gx - r.right : 0;
+      if (d < bestD) (best = [t.g.rows[oi], oc]), (bestD = d);
+    }
+    return best ?? [t.g.rows[t.g.owner[i][c][0]], t.g.owner[i][c][1]];
+  }
+
   /** Keys that work differently in a table cell (false: not in one, or nothing different). */
   tableKey(k: string): boolean {
     const spans = this.cellSpans(this.ed.b);
@@ -153,24 +253,28 @@ export class Tables {
     if (c < 0) return false;
     const [s, e] = spans[c];
     const sel = this.ed.selection;
+    const t = this.grid()!;
+    // (this row's cells that are cells: not taken into a merge)
+    const own = spans.map((_, k) => t.g.owner[t.i]?.[k]?.[0] === t.i && t.g.owner[t.i]?.[k]?.[1] === k);
     switch (k) {
       // a cell's own start and end; there already, the row's (its first cell's start, its last's end)
       case 'Home': case 'End': case 'S-Home': case 'S-End': {
         if (k.startsWith('S-')) this.ed.anchor ??= { b: this.ed.b, o: this.ed.o };
         else this.ed.anchor = null;
         const home = k.endsWith('Home');
-        this.ed.o = home ? (this.ed.o === s ? spans[0][0] : s) : this.ed.o === e ? spans[spans.length - 1][1] : e;
+        const first = spans[Math.max(0, own.indexOf(true))], last = spans[Math.max(0, own.lastIndexOf(true))];
+        this.ed.o = home ? (this.ed.o === s ? first[0] : s) : this.ed.o === e ? last[1] : e;
         this.ed.goalX = null;
         return true;
       }
       // out of the table at the end of the note: ↓ from its last row (→ from its last cell's
       // end) makes a line under it to go on in
       case 'Down': case 'Right': {
-        const last = this.ed.b === this.ed.doc.blocks.length - 1;
-        if (!last || (k === 'Right' && (this.ed.o !== e || c !== spans.length - 1)) || sel) return false;
+        const last = t.g.rows[t.g.rows.length - 1] === this.ed.doc.blocks.length - 1 && cellRegion(t.g, t.i, c).i1 === t.g.rows.length - 1;
+        if (!last || (k === 'Right' && (this.ed.o !== e || this.cellAfter(t, t.i, c, 1))) || sel) return false;
         this.ed.checkpoint();
         this.ed.doc.blocks.push(block());
-        this.ed.b++;
+        this.ed.b = this.ed.doc.blocks.length - 1;
         this.ed.o = 0;
         this.ed.goalX = null;
         return true;
@@ -182,7 +286,9 @@ export class Tables {
         const edge = dir > 0 ? e : s;
         if (this.ed.o === edge) {
           if (shift) return true;
-          const next = spans[c + dir];
+          let n = c + dir;
+          while (n >= 0 && n < spans.length && !own[n]) n += dir;
+          const next = spans[n];
           if (!next) return false;
           this.ed.moveTo({ b: this.ed.b, o: dir > 0 ? next[0] : next[1] }, false);
           return true;
@@ -204,12 +310,14 @@ export class Tables {
           return true;
         }
         const row = this.tableRow()!;
-        if (c === 0 && row.role === 'body' && row.last && spans.every(([a, z]) => a === z)) {
+        const merged = (this.ed.blk.cells ?? []).some((x) => x?.down) || own.some((x) => !x);
+        if (c === own.indexOf(true) && row.role === 'body' && row.last && !merged && spans.every(([a, z]) => a === z)) {
           this.ed.checkpoint();
           this.ed.doc.blocks.splice(this.ed.b, 1);
           this.ed.b--;
           const cs = this.cellSpans(this.ed.b)!;
           this.ed.o = cs[cs.length - 1][1];
+          this.ed.o = this.snapPos({ b: this.ed.b, o: this.ed.o }, -1).o;
         }
         return true;
       }
@@ -225,32 +333,39 @@ export class Tables {
         }
         return true;
       }
+      // (the table bar open: esc closes it)
+      case 'Escape': {
+        if (!this.barOpen) return false;
+        this.barOpen = false;
+        this.ed.anchor = null;
+        return true;
+      }
+      // the column narrower or wider, the row shorter or taller
+      case 'A-Left': case 'A-Right': this.columnWider(k === 'A-Right' ? 1 : -1); return true;
+      case 'A-S-Up': case 'A-S-Down': this.rowTaller(k === 'A-S-Down' ? 1 : -1); return true;
     }
     return false;
   }
 
   /** Tab / shift+tab in a table: the next / previous cell; past the last cell, a new row. */
   tableTab(dir: 1 | -1): boolean {
-    const row = this.tableRow();
-    if (!row) return false;
-    const spans = this.cellSpans(this.ed.b)!;
-    const pos = this.ed.selection ? this.ed.selection.s.o : this.ed.o;
-    const at = Math.max(0, spans.findIndex(([s, e]) => pos >= s && pos <= e));
-    if (spans[at + dir]) return this.toCell(this.ed.b, spans[at + dir]), true;
-    const other = this.tableRow(this.ed.b + dir);
-    if (other?.table === row.table) {
-      const cs = this.cellSpans(this.ed.b + dir)!;
-      return this.toCell(this.ed.b + dir, dir > 0 ? cs[0] : cs[cs.length - 1]), true;
+    const t = this.grid();
+    if (!t) return false;
+    const pos = this.ed.selection ? this.ed.selection.s : { b: this.ed.b, o: this.ed.o };
+    const c = Math.max(0, this.cellAt(pos.b, pos.o)), i = t.g.rows.indexOf(pos.b);
+    const next = this.cellAfter(t, i, c, dir);
+    if (next) {
+      const at = this.span(t, ...next);
+      return this.toCell(at.b, [at.s, at.e]), true;
     }
-    if (dir > 0) this.addRow(this.ed.b, this.columns(row.table));
+    if (dir > 0) {
+      this.ed.checkpoint();
+      addRows(this.ed.doc.blocks, t.head, t.g.rows.length, 1);
+      const b = t.g.rows[t.g.rows.length - 1] + 1;
+      this.toCell(b, this.cellSpans(b)![0]);
+      this.forgetTable(t.head);
+    }
     return true;
-  }
-
-  /** A new empty row of `n` cells after block `b`, the caret in its first cell. */
-  private addRow(b: number, n: number) {
-    this.ed.checkpoint();
-    this.ed.doc.blocks.splice(b + 1, 0, emptyRow(n));
-    this.toCell(b + 1, this.cellSpans(b + 1)![0]);
   }
 
   /**
@@ -258,11 +373,15 @@ export class Tables {
    * list). Out of it is ↓ from its last row (see tableKey).
    */
   tableEnter(): boolean {
-    const row = this.tableRow();
-    if (!row) return false;
-    this.ed.doc.blocks.splice(this.ed.b + 1, 0, emptyRow(this.columns(row.table)));
-    this.ed.b++;
-    this.ed.o = this.cellSpans(this.ed.b)![0][0];
+    const t = this.grid();
+    if (!t) return false;
+    addRows(this.ed.doc.blocks, t.head, t.i + 1, 1);
+    this.forgetTable(t.head);
+    this.ed.tip('table-bar', 'the ⊞ at a table’s corner opens its bar: lines, shading, rows and columns', 3);
+    // (its first cell: one a merge from above takes in, the next there is)
+    const p = this.snapPos({ b: t.g.rows[t.i] + 1, o: this.cellSpans(t.g.rows[t.i] + 1)![0][0] }, 1);
+    this.ed.b = p.b;
+    this.ed.o = p.o;
     return true;
   }
 
@@ -295,7 +414,8 @@ export class Tables {
 
   /**
    * The cells a selection covers, as in a word processor: from one cell of a table to
-   * another, every cell in between (rows by columns). Null: not across cells of a table.
+   * another, every cell in between (rows by columns), and the whole of any merge it touches.
+   * Null: not across cells of a table.
    */
   get cellSelection(): { table: number; rows: [number, number]; cols: [number, number] } | null {
     const r = this.ed.selection;
@@ -304,84 +424,158 @@ export class Tables {
     if (!a || !z || a.table !== z.table) return null;
     const ca = this.cellAt(r.s.b, r.s.o), cz = this.cellAt(r.e.b, r.e.o);
     if (r.s.b === r.e.b && ca === cz) return null;
-    return { table: a.table, rows: [r.s.b, r.e.b], cols: [Math.min(ca, cz), Math.max(ca, cz)] };
+    const g = tableGrid(this.ed.doc.blocks, a.table);
+    const x = expandRect(g, { i0: g.rows.indexOf(r.s.b), i1: g.rows.indexOf(r.e.b), c0: Math.min(ca, cz), c1: Math.max(ca, cz) });
+    return { table: a.table, rows: [g.rows[x.i0], g.rows[x.i1]], cols: [x.c0, x.c1] };
   }
 
-  /** The cells a cell's command acts on: those selected, else the caret's; as [row block, column]. */
-  private targetCells(): [number, number][] {
+  /** The cells a table command acts on: those selected, else the caret's (all of its merge), in the grid. */
+  rect(): (Rect & { head: number; g: Grid }) | null {
+    const t = this.grid();
+    if (!t) return null;
     const cs = this.cellSelection;
-    if (!cs) return [[this.ed.b, Math.max(0, this.cellAt(this.ed.b, this.ed.o))]];
-    const out: [number, number][] = [];
-    for (let b = cs.rows[0]; b <= cs.rows[1]; b++) for (let c = cs.cols[0]; c <= cs.cols[1]; c++) out.push([b, c]);
-    return out;
+    if (cs) return { head: t.head, g: t.g, i0: t.g.rows.indexOf(cs.rows[0]), i1: t.g.rows.indexOf(cs.rows[1]), c0: cs.cols[0], c1: cs.cols[1] };
+    const c = Math.max(0, this.cellAt(this.ed.b, this.ed.o));
+    return { head: t.head, g: t.g, ...cellRegion(t.g, t.i, c) };
   }
 
-  /** Cell `c` of row `b` with `set` in its own look (undefined in it: as usual again). */
-  private setLook(b: number, c: number, set: Partial<CellLook>) {
-    const blk = this.ed.doc.blocks[b], cells = [...(blk.cells ?? [])];
-    while (cells.length <= c) cells.push(null);
-    const next: CellLook = { ...(cells[c] ?? {}), ...set };
-    for (const k of Object.keys(next) as (keyof CellLook)[]) if (next[k] === undefined) delete next[k];
-    cells[c] = Object.keys(next).length ? next : null;
-    if (cells.every((x) => !x)) delete blk.cells;
-    else blk.cells = cells;
-    this.ed.forgetBlock(blk);
+  /** After a change to a table: each of its rows' undo copy is stale (see forgetBlock). */
+  private forgetTable(head: number) {
+    for (const b of tableBlocks(this.ed.doc.blocks, head)) this.ed.forgetBlock(this.ed.doc.blocks[b]);
   }
 
-  /** Cells' own looks: where their text sits, their lines, merged or split (see CellLook). */
-  cellCommand(what: 'v-top' | 'v-middle' | 'v-bottom' | 'lines' | 'merge' | 'split') {
-    if (!this.tableRow()) return this.ed.flash('not in a table');
-    const cells = this.targetCells(), blocks = this.ed.doc.blocks;
-    this.ed.checkpoint();
+  /** The caret into the cell at grid place (i, c) of the table at `head`: at its start, nothing selected. */
+  private caretTo(head: number, i: number, c: number) {
+    const g = tableGrid(this.ed.doc.blocks, head);
+    i = Math.max(0, Math.min(i, g.rows.length - 1));
+    c = Math.max(0, Math.min(c, g.cols - 1));
+    const [oi, oc] = g.owner[i][c];
+    const at = this.span({ g }, oi, oc);
+    this.ed.anchor = null;
+    this.ed.b = at.b;
+    this.ed.o = at.s;
+  }
+
+  /** Cells' own looks: where their text sits, merged or split (see CellLook). */
+  cellCommand(what: 'v-top' | 'v-middle' | 'v-bottom' | 'merge' | 'split') {
+    const r = this.rect();
+    if (!r) return this.ed.flash('not in a table');
+    const blocks = this.ed.doc.blocks;
     if (what.startsWith('v-')) {
+      this.ed.checkpoint();
       const v = what.slice(2) as CellLook['v'];
-      const all = cells.every(([b, c]) => blocks[b].cells?.[c]?.v === v);
-      for (const [b, c] of cells) this.setLook(b, c, { v: all ? undefined : v });
-      return this.ed.flash(all ? 'text where it usually is' : `text at the ${v === 'middle' ? 'middle' : v} of the cell${cells.length > 1 ? 's' : ''}`);
-    }
-    if (what === 'lines') {
-      const steps: CellLook['line'][] = [undefined, 'none', 'thick', 'under'];
-      const [b0, c0] = cells[0], next = steps[(steps.indexOf(blocks[b0].cells?.[c0]?.line) + 1) % steps.length];
-      for (const [b, c] of cells) this.setLook(b, c, { line: next });
-      return this.ed.flash(next === 'none' ? 'no lines' : next === 'thick' ? 'thick lines' : next === 'under' ? 'a thick line under it' : 'the usual lines');
+      const owners: [number, number][] = [];
+      for (let i = r.i0; i <= r.i1; i++) for (let c = r.c0; c <= r.c1; c++) if (r.g.owner[i][c][0] === i && r.g.owner[i][c][1] === c) owners.push([r.g.rows[i], c]);
+      const all = owners.every(([b, c]) => blocks[b].cells?.[c]?.v === v);
+      for (const [b, c] of owners) setLook(blocks[b], c, { v: all ? undefined : v });
+      this.forgetTable(r.head);
+      return this.ed.flash(all ? 'text where it usually is' : `text at the ${v} of the cell${owners.length > 1 ? 's' : ''}`);
     }
     if (what === 'split') {
-      // (the merge the caret's cell is in, or each one in the selection)
-      const anchors = new Set<string>();
-      for (const [b, c] of cells) {
-        const look = blocks[b].cells?.[c];
-        const at = look?.span || look?.down ? ([b, c] as [number, number]) : mergedInto(blocks, b, c);
-        if (at) anchors.add(at.join(','));
+      // (several cells selected: each merge among them back into the cells it took in)
+      if (this.cellSelection) {
+        let n = 0;
+        this.ed.checkpoint();
+        for (let i = r.i0; i <= r.i1; i++)
+          for (let c = r.c0; c <= r.c1; c++) {
+            const look = blocks[r.g.rows[i]].cells?.[c];
+            if (look?.span || look?.down) (n++, setLook(blocks[r.g.rows[i]], c, { span: undefined, down: undefined }));
+          }
+        if (!n) return this.ed.flash('select one cell to split it into columns and rows');
+        this.forgetTable(r.head);
+        return this.ed.flash(n === 1 ? 'cells split apart' : `${n} merges split apart`);
       }
-      if (!anchors.size) return this.ed.flash('no merged cells here');
-      for (const a of anchors) {
-        const [b, c] = a.split(',').map(Number);
-        this.setLook(b, c, { span: undefined, down: undefined });
-      }
-      return this.ed.flash('cells split apart');
+      return this.askSplit();
     }
     // merge: the cells selected into the first, their text after its own
-    const cs = this.cellSelection;
-    if (!cs) return this.ed.flash('select the cells to merge first');
-    const [b0, b1] = cs.rows, [c0, c1] = cs.cols;
-    const first = blocks[b0], moved: Item[] = [];
-    for (let b = b0; b <= b1; b++)
-      for (let c = c0; c <= c1; c++) {
-        if (b === b0 && c === c0) continue;
-        const [s, e] = cellSpans(blocks[b].items)[c] ?? [0, 0];
-        if (e <= s) continue;
-        const text = spliceItems(blocks[b], s, e - s);
-        if (text.some((it) => it.t !== 'c' || it.ch.trim())) moved.push(...chars(' '), ...text);
-        this.setLook(b, c, { span: undefined, down: undefined });
-        this.ed.forgetBlock(blocks[b]);
-      }
-    const [, end] = cellSpans(first.items)[c0];
-    spliceItems(first, end, 0, moved);
-    this.setLook(b0, c0, { span: c1 > c0 ? c1 - c0 : undefined, down: b1 > b0 ? b1 - b0 : undefined });
+    if (!this.cellSelection) return this.ed.flash('select the cells to merge first');
+    this.ed.checkpoint();
+    const m = mergeCells(blocks, r.head, r);
+    this.forgetTable(r.head);
+    const first = blocks[r.g.rows[m.i0]];
     this.ed.anchor = null;
-    this.ed.b = b0;
-    this.ed.o = cellSpans(first.items)[c0][1];
-    this.ed.flash(`${(b1 - b0 + 1) * (c1 - c0 + 1)} cells merged`);
+    this.ed.b = r.g.rows[m.i0];
+    this.ed.o = cellSpans(first.items)[m.c0][1];
+    this.ed.flash(`${(m.i1 - m.i0 + 1) * (m.c1 - m.c0 + 1)} cells merged`);
+    this.ed.tip('table-drag', 'drag a table’s lines to size its columns and rows, double-click one to fit the text', 2);
+  }
+
+  /** \splitcells: the field asking how many columns and rows to split the caret's cell into. */
+  askSplit() {
+    const r = this.rect();
+    if (!r) return;
+    const w = r.c1 - r.c0 + 1, h = r.i1 - r.i0 + 1;
+    this.ed.menus.ask = {
+      ...this.ed.menus.askPlace(), width: 240, label: 'split into columns × rows',
+      // (a merged cell: back into the cells it took in; else in two, side by side)
+      value: w > 1 || h > 1 ? `${w} × ${h}` : '2 × 1',
+      placeholder: '3 × 2, or 3 for three columns', hint: 'enter splits it · esc closes',
+      done: (v) => {
+        const [cols, rows = 1] = (v.match(/\d+/g) ?? []).map(Number);
+        if (!cols || cols > 20 || rows > 50 || rows < 1) return this.ed.flash('give the columns and rows, like 3 × 2');
+        this.split(cols, rows);
+      },
+    };
+  }
+
+  /** The caret's cell split into `cols` × `rows` cells (see splitCell). */
+  split(cols: number, rows: number) {
+    const r = this.rect();
+    if (!r) return this.ed.flash('not in a table');
+    this.ed.checkpoint();
+    splitCell(this.ed.doc.blocks, r.head, r.i0, r.c0, cols, rows);
+    this.forgetTable(r.head);
+    this.caretTo(r.head, r.i0, r.c0);
+    this.ed.flash(cols * rows === 1 ? 'one cell' : `split into ${cols} × ${rows} cells`);
+  }
+
+  /** \lines…: lines round and between the cells (as Word's borders button), in the style chosen. */
+  lines(which: Sides) {
+    const r = this.rect();
+    if (!r) return this.ed.flash('not in a table');
+    this.ed.checkpoint();
+    const to = setEdges(this.ed.doc.blocks, r.head, r, which, this.lineStyle);
+    this.forgetTable(r.head);
+    this.ed.flash(to === 'none' ? (which === 'none' ? 'no lines' : 'those lines taken away') : `${EDGE_NAME[to]} lines`);
+  }
+
+  /** \linestyle: the next style lines are drawn in (thin, thick, double, dashed, dotted). */
+  nextLineStyle() {
+    const styles: Edge[] = EDGES.filter((e) => e !== 'none');
+    this.lineStyle = styles[(styles.indexOf(this.lineStyle) + 1) % styles.length];
+    this.ed.flash(`lines drawn ${EDGE_NAME[this.lineStyle]} (\\linesall, \\linesoutside… draw them)`);
+  }
+
+  /** The cells shaded `bg` (undefined: not shaded). */
+  shade(bg: string | undefined) {
+    const r = this.rect();
+    if (!r) return this.ed.flash('not in a table');
+    this.ed.checkpoint();
+    shadeCells(this.ed.doc.blocks, r.head, r, bg);
+    this.forgetTable(r.head);
+    this.ed.flash(bg ? `shaded ${SHADES.find(([c]) => c === bg)?.[1] ?? bg}` : 'not shaded');
+  }
+
+  /** \shading: the next shade for the cells, then none. */
+  nextShade() {
+    const r = this.rect();
+    if (!r) return this.ed.flash('not in a table');
+    const now = this.ed.doc.blocks[r.g.rows[r.i0]].cells?.[r.c0]?.bg;
+    const k = SHADES.findIndex(([c]) => c === now);
+    this.shade(k === SHADES.length - 1 ? undefined : SHADES[k + 1][0]);
+  }
+
+  /** Each column's width on the page now (px), from its cells there. */
+  shownWidths(head: number, g: Grid): number[] {
+    const els = this.ed.page ? blockElements(this.ed.page) : [];
+    return Array.from({ length: g.cols }, (_, c) => {
+      for (const [i, b] of g.rows.entries()) {
+        if (g.owner[i][c][0] !== i || g.owner[i][c][1] !== c || cellRegion(g, i, c).c1 !== c) continue;
+        const td = els[b]?.querySelector(`:scope > .td[data-c="${c}"]`);
+        if (td) return td.getBoundingClientRect().width / (this.ed.zoom || 1);
+      }
+      return this.ed.doc.blocks[head].widths?.[c] ?? 80;
+    });
   }
 
   /** Column `c` of the table whose header is block `head` set `w` px wide (null: as wide as it needs). */
@@ -394,56 +588,102 @@ export class Tables {
     this.ed.forgetBlock(blk);
   }
 
-  /** Change the table at the caret: add or remove a row or column, or align a column. */
-  tableCommand(what: 'row+' | 'row-' | 'col+' | 'col-' | 'left' | 'center' | 'right' | 'table-' | 'v-top' | 'v-middle' | 'v-bottom' | 'lines' | 'merge' | 'split') {
-    if (what === 'v-top' || what === 'v-middle' || what === 'v-bottom' || what === 'lines' || what === 'merge' || what === 'split') return this.cellCommand(what);
-    const row = this.tableRow();
-    if (!row) return this.ed.flash('not in a table');
-    const c = Math.max(0, this.cellAt(this.ed.b, this.ed.o));
-    let last = row.table;
-    while (this.tableRow(last + 1)?.table === row.table) last++;
+  /** Row block `b` at least `h` px tall (null: as tall as its text). */
+  setRowHeight(b: number, h: number | null) {
+    const blk = this.ed.doc.blocks[b];
+    if (h === null) delete blk.height;
+    else blk.height = Math.round(Math.max(8, Math.min(2000, h)));
+    this.ed.forgetBlock(blk);
+  }
+
+  /** alt+→ / alt+←: the caret's column (or the columns selected) 10% wider or narrower. */
+  columnWider(dir: 1 | -1) {
+    const r = this.rect();
+    if (!r) return;
+    this.ed.checkpoint('style');
+    const shown = this.shownWidths(r.head, r.g);
+    for (let c = r.c0; c <= r.c1; c++) this.setColumnWidth(r.head, c, shown[c] * (dir > 0 ? 1.1 : 1 / 1.1));
+    this.ed.flash(dir > 0 ? 'column wider' : 'column narrower');
+  }
+
+  /** alt+shift+↓ / ↑: the caret's row (or the rows selected) taller or shorter. */
+  rowTaller(dir: 1 | -1) {
+    const r = this.rect();
+    if (!r) return;
+    this.ed.checkpoint('style');
+    const els = this.ed.page ? blockElements(this.ed.page) : [];
+    for (let i = r.i0; i <= r.i1; i++) {
+      const b = r.g.rows[i], now = (els[b]?.getBoundingClientRect().height ?? 24) / (this.ed.zoom || 1);
+      this.setRowHeight(b, dir > 0 ? now + 8 : Math.max(8, now - 8));
+    }
+    this.ed.flash(dir > 0 ? 'row taller' : 'row shorter');
+  }
+
+  /** Change the table at the caret: rows and columns added or taken away, a column aligned, sizes, cells' looks. */
+  tableCommand(what: TableWhat) {
+    if (what === 'v-top' || what === 'v-middle' || what === 'v-bottom' || what === 'merge' || what === 'split') return this.cellCommand(what);
+    if (what === 'lines') {
+      if (!this.tableRow()) return this.ed.flash('not in a table');
+      this.ed.learned('table-bar');
+      this.barOpen = true;
+      return;
+    }
+    const r = this.rect();
+    if (!r) return this.ed.flash('not in a table');
+    const blocks = this.ed.doc.blocks, head = blocks[r.head];
+    // (as many as are selected: rows selected, so many rows)
+    const rows = r.i1 - r.i0 + 1, cols = r.c1 - r.c0 + 1, many = !!this.cellSelection;
     this.ed.checkpoint();
     this.ed.anchor = null;
     if (what === 'table-') {
       // (an empty line where it was: the caret there, nothing joined)
-      this.ed.doc.blocks.splice(row.table, last - row.table + 1, block());
-      this.ed.b = row.table;
+      blocks.splice(r.head, r.g.rows.length, block());
+      this.ed.b = r.head;
       this.ed.o = 0;
+      this.barOpen = false;
       return;
     }
-    const head = this.ed.doc.blocks[row.table];
-    if (what === 'row+') return this.addRow(this.ed.b, this.columns(row.table));
+    if (what === 'row^' || what === 'row+') {
+      if (what === 'row^' && r.i0 === 0) return this.ed.flash('the header stays the first row: add rows under it');
+      const n = many ? rows : 1, at = what === 'row^' ? r.i0 : r.i1 + 1;
+      addRows(blocks, r.head, at, n);
+      this.forgetTable(r.head);
+      return this.caretTo(r.head, at, r.c0);
+    }
+    if (what === 'col<' || what === 'col+') {
+      const n = many ? cols : 1, at = what === 'col<' ? r.c0 : r.c1 + 1;
+      addColumns(blocks, r.head, at, n);
+      this.forgetTable(r.head);
+      return this.caretTo(r.head, r.i0, at);
+    }
     if (what === 'row-') {
-      if (row.role === 'head') return this.ed.flash('the header row can’t be deleted; select the whole table to delete it');
-      this.ed.doc.blocks.splice(this.ed.b, 1);
-      this.ed.b = Math.min(this.ed.b, last - 1);
-      this.ed.o = this.cellSpans(this.ed.b)![0][0];
-      return;
+      const from = Math.max(1, r.i0);
+      if (r.i1 < 1) return this.ed.flash('the header row can’t be deleted; select the whole table to delete it');
+      for (let i = r.i1; i >= from; i--) removeRow(blocks, r.head, i);
+      this.forgetTable(r.head);
+      return this.caretTo(r.head, Math.min(from, tableBlocks(blocks, r.head).length - 1), r.c0);
     }
-    if (what === 'col+' || what === 'col-') {
-      if (what === 'col-' && this.columns(row.table) <= 1) return this.ed.flash('a table needs at least one column');
-      for (let b = row.table; b <= last; b++) {
-        const blk = this.ed.doc.blocks[b];
-        const spans = cellSpans(blk.items);
-        const [s, e] = spans[Math.min(c, spans.length - 1)];
-        if (what === 'col+') spliceItems(blk, e + 1, 0, [wall()]);
-        else spliceItems(blk, s - 1, e - s + 1);
+    if (what === 'col-') {
+      if (cols >= r.g.cols) return this.ed.flash('a table needs at least one column');
+      for (let c = r.c1; c >= r.c0; c--) removeColumn(blocks, r.head, c);
+      this.forgetTable(r.head);
+      return this.caretTo(r.head, r.i0, r.c0);
+    }
+    if (what === 'even' || what === 'fit') {
+      if (what === 'fit') {
+        delete head.widths;
+        for (const b of r.g.rows) delete blocks[b].height;
+      } else {
+        // (the columns selected, or all: each as wide as they are together, shared)
+        const [a, z] = many ? [r.c0, r.c1] : [0, r.g.cols - 1];
+        const shown = this.shownWidths(r.head, r.g), w = shown.slice(a, z + 1).reduce((x, y) => x + y, 0) / (z - a + 1);
+        for (let c = a; c <= z; c++) this.setColumnWidth(r.head, c, w);
       }
-      if (what === 'col+') head.aligns = [...(head.aligns ?? []).slice(0, c + 1), null, ...(head.aligns ?? []).slice(c + 1)];
-      else head.aligns = (head.aligns ?? []).filter((_, k) => k !== c);
-      // (each row's cells' looks and the columns' widths, with their columns)
-      const shift = <T,>(xs: (T | null)[] | undefined) => (!xs ? undefined : what === 'col+' ? [...xs.slice(0, c + 1), null, ...xs.slice(c + 1)] : xs.filter((_, k) => k !== c));
-      for (let b = row.table; b <= last; b++) {
-        const blk = this.ed.doc.blocks[b];
-        if (blk.cells) blk.cells = shift(blk.cells);
-      }
-      if (head.widths) head.widths = shift(head.widths);
-      const spans = this.cellSpans(this.ed.b)!;
-      this.ed.o = spans[Math.min(what === 'col+' ? c + 1 : c, spans.length - 1)][0];
-      return;
+      this.forgetTable(r.head);
+      return this.ed.flash(what === 'fit' ? 'columns and rows fit their text' : 'columns as wide as each other');
     }
     const al = [...(head.aligns ?? [])];
-    al[c] = what;
+    for (let c = r.c0; c <= r.c1; c++) al[c] = what;
     head.aligns = al;
     this.ed.forgetBlock(head);
   }

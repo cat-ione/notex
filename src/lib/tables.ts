@@ -4,7 +4,7 @@
 // typed in a cell is just a character. Outside the editor (files, the clipboard, LaTeX)
 // tables are markdown: | a | b |, a separator line under the header, \| for a typed |.
 
-import { block, ch, type Block, type CellLook, type Char, type Item } from './model';
+import { block, ch, type Block, type CellLook, type Char, type Edge, type Item } from './model';
 import { closesFence, fenceOf, itemsText } from './markdown';
 
 export type Align = 'left' | 'center' | 'right' | null;
@@ -47,6 +47,46 @@ export function tableRowAt(blocks: Block[], b: number): TableRow | null {
   return { table: t, role: b === t ? 'head' : 'body', aligns: blocks[t].aligns ?? [], last: b === e - 1 };
 }
 
+/** A table's rows: the blocks from its header `head` to its last row. */
+export function tableBlocks(blocks: Block[], head: number): number[] {
+  const out = [head];
+  while (blocks[out.at(-1)! + 1]?.kind === 'tr' && !blocks[out.at(-1)! + 1].head) out.push(out.at(-1)! + 1);
+  return out;
+}
+
+/**
+ * A table as a grid, as a word processor sees it: its rows (blocks), how many columns, and which
+ * cell each place in it belongs to, `owner[i][c]` as [row's index, column] (a merge's first cell
+ * for the places it takes in, else the place itself). A merge reaching past the table's edge, or
+ * into one before it, stops short of it.
+ */
+export type Grid = { rows: number[]; cols: number; owner: [number, number][][] };
+export function tableGrid(blocks: Block[], head: number): Grid {
+  const rows = tableBlocks(blocks, head);
+  const cols = Math.max(1, ...rows.map((b) => cellSpans(blocks[b].items).length));
+  const owner = rows.map((_, i) => Array.from({ length: cols }, (_, c) => [i, c] as [number, number]));
+  rows.forEach((b, i) =>
+    (blocks[b].cells ?? []).forEach((look, c) => {
+      if (!look || (!look.span && !look.down) || c >= cols || owner[i][c][0] !== i || owner[i][c][1] !== c) return;
+      let c1 = Math.min(cols - 1, c + (look.span ?? 0));
+      const i1 = Math.min(rows.length - 1, i + (look.down ?? 0));
+      // (not over another merge: only as far as the places it can take)
+      for (let k = c + 1; k <= c1; k++) if (owner[i][k][0] !== i || owner[i][k][1] !== k || blocks[b].cells?.[k]?.span || blocks[b].cells?.[k]?.down) c1 = Math.min(c1, k - 1);
+      for (let r = i; r <= i1; r++) for (let k = c; k <= c1; k++) if ((r !== i || k !== c) && owner[r][k][0] === r && owner[r][k][1] === k) owner[r][k] = [i, c];
+    }),
+  );
+  return { rows, cols, owner };
+}
+
+/** The places a cell takes in a grid: rows i0…i1 and columns c0…c1 (its own one alone, unless merged). */
+export function cellRegion(g: Grid, i: number, c: number): { i0: number; i1: number; c0: number; c1: number } {
+  const [i0, c0] = g.owner[i]?.[c] ?? [i, c];
+  let i1 = i0, c1 = c0;
+  while (i1 + 1 < g.rows.length && g.owner[i1 + 1][c0][0] === i0 && g.owner[i1 + 1][c0][1] === c0) i1++;
+  while (c1 + 1 < g.cols && g.owner[i0][c1 + 1][0] === i0 && g.owner[i0][c1 + 1][1] === c0) c1++;
+  return { i0, i1, c0, c1 };
+}
+
 /**
  * The cell of a table another cell's merge takes in (see CellLook's `span` and `down`): the
  * cell it's merged into, as [row block, column]; null if none does.
@@ -54,32 +94,51 @@ export function tableRowAt(blocks: Block[], b: number): TableRow | null {
 export function mergedInto(blocks: Block[], b: number, c: number): [number, number] | null {
   const row = tableRowAt(blocks, b);
   if (!row) return null;
-  for (let r = row.table; r <= b; r++)
-    for (const [k, look] of (blocks[r].cells ?? []).entries()) {
-      if (!look || (!look.span && !look.down) || (r === b && k === c)) continue;
-      if (b >= r && b <= r + (look.down ?? 0) && c >= k && c <= k + (look.span ?? 0)) return [r, k];
-    }
-  return null;
+  const g = tableGrid(blocks, row.table), i = g.rows.indexOf(b), o = g.owner[i]?.[c];
+  return o && (o[0] !== i || o[1] !== c) ? [g.rows[o[0]], o[1]] : null;
+}
+
+/** How a cell's line on a side is drawn (`none` as hidden: over the usual line of the cell beside it). */
+export const EDGE_CSS: Record<Edge, string> = {
+  none: 'hidden',
+  thin: '1px solid var(--border)',
+  thick: '2px solid color-mix(in srgb, var(--fg) 75%, transparent)',
+  double: '3px double color-mix(in srgb, var(--fg) 65%, transparent)',
+  dashed: '1px dashed color-mix(in srgb, var(--fg) 60%, transparent)',
+  dotted: '1.5px dotted color-mix(in srgb, var(--fg) 60%, transparent)',
+};
+
+/**
+ * How cell `c` of row `b` is drawn: its style (its column's alignment, where its text sits, its
+ * lines, its shading), how many columns and rows it takes (merged), and whether another's merge
+ * takes it in (it isn't drawn then).
+ */
+export function cellView(blocks: Block[], b: number, c: number, row: { table: number; aligns: Align[] }, g = tableGrid(blocks, row.table)): { style: string; span: number; down: number; covered: boolean } {
+  const i = g.rows.indexOf(b), o = g.owner[i]?.[c];
+  if (o && (o[0] !== i || o[1] !== c)) return { style: '', span: 1, down: 1, covered: true };
+  const own = blocks[b].cells?.[c];
+  const r = i >= 0 ? cellRegion(g, i, c) : { i0: 0, i1: 0, c0: c, c1: c };
+  const sides = (['t', 'r', 'b', 'l'] as const).flatMap((k) => (own?.[k] ? [`border-${{ t: 'top', r: 'right', b: 'bottom', l: 'left' }[k]}: ${EDGE_CSS[own[k]!]}`] : []));
+  const style = [
+    row.aligns[c] ? `text-align: ${row.aligns[c]}` : '',
+    own?.v ? `vertical-align: ${own.v}` : '',
+    ...sides,
+    own?.bg ? `background-color: color-mix(in srgb, ${own.bg} 38%, transparent)` : '',
+  ].filter(Boolean).join('; ');
+  return { style, span: r.c1 - r.c0 + 1, down: r.i1 - r.i0 + 1, covered: false };
 }
 
 /**
- * How cell `c` of row `b` is drawn: its style (its column's alignment and width, where its text
- * sits) and what it is besides (`look`: its lines, merged, taken into another's merge).
+ * The page's blocks' elements, in the note's order: its children that are blocks, and each table's
+ * rows (a table is drawn as one, its rows in it). Index `b` is block `b`'s.
  */
-export function cellView(blocks: Block[], b: number, c: number, row: { table: number; aligns: Align[] }): { style: string; look: string } {
-  const own = blocks[b].cells?.[c], w = blocks[row.table].widths?.[c];
-  const style = [row.aligns[c] ? `text-align: ${row.aligns[c]}` : '', own?.v ? `vertical-align: ${own.v}` : '', w ? `width: ${w}px; min-width: ${w}px; max-width: ${w}px` : ''].filter(Boolean).join('; ');
-  // (in a merge, or merging others: no lines inside it, as each cell draws its right and bottom lines)
-  const [r0, c0] = own?.span || own?.down ? [b, c] : (mergedInto(blocks, b, c) ?? [b, c]);
-  const m = blocks[r0].cells?.[c0];
-  const look = [
-    own?.line ? `line-${own.line}` : '',
-    own?.span ? 'spans' : '',
-    r0 !== b || c0 !== c ? 'covered' : '',
-    m && c < c0 + (m.span ?? 0) ? 'no-right' : '',
-    m && b < r0 + (m.down ?? 0) ? 'no-bottom' : '',
-  ].filter(Boolean).join(' ');
-  return { style, look };
+export function blockElements(page: Element): HTMLElement[] {
+  const out: HTMLElement[] = [];
+  for (const e of page.children) {
+    if (e.classList.contains('block')) out.push(e as HTMLElement);
+    else if (e.classList.contains('ntable')) for (const r of e.querySelector(':scope > tbody')?.children ?? []) if (r.classList.contains('block')) out.push(r as HTMLElement);
+  }
+  return out;
 }
 
 /** A row's cells as item ranges [start, end): from after a wall to the next wall. */

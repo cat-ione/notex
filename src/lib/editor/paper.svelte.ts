@@ -6,7 +6,7 @@ import { flushSync, tick } from 'svelte';
 import { parseInline } from '../markdown';
 import * as F from '../files';
 import { hexColour, pdfOf, type PdfLink, type PdfRun } from '../pdf';
-import { wall } from '../tables';
+import { blockElements, wall } from '../tables';
 import { sideBrace } from '../marks';
 import * as C from '../config';
 import * as P from '../page';
@@ -182,7 +182,7 @@ export class Paper {
     const paged = this.ed.sheets.paged;
     // A block that would straddle a page break gets a spacer before it, up to the break.
     // (Not a margin: margins at a break are dropped in print.)
-    const els = [...page.children].filter((e): e is HTMLElement => e.classList.contains('block'));
+    const els = blockElements(page);
     let spacers: HTMLElement[] = [];
     for (let round = 0; round < (paged ? 0 : 2); round++) {
       spacers.forEach((x) => x.remove());

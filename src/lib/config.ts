@@ -95,7 +95,7 @@ export type Config = {
    * The bars around the page: the toolbar (and whether it fades while you type) and the status
    * bar; and whether focus mode (ctrl+shift+f) fades the paragraphs but the one being typed in.
    */
-  ui: { toolbar: boolean; fadeToolbar: boolean; statusBar: boolean; focusFade: boolean; screenReader: boolean; caretBlink: boolean; motion: boolean };
+  ui: { toolbar: boolean; fadeToolbar: boolean; statusBar: boolean; focusFade: boolean; screenReader: boolean; caretBlink: boolean; motion: boolean; tableBar: boolean };
   /**
    * Drawing: a pen put on the note draws on it (else only while drawing, ctrl+shift+d);
    * a finger draws (`draw`), scrolls (`scroll`), or draws until a pen has been used (`auto`).
@@ -291,7 +291,7 @@ export const DEFAULT_CONFIG: Config = {
   tips: true,
   typing: { latexScripts: true, autoMath: true, pairBrackets: true, pairMarkdown: true, listShortcuts: true, boxShortcuts: true, takeBack: true, substitutions: { ...SUB_DEFAULTS } },
   pdf: { theme: 'paper', paper: 'A4', margin: PAPER_MARGIN },
-  ui: { toolbar: true, fadeToolbar: true, statusBar: true, focusFade: true, screenReader: false, caretBlink: true, motion: true },
+  ui: { toolbar: true, fadeToolbar: true, statusBar: true, focusFade: true, screenReader: false, caretBlink: true, motion: true, tableBar: true },
   highlightCode: true,
   rememberCommands: true,
   suggestNotes: true,

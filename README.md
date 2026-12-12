@@ -15,7 +15,8 @@ arrows, boxes and annotations directly on the parts of an equation you want to p
 - **Annotations that stay attached.** Draw arrows between symbols, or circle, box, underline
   and label any part of a formula or sentence, or write a note on it with no shape at all.
   Annotations follow the text as you edit it.
-- **Markdown built in.** Headings, lists, checklists, tables, links, footnotes and code blocks
+- **Markdown built in.** Headings, lists, checklists, tables (merged cells, lines and shading,
+  as in a word processor), links, footnotes and code blocks
   with syntax highlighting. Formatting is read from what you type, so there's no separate
   editing mode. The format menu adds underline, superscript, subscript, and any colour for text
   and highlights, and aligns, indents and spaces paragraphs, images and tables. A paragraph in

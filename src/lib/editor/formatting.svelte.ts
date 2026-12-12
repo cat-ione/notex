@@ -279,34 +279,6 @@ export class Formatting {
     return this.alignOf(this.ed.blk);
   }
 
-  /**
-   * How far each row of a table placed in the middle or at the right is moved across (by id).
-   * A table's rows make a table of their own, which can't be placed as a box is: measured.
-   */
-  shift = $state<Record<Id, number>>({});
-
-  /** Measure where placed tables go (each layout, before the rest: see PageLayout.layout). */
-  placeTables() {
-    const page = this.ed.page, blocks = this.ed.doc.blocks;
-    const next: Record<Id, number> = {};
-    if (page && blocks.some((b) => b.head && b.align)) {
-      const css = getComputedStyle(page);
-      const room = page.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight);
-      for (const [b, row] of findTables(blocks)) {
-        const a = blocks[row.table].align;
-        if (a !== 'center' && a !== 'right') continue;
-        // (before the layout's frame: the header row found by its id)
-        const id = blocks[row.table].id;
-        const head = [...page.children].find((e) => (e as HTMLElement).dataset.bid === id) as HTMLElement | undefined;
-        const w = head?.offsetWidth ?? 0;
-        const x = Math.max(0, Math.round((room - w) * (a === 'center' ? 0.5 : 1)));
-        if (x) next[blocks[b].id] = x;
-      }
-    }
-    const same = Object.keys(next).length === Object.keys(this.shift).length && Object.entries(next).every(([k, v]) => this.shift[k] === v);
-    if (!same) this.shift = next;
-  }
-
   // ── the format menu ──
 
   /** What the format menu offers here: the text's styles, then the paragraph's alignment. */

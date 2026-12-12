@@ -18,6 +18,7 @@
   import AskField from './AskField.svelte';
   import Contents from './Contents.svelte';
   import DrawingBar from './DrawingBar.svelte';
+  import TableBar from './TableBar.svelte';
   import FindBar from './FindBar.svelte';
   import Outline from './Outline.svelte';
   import SketchShapes from './SketchShapes.svelte';
@@ -31,7 +32,7 @@
   import { ANSWER_BOX, BOX_NAME, isFigure, itemAt, type Block, type Char, type Item } from '$lib/model';
   import { isTableCaption, listLabels, rowTags } from '$lib/numbering';
   import { highlight, preload, whenReady, type Tk } from '$lib/highlight';
-  import { cellSpans, cellView, findTables } from '$lib/tables';
+  import { cellSpans, cellView, findTables, tableGrid, type Grid, type TableRow } from '$lib/tables';
   import { touchFirst } from '$lib/onboarding';
 
   // One pane's note (see App.svelte for the window round the panes): its page, what's drawn on
@@ -612,6 +613,56 @@
 {#snippet details()}{#if ed.sheets.push.details}<div class="push" style:height="{ed.sheets.push.details}px"></div>{/if}<div class="tdetails {ed.sheets.titleStyle}" style:transform={ed.sheets.transformOf('details')} aria-label="details">{#each ed.sheets.detailLines as line, i (i)}<div>{line}</div>{/each}</div>{/snippet}
 
 <!-- A cell wall: no width, nothing to see (the cell's border is the wall), but a place for the caret. -->
+{#snippet blockView(blk: Block, b: number, row: TableRow | undefined, g: Grid | null)}<svelte:element
+          this={row ? 'tr' : 'div'}
+          class="block {blk.kind}"
+          class:tr={!!row}
+          class:thead={row?.role === 'head'}
+          class:tlast={row?.last}
+          class:current={ed.b === b}
+          class:cfirst={codeTop(b)}
+          class:clast={codeBottom(b)}
+          class:veiled={veiled(b)}
+          class:empty={!blk.items.length}
+          class:rule={ruleBlock(blk)}
+          class:pagebreak={pageBreakBlock(blk)}
+          class:answerlines={!!linesBlock(blk)}
+          style:--lines={linesBlock(blk) || undefined}
+          class:refdef={refDefBlock(blk)}
+          class:tcap={blk.kind === 'p' && isTableCaption(ed.doc.blocks, b)}
+          class:task={blk.kind === 'li' && blk.check !== undefined}
+          class:more={itemAt(ed.doc.blocks, b) !== b}
+          class:done={blk.more ? ticked(ed.doc.blocks[itemAt(ed.doc.blocks, b)]) : ticked(blk)}
+          class:boxed={!!blk.box}
+          class:bfirst={ed.boxStarts(b)}
+          class:blast={ed.boxEnds(b)}
+          class:folded={ed.sections.folded[b]}
+          class:unseen={ed.study.hidden[b]}
+          data-box={blk.box?.k}
+          class:hang={reveal?.b === b && !!reveal.hang}
+          data-nx={isFigure(blk.kind) ? undefined : blk.id}
+          data-bid={blk.id}
+          data-depth={blk.indent || undefined}
+          data-bullet={blk.kind === 'li' ? blk.bullet : undefined}
+          dir={ed.formatting.dirOf(b) === 'rtl' ? 'rtl' : undefined}
+          data-n={blk.kind === 'ol' ? listNums[b] : undefined}
+          data-lang={blk.kind === 'fence' ? blk.lang : undefined}
+          style:--indent={blk.indent || undefined}
+          style:--hang={reveal?.b === b && reveal.hang ? reveal.hang : undefined}
+          class:title={b === 0 && titled}
+          data-align={blk.align && blk.kind !== 'tr' ? blk.align : undefined}
+          data-float={blk.kind === 'img' ? blk.float : undefined}
+          data-before={blk.before}
+          data-after={blk.after}
+          style:--before={blk.before}
+          style:--after={blk.after}
+          style:text-align={blk.align && blk.kind !== 'tr' ? blk.align : undefined}
+          style:transform={row ? undefined : ed.sheets.transformOf(blk.id)}
+          style:height={row && blk.height ? `${blk.height}px` : undefined}
+        >
+          <!-- (no whitespace between these: in the pre-wrap text it would show) -->
+          {#if row && g}{@const cells = cellSpans(blk.items)}{#each cells as [s, e], c (c)}{@const cv = cellView(ed.doc.blocks, b, c, row, g)}<td class="td" class:csel={selectedCell(b, c)} class:covered={cv.covered} colspan={cv.span > 1 ? cv.span : undefined} rowspan={cv.down > 1 ? cv.down : undefined} data-c={c} style={cv.style || undefined}>{@render cellWall(blk.items[s - 1])}{#each blk.items.slice(s, e) as it, k (it.id)}{@render item(blk, b, it, s + k)}{/each}{#if c === cells.length - 1}{@render cellWall(blk.items[e])}<span class="eol" data-eol={blk.id}>&#8203;</span>{/if}</td>{/each}{:else}{@render blockHead(blk, b)}{@const sec = blk.kind === 'h1' || blk.kind === 'h2' || blk.kind === 'h3' ? secnums.get(blk.id) : undefined}{#if sec}{#each blk.items as it, o (it.id)}{@render item(blk, b, it, o)}{#if sec.at === o}<span class="secnum">{sec.n}</span>{/if}{/each}{:else}{#each runsOf(blk.items, ed.roomRev[blk.id]) as run (run.key)}{#if run.chars}{#each run.chars as it, k (it.id)}{@const v = charView(blk, it, run.o + k)}<span class={v.cls} data-tk={v.tk} title={v.title} data-n={v.n} data-nx={it.id}>{it.ch}</span>{/each}{:else}{@render item(blk, b, run.it, run.o)}{/if}{/each}{/if}<span class="eol" data-eol={blk.id}>&#8203;</span>{#if contentsBlock(blk)}<Contents {ed} {b} />{/if}{#if linesBlock(blk)}<span class="linesbtns"><span role="button" tabindex="-1" aria-label="a line fewer" data-tip="a line fewer" onmousedown={(e) => press(e, () => ed.lists.setLines(b, linesBlock(blk) - 1))}>−</span><span role="button" tabindex="-1" aria-label="a line more" data-tip="a line more" onmousedown={(e) => press(e, () => ed.lists.setLines(b, linesBlock(blk) + 1))}>+</span></span>{/if}{#if blk.box?.k === 'proof' && ed.boxEnds(b)}<span class="qed">∎</span>{/if}{#if blk.fold && ed.sections.foldedCount(b)}<span class="foldinfo">⋯ {ed.sections.foldedCount(b)} {ed.sections.foldedCount(b) === 1 ? 'line' : 'lines'}</span>{/if}{/if}
+        </svelte:element>{/snippet}
 {#snippet cellWall(w: Item)}<span class="ch wall" data-nx={w.id}>|</span>{/snippet}
 
 <!-- What comes before a block's text: an image, a box to tick, a box's name, a fold (a heading's, a box's, a list item's). -->
@@ -739,56 +790,10 @@
       {#each ed.doc.blocks as blk, b (blk.id)}
         {@const row = blk.kind === 'tr' ? tableRows.get(b) : undefined}
         {#if b === 0 && detailsAt === 'before'}{@render details()}{/if}
-        {#if ed.sheets.push[blk.id]}<div class="push" style:height="{ed.sheets.push[blk.id]}px"></div>{/if}
-        <div
-          class="block {blk.kind}"
-          class:tr={!!row}
-          class:thead={row?.role === 'head'}
-          class:tlast={row?.last}
-          class:current={ed.b === b}
-          class:cfirst={codeTop(b)}
-          class:clast={codeBottom(b)}
-          class:veiled={veiled(b)}
-          class:empty={!blk.items.length}
-          class:rule={ruleBlock(blk)}
-          class:pagebreak={pageBreakBlock(blk)}
-          class:answerlines={!!linesBlock(blk)}
-          style:--lines={linesBlock(blk) || undefined}
-          class:refdef={refDefBlock(blk)}
-          class:tcap={blk.kind === 'p' && isTableCaption(ed.doc.blocks, b)}
-          class:task={blk.kind === 'li' && blk.check !== undefined}
-          class:more={itemAt(ed.doc.blocks, b) !== b}
-          class:done={blk.more ? ticked(ed.doc.blocks[itemAt(ed.doc.blocks, b)]) : ticked(blk)}
-          class:boxed={!!blk.box}
-          class:bfirst={ed.boxStarts(b)}
-          class:blast={ed.boxEnds(b)}
-          class:folded={ed.sections.folded[b]}
-          class:unseen={ed.study.hidden[b]}
-          data-box={blk.box?.k}
-          class:hang={reveal?.b === b && !!reveal.hang}
-          data-nx={isFigure(blk.kind) ? undefined : blk.id}
-          data-bid={blk.id}
-          data-depth={blk.indent || undefined}
-          data-bullet={blk.kind === 'li' ? blk.bullet : undefined}
-          dir={ed.formatting.dirOf(b) === 'rtl' ? 'rtl' : undefined}
-          data-n={blk.kind === 'ol' ? listNums[b] : undefined}
-          data-lang={blk.kind === 'fence' ? blk.lang : undefined}
-          style:--indent={blk.indent || undefined}
-          style:--hang={reveal?.b === b && reveal.hang ? reveal.hang : undefined}
-          class:title={b === 0 && titled}
-          data-align={blk.align && blk.kind !== 'tr' ? blk.align : undefined}
-          data-float={blk.kind === 'img' ? blk.float : undefined}
-          data-before={blk.before}
-          data-after={blk.after}
-          style:--before={blk.before}
-          style:--after={blk.after}
-          style:text-align={blk.align && blk.kind !== 'tr' ? blk.align : undefined}
-          style:translate={ed.formatting.shift[blk.id] ? `${ed.formatting.shift[blk.id]}px 0` : undefined}
-          style:transform={ed.sheets.transformOf(blk.id)}
-        >
-          <!-- (no whitespace between these: in the pre-wrap text it would show) -->
-          {#if row}{@const cells = cellSpans(blk.items)}{#each cells as [s, e], c (c)}{@const cv = cellView(ed.doc.blocks, b, c, row)}<span class="td" class:csel={selectedCell(b, c)} data-c={c} style={cv.style || undefined} data-look={cv.look || undefined}>{@render cellWall(blk.items[s - 1])}{#each blk.items.slice(s, e) as it, k (it.id)}{@render item(blk, b, it, s + k)}{/each}{#if c === cells.length - 1}{@render cellWall(blk.items[e])}<span class="eol" data-eol={blk.id}>&#8203;</span>{/if}</span>{/each}{:else}{@render blockHead(blk, b)}{@const sec = blk.kind === 'h1' || blk.kind === 'h2' || blk.kind === 'h3' ? secnums.get(blk.id) : undefined}{#if sec}{#each blk.items as it, o (it.id)}{@render item(blk, b, it, o)}{#if sec.at === o}<span class="secnum">{sec.n}</span>{/if}{/each}{:else}{#each runsOf(blk.items, ed.roomRev[blk.id]) as run (run.key)}{#if run.chars}{#each run.chars as it, k (it.id)}{@const v = charView(blk, it, run.o + k)}<span class={v.cls} data-tk={v.tk} title={v.title} data-n={v.n} data-nx={it.id}>{it.ch}</span>{/each}{:else}{@render item(blk, b, run.it, run.o)}{/if}{/each}{/if}<span class="eol" data-eol={blk.id}>&#8203;</span>{#if contentsBlock(blk)}<Contents {ed} {b} />{/if}{#if linesBlock(blk)}<span class="linesbtns"><span role="button" tabindex="-1" aria-label="a line fewer" data-tip="a line fewer" onmousedown={(e) => press(e, () => ed.lists.setLines(b, linesBlock(blk) - 1))}>−</span><span role="button" tabindex="-1" aria-label="a line more" data-tip="a line more" onmousedown={(e) => press(e, () => ed.lists.setLines(b, linesBlock(blk) + 1))}>+</span></span>{/if}{#if blk.box?.k === 'proof' && ed.boxEnds(b)}<span class="qed">∎</span>{/if}{#if blk.fold && ed.sections.foldedCount(b)}<span class="foldinfo">⋯ {ed.sections.foldedCount(b)} {ed.sections.foldedCount(b) === 1 ? 'line' : 'lines'}</span>{/if}{/if}
-        </div>
+        {#if row?.role !== 'body'}
+          {#if ed.sheets.push[blk.id]}<div class="push" style:height="{ed.sheets.push[blk.id]}px"></div>{/if}
+          {#if row}{@const g = tableGrid(ed.doc.blocks, b)}<table class="ntable" data-table={blk.id} data-align={blk.align === 'center' || blk.align === 'right' ? blk.align : undefined} style:transform={ed.sheets.transformOf(blk.id)}>{#if blk.widths?.some(Boolean)}<colgroup>{#each Array.from({ length: g.cols }, (_, c) => blk.widths?.[c]) as w, c (c)}<col style:width={w ? `${w}px` : undefined} />{/each}</colgroup>{/if}<tbody>{#each g.rows as rb (ed.doc.blocks[rb].id)}{@render blockView(ed.doc.blocks[rb], rb, tableRows.get(rb), g)}{/each}</tbody></table>{:else}{@render blockView(blk, b, undefined, null)}{/if}
+        {/if}
         {#if b === 0 && detailsAt === 'after'}{@render details()}{/if}
       {/each}
 
@@ -796,6 +801,7 @@
       <ArrowLayer {ed} />
       <LabelLayer {ed} />
       <DrawingBar {ed} />
+      <TableBar {ed} />
       <NoteInk {ed} />
       {#if ed.sketch.active && ed.pointer !== 'mouse' && ed.sketch.sel.length && ed.sketch.selBox && !ed.sketch.editing && !ed.ring.menu}
         <!-- a pen's or finger's way to what can be done to the selection: the ring, from beside it -->
@@ -2027,39 +2033,6 @@
   }
   :global(html.nx-print) .block.hang {
     text-indent: 0;
-  }
-  /* a table: its rows line up as a grid (consecutive table rows make one table); the walls
-     between cells are borders, not characters to see or reach */
-  .block.tr {
-    display: table-row;
-    content-visibility: visible;
-  }
-  /* (folded away as any line is; on paper, where everything shows, still a row) */
-  .block.tr.folded {
-    display: none;
-  }
-  :global(html.nx-print) .block.tr.folded {
-    display: table-row;
-  }
-  .block.tr > .td {
-    display: table-cell;
-    padding: 0 0.7em;
-    min-width: 3em;
-    /* (each line once: a cell draws its right and bottom, the first column its left) */
-    border-right: 1px solid var(--border);
-    border-bottom: 1px solid var(--border);
-  }
-  .block.tr > .td:first-child {
-    border-left: 1px solid var(--border);
-  }
-  .block.tr.thead > .td {
-    border-top: 1px solid var(--border);
-    font-weight: 600;
-    color: var(--heading);
-    background: color-mix(in srgb, var(--fg) 4%, transparent);
-  }
-  .block.tr > .td.csel {
-    background: var(--text-sel);
   }
   .ch.wall {
     display: inline-block;

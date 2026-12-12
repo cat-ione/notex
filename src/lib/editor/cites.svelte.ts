@@ -161,9 +161,8 @@ export class Citations {
   /** \addsource: the field asking for a DOI, an ISBN or a PubMed id, looked up and cited at the caret. */
   askSource() {
     if (this.ed.mode !== 'text') return this.ed.flash('put the caret in text to cite a source there');
-    const r = this.ed.page?.getBoundingClientRect();
     this.ed.menus.ask = {
-      x: r ? r.left + r.width / 2 - 170 : 120, y: r ? r.top + 80 : 120, width: 340, label: 'source', value: '',
+      ...this.ed.menus.askPlace(), width: 340, label: 'source', value: '',
       placeholder: 'a DOI, an ISBN or a PubMed id', hint: 'enter looks it up (at Crossref, Open Library or PubMed) · esc closes',
       done: (v) => void this.addSource(v),
     };
