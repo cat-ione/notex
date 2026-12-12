@@ -195,11 +195,11 @@ export function welcomeDoc(touch = touchFirst()): Doc {
     h: 230,
     shapes: [boxShape('plot', { x: 80, y: 12, w: 520, h: 206 }, { label: '$y=\\sin x$\n$y=\\sin x+\\frac{\\sin 3x}{3}+\\frac{\\sin 5x}{5}$\n$x:-2\\pi ..2\\pi $' })],
   });
-  const graph3d = Object.assign(block(chars('Graphs that use z are drawn in 3D. Select one, then drag to rotate it and scroll to zoom'), 'diagram'), {
+  const graph3d = Object.assign(block(chars('Graphs that use z are drawn in 3D. Select one, then drag to rotate it and scroll to zoom. In the graph window, colour it by height, put its contour lines on the floor, or look from the front, the side or above'), 'diagram'), {
     w: 680,
     h: 300,
     shapes: [
-      boxShape('plot', { x: 14, y: 12, w: 360, h: 276 }, { label: '$z=\\sin x\\cos y$\n$x:-\\pi ..\\pi $', view: [-50, 30] }),
+      { ...boxShape('plot', { x: 14, y: 12, w: 360, h: 276 }, { label: '$z=\\sin x\\cos y$\n$x:-\\pi ..\\pi $', view: [-50, 30] }), colorScale: true, floor: true },
       boxShape('plot', { x: 386, y: 12, w: 280, h: 276 }, { label: '$x^{2}+y^{2}+z^{2}=1$', view: [-50, 24] }),
     ],
   });

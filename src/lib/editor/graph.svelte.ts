@@ -16,7 +16,7 @@ export type GraphState = {
   looks?: Record<Id, CurveLook>;
   hidden: Record<Id, true>;
   tables: Table[];
-  shape: { params?: Record<string, number>; opacity?: number; view?: [number, number]; contours?: boolean; meets?: boolean; axes?: AxesLook; flow?: true; starts?: [number, number][] };
+  shape: { params?: Record<string, number>; opacity?: number; view?: [number, number]; contours?: boolean; meets?: boolean; axes?: AxesLook; floor?: true; colorScale?: true; flow?: true; starts?: [number, number][] };
 };
 
 /** Where each row of the formulas typed starts and ends (between their new lines). */
@@ -113,7 +113,7 @@ export class GraphEditing {
   /** What's set in the window besides what's typed, as it is now (for an undo step). */
   state(): GraphState {
     const s = this.shape;
-    return $state.snapshot({ ranges: this.ranges, colors: this.colors, looks: this.looks, hidden: this.hidden, tables: this.tables, shape: { params: s?.params, opacity: s?.opacity, view: s?.view, contours: s?.contours, meets: s?.meets, axes: s?.axes, flow: s?.flow, starts: s?.starts } }) as GraphState;
+    return $state.snapshot({ ranges: this.ranges, colors: this.colors, looks: this.looks, hidden: this.hidden, tables: this.tables, shape: { params: s?.params, opacity: s?.opacity, view: s?.view, contours: s?.contours, meets: s?.meets, axes: s?.axes, floor: s?.floor, colorScale: s?.colorScale, flow: s?.flow, starts: s?.starts } }) as GraphState;
   }
 
   /** Set the window back as it was (an undo or redo in it). */

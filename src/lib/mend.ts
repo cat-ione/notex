@@ -85,6 +85,8 @@ export function mendShapes<S extends Shape>(list: unknown, seen = new Set<Id>())
     }
     // (a graph's trajectories: on or not, from points each two numbers)
     if (b.flow !== undefined && b.flow !== true) delete b.flow;
+    if (b.floor !== undefined && b.floor !== true) delete b.floor;
+    if (b.colorScale !== undefined && b.colorScale !== true) delete b.colorScale;
     if (b.starts !== undefined) {
       const ok = Array.isArray(b.starts) ? b.starts.filter((p) => Array.isArray(p) && p.length === 2 && p.every(isNum)).slice(0, 100) : [];
       if (ok.length) b.starts = ok.map(([x, y]) => [x, y] as [number, number]);

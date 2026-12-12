@@ -6,6 +6,7 @@ import {
   polygonPoints, rulerTicks, simplify, spiralPoints, strokePx, turn, type Box, type EndMark, type MarkGeom, type Shape,
 } from './shapes';
 import { parsePlot, plot3dGeometry, plotGeometry, plotLook, VIEW } from './plot';
+import { scaleRgb } from './colorscale';
 import type { Defs } from '../math/read';
 
 /** A graph's curve colours, as the page has them (the graph's own first). */
@@ -171,7 +172,7 @@ export function diagramTikz(shapes: Shape[], w: number, color: (c: string) => st
         break;
       }
       case 'plot': {
-        const spec = parsePlot(s.label ?? '', { defs, values: s.params, hidden: s.hidden, tables: s.tables, meets: s.meets });
+        const spec = parsePlot(s.label ?? '', { defs, values: s.params, hidden: s.hidden, tables: s.tables, meets: s.meets, floor: s.floor });
         if (spec.three) {
           // a 3D graph as on the page: the box's back, each patch shaded, back to front
           const g = plot3dGeometry(spec, s, s.view ?? VIEW, 18);
@@ -186,18 +187,27 @@ export function diagramTikz(shapes: Shape[], w: number, color: (c: string) => st
             }
             if (q.line) {
               const [a, b] = q.d.slice(1).split('L').map((c) => c.split(',').map(Number));
-              out.push(`  \\draw[${col}, semithick, line cap=round] ${pt(a[0], a[1])} -- ${pt(b[0], b[1])};`);
+              out.push(`  \\draw[${col}, ${q.thin ? 'thin' : 'semithick'}, line cap=round] ${pt(a[0], a[1])} -- ${pt(b[0], b[1])};`);
               continue;
             }
             const ps = q.d.slice(1, -1).split('L').map((c) => c.split(',').map(Number));
             // (as on the page: a grid's edges show, a traced surface's are its own colour)
-            const fill = `${col}!${Math.round(25 + q.lit * 75)}!black`;
+            // (or, coloured by height, its height's colour: shaded the same)
+            const [r, gr, bl] = scaleRgb(q.h).map((v) => Math.round(v * (0.55 + q.lit * 0.45)));
+            const fill = s.colorScale ? `{rgb,255:red,${r};green,${gr};blue,${bl}}` : `${col}!${Math.round(25 + q.lit * 75)}!black`;
             // (see-through as on the page)
             out.push(`  \\filldraw[draw=${q.mesh ? 'black!25' : fill}, very thin, fill=${fill}${(s.opacity ?? 0.75) < 1 ? `, fill opacity=${s.opacity ?? 0.75}, draw opacity=${s.opacity ?? 0.75}` : ''}] ${ps.map(([x, y]) => pt(x, y)).join(' -- ')} -- cycle;`);
           }
           const anchor = { start: ', anchor=west', end: ', anchor=east', middle: '' };
           for (const t of g.ticks) out.push(`  \\node[font=\\tiny, gray${anchor[t.anchor]}] at ${pt(t.x, t.y - 3)} {${tickTex(t.label)}};`);
           for (const t of g.names) out.push(`  \\node[font=\\scriptsize] at ${pt(t.x, t.y - 3)} {$${t.label}$};`);
+          // (coloured by height: its key, as on the page, a bar from the floor's height up to its top's)
+          if (s.colorScale) {
+            const bx = g.area.x + g.area.w - 12, by = g.area.y + g.area.h * 0.2, bh = g.area.h * 0.5, rgb = (t: number) => `{rgb,255:red,${scaleRgb(t)[0]};green,${scaleRgb(t)[1]};blue,${scaleRgb(t)[2]}}`;
+            for (let k = 0; k < 4; k++) out.push(`  \\shade[bottom color=${rgb(k / 4)}, top color=${rgb((k + 1) / 4)}] ${pt(bx, by + bh * (1 - k / 4))} rectangle ${pt(bx + 7, by + bh * (1 - (k + 1) / 4))};`);
+            const [z0, z1] = g.frame.ranges[2], num = (v: number) => String(+v.toFixed(Math.max(0, 2 - Math.floor(Math.log10(z1 - z0 || 1)))));
+            out.push(`  \\node[font=\\tiny, gray, anchor=east] at ${pt(bx - 2, by)} {$${num(z1)}$};`, `  \\node[font=\\tiny, gray, anchor=east] at ${pt(bx - 2, by + bh)} {$${num(z0)}$};`);
+          }
           break;
         }
         // its grid, axes and tick labels; each curve as the points it's drawn through

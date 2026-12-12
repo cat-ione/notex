@@ -129,7 +129,7 @@
       ['(\\cos t, \\sin t)   r = 1 + \\cos\\theta', 'a parametric curve in t, or a polar curve in θ (set the ranges in the graph window); (\\cos t, \\sin t, t) is a curve in 3D'],
       ['\\sum  \\int  \\frac{d}{dx}', 'graphs understand sums, integrals, derivatives, floor and ceiling, logs with a base, factorials and binomials'],
       ['z = x^2 + y^2', 'a graph with z in it, or an expression in x and y, is drawn in 3D with see-through surfaces (set how see-through in the graph window); select it, then drag inside it or press alt+arrows to turn it, and scroll to zoom'],
-      ['(\\cos u \\sin v, \\sin u \\sin v, \\cos v)', 'a surface in u and v (a range like u: 0..pi limits how much is drawn); in the graph window, turn on contour lines or turn off where surfaces meet'],
+      ['(\\cos u \\sin v, \\sin u \\sin v, \\cos v)', 'a surface in u and v (a range like u: 0..pi limits how much is drawn); in the graph window, turn on contour lines (on the surfaces or on the floor), colour it by height (with its key beside it), turn off where surfaces meet, or look at it from the front, the side or above'],
       ['y = a \\sin(bx)', 'an unknown letter gets a slider (click the value to type one; set the range in the graph window); write a = 2 in the note or as a graph row to fix its value instead'],
       ['(1, 2)   (y, -x)   \\begin{cases}', 'a point, a vector field (arrows), and a piecewise function'],
       ['trajectories (graph window)', 'a vector field’s paths, as in a phase portrait: from points spread over the graph, or shift+click the graph to start one there (again on it takes it away)'],

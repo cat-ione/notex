@@ -28,7 +28,7 @@
   const items = $derived(note?.blk.items ?? []);
   const rows = $derived(rowsOf(items));
   const label = $derived(note ? g.label(note.blk.items) : '');
-  const spec = $derived(shape ? parsePlot(label, { defs: ed.mathEd.plotDefs, values: shape.params, tables: g.tables, meets: shape.meets }) : null);
+  const spec = $derived(shape ? parsePlot(label, { defs: ed.mathEd.plotDefs, values: shape.params, tables: g.tables, meets: shape.meets, floor: shape.floor }) : null);
   const cur = $derived(note ? g.row() : -1);
 
   /** Each row's function in what the graph reads (-1: none, as a = 2, which only gives a letter a value). */
@@ -50,6 +50,14 @@
     { c: undefined, name: 'automatic', css: '' },
     ...INKS.map((c) => ({ c, name: c || 'text colour', css: c ? `var(--ink-${c})` : 'var(--fg)' })),
   ];
+  /** A 3D graph's views: as at first, from the front, the side, straight down. */
+  const CAMERAS: { view: [number, number]; name: string }[] = [
+    { view: [VIEW[0], VIEW[1]], name: 'turned' },
+    { view: [0, 0], name: 'front' },
+    { view: [-90, 0], name: 'side' },
+    { view: [0, 90], name: 'above' },
+  ];
+
   // ── a 2D graph's axes ──
 
   const AXES: { style: AxesLook['style']; name: string }[] = [
@@ -545,6 +553,15 @@
               <div class="switches">
                 <button class="switch" aria-pressed={!!shape?.contours} onclick={() => shape && ed.sketch.setGraphLines(shape.id, { contours: !shape.contours })}>contour lines</button>
                 <button class="switch" aria-pressed={shape?.meets !== false} onclick={() => shape && ed.sketch.setGraphLines(shape.id, { meets: shape.meets === false })}>where surfaces meet</button>
+                <button class="switch" aria-pressed={!!shape?.floor} onclick={() => shape && ed.sketch.setGraphLines(shape.id, { floor: !shape.floor })}>contours on the floor</button>
+                <button class="switch" aria-pressed={!!shape?.colorScale} onclick={() => shape && ed.sketch.setGraphLines(shape.id, { colorScale: !shape.colorScale })}>colour by height</button>
+              </div>
+              <!-- (how it's turned: as at first, or looking from the front, the side, or straight down) -->
+              <div class="zoom">
+                <span class="rname">view</span>
+                <div class="switches views" role="radiogroup" aria-label="view">
+                  {#each CAMERAS as cam (cam.name)}<button class="switch" role="radio" aria-checked={(shape?.view ?? VIEW)[0] === cam.view[0] && (shape?.view ?? VIEW)[1] === cam.view[1]} onclick={() => shape && ed.sketch.turnGraph(shape.id, cam.view)}>{cam.name}</button>{/each}
+                </div>
               </div>
             </section>
           {/if}
@@ -1021,6 +1038,9 @@
     margin: 6px 0 0;
     font-size: 11px;
     color: var(--muted);
+  }
+  .views {
+    grid-column: span 2;
   }
   .axes .numbers {
     grid-column: span 2;

@@ -1034,6 +1034,24 @@ test('a vector field’s trajectories: switched on in the graph’s window, from
   expect(tex.match(/plot coordinates/g)!.length).toBeGreaterThan(20);
 });
 
+test('a 3D graph in its window: contours on its floor, colours by height with their key, and a view from the front, the side or above', async ({ page }) => {
+  await graph(page);
+  await page.keyboard.type('z = x^2 + y^2');
+  const win = page.locator('.graph-ed');
+  await win.getByRole('button', { name: 'contours on the floor' }).click();
+  await win.getByRole('button', { name: 'colour by height' }).click();
+  await win.getByRole('radio', { name: 'above' }).click();
+  await expect(win.getByRole('radio', { name: 'above' })).toHaveAttribute('aria-checked', 'true');
+  await win.getByRole('radio', { name: 'front' }).click();
+  await page.locator('.graph-ed .done').click();
+  const s = (await shapes(page))[0];
+  expect([s.floor, s.colorScale, s.view]).toEqual([true, true, [0, 0]]);
+  await expect(page.locator('svg.canvas .pscale')).toHaveCount(1);
+  // each undone, one at a time
+  await page.keyboard.press('Control+z');
+  expect((await shapes(page))[0].view).toBeUndefined();
+});
+
 /** A drag across the graph's window with a mouse button. */
 async function paneDrag(page: Page, button: 'left' | 'middle' | 'right', dx: number, dy = 0) {
   const p = (await page.locator('.graph-ed .pane').boundingBox())!;

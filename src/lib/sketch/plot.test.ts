@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { compile, curveColor, defsKey, niceRange, pan3d, parsePlot, plotGeometry, rangeLine, restricted, solidOf, ticks, trajectories, zoom3d } from './plot';
+import { scaleRgb, SCALE_GLSL } from './colorscale';
+import { compile, curveColor, defsKey, niceRange, pan3d, parsePlot, plotGeometry, plot3dGeometry, rangeLine, restricted, solidOf, ticks, trajectories, VIEW, zoom3d } from './plot';
 
 describe('expressions in x', () => {
   it.each([
@@ -412,6 +413,39 @@ describe('equations in a graph', () => {
     const h = Math.max(...pts.map((p) => p[1])) - Math.min(...pts.map((p) => p[1]));
     expect(w / h).toBeCloseTo(1, 1);
     expect(w).toBeGreaterThan(120);
+  });
+});
+
+describe('a 3D graph’s colours by height and contours on its floor', () => {
+  it('its contour lines are drawn on the box’s floor, thin, in each surface’s colour, when it says so', () => {
+    const plain = solidOf(parsePlot('z = x^2 + y^2\nx: -2..2'), 24);
+    const floor = solidOf(parsePlot('z = x^2 + y^2\nx: -2..2', { floor: true }), 24);
+    const lines = floor.patches.filter((q) => q.thin);
+    expect(plain.patches.some((q) => q.thin)).toBe(false);
+    expect(lines.length).toBeGreaterThan(50);
+    expect(lines.every((q) => q.line && q.i === 0 && q.p.every((pt) => pt[2] === floor.ranges[2][0]))).toBe(true);
+  });
+
+  it('each patch says how high it is, for its colour on the scale: dark at the floor to yellow at the top', () => {
+    const g = plot3dGeometry(parsePlot('z = x^2 + y^2\nx: -2..2'), { x: 0, y: 0, w: 300, h: 240 }, VIEW, 16);
+    const hs = g.patches.map((q) => q.h);
+    expect(Math.min(...hs)).toBeGreaterThanOrEqual(0);
+    expect(Math.max(...hs)).toBeLessThanOrEqual(1);
+    expect(Math.max(...hs) - Math.min(...hs)).toBeGreaterThan(0.8);
+    const [lo, hi] = [scaleRgb(0), scaleRgb(1)];
+    expect(lo[2]).toBeGreaterThan(lo[1]);
+    expect(hi[0] + hi[1]).toBeGreaterThan(400);
+    expect(SCALE_GLSL).toMatch(/^vec3 heat\(float t\)/);
+  });
+
+  it('in LaTeX, each patch in its height’s colour, with the key beside it', async () => {
+    const { diagramTikz } = await import('./tikz');
+    const { boxShape } = await import('./shapes');
+    const s = { ...boxShape('plot', { x: 0, y: 0, w: 260, h: 200 }, { label: 'z = x^2 + y^2' }), colorScale: true as const, floor: true as const };
+    const tex = diagramTikz([s], 260, (c) => c, (t) => t).join('\n');
+    expect(tex).toMatch(/fill=\{rgb,255:red,\d+;green,\d+;blue,\d+\}/);
+    expect(tex.match(/\\shade\[bottom color=/g)).toHaveLength(4);
+    expect(tex).toMatch(/\\draw\[[^\]]*, thin, line cap=round\]/);
   });
 });
 

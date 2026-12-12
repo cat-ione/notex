@@ -32,6 +32,7 @@
   import type { Defs } from '$lib/math/read';
   import { onMount } from 'svelte';
   import { cssRgb, GL_N, OPACITY, QUICK_N, gl3d, hold, makeFine, onLook, paint3d, ratio, render3d, type Look3d } from '$lib/sketch/render3d';
+  import { scaleRgb } from '$lib/sketch/colorscale';
   import { plotLineTex, renderLabel } from '$lib/labels';
   import { svgPoint } from '$lib/geom';
   import {
@@ -109,12 +110,12 @@
   /** The graphs here (what's drawn on one is cut off at its edge). */
   const graphs = $derived(new Set(shapes.filter((s) => s.k === 'plot').map((s) => s.id)));
   const fine = fineDrawn as Map<string, Laid>;
-  function plotOf(s: Shape & { x: number; y: number; w: number; h: number; label?: string; view?: [number, number]; params?: Record<string, number>; colors?: (string | null)[]; opacity?: number; hidden?: boolean[]; tables?: Table[]; contours?: boolean; meets?: boolean; axes?: AxesLook; flow?: true; starts?: [number, number][] }, turned = false): Laid {
-    const read = () => parsePlot(s.label ?? '', { defs, values: s.params, hidden: s.hidden, tables: s.tables, meets: s.meets });
+  function plotOf(s: Shape & { x: number; y: number; w: number; h: number; label?: string; view?: [number, number]; params?: Record<string, number>; colors?: (string | null)[]; opacity?: number; hidden?: boolean[]; tables?: Table[]; contours?: boolean; meets?: boolean; axes?: AxesLook; floor?: true; colorScale?: true; flow?: true; starts?: [number, number][] }, turned = false): Laid {
+    const read = () => parsePlot(s.label ?? '', { defs, values: s.params, hidden: s.hidden, tables: s.tables, meets: s.meets, floor: s.floor });
     const box = { x: s.x, y: s.y, w: s.w, h: s.h }, view = s.view ?? VIEW;
-    const key = `${s.label ?? ''}|${s.x},${s.y},${s.w},${s.h}|${s.view ?? ''}|${s.params ? JSON.stringify(s.params) : ''}|${s.color ?? ''}|${s.colors ?? ''}|${s.opacity ?? ''}|${s.hidden ?? ''}|${s.tables ? JSON.stringify(s.tables) : ''}|${s.contours ?? ''}|${s.meets ?? ''}|${s.axes ? JSON.stringify(s.axes) : ''}|${s.flow ?? ''}|${s.starts ? JSON.stringify(s.starts) : ''}|${themed}|${defsKey(s.label ?? '', defs)}`;
+    const key = `${s.label ?? ''}|${s.x},${s.y},${s.w},${s.h}|${s.view ?? ''}|${s.params ? JSON.stringify(s.params) : ''}|${s.color ?? ''}|${s.colors ?? ''}|${s.opacity ?? ''}|${s.hidden ?? ''}|${s.tables ? JSON.stringify(s.tables) : ''}|${s.contours ?? ''}|${s.meets ?? ''}|${s.axes ? JSON.stringify(s.axes) : ''}|${s.flow ?? ''}|${s.starts ? JSON.stringify(s.starts) : ''}|${s.floor ?? ''}|${s.colorScale ?? ''}|${themed}|${defsKey(s.label ?? '', defs)}`;
     /** How a 3D graph is drawn: its functions' colours as the theme has them, and how see-through it is. */
-    const look: Look3d = { rgb: (i) => cssRgb(curveColor(i, s.color, s.colors)), opacity: s.opacity ?? OPACITY, contours: s.contours ? 12 : 0 };
+    const look: Look3d = { rgb: (i) => cssRgb(curveColor(i, s.color, s.colors)), opacity: s.opacity ?? OPACITY, contours: s.contours ? 12 : 0, scale: !!s.colorScale };
     /**
      * A 3D graph, by the graphics card if it can be: painted straight onto a canvas as it changes
      * or turns (finely if its fine surfaces are made, else coarsely: no picture to make and show,
@@ -141,7 +142,7 @@
             try {
               // (drawn in the worker where it can be; else here)
               const rgb = spec.fns.map((_, i) => look.rgb(i));
-              const picture = (await makeFine(spec, s.label ?? '', s.params, defs, s.hidden, s.tables, { box, view, pr: ratio(box), rgb, fg: look.rgb(-1), opacity: look.opacity, contours: look.contours ?? 0 }, s.meets)) ?? render3d(spec, box, view, look, GL_N);
+              const picture = (await makeFine(spec, s.label ?? '', s.params, defs, s.hidden, s.tables, { box, view, pr: ratio(box), rgb, fg: look.rgb(-1), opacity: look.opacity, contours: look.contours ?? 0, scale: look.scale }, s.meets, s.floor)) ?? render3d(spec, box, view, look, GL_N);
               if (!picture) return;
               // (decoded first, so the picture shows at once in the canvas's place)
               const im = new Image();
@@ -262,11 +263,14 @@
     onslide?.(id, sl.name, stepped(sl, to[e.key]), true);
   }
   /** A surface's patch: its colour, darker where it faces away from the light. */
-  const patchFill = (i: number, c: string | undefined, lit: number, colors?: (string | null)[]) => `color-mix(in srgb, ${curveColor(i, c, colors)} ${Math.round(25 + lit * 75)}%, #000)`;
+  /** A height as a colour scale's key shows it: three figures at most. */
+  const tickNumber = (v: number, span: number) => String(+v.toFixed(Math.max(0, 2 - Math.floor(Math.log10(span || 1))))).replace('-', '−');
+  const patchFill = (i: number, c: string | undefined, lit: number, colors?: (string | null)[], h?: number) =>
+    h === undefined ? `color-mix(in srgb, ${curveColor(i, c, colors)} ${Math.round(25 + lit * 75)}%, #000)` : `color-mix(in srgb, rgb(${scaleRgb(h).join(',')}) ${Math.round(55 + lit * 45)}%, #000)`;
 
   /** A 3D graph's patches drawn on a canvas, while it's being turned (as the svg draws them, back to front). */
-  function paint(canvas: HTMLCanvasElement, p: { g: Laid & { three: true }; color?: string; colors?: (string | null)[] }) {
-    const draw = ({ g, color, colors }: { g: Laid & { three: true }; color?: string; colors?: (string | null)[] }) => {
+  function paint(canvas: HTMLCanvasElement, p: { g: Laid & { three: true }; color?: string; colors?: (string | null)[]; scale?: boolean }) {
+    const draw = ({ g, color, colors, scale }: { g: Laid & { three: true }; color?: string; colors?: (string | null)[]; scale?: boolean }) => {
       // (by the graphics card: each function in its colour, as the theme has it)
       if (g.gl && paint3d(canvas, g.gl.spec, g.gl.box, g.gl.view, g.gl.look, g.gl.n)) return;
       const r = canvas.getBoundingClientRect();
@@ -305,12 +309,12 @@
           c.moveTo(pts[0], pts[1]);
           c.lineTo(pts[2], pts[3]);
           c.strokeStyle = `rgb(${r0},${g0},${b0})`;
-          c.lineWidth = 2;
+          c.lineWidth = q.thin ? 0.9 : 2;
           c.lineCap = 'round';
           c.stroke();
           continue;
         }
-        const [r0, g0, b0] = base(q.i), t = (25 + q.lit * 75) / 100;
+        const [r0, g0, b0] = scale ? scaleRgb(q.h) : base(q.i), t = scale ? (55 + q.lit * 45) / 100 : (25 + q.lit * 75) / 100;
         const fill = `rgb(${Math.round(r0 * t)},${Math.round(g0 * t)},${Math.round(b0 * t)})`;
         const pts = q.pts!;
         c.beginPath();
@@ -403,7 +407,7 @@
           {#each g.back as l, i (i)}<line class="pbox" x1={l.x1} y1={l.y1} x2={l.x2} y2={l.y2} />{/each}
           <clipPath id="plot-{s.id}"><rect x={g.area.x} y={g.area.y} width={g.area.w} height={g.area.h} /></clipPath>
           {#if turnView || (g.gl && !g.picture)}
-            <foreignObject class="pturn" x={g.area.x} y={g.area.y} width={g.area.w} height={g.area.h}><canvas use:paint={{ g, color: s.color, colors: s.colors }}></canvas></foreignObject>
+            <foreignObject class="pturn" x={g.area.x} y={g.area.y} width={g.area.w} height={g.area.h}><canvas use:paint={{ g, color: s.color, colors: s.colors, scale: !!s.colorScale }}></canvas></foreignObject>
           {:else if g.picture}
             <!-- (drawn by the graphics card, in the theme's colours: drawn again if the theme changes) -->
             <image class="p3d" href={g.picture} x={g.area.x} y={g.area.y} width={g.area.w} height={g.area.h} preserveAspectRatio="none" />
@@ -412,11 +416,22 @@
           <g clip-path="url(#plot-{s.id})">
             <!-- (a traced surface's patches are small triangles: their edges in their own colour, so no seams show) -->
             <!-- (thousands of them: written out at once, much faster than each as its own element) -->
-            {@html g.patches.map((q) => { if (q.dot) { const [x, y] = q.d.slice(1).split(',').map(Number); return `<circle class="pdot" cx="${x}" cy="${y}" r="3.5" fill="${curveColor(q.i, s.color, s.colors)}"/>`; } if (q.line) return `<path class="pline" d="${q.d}" stroke="${curveColor(q.i, s.color, s.colors)}"/>`; const fill = patchFill(q.i, s.color, q.lit, s.colors); return `<path class="psurf${q.mesh ? ' mesh' : ''}" d="${q.d}" fill="${fill}" fill-opacity="${opacity}"${q.mesh ? '' : ` stroke="${fill}" stroke-opacity="${opacity}"`}/>`; }).join('')}
+            {@html g.patches.map((q) => { if (q.dot) { const [x, y] = q.d.slice(1).split(',').map(Number); return `<circle class="pdot" cx="${x}" cy="${y}" r="3.5" fill="${curveColor(q.i, s.color, s.colors)}"/>`; } if (q.line) return `<path class="pline${q.thin ? ' thin' : ''}" d="${q.d}" stroke="${curveColor(q.i, s.color, s.colors)}"/>`; const fill = patchFill(q.i, s.color, q.lit, s.colors, s.colorScale ? q.h : undefined); return `<path class="psurf${q.mesh ? ' mesh' : ''}" d="${q.d}" fill="${fill}" fill-opacity="${opacity}"${q.mesh ? '' : ` stroke="${fill}" stroke-opacity="${opacity}"`}/>`; }).join('')}
           </g>
           {/if}
           {#each g.ticks as t, i (i)}<text class="ptick" x={t.x} y={t.y} text-anchor={t.anchor}>{t.label}</text>{/each}
           {#each g.names as t, i (i)}<text class="pname" x={t.x} y={t.y} text-anchor="middle">{t.label}</text>{/each}
+          {#if s.colorScale}
+            <!-- (its colours by height: a bar at the box's right, from the floor's height up to its top's) -->
+            {@const [z0, z1] = g.frame.ranges[2]}
+            {@const bx = g.area.x + g.area.w - 12}
+            {@const by = g.area.y + g.area.h * 0.2}
+            {@const bh = g.area.h * 0.5}
+            <linearGradient id="pscale-{s.id}" x1="0" y1="1" x2="0" y2="0">{#each [0, 0.25, 0.5, 0.75, 1] as t (t)}<stop offset={t} stop-color="rgb({scaleRgb(t).join(',')})" />{/each}</linearGradient>
+            <rect class="pscale" x={bx} y={by} width="7" height={bh} fill="url(#pscale-{s.id})" />
+            <text class="ptick" x={bx - 3} y={by + 4} text-anchor="end">{tickNumber(z1, z1 - z0)}</text>
+            <text class="ptick" x={bx - 3} y={by + bh + 3} text-anchor="end">{tickNumber(z0, z1 - z0)}</text>
+          {/if}
         {:else}
         {#each g.grid as l, i (i)}<line class="pgrid" x1={l.x1} y1={l.y1} x2={l.x2} y2={l.y2} />{/each}
         {#each g.axes as l, i (i)}<line class="paxis" x1={l.x1} y1={l.y1} x2={l.x2} y2={l.y2} />{/each}
@@ -607,6 +622,9 @@
     stroke-width: 2;
     stroke-linecap: round;
   }
+  :global(.pline.thin) {
+    stroke-width: 0.9;
+  }
   .pturn,
   .pturn canvas {
     pointer-events: none;
@@ -625,6 +643,10 @@
   .paxis {
     stroke: color-mix(in srgb, var(--fg) 45%, transparent);
     stroke-width: 1.2;
+  }
+  .pscale {
+    stroke: color-mix(in srgb, var(--fg) 30%, transparent);
+    stroke-width: 0.6;
   }
   .phead {
     fill: none;

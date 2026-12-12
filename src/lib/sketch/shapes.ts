@@ -84,7 +84,8 @@ export type Marks = { a: EndMark | null; b: EndMark | null; mid: EndMark | null;
  * the functions not drawn, as `colors` has them; `tables`: its tables of points (see plot.ts);
  * `contours`: a 3D one's surfaces with contour lines; `meets`: false, where they meet not drawn;
  * `looks`: each function's own line, thinner or thicker, dashed or dotted, as `colors` has them;
- * `axes`: how a 2D one's axes are drawn; `flow`: its vector fields with trajectories, from
+ * `axes`: how a 2D one's axes are drawn; `floor`: a 3D one's contour lines on its box's floor;
+ * `colorScale`: its surfaces coloured by height; `flow`: its vector fields with trajectories, from
  * `starts` (x and y each), else from points spread over it.
  */
 /**
@@ -92,7 +93,7 @@ export type Marks = { a: EndMark | null; b: EndMark | null; mid: EndMark | null;
  * sign a point is marked with.
  */
 export type BoxKind = 'rect' | 'ellipse' | 'diamond' | 'polygon' | 'arc' | 'brace' | 'spiral' | 'point' | 'text' | 'plot';
-export type BoxShape = Base & Box & { k: BoxKind; label?: string; fill?: boolean; view?: [number, number]; params?: Record<string, number>; colors?: (string | null)[]; looks?: (CurveLook | null)[]; axes?: AxesLook; flow?: true; starts?: [number, number][]; opacity?: number; hidden?: boolean[]; tables?: Table[]; contours?: boolean; meets?: boolean; rot?: number; sides?: number; pts?: Pt[]; from?: number; to?: number; pie?: true; round?: true; turns?: number; sym?: PointSym };
+export type BoxShape = Base & Box & { k: BoxKind; label?: string; fill?: boolean; view?: [number, number]; params?: Record<string, number>; colors?: (string | null)[]; looks?: (CurveLook | null)[]; axes?: AxesLook; floor?: true; colorScale?: true; flow?: true; starts?: [number, number][]; opacity?: number; hidden?: boolean[]; tables?: Table[]; contours?: boolean; meets?: boolean; rot?: number; sides?: number; pts?: Pt[]; from?: number; to?: number; pie?: true; round?: true; turns?: number; sym?: PointSym };
 export type Shape = InkShape | LineShape | BoxShape;
 export type ShapeKind = Shape['k'];
 

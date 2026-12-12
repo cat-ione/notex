@@ -57,7 +57,7 @@ export type Table = { x: (number | null)[]; y: (number | null)[] };
 /** A graph's slider: a letter it doesn't know (y = a sin x), its value, and how far the slider goes. */
 export type Slider = { name: string; value: number; lo: number; hi: number };
 /** What a graph is read with: the note's definitions (a = 2, f(x) = …), its sliders' values and the functions not drawn (kept on the shape). */
-export type PlotCtx = { defs?: Defs | null; values?: Record<string, number>; hidden?: (boolean | null)[]; tables?: Table[]; meets?: boolean };
+export type PlotCtx = { defs?: Defs | null; values?: Record<string, number>; hidden?: (boolean | null)[]; tables?: Table[]; meets?: boolean; floor?: boolean };
 /**
  * An inequality's region: where its `f` is below 0 (`strict`: < or >, its edge drawn dashed, as
  * not in it). `edge`: its edge given by one variable, when it is (y < x^2: y = x^2), to draw as
@@ -85,6 +85,8 @@ export type PlotSpec = {
   vr?: [number, number];
   /** Whether to draw where its surfaces z = … meet (else not: the graph window's switch). */
   meets?: boolean;
+  /** Whether to draw its surfaces z = …'s contour lines on its box's floor. */
+  floor?: boolean;
   /** Whether any range was written (else one traced can be zoomed in on). */
   ranged?: boolean;
   /** Its sliders: the letters it doesn't know, in the order they come. */
@@ -516,7 +518,7 @@ export function parsePlot(src: string, ctx: PlotCtx = {}): PlotSpec {
     fns.push({ src: `table ${k + 1}`, line: `table ${k + 1}`, f: () => NaN, points: pts });
   });
   const key = `${ctx.defs ? defsId(ctx.defs) : 0}|${sliders.map((q) => q.value).join(',')}`;
-  const more = { tr, thr, ur, vr, ranged, key, ...(ctx.meets === false ? { meets: false } : {}), ...(sliders.length ? { sliders } : {}) };
+  const more = { tr, thr, ur, vr, ranged, key, ...(ctx.meets === false ? { meets: false } : {}), ...(ctx.floor ? { floor: true } : {}), ...(sliders.length ? { sliders } : {}) };
   return withHidden(three ? { fns, xr, yr: yr ?? xr, piTicks, three, zr, ...more } : { fns, xr, yr, piTicks, ...more }, ctx.hidden);
 }
 
@@ -1209,7 +1211,7 @@ type Range = [number, number];
  * `wall`: where a region meets a side of the box, which side: its axis × 2, + 1 at its top end).
  */
 /** (`axes`: a surface given by one variable, the two it's given over: its grid lines go along them) */
-export type Patch3 = { p: number[][]; i: number; mesh: boolean; wall?: number; line?: boolean; dot?: boolean; axes?: [number, number] };
+export type Patch3 = { p: number[][]; i: number; mesh: boolean; wall?: number; line?: boolean; dot?: boolean; axes?: [number, number]; thin?: true };
 /** A 3D graph's surfaces, and the box they're in: kept while what it plots is the same (turning it only draws them again). */
 export type Solid = {
   patches: Patch3[];
@@ -1344,7 +1346,7 @@ function isosurface(F: (x: number, y: number, z: number) => number, rs: [Range, 
 }
 
 /** What a 3D graph plots, as patches in its box (see Solid). */
-const solidKey = (spec: PlotSpec, n: number) => `${n}|${spec.fns.map((f) => f.line).join('\n')}|${spec.xr}|${spec.yr}|${spec.zr}|${spec.ur}|${spec.vr}|${spec.meets === false ? 'apart' : ''}|${spec.key ?? ''}`;
+const solidKey = (spec: PlotSpec, n: number) => `${n}|${spec.fns.map((f) => f.line).join('\n')}|${spec.xr}|${spec.yr}|${spec.zr}|${spec.ur}|${spec.vr}|${spec.meets === false ? 'apart' : ''}|${spec.floor ? 'floor' : ''}|${spec.key ?? ''}`;
 
 /** A 3D graph's surfaces in their box, with `n` patches along each side of a surface (kept while it plots the same). */
 export function solidOf(spec: PlotSpec, n: number): Solid {
@@ -1543,6 +1545,18 @@ function buildSolid(spec: PlotSpec, n: number): Solid {
             if (cut) patches.push({ p: cut, i: -1, mesh: false, line: true });
           }
       }
+  // each surface z = …'s contour lines on the box's floor, in its colour: a contour map under it
+  // (as many as its own contour lines, at the same heights: see Look3d)
+  if (spec.floor)
+    for (const fn of heights)
+      for (let k = 1; k < 12; k++) {
+        const level = lo[2] + ((hi[2] - lo[2]) * k) / 12;
+        for (const line of contour((x, y) => fn.f(x, y, 0) - level, ranges[0], ranges[1], Math.min(n, 120), Math.min(n, 120)))
+          for (let j = 1; j < line.length; j++) {
+            const P = [line[j - 1][0], line[j - 1][1], lo[2]], Q = [line[j][0], line[j][1], lo[2]];
+            if (P.every(Number.isFinite) && Q.every(Number.isFinite)) patches.push({ p: [P, Q], i: fn.i, mesh: false, line: true, thin: true });
+          }
+      }
   // a point: a dot, if it's in the box
   for (const { i, p: q } of points) if (q.every((v, a) => v >= lo[a] && v <= hi[a])) patches.push({ p: [q], i, mesh: false, dot: true });
   // a curve: each step a segment, cut where it leaves the box (and none across a jump)
@@ -1605,7 +1619,7 @@ export type Plot3dGeom = {
    * The surfaces' patches, back to front: a path, its function, how lit it is (0–1), and whether
    * its edges show (`pts`: its corners as x, y pairs, for drawing on a canvas instead).
    */
-  patches: { d: string; i: number; lit: number; mesh: boolean; pts?: number[]; line?: boolean; dot?: boolean }[];
+  patches: { d: string; i: number; lit: number; h: number; mesh: boolean; pts?: number[]; line?: boolean; dot?: boolean; thin?: boolean }[];
   /** Room left under the box for its sliders (one row each). */
   sliderRows: { y: number; h: number };
   /** The box's edges behind the surfaces, and their grid lines. */
@@ -1700,18 +1714,21 @@ export function plot3dGeometry(spec: PlotSpec, b: Box, view: View = VIEW, n = 32
   const [lx, ly, lz] = light.map((c) => c / ll);
   const patches = (bare ? [] : solid.patches).map((q, k) => {
     const pts: number[] = [];
-    let near = 0;
+    let near = 0, high = 0;
     for (let c = from[k]; c < from[k + 1]; c++) {
       const u = units[c * 3], v = units[c * 3 + 1], w = units[c * 3 + 2];
       const across = u * ca - v * sa, away = u * sa + v * ca;
       pts.push(cx + across * k3, cy - (w * ce + away * se) * k3);
       near += -away * ce + w * se;
+      high += w;
     }
+    // (how high its middle is, 0 at the box's floor to 1 at its top: for a colour scale)
+    const h = (high / (from[k + 1] - from[k]) / (sz || 1) + 1) / 2;
     const lit = Math.min(1, Math.abs(normals[k * 3] * lx + normals[k * 3 + 1] * ly + normals[k * 3 + 2] * lz));
     let d = '';
     if (!raw) for (let c = 0; c < pts.length; c += 2) d += `${c ? 'L' : 'M'}${pts[c].toFixed(1)},${pts[c + 1].toFixed(1)}`;
     // (a curve's segment: a line, not closed)
-    return { d: raw ? '' : q.line || q.dot ? d : d + 'Z', pts: raw ? pts : undefined, i: q.i, lit, mesh: q.mesh, near: near / (from[k + 1] - from[k]), ...(q.line ? { line: true } : {}), ...(q.dot ? { dot: true } : {}) };
+    return { d: raw ? '' : q.line || q.dot ? d : d + 'Z', pts: raw ? pts : undefined, i: q.i, lit, h, mesh: q.mesh, near: near / (from[k + 1] - from[k]), ...(q.line ? { line: true } : {}), ...(q.thin ? { thin: true } : {}), ...(q.dot ? { dot: true } : {}) };
   });
   // a region's sides on the box: those facing away are behind it (not drawn), those facing the
   // viewer are in front of all else in the box (drawn last)

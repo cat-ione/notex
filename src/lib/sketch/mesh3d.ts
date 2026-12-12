@@ -47,7 +47,9 @@ export function buildMesh(solid: Solid): Mesh {
     }
     if (q.line) {
       const a = corner(from[k]), b = corner(from[k] + 1);
-      for (const [end, side] of [[0, -1], [0, 1], [1, 1], [0, -1], [1, 1], [1, -1]]) put(q.i, vert(end ? b : a, n0, [-1, -1], end ? a : b, [side, end], 1, q.i));
+      // (a contour line on the floor, thinner than a curve)
+      const w = q.thin ? 0.45 : 1;
+      for (const [end, side] of [[0, -1], [0, 1], [1, 1], [0, -1], [1, 1], [1, -1]]) put(q.i, vert(end ? b : a, n0, [-1, -1], end ? a : b, [side * w, end], 1, q.i));
       return;
     }
     const corners: number[][] = [];

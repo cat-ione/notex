@@ -6,6 +6,7 @@
 import { plot3dGeometry, type PlotSpec, type View } from './plot';
 import { STRIDE, type Mesh } from './mesh3d';
 import type { Box } from './shapes';
+import { SCALE_GLSL } from './colorscale';
 
 /** A mesh's triangles from the back to the front, turned as `view` says (the last asked for, kept). */
 let sorted: { mesh: Mesh; view: string; order: Uint32Array } | null = null;
@@ -66,13 +67,15 @@ void main() {
 const FS = `#version 300 es
 precision highp float;
 in vec3 vN; in vec2 vGrid; in vec2 vOff; flat in float vKind; flat in float vFn; in float vZ;
-uniform vec3 uLight; uniform float uLines; uniform vec3 uPal[16]; uniform float uAlpha; uniform float uContours;
+uniform vec3 uLight; uniform float uLines; uniform vec3 uPal[16]; uniform float uAlpha; uniform float uContours; uniform float uScale;
 out vec4 o;
+${SCALE_GLSL}
 void main() {
   float v = 1.0, a = 1.0;
   if (vKind < 0.5) {
     // as the svg shades a patch: a quarter lit at least, more as it faces the light (either side)
-    v = 0.25 + 0.75 * min(1.0, abs(dot(normalize(vN), uLight)));
+    // (coloured by height, shaded less: its colours are read as heights)
+    v = uScale > 0.5 ? 0.55 + 0.45 * min(1.0, abs(dot(normalize(vN), uLight))) : 0.25 + 0.75 * min(1.0, abs(dot(normalize(vN), uLight)));
     if (vGrid.x >= 0.0) {
       vec2 g = vGrid * uLines, w = fwidth(g);
       vec2 f = abs(fract(g - 0.5) - 0.5) / max(w, vec2(1e-5));
@@ -88,8 +91,10 @@ void main() {
     }
     a = uAlpha;
   } else if (vKind > 1.5 && dot(vOff, vOff) > 1.0) discard;
-  // (as shaded patches are: the colour toward black; laid over what's behind, so its share of it)
-  o = vec4(uPal[int(vFn) % 16] * v * a, a);
+  // (as shaded patches are: the colour toward black, or a surface's colour by its height; laid
+  // over what's behind, so its share of it)
+  vec3 base = uScale > 0.5 && vKind < 0.5 ? heat(vZ) : uPal[int(vFn) % 16];
+  o = vec4(base * v * a, a);
 }`;
 
 export type Ctx = { gl: WebGL2RenderingContext; canvas: HTMLCanvasElement | OffscreenCanvas; prog: WebGLProgram; buf: WebGLBuffer; idx: WebGLBuffer; u: Record<string, WebGLUniformLocation | null>; loaded: Mesh | null };
@@ -125,7 +130,7 @@ export function makeContext(canvas: HTMLCanvasElement | OffscreenCanvas): Ctx | 
     off += size;
   }
   const u: Ctx['u'] = {};
-  for (const n of ['uRot', 'uK', 'uC', 'uSize', 'uLineW', 'uDotR', 'uLight', 'uLines', 'uPal', 'uAlpha', 'uContours', 'uZScale']) u[n] = gl.getUniformLocation(prog, n);
+  for (const n of ['uRot', 'uK', 'uC', 'uSize', 'uLineW', 'uDotR', 'uLight', 'uLines', 'uPal', 'uAlpha', 'uContours', 'uZScale', 'uScale']) u[n] = gl.getUniformLocation(prog, n);
   // (premultiplied: each triangle's colour already its share)
   gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
   return { gl, canvas, prog, buf, idx, u, loaded: null };
@@ -133,9 +138,10 @@ export function makeContext(canvas: HTMLCanvasElement | OffscreenCanvas): Ctx | 
 
 /**
  * How it's drawn: each function's colour (0–255 each; -1, where surfaces meet), how much its
- * surfaces hide (1: not see-through), and how many contour lines up its height (0: none).
+ * surfaces hide (1: not see-through), how many contour lines up its height (0: none), and
+ * whether its surfaces are coloured by height (`scale`).
  */
-export type Look3d = { rgb: (i: number) => number[]; opacity: number; contours?: number };
+export type Look3d = { rgb: (i: number) => number[]; opacity: number; contours?: number; scale?: boolean };
 
 /** Draw a graph (its surfaces made at `n`, as `mesh`) onto the context's canvas, `pr` canvas pixels to a unit. */
 export function drawGraph(c: Ctx, spec: PlotSpec, b: Box, view: View, pr: number, n: number, look: Look3d, mesh: Mesh) {
@@ -159,6 +165,7 @@ export function drawGraph(c: Ctx, spec: PlotSpec, b: Box, view: View, pr: number
   gl.uniform3f(u.uLight, g.camera.light[0], g.camera.light[1], g.camera.light[2]);
   gl.uniform1f(u.uLines, 16);
   gl.uniform1f(u.uContours, look.contours ?? 0);
+  gl.uniform1f(u.uScale, look.scale ? 1 : 0);
   gl.uniform1f(u.uZScale, g.frame.scale[2] || 1);
   const pal = new Float32Array(48);
   for (const i of mesh.fns.keys()) pal.set(look.rgb(i).map((v) => v / 255), (i < 0 ? 15 : i % 15) * 3);

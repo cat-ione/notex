@@ -1613,13 +1613,13 @@ export class Sketcher {
   }
 
   /** A graph's sliders' values, how see-through and how turned it is, set back as they were (an undo in its window). */
-  setGraph(id: Id, set: { params?: Record<string, number>; opacity?: number; view?: [number, number]; contours?: boolean; meets?: boolean; axes?: AxesLook; flow?: true; starts?: [number, number][] }) {
+  setGraph(id: Id, set: { params?: Record<string, number>; opacity?: number; view?: [number, number]; contours?: boolean; meets?: boolean; axes?: AxesLook; floor?: true; colorScale?: true; flow?: true; starts?: [number, number][] }) {
     const blk = this.ed.doc.blocks.find((b) => b.shapes?.some((s) => s.id === id));
     const t: Target = blk ? { kind: 'block', id: blk.id } : { kind: 'free' };
     this.write(this.shapes(t).map((s) => {
       if (s.id !== id || s.k !== 'plot') return s;
       const next = { ...s, ...set };
-      for (const k of ['params', 'opacity', 'view', 'contours', 'meets', 'axes', 'flow', 'starts'] as const) if (next[k] === undefined) delete next[k];
+      for (const k of ['params', 'opacity', 'view', 'contours', 'meets', 'axes', 'floor', 'colorScale', 'flow', 'starts'] as const) if (next[k] === undefined) delete next[k];
       return next;
     }), new Set([id]), t);
   }
@@ -1645,17 +1645,21 @@ export class Sketcher {
     this.ed.touch();
   }
 
-  /** A 3D graph's contour lines on or off, or where its surfaces meet drawn or not (one undo step). */
-  setGraphLines(id: Id, set: { contours?: boolean; meets?: boolean }) {
+  /** A 3D graph's contour lines on or off (on it or its floor), where its surfaces meet drawn or not, its colours by height or not (one undo step). */
+  setGraphLines(id: Id, set: { contours?: boolean; meets?: boolean; floor?: boolean; colorScale?: boolean }) {
     const blk = this.ed.doc.blocks.find((b) => b.shapes?.some((s) => s.id === id));
     const t: Target = blk ? { kind: 'block', id: blk.id } : { kind: 'free' };
     this.ed.checkpoint('style');
     this.write(this.shapes(t).map((s) => {
       if (s.id !== id || s.k !== 'plot') return s;
-      const next = { ...s, ...set };
-      // (as they are unless set: no contours, meeting lines drawn)
+      const next = { ...s, ...set } as BoxShape;
+      // (as they are unless set: no contours, meeting lines drawn, each function in its colour)
       if (!next.contours) delete next.contours;
       if (next.meets !== false) delete next.meets;
+      if (next.floor) next.floor = true;
+      else delete next.floor;
+      if (next.colorScale) next.colorScale = true;
+      else delete next.colorScale;
       return next;
     }), new Set([id]), t);
     this.ed.touch();
