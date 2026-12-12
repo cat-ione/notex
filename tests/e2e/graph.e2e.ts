@@ -942,6 +942,49 @@ test('a row’s swatch picks its curve’s colour; it’s kept with the graph, a
   expect((await shapes(page))[0].colors).toBeUndefined();
 });
 
+test('a row’s swatch also gives its curve a line of its own, dashed or dotted, thin or thick, kept with the graph and in LaTeX', async ({ page }) => {
+  await graph(page);
+  await page.keyboard.type('y = x');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('y = 2x');
+  await page.locator('.graph-ed .swatch').nth(1).click();
+  await page.locator('.graph-ed .colors').getByLabel('dotted line').click();
+  await page.locator('.graph-ed .colors').getByLabel('thick line').click();
+  await expect(page.locator('.graph-ed .pane .pcurve').nth(1)).toHaveClass(/dot/);
+  await expect(page.locator('.graph-ed .pane .pcurve').nth(1)).toHaveAttribute('stroke-width', '3.5');
+  await expect(page.locator('.graph-ed .pane .pcurve').nth(0)).not.toHaveClass(/dot/);
+  await page.keyboard.press('Escape');
+  await page.locator('.graph-ed .done').click();
+  expect((await shapes(page))[0].looks).toEqual([null, { dash: 'dot', width: 3 }]);
+  await expect(page.locator('svg.canvas .pcurve').nth(1)).toHaveClass(/dot/);
+  const tex = await page.evaluate(() => (window as any).__nx.tex() as string);
+  expect(tex).toMatch(/\\draw\[[^\]]*very thick, dotted\] plot coordinates/);
+  // back to solid and usual: none of its own
+  await page.keyboard.press('Enter');
+  await page.locator('.graph-ed .swatch').nth(1).click();
+  await page.locator('.graph-ed .colors').getByLabel('solid line').click();
+  await page.locator('.graph-ed .colors').getByLabel('usual line').click();
+  await page.keyboard.press('Escape');
+  await page.locator('.graph-ed .done').click();
+  expect((await shapes(page))[0].looks).toBeUndefined();
+});
+
+test('a curve with braces after it is drawn only there: y = x \\{0 < x < 2\\}', async ({ page }) => {
+  await graph(page);
+  await page.keyboard.type('y = x ');
+  await page.keyboard.type('{0<x<2');
+  await page.locator('.graph-ed .done').click();
+  expect((await plots(page))[0]).toMatch(/^\$y=x\\left\\\{0<x<2\\right\\\}\$$|^\$y=x\\\{0<x<2\\\}\$$/);
+  const xs = await page.evaluate(() => {
+    const d = document.querySelector('svg.canvas .pcurve')!.getAttribute('d')!;
+    return d.split(/[ML]/).filter(Boolean).map((p) => +p.split(',')[0]);
+  });
+  const box = await page.evaluate(() => (window as any).__nx.ed.sketch.shapes()[0]);
+  // (x from -5 to 5 across the box: 0 to 2 is a fifth of it, from its middle)
+  expect(Math.max(...xs) - Math.min(...xs)).toBeLessThan(box.w * 0.25);
+  expect(Math.min(...xs)).toBeGreaterThan(box.x + box.w * 0.45);
+});
+
 /** A drag across the graph's window with a mouse button. */
 async function paneDrag(page: Page, button: 'left' | 'middle' | 'right', dx: number, dy = 0) {
   const p = (await page.locator('.graph-ed .pane').boundingBox())!;

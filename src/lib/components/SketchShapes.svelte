@@ -424,7 +424,8 @@
         <g clip-path="url(#plot-{s.id})">
           <!-- (an inequality's region shaded under the curves; its edge dashed when it's not in it: < or >) -->
           {#each g.fills as f (f.i)}<path class="pfill" d={f.d} fill={curveColor(f.i, s.color, s.colors)} />{/each}
-          {#each g.curves as c (c.i)}<path class="pcurve" class:dash={s.dash || c.dash} d={c.d} stroke={curveColor(c.i, s.color, s.colors)} stroke-width={w} />{/each}
+          <!-- (each curve's own line, if it has one: thicker or thinner, dashed or dotted) -->
+          {#each g.curves as c (c.i)}{@const look = s.looks?.[c.i]}{@const dash = look?.dash ?? s.dash}<path class="pcurve" class:dash={dash === true || (!dash && c.dash)} class:dot={dash === 'dot'} d={c.d} stroke={curveColor(c.i, s.color, s.colors)} stroke-width={look?.width ? strokePx(look.width) : w} />{/each}
           {#each g.dots as d, k (k)}<circle class="pdot" cx={d.x} cy={d.y} r="3.5" fill={curveColor(d.i, s.color, s.colors)} />{/each}
           <!-- (selected: where its curves cross the axes and each other, and turn, each with its coordinates) -->
           {#if selected.has(s.id)}
@@ -700,6 +701,9 @@
   }
   .pcurve.dash {
     stroke-dasharray: 6 5;
+  }
+  .pcurve.dot {
+    stroke-dasharray: 0 5px;
   }
   .ptick,
   .plegend,

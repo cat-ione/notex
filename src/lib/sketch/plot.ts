@@ -14,6 +14,8 @@
 // (y: is then where y goes, as x: is; z: the height shown), drawn as shaded patches back to
 // front from the way it's turned (`view` on the shape).
 //
+// A curve drawn only where something holds has it after it in braces, as y = x^2 \{0 < x < 2\}.
+//
 // A curve can also be given by a parameter: (cos t, sin t) as t goes from 0 to 2π (t: sets
 // it), or (cos t, sin t, t) in 3D; or in polar coordinates, r = 1 + cos θ (θ: sets θ's range).
 // r and θ go in any other equation or inequality too (r < 2, θ = π/4; z = r in 3D).
@@ -253,9 +255,19 @@ export function defsKey(src: string, defs: Defs | null | undefined): string {
   return parts.sort().join(';');
 }
 
+/**
+ * A line of a graph with where its curve is drawn taken off its end: what's in braces there, as
+ * y = x^2 \{0 < x < 2\} (`where`: 0 < x < 2), as LaTeX writes it or as typed.
+ */
+export function restricted(line: string): { text: string; where?: string } {
+  // (its closing brace may not be typed yet)
+  const m = /\s*(?:\\left)?\\\{((?:[^{}\\]|\\(?!right\\\}|\})|\{(?:[^{}]|\{[^{}]*\})*\})*?)(?:(?:\\right)?\\\})?\s*$/.exec(line);
+  return m && m.index > 0 ? { text: line.slice(0, m.index).trim(), where: m[1].trim() } : { text: line };
+}
+
 /** A graph's label read: what each line plots (or what's wrong with it), its ranges if set; with z, a 3D one. */
 export function parsePlot(src: string, ctx: PlotCtx = {}): PlotSpec {
-  const lines: { raw: string; text: string }[] = [];
+  const lines: { raw: string; text: string; where?: string }[] = [];
   let xr: [number, number] = [-5, 5], yr: [number, number] | null = null, zr: [number, number] | null = null, piTicks = false, ranged = false;
   let tr: [number, number] = [0, 2 * Math.PI], thr: [number, number] = [0, 2 * Math.PI], ur: [number, number] = [0, 2 * Math.PI], vr: [number, number] = [0, 2 * Math.PI];
   /** A slider's range, as written (a: 0..2). */
@@ -263,7 +275,8 @@ export function parsePlot(src: string, ctx: PlotCtx = {}): PlotSpec {
   // what the graph knows: the note's definitions, and its own lines that give a letter a value (a = 2)
   const defs: Defs = { vals: new Map(ctx.defs?.vals), fns: new Map(ctx.defs?.fns) };
   for (const raw of src.split(/\n|;/)) {
-    const line = plainLine(raw);
+    // (its curve drawn only where what's in braces at its end holds)
+    const { text: line, where } = restricted(plainLine(raw));
     if (!line) continue;
     const range = rangeLine(raw);
     if (range) {
@@ -291,7 +304,7 @@ export function parsePlot(src: string, ctx: PlotCtx = {}): PlotSpec {
     if (!/^\s*(?:x|y|z|t|r|θ)\s*=/.test(line) && !/^\s*[a-zA-Z]\s*\(\s*x\s*(,\s*y\s*)?\)\s*=/.test(line) && define(line.replace(/θ/g, '\\theta '), defs)) continue;
     // (f(x) = …: drawn, and known to the other lines too)
     if (/^\s*[a-zA-Z]\s*\(\s*x\s*(,\s*y\s*)?\)\s*=/.test(line)) define(line, defs);
-    lines.push({ raw: raw.trim(), text: line });
+    lines.push({ raw: raw.trim(), text: line, ...(where ? { where } : {}) });
   }
   const opts: ReadOpts = { defs, free: true };
   /** The sliders' values, as each line reads them (found under its own scope: see three3). */
@@ -453,9 +466,22 @@ export function parsePlot(src: string, ctx: PlotCtx = {}): PlotSpec {
     // (three parts: a curve in 3D, so the graph is)
     return { src: text, solve: null, f: () => NaN, vars: dims, curve: { at, polar } };
   };
-  const reads = lines.map(({ text }) => {
+  /** Where a curve is drawn, as its braces say (0 < x < 2, x > 0, r < 1): a function below 0 there. */
+  const whereOf = (text: string): Fn3 => {
+    const ts = tokens(text);
+    const { sides, rels } = relations(ts);
+    if (!rels.length || rels.some((r) => r === '=' || r === '≠')) throw new Error('say where a curve is drawn with inequalities, as \\{0 < x < 2\\}');
+    const reads = sides.map(([a, b]) => rd(ts, a, b));
+    const parts = rels.map((rel, k) => {
+      const [l, r] = [reads[k], reads[k + 1]];
+      return rel === '<' || rel === '≤' ? (s: Scope) => l.f(s) - r.f(s) : (s: Scope) => r.f(s) - l.f(s);
+    });
+    return three3((s) => Math.max(...parts.map((p) => p(s))), new Set(reads.flatMap((r) => [...r.vars])), pv);
+  };
+  const reads = lines.map(({ text, where }) => {
     try {
-      return readLine(text);
+      const r = readLine(text);
+      return where ? only(r, whereOf(where)) : r;
     } catch (e) {
       return e as Error;
     }
@@ -492,6 +518,29 @@ export function parsePlot(src: string, ctx: PlotCtx = {}): PlotSpec {
   const key = `${ctx.defs ? defsId(ctx.defs) : 0}|${sliders.map((q) => q.value).join(',')}`;
   const more = { tr, thr, ur, vr, ranged, key, ...(ctx.meets === false ? { meets: false } : {}), ...(sliders.length ? { sliders } : {}) };
   return withHidden(three ? { fns, xr, yr: yr ?? xr, piTicks, three, zr, ...more } : { fns, xr, yr, piTicks, ...more }, ctx.hidden);
+}
+
+/**
+ * A line of a graph drawn only where `where` is below 0 (see restricted): its value elsewhere not
+ * a number, so nothing is drawn there (a variable given by it tested where it puts it).
+ */
+function only<L extends { solve: Axis | null; f: Fn3; region?: Region; curve?: Param; point?: () => number[] }>(r: L, where: Fn3): L {
+  const at = (p: number[]) => (where(p[0], p[1], p[2] ?? 0) <= 0 ? p : p.map(() => NaN));
+  const by = (solve: Axis | null, f: Fn3): Fn3 => {
+    if (solve === 'y') return (x, y, z) => ((y = f(x, y, z)), where(x, y, z) <= 0 ? y : NaN);
+    if (solve === 'x') return (x, y, z) => ((x = f(x, y, z)), where(x, y, z) <= 0 ? x : NaN);
+    if (solve === 'z') return (x, y, z) => ((z = f(x, y, z)), where(x, y, z) <= 0 ? z : NaN);
+    return (x, y, z) => (where(x, y, z) <= 0 ? f(x, y, z) : NaN);
+  };
+  const region = r.region && { ...r.region, ...(r.region.edge ? { edge: { ...r.region.edge, f: by(r.region.edge.solve, r.region.edge.f) } } : {}), ...(r.region.curve ? { curve: { ...r.region.curve, at: (t: number) => at(r.region!.curve!.at(t)) } } : {}) };
+  const point = r.point;
+  return {
+    ...r,
+    f: by(r.solve, r.f),
+    ...(region ? { region } : {}),
+    ...(r.curve ? { curve: { ...r.curve, at: (t: number) => at(r.curve!.at(t)) } } : {}),
+    ...(point ? { point: () => at(point()) } : {}),
+  };
 }
 
 /** A graph read, with the functions `hidden` says (by their place in it) not drawn. */

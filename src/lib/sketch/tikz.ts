@@ -213,12 +213,13 @@ export function diagramTikz(shapes: Shape[], w: number, color: (c: string) => st
           if (cells.length) out.push(`  \\fill[${col}, opacity=0.18] ${cells.map((c) => `${c.map(([x, y]) => pt(x, y)).join(' -- ')} -- cycle`).join(' ')};`);
         }
         for (const c of g.curves) {
-          const col = curve(s, c.i);
+          // (its own line, if it has one)
+          const col = curve(s, c.i), look = s.looks?.[c.i], width = look?.width ?? s.width, dash = look?.dash ?? s.dash;
           for (const seg of c.d.split('M').filter(Boolean)) {
             const ps = seg.split('L').map((q) => q.split(',').map(Number)).filter((q) => q.length === 2 && q.every(Number.isFinite));
             // (within the graph's box: what's beyond it is cut off, as on the page)
             const inBox = ps.map(([x, y]) => [x, Math.max(g.area.y, Math.min(g.area.y + g.area.h, y))]);
-            if (inBox.length > 1) out.push(`  \\draw[${col}${s.width ? `, ${WIDTH[(s.width ?? 2) - 1]}` : ''}${s.dash === 'dot' ? ', dotted' : s.dash || c.dash ? ', dashed' : ''}] plot coordinates {${inBox.map(([x, y]) => pt(x, y)).join(' ')}};`);
+            if (inBox.length > 1) out.push(`  \\draw[${col}${width ? `, ${WIDTH[width - 1]}` : ''}${dash === 'dot' ? ', dotted' : dash || c.dash ? ', dashed' : ''}] plot coordinates {${inBox.map(([x, y]) => pt(x, y)).join(' ')}};`);
           }
         }
         // the points, as dots (those in the box)

@@ -6,13 +6,14 @@ import { shapeText } from '../labels';
 import * as M from '../math/edit';
 import { ch, math, type Id, type Item, spliceItems, itemList } from '../model';
 import { niceRange, parsePlot, rangeLine, type PlotSpec, type Table } from '../sketch/plot';
-import type { BoxShape } from '../sketch/shapes';
+import type { BoxShape, CurveLook } from '../sketch/shapes';
 import type { Editor } from '../editor.svelte';
 
 /** What's set in a graph's window besides what's typed: for its undo (see NoteTyping's noteSnap). */
 export type GraphState = {
   ranges: string[];
   colors: Record<Id, string>;
+  looks?: Record<Id, CurveLook>;
   hidden: Record<Id, true>;
   tables: Table[];
   shape: { params?: Record<string, number>; opacity?: number; view?: [number, number]; contours?: boolean; meets?: boolean };
@@ -50,6 +51,8 @@ export class GraphEditing {
    * when the window closes (see colorsFor).
    */
   colors = $state<Record<Id, string>>({});
+  /** Each row's own line (thinner or thicker, dashed or dotted), as `colors` has them. */
+  looks = $state<Record<Id, CurveLook>>({});
   /** The rows whose curves aren't drawn, as `colors` has them (by each row's first item's id). */
   hidden = $state<Record<Id, true>>({});
   /** Its tables of points (each x and y, a row with a cell left empty not yet a point). */
@@ -81,13 +84,15 @@ export class GraphEditing {
     // (its functions' colours, on the rows that give them)
     const items = this.ed.noteEd.note?.blk.items ?? [];
     const fns = this.rowFns(items, parsePlot(s.label ?? '', { defs: this.ed.mathEd.plotDefs, values: s.params }));
-    const colors: Record<Id, string> = {}, hidden: Record<Id, true> = {};
+    const colors: Record<Id, string> = {}, hidden: Record<Id, true> = {}, looks: Record<Id, CurveLook> = {};
     rowsOf(items).forEach(([a, b], r) => {
-      const c = s.colors?.[fns[r]];
+      const c = s.colors?.[fns[r]], look = s.looks?.[fns[r]];
       if (a < b && fns[r] >= 0 && c != null) colors[items[a].id] = c;
+      if (a < b && fns[r] >= 0 && look) looks[items[a].id] = look;
       if (a < b && fns[r] >= 0 && s.hidden?.[fns[r]]) hidden[items[a].id] = true;
     });
     this.colors = colors;
+    this.looks = looks;
     this.hidden = hidden;
     this.tables = JSON.parse(JSON.stringify(s.tables ?? [])) as Table[];
   }
@@ -108,13 +113,14 @@ export class GraphEditing {
   /** What's set in the window besides what's typed, as it is now (for an undo step). */
   state(): GraphState {
     const s = this.shape;
-    return $state.snapshot({ ranges: this.ranges, colors: this.colors, hidden: this.hidden, tables: this.tables, shape: { params: s?.params, opacity: s?.opacity, view: s?.view, contours: s?.contours, meets: s?.meets } }) as GraphState;
+    return $state.snapshot({ ranges: this.ranges, colors: this.colors, looks: this.looks, hidden: this.hidden, tables: this.tables, shape: { params: s?.params, opacity: s?.opacity, view: s?.view, contours: s?.contours, meets: s?.meets } }) as GraphState;
   }
 
   /** Set the window back as it was (an undo or redo in it). */
   restore(st: GraphState) {
     this.ranges = st.ranges;
     this.colors = st.colors;
+    this.looks = st.looks ?? {};
     this.hidden = st.hidden;
     this.tables = st.tables;
     if (this.id) this.ed.sketch.setGraph(this.id, st.shape);
@@ -191,6 +197,34 @@ export class GraphEditing {
     this.ed.checkpoint('style');
     const { [items[s].id]: _, ...rest } = this.colors;
     this.colors = c === undefined ? rest : { ...rest, [items[s].id]: c };
+  }
+
+  /** Row `r`'s own line (undefined: the graph's). */
+  rowLook(items: Item[], r: number): CurveLook | undefined {
+    const [s, e] = rowsOf(items)[r] ?? [0, 0];
+    return s < e ? this.looks[items[s].id] : undefined;
+  }
+
+  /** Give row `r`'s line a thickness or dashes of its own (undefined in it: the graph's). */
+  setLook(r: number, look: CurveLook) {
+    const items = this.ed.noteEd.note?.blk.items;
+    const [s, e] = (items && rowsOf(items)[r]) ?? [0, 0];
+    if (!items || s >= e) return;
+    this.ed.checkpoint('style');
+    const next: CurveLook = { ...this.looks[items[s].id], ...look };
+    for (const k of Object.keys(next) as (keyof CurveLook)[]) if (next[k] === undefined) delete next[k];
+    const { [items[s].id]: _, ...rest } = this.looks;
+    this.looks = Object.keys(next).length ? { ...rest, [items[s].id]: next } : rest;
+  }
+
+  /** The rows' own lines as the graph keeps them: by function (undefined: none). */
+  looksFor(items: Item[], spec = parsePlot(this.label(items), { defs: this.ed.mathEd.plotDefs, values: this.shape?.params })): (CurveLook | null)[] | undefined {
+    const fns = this.rowFns(items, spec), out: (CurveLook | null)[] = [];
+    rowsOf(items).forEach((_, r) => {
+      const look = this.rowLook(items, r);
+      if (fns[r] >= 0 && look) out[fns[r]] = look;
+    });
+    return out.length ? Array.from(out, (l) => l ?? null) : undefined;
   }
 
   /** Whether row `r`'s curve is hidden. */

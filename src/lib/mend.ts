@@ -7,7 +7,7 @@ import { CMDS } from './math/defs';
 import { mendLook } from './math/cd';
 import { INKS } from './marks';
 import { block, uid, type Arrow, type Block, type BlockKind, type Doc, type Id, type Item, type Mark, type MRow } from './model';
-import { BOX_KINDS, END_MARKS, LINE_FORMS, POINT_SYMS, isBox, type BoxShape, type LineShape, type Shape } from './sketch/shapes';
+import { BOX_KINDS, END_MARKS, LINE_FORMS, POINT_SYMS, WIDTHS, isBox, type BoxShape, type LineShape, type Shape } from './sketch/shapes';
 
 const KINDS: BlockKind[] = ['p', 'h1', 'h2', 'h3', 'li', 'ol', 'code', 'fence', 'img', 'tr', 'diagram'];
 const BOXES: string[] = BOX_KINDS;
@@ -69,6 +69,15 @@ export function mendShapes<S extends Shape>(list: unknown, seen = new Set<Id>())
     if (b.label !== undefined && typeof b.label !== 'string') delete b.label;
     if (b.opacity !== undefined && !isNum(b.opacity)) delete b.opacity;
     if (b.colors !== undefined) b.colors = Array.isArray(b.colors) ? b.colors.map((c) => (isInk(c) ? c : null)) : undefined;
+    // (a graph's curves' own lines: a thickness of 1 to 3, dashed or dotted)
+    if (b.looks !== undefined)
+      b.looks = Array.isArray(b.looks)
+        ? b.looks.map((l) => {
+            if (!l || typeof l !== 'object') return null;
+            const out = { ...(WIDTHS.includes(l.width!) ? { width: l.width } : {}), ...(l.dash === true || l.dash === 'dot' ? { dash: l.dash } : {}) };
+            return Object.keys(out).length ? out : null;
+          })
+        : undefined;
     // (dashed or dotted, else solid; a line's marks, those there are)
     if (s.dash !== undefined && s.dash !== true && s.dash !== 'dot') delete s.dash;
     // (a group is a name, as an id is)

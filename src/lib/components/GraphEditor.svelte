@@ -14,7 +14,7 @@
   import { compile, curveColor, niceRange, valueAt, wheelZoom, zoomRange, withHidden, pan3d, parsePlot, plot3dGeometry, plotGeometry, zoom3d, type Frame3d, SLIDER_ROW, sliderName, sliderValue, VIEW, type Slider } from '$lib/sketch/plot';
   import { turned } from '$lib/sketch/sketcher.svelte';
   import { OPACITY } from '$lib/sketch/render3d';
-  import type { Shape } from '$lib/sketch/shapes';
+  import { strokePx, type CurveLook, type Shape } from '$lib/sketch/shapes';
   import MathView from './MathView.svelte';
   import SketchShapes from './SketchShapes.svelte';
 
@@ -35,6 +35,8 @@
   const rowFn = $derived(g.rowFns(items, spec));
   /** The curves' own colours, as typed so far (by function, as the graph keeps them). */
   const colors = $derived(note ? g.colorsFor(items, spec ?? undefined) : undefined);
+  /** Their own lines (thickness, dashes), the same way. */
+  const looks = $derived(note ? g.looksFor(items, spec ?? undefined) : undefined);
   /** The curves hidden, and the graph as it's drawn without them (what it shows is fitted to those drawn). */
   const hidden = $derived(note ? g.hiddenFor(items, spec ?? undefined) : undefined);
   const drawnSpec = $derived(spec ? withHidden(spec, hidden) : null);
@@ -47,6 +49,17 @@
   const CHOICES: { c: string | undefined; name: string; css: string }[] = [
     { c: undefined, name: 'automatic', css: '' },
     ...INKS.map((c) => ({ c, name: c || 'text colour', css: c ? `var(--ink-${c})` : 'var(--fg)' })),
+  ];
+  /** A curve's own line: dashes, then thickness (undefined: as the graph draws its curves). */
+  const DASHES: { dash: CurveLook['dash']; name: string; d: string }[] = [
+    { dash: undefined, name: 'solid line', d: '' },
+    { dash: true, name: 'dashed line', d: '4 3' },
+    { dash: 'dot', name: 'dotted line', d: '0 3.2' },
+  ];
+  const WIDTH_CHOICES: { width: CurveLook['width']; name: string }[] = [
+    { width: 1, name: 'thin line' },
+    { width: undefined, name: 'usual line' },
+    { width: 3, name: 'thick line' },
   ];
   function pick(r: number, c: string | undefined) {
     run(() => g.setColor(r, c));
@@ -78,7 +91,7 @@
   let turnView = $state<[number, number] | null>(null);
   /** Its box (taller than the pane by its sliders' rows: they're beside it here, so out of sight below). */
   const box = $derived({ x: 0, y: 0, w: W, h: H + (spec?.sliders?.length ?? 0) * SLIDER_ROW });
-  const big = $derived(shape ? ({ ...shape, id: BIG, ...box, label, colors, hidden, tables: g.tables, view: turnView ?? shape.view } as Shape) : null);
+  const big = $derived(shape ? ({ ...shape, id: BIG, ...box, label, colors, looks, hidden, tables: g.tables, view: turnView ?? shape.view } as Shape) : null);
   /** The 2D graph as laid out in its pane: its ranges and plotting area. */
   const laid = () => (drawnSpec && !drawnSpec.three ? plotGeometry(drawnSpec, box, 60) : null);
   /**
@@ -396,6 +409,7 @@
               {@const fn = i >= 0 ? spec?.fns[i] : undefined}
               {@const own = g.rowColor(items, r)}
               {@const off = g.rowHidden(items, r)}
+              {@const look = g.rowLook(items, r)}
               <div class="row" class:cur={cur === r}>
                 <span class="num">{r + 1}</span>
                 <button
@@ -420,6 +434,15 @@
                     <button class="eye" class:on={off} aria-pressed={off} aria-label={off ? 'show the curve' : 'hide the curve'} data-tip={off ? 'show the curve' : 'hide the curve'} onclick={() => { run(() => g.toggleHidden(r)); picking = null; }}>
                       <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8 12.1 12.5 8 12.5 1.5 8 1.5 8z" /><circle cx="8" cy="8" r="2" />{#if !off}<path d="M2.5 13.5l11-11" />{/if}</svg>
                     </button>
+                    <!-- (its own line: dashed or dotted, thinner or thicker) -->
+                    <span class="sep"></span>
+                    {#each DASHES as dc (dc.name)}
+                      <button class="look" class:on={look?.dash === dc.dash} aria-pressed={look?.dash === dc.dash} aria-label={dc.name} data-tip={dc.name} onclick={() => run(() => g.setLook(r, { dash: dc.dash }))}><svg viewBox="0 0 20 12" aria-hidden="true"><path d="M2 6h16" stroke-dasharray={dc.d || undefined} /></svg></button>
+                    {/each}
+                    <span class="sep"></span>
+                    {#each WIDTH_CHOICES as wc (wc.name)}
+                      <button class="look" class:on={look?.width === wc.width} aria-pressed={look?.width === wc.width} aria-label={wc.name} data-tip={wc.name} onclick={() => run(() => g.setLook(r, { width: wc.width }))}><svg viewBox="0 0 20 12" aria-hidden="true"><path d="M2 6h16" style:stroke-width={strokePx(wc.width)} /></svg></button>
+                    {/each}
                   </div>
                 {/if}
                 <div class="field" class:empty={emptyRow(s, e)} data-hint={r === 0 ? 'y = sin x' : 'another formula, or a = 2'}><span class="line">{#each items.slice(s, e) as it, k (it.id)}{#if it.t === 'c'}<span class="ch" class:lsel={ed.isSelected(NOTE_B, s + k)} data-nx={it.id}>{it.ch}</span>{:else}<MathView item={it} cursor={ed.drawings.inFormula && ed.o === s + k ? ed.mc : null} sel={ed.drawings.inFormula && ed.o === s + k ? ed.mathSelRange : null} selected={ed.isSelected(NOTE_B, s + k)} />{/if}{/each}{#if e < items.length}<span class="ch nl" data-nx={items[e].id}>&#8203;</span>{:else}<span class="eol">&#8203;</span>{/if}</span></div>
@@ -714,6 +737,31 @@
     /* (the graph picks: the first few of its colours) */
     background: conic-gradient(var(--accent) 0 25%, var(--ink-red) 0 50%, var(--ink-green) 0 75%, var(--ink-purple) 0);
   }
+  /* a curve's own line: dashes, thickness */
+  .look {
+    display: grid;
+    place-items: center;
+    width: 26px;
+    height: 18px;
+    padding: 0;
+    border: none;
+    border-radius: 4px;
+    color: var(--muted);
+  }
+  .look svg {
+    width: 20px;
+    height: 12px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.6;
+    stroke-linecap: round;
+  }
+  .look:hover,
+  .look.on {
+    color: var(--accent);
+  }
+  .look.on,
+  .look:focus-visible,
   .dot.on,
   .dot:focus-visible {
     outline: none;

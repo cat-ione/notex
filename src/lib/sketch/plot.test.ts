@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { compile, curveColor, defsKey, niceRange, pan3d, parsePlot, plotGeometry, rangeLine, solidOf, ticks, zoom3d } from './plot';
+import { compile, curveColor, defsKey, niceRange, pan3d, parsePlot, plotGeometry, rangeLine, restricted, solidOf, ticks, zoom3d } from './plot';
 
 describe('expressions in x', () => {
   it.each([
@@ -172,6 +172,44 @@ describe('a graph in LaTeX', () => {
     expect(tex).toContain(String.raw`{$-\pi$}`);
     expect(tex).toContain('draw[blue');
     expect(tex).toContain('draw[red');
+  });
+});
+
+describe('a curve’s own part and line', () => {
+  it('a curve with braces after it is drawn only where they hold, as typed math writes them or as typed', () => {
+    expect(restricted(String.raw`y=x^2\left\{0<x<2\right\}`)).toEqual({ text: 'y=x^2', where: '0<x<2' });
+    expect(restricted(String.raw`y = x^2 \{x \ge 1\}`)).toEqual({ text: 'y = x^2', where: String.raw`x \ge 1` });
+    // (its closing brace not typed yet)
+    expect(restricted(String.raw`y=x\{0<x<2`)).toEqual({ text: 'y=x', where: '0<x<2' });
+    const f = parsePlot(String.raw`$y=x^2\left\{0<x<2\right\}$`).fns[0];
+    expect(f.err).toBeUndefined();
+    expect([f.f!(1), f.f!(3), f.f!(-1)]).toEqual([1, NaN, NaN]);
+    // (what holds may be about y too, and a curve by a parameter keeps to it as well)
+    const g = parsePlot(String.raw`$y = 2x \{y < 2\}$`).fns[0];
+    expect([g.f!(0.5), g.f!(2)]).toEqual([1, NaN]);
+    const c = parsePlot(String.raw`$(\cos t, \sin t) \{x > 0\}$`).fns[0];
+    expect(c.curve!.at(0)).toEqual([1, 0, 0]);
+    expect(c.curve!.at(Math.PI).every(Number.isNaN)).toBe(true);
+    // (a curve's part said with an equation: why it can't be)
+    expect(parsePlot(String.raw`$y = x \{x = 1\}$`).fns[0].err).toMatch(/inequalities/);
+  });
+
+  it('laid out, the curve goes no further than its part', () => {
+    const g = plotGeometry(parsePlot('$y = x \\{0 < x < 2\\}$\nx: -5..5\ny: -5..5'), { x: 0, y: 0, w: 200, h: 200 });
+    const xs = g.curves[0].d.split(/[ML]/).filter(Boolean).map((p) => +p.split(',')[0]);
+    expect(Math.min(...xs)).toBeGreaterThan(95);
+    expect(Math.max(...xs)).toBeLessThan(145);
+  });
+
+  it('each curve’s own line goes to LaTeX: thick, dashed or dotted', async () => {
+    const { diagramTikz } = await import('./tikz');
+    const { boxShape } = await import('./shapes');
+    const s = { ...boxShape('plot', { x: 0, y: 0, w: 200, h: 120 }, { label: 'y = sin x\ny = cos x\ny = x' }), looks: [{ width: 3 as const }, { dash: 'dot' as const }, null] };
+    const tex = diagramTikz([s], 200, (c) => c, (t) => t).join('\n');
+    const draws = tex.split('\n').filter((l) => l.includes('plot coordinates'));
+    expect(draws[0]).toMatch(/^\s*\\draw\[blue, very thick\]/);
+    expect(draws[1]).toMatch(/^\s*\\draw\[red, dotted\]/);
+    expect(draws[2]).toMatch(/^\s*\\draw\[green!50!black\]/);
   });
 });
 
