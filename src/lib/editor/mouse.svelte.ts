@@ -167,6 +167,14 @@ export class PointerInput {
   }
 
   private mouseDownInner(e: MouseEvent) {
+    // a column's right edge: dragged, the column as wide as it's left (one undo step)
+    const edge = e.button === 0 && this.ed.mode === 'text' ? this.columnEdge(e) : null;
+    if (edge) {
+      e.preventDefault();
+      this.ed.checkpoint('style');
+      this.colDrag = { head: edge.head, c: edge.c, x: e.clientX, w: edge.td.getBoundingClientRect().width / (this.ed.zoom || 1) };
+      return;
+    }
     // (the find bar stays open, but typing goes to the page again: its matches still
     // highlighted, Ctrl+F to go back to it)
     const a = document.activeElement;
@@ -877,9 +885,25 @@ export class PointerInput {
     this.ed.touch();
   }
 
+  // ── a table's columns, as wide as they're dragged ──
+
+  /** A column's right edge being dragged: its table's header, the column, where it started and how wide it was. */
+  private colDrag: { head: number; c: number; x: number; w: number } | null = null;
+  /** The column whose right edge, in its header, is under the pointer (within a few pixels), if any: its table's header and its cell. */
+  private columnEdge(e: MouseEvent): { head: number; c: number; td: HTMLElement } | null {
+    const td = (e.target as Element | null)?.closest?.('.block.tr.thead > .td') as HTMLElement | null;
+    if (!td || Math.abs(e.clientX - td.getBoundingClientRect().right) > 4) return null;
+    const id = (td.closest('[data-bid]') as HTMLElement | null)?.dataset.bid, b = this.ed.doc.blocks.findIndex((x) => x.id === id), row = b < 0 ? null : this.ed.tables.tableRow(b);
+    return row ? { head: row.table, c: +td.dataset.c!, td } : null;
+  }
+
   mouseMove(e: MouseEvent) {
     const lk = this.wheelLock;
     if (lk && Math.hypot(e.clientX - lk.x, e.clientY - lk.y) >= 4) this.wheelLock = null;
+    const cd = this.colDrag;
+    if (cd) return void this.ed.withFrame(() => (this.ed.tables.setColumnWidth(cd.head, cd.c, cd.w + (e.clientX - cd.x) / (this.ed.zoom || 1)), this.ed.touch()));
+    // (over a column's edge: the pointer says it can be dragged)
+    if (!this.ed.dragging && e.buttons === 0) this.ed.page?.classList.toggle('colresize', !!this.columnEdge(e));
     if (!this.ed.handleDrag && !this.ed.dragging && !this.noteDrag && !this.altDraw && !this.bodyDrag) return;
     this.ed.withFrame(() => this.mouseMoveInner(e));
   }
@@ -917,6 +941,7 @@ export class PointerInput {
   }
 
   mouseUp() {
+    if (this.colDrag) (this.colDrag = null), this.ed.changed(), this.ed.touch();
     if (this.altDraw) this.endAltDraw();
     // (a pause in the drag may have saved it partway)
     if (this.noteDrag?.moved || this.bodyDrag?.moved || (this.ed.handleDrag && !this.ed.pick)) this.ed.changed(), this.ed.touch();

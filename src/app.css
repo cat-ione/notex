@@ -32,6 +32,16 @@ html.nx-print .page .block.h3 { margin-top: 0; padding-top: var(--h3-before, 0px
 :root .page .block.h3 { padding-bottom: var(--h3-after, 0px); }
 :root .page .block.p { padding-top: var(--p-before, 0px); padding-bottom: var(--p-after, 0px); }
 
+/* a table cell's own look (see CellLook): its lines (none, thick, a thick one under it); in a
+   merge, none inside it, and text across one runs on over the cells it takes in */
+:root .block.tr > .td[data-look~='line-none'] { border-right-color: transparent; border-bottom-color: transparent; }
+:root .block.tr > .td[data-look~='line-thick'] { border-right: 2px solid color-mix(in srgb, var(--fg) 75%, transparent); border-bottom: 2px solid color-mix(in srgb, var(--fg) 75%, transparent); }
+:root .block.tr > .td[data-look~='line-under'] { border-bottom: 2px solid color-mix(in srgb, var(--fg) 75%, transparent); }
+:root .block.tr > .td[data-look~='no-right'] { border-right-color: transparent; }
+:root .block.tr > .td[data-look~='no-bottom'] { border-bottom-color: transparent; }
+:root .block.tr > .td[data-look~='spans'] { white-space: nowrap; }
+:root .page.colresize { cursor: col-resize; }
+
 /* a bulleted list's own style of bullet (see BULLETS in model.ts), over its depth's */
 :root .block.li[data-bullet='dot']::after { content: '•'; }
 :root .block.li[data-bullet='circle']::after { content: '◦'; }

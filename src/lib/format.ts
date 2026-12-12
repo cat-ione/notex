@@ -14,7 +14,7 @@
 // Anchor forms: `c<block>.<offset>` a character, `b<block>` a whole block,
 // anything else a math item / math node id.
 
-import { ALIGNS, BULLETS, TEXT_FONTS, TEXT_SIZES, type Bullet, cleanTag, isTextColour, block, ch, chars, spliceItems, type TextFont, type TextSize, type Align, type Arrow, type Box, type Mark, type Block, type BlockKind, type Doc, type Id, type Item, type ListMarker, type MRow, type NoteSettings } from './model';
+import { ALIGNS, BULLETS, TEXT_FONTS, TEXT_SIZES, type Bullet, type CellLook, cleanTag, isTextColour, block, ch, chars, spliceItems, type TextFont, type TextSize, type Align, type Arrow, type Box, type Mark, type Block, type BlockKind, type Doc, type Id, type Item, type ListMarker, type MRow, type NoteSettings } from './model';
 import { moved, type Placed, type Shape } from './sketch/shapes';
 import { headingOf } from './markdown';
 import { isImageSrc } from './images';
@@ -28,7 +28,7 @@ type Content = string | { s: string; b?: 1; i?: 1; c?: 1; k?: string; hk?: strin
  * A table row (`tr`) is its text with | for each cell wall; `lit` lists the | that are typed
  * text, not walls. Its table's header has `head` and the columns' alignment.
  */
-type FileBlock = { kind: BlockKind; content: Content[]; indent?: number; lang?: string; src?: string; w?: number; h?: number; shapes?: Shape[]; head?: 1; aligns?: Block['aligns']; lit?: number[]; check?: boolean; box?: Box; fold?: 1; marker?: ListMarker; bullet?: Bullet; start?: number; more?: 1; align?: Align; before?: number; after?: number; float?: 'left' | 'right' };
+type FileBlock = { kind: BlockKind; content: Content[]; indent?: number; lang?: string; src?: string; w?: number; h?: number; shapes?: Shape[]; head?: 1; aligns?: Block['aligns']; lit?: number[]; check?: boolean; box?: Box; fold?: 1; marker?: ListMarker; bullet?: Bullet; cells?: (CellLook | null)[]; widths?: (number | null)[]; start?: number; more?: 1; align?: Align; before?: number; after?: number; float?: 'left' | 'right' };
 type FileArrow = Omit<Arrow, 'id'>;
 type FileMark = Omit<Mark, 'id'>;
 /** What's drawn on the note: what each shape is pinned to (`at`), a block or a character of its text, as an anchor. */
@@ -123,6 +123,8 @@ function encodeBlock(b: Block): FileBlock {
     ...(b.fold ? { fold: 1 as const } : {}),
     ...(b.kind === 'ol' && b.marker ? { marker: b.marker } : {}),
     ...(b.kind === 'li' && b.bullet ? { bullet: b.bullet } : {}),
+    ...(b.kind === 'tr' && b.cells ? { cells: b.cells } : {}),
+    ...(b.kind === 'tr' && b.head && b.widths ? { widths: b.widths } : {}),
     ...(b.kind === 'ol' && b.start !== undefined ? { start: b.start } : {}),
     ...(b.more && (b.kind === 'li' || b.kind === 'ol') ? { more: 1 as const } : {}),
     ...(b.align ? { align: b.align } : {}),
@@ -170,6 +172,21 @@ export function decode(file: NoteFile): Doc {
     if (fb.fold) blk.fold = true;
     if (fb.kind === 'ol' && fb.marker) blk.marker = fb.marker;
     if (fb.kind === 'li' && BULLETS.includes(fb.bullet!)) blk.bullet = fb.bullet;
+    // (a table's cells' looks and columns' widths: each as it can be, the rest as usual)
+    if (fb.kind === 'tr' && Array.isArray(fb.cells)) {
+      const n = (v: unknown) => (Number.isInteger(v) && (v as number) > 0 && (v as number) < 100 ? (v as number) : undefined);
+      const cells = fb.cells.map((x): CellLook | null => {
+        if (!x || typeof x !== 'object') return null;
+        const look: CellLook = { v: ['top', 'middle', 'bottom'].includes(x.v!) ? x.v : undefined, line: ['none', 'thick', 'under'].includes(x.line!) ? x.line : undefined, span: n(x.span), down: n(x.down) };
+        for (const k of Object.keys(look) as (keyof CellLook)[]) if (look[k] === undefined) delete look[k];
+        return Object.keys(look).length ? look : null;
+      });
+      if (cells.some(Boolean)) blk.cells = cells;
+    }
+    if (fb.kind === 'tr' && fb.head && Array.isArray(fb.widths)) {
+      const widths = fb.widths.map((w) => (typeof w === 'number' && w >= 10 && w <= 4000 ? w : null));
+      if (widths.some((w) => w !== null)) blk.widths = widths;
+    }
     // (a number to start from: a whole one, not too long to show)
     if (fb.kind === 'ol' && Number.isInteger(fb.start) && fb.start! >= 1 && fb.start! < 10000) blk.start = fb.start;
     if (fb.more && (fb.kind === 'li' || fb.kind === 'ol')) blk.more = true;

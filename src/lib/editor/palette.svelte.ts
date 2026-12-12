@@ -692,7 +692,7 @@ export class Palette {
       { name: 'diagram', desc: 'insert a diagram for boxes, arrows and the pen (ctrl+shift+d draws in it)', run: () => this.ed.sketch.insertDiagram() },
       { name: 'graph', desc: 'insert a graph of functions or equations, like y = sin x or x^2 + y^2 = 1 (g in a diagram)', run: () => this.ed.sketch.insertGraph() },
       { name: 'sketch', desc: `${this.ed.sketch.on?.kind === 'free' ? 'stop drawing' : 'draw'} on the note (a pen always can)  ctrl+shift+d`, run: () => this.ed.sketch.toggleFree(), needs: 'drawing' },
-      ...(this.ed.tables.tableRow() ? TABLE_ACTIONS.map(([what, name, desc]) => ({ name, desc, run: () => this.ed.tables.tableCommand(what), tags: 'table' })) : []),
+      ...(this.ed.tables.tableRow() ? TABLE_ACTIONS.map(([what, name, desc]): PaletteEntry => ({ name, desc, run: () => this.ed.tables.tableCommand(what), tags: 'table', ...(/^(v-|lines|merge|split)/.test(what) ? { keep: true as const } : {}) })) : []),
       // (a paragraph's alignment, or an image's or a table's place across the page)
       ...(this.ed.tables.tableRow()
         ? ([['left', 'tableleft', 'put this table at the left'], ['center', 'tablecenter', 'put this table in the middle of the page'], ['right', 'tableright', 'put this table at the right']] as const).map(([a, name, desc]): PaletteEntry => ({ name, desc, run: () => this.ed.formatting.placeTable(a), keep: true, early: a === 'center' ? undefined : a, tags: 'table align place format' }))

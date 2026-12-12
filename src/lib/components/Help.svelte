@@ -12,6 +12,7 @@
       ['`code`  ctrl+e', 'inline code'], ['```py  enter', 'code block (the closing ``` is added for you)'],
       ['\\table   | a | b |', 'table: tab next cell, enter new row, ↓ on the last row leaves the table'],
       ['in a table', 'home / end go to the start / end of the cell, press again for the row; to delete a table, \\deletetable or select every cell and delete'],
+      ['\\mergecells  \\splitcells', 'in a table: the cells selected merged into one (their text in it), or split apart again; \\celltop, \\cellmiddle and \\cellbottom set where a cell’s text sits, \\celllines its lines (none, thick, a thick one under it); drag a column’s right edge in its header to set its width (also in the table’s right-click menu)'],
       ['paste cells from a spreadsheet', 'cells copied in Excel, Google Sheets or LibreOffice paste as a table (its first row the header, numbers at the right), or as rows of the table the caret is in'],
       ['Table: …', 'a line starting with Table: right under a table (or above it) is the table’s caption, centred; numbered Table 1, 2… when figures are numbered'],
       ['ctrl+u', 'underline (or ++underlined++)'],

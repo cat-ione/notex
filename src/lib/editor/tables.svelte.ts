@@ -2,9 +2,9 @@
 // moves through them and changes them. Part of the Editor (see editor.svelte.ts).
 
 import { inlineItems } from '../paste';
-import { cellSpans, emptyRow, findTables, isSeparator, isWall, markdownCells, rowItems, rowLike, structureTables, tableRowAt, wall } from '../tables';
+import { cellSpans, emptyRow, findTables, isSeparator, isWall, markdownCells, mergedInto, rowItems, rowLike, structureTables, tableRowAt, wall } from '../tables';
 import * as C from '../config';
-import { block, chars, type Doc, spliceItems, appendItems } from '../model';
+import { block, chars, type CellLook, type Doc, type Item, spliceItems, appendItems } from '../model';
 import type { Editor } from '../editor.svelte';
 import { type Pos, NOTE_B, cmpPos, plainText } from './shared';
 
@@ -307,8 +307,96 @@ export class Tables {
     return { table: a.table, rows: [r.s.b, r.e.b], cols: [Math.min(ca, cz), Math.max(ca, cz)] };
   }
 
+  /** The cells a cell's command acts on: those selected, else the caret's; as [row block, column]. */
+  private targetCells(): [number, number][] {
+    const cs = this.cellSelection;
+    if (!cs) return [[this.ed.b, Math.max(0, this.cellAt(this.ed.b, this.ed.o))]];
+    const out: [number, number][] = [];
+    for (let b = cs.rows[0]; b <= cs.rows[1]; b++) for (let c = cs.cols[0]; c <= cs.cols[1]; c++) out.push([b, c]);
+    return out;
+  }
+
+  /** Cell `c` of row `b` with `set` in its own look (undefined in it: as usual again). */
+  private setLook(b: number, c: number, set: Partial<CellLook>) {
+    const blk = this.ed.doc.blocks[b], cells = [...(blk.cells ?? [])];
+    while (cells.length <= c) cells.push(null);
+    const next: CellLook = { ...(cells[c] ?? {}), ...set };
+    for (const k of Object.keys(next) as (keyof CellLook)[]) if (next[k] === undefined) delete next[k];
+    cells[c] = Object.keys(next).length ? next : null;
+    if (cells.every((x) => !x)) delete blk.cells;
+    else blk.cells = cells;
+    this.ed.forgetBlock(blk);
+  }
+
+  /** Cells' own looks: where their text sits, their lines, merged or split (see CellLook). */
+  cellCommand(what: 'v-top' | 'v-middle' | 'v-bottom' | 'lines' | 'merge' | 'split') {
+    if (!this.tableRow()) return this.ed.flash('not in a table');
+    const cells = this.targetCells(), blocks = this.ed.doc.blocks;
+    this.ed.checkpoint();
+    if (what.startsWith('v-')) {
+      const v = what.slice(2) as CellLook['v'];
+      const all = cells.every(([b, c]) => blocks[b].cells?.[c]?.v === v);
+      for (const [b, c] of cells) this.setLook(b, c, { v: all ? undefined : v });
+      return this.ed.flash(all ? 'text where it usually is' : `text at the ${v === 'middle' ? 'middle' : v} of the cell${cells.length > 1 ? 's' : ''}`);
+    }
+    if (what === 'lines') {
+      const steps: CellLook['line'][] = [undefined, 'none', 'thick', 'under'];
+      const [b0, c0] = cells[0], next = steps[(steps.indexOf(blocks[b0].cells?.[c0]?.line) + 1) % steps.length];
+      for (const [b, c] of cells) this.setLook(b, c, { line: next });
+      return this.ed.flash(next === 'none' ? 'no lines' : next === 'thick' ? 'thick lines' : next === 'under' ? 'a thick line under it' : 'the usual lines');
+    }
+    if (what === 'split') {
+      // (the merge the caret's cell is in, or each one in the selection)
+      const anchors = new Set<string>();
+      for (const [b, c] of cells) {
+        const look = blocks[b].cells?.[c];
+        const at = look?.span || look?.down ? ([b, c] as [number, number]) : mergedInto(blocks, b, c);
+        if (at) anchors.add(at.join(','));
+      }
+      if (!anchors.size) return this.ed.flash('no merged cells here');
+      for (const a of anchors) {
+        const [b, c] = a.split(',').map(Number);
+        this.setLook(b, c, { span: undefined, down: undefined });
+      }
+      return this.ed.flash('cells split apart');
+    }
+    // merge: the cells selected into the first, their text after its own
+    const cs = this.cellSelection;
+    if (!cs) return this.ed.flash('select the cells to merge first');
+    const [b0, b1] = cs.rows, [c0, c1] = cs.cols;
+    const first = blocks[b0], moved: Item[] = [];
+    for (let b = b0; b <= b1; b++)
+      for (let c = c0; c <= c1; c++) {
+        if (b === b0 && c === c0) continue;
+        const [s, e] = cellSpans(blocks[b].items)[c] ?? [0, 0];
+        if (e <= s) continue;
+        const text = spliceItems(blocks[b], s, e - s);
+        if (text.some((it) => it.t !== 'c' || it.ch.trim())) moved.push(...chars(' '), ...text);
+        this.setLook(b, c, { span: undefined, down: undefined });
+        this.ed.forgetBlock(blocks[b]);
+      }
+    const [, end] = cellSpans(first.items)[c0];
+    spliceItems(first, end, 0, moved);
+    this.setLook(b0, c0, { span: c1 > c0 ? c1 - c0 : undefined, down: b1 > b0 ? b1 - b0 : undefined });
+    this.ed.anchor = null;
+    this.ed.b = b0;
+    this.ed.o = cellSpans(first.items)[c0][1];
+    this.ed.flash(`${(b1 - b0 + 1) * (c1 - c0 + 1)} cells merged`);
+  }
+
+  /** Column `c` of the table whose header is block `head` set `w` px wide (null: as wide as it needs). */
+  setColumnWidth(head: number, c: number, w: number | null) {
+    const blk = this.ed.doc.blocks[head], widths = [...(blk.widths ?? [])];
+    while (widths.length <= c) widths.push(null);
+    widths[c] = w === null ? null : Math.round(Math.max(24, Math.min(2000, w)));
+    if (widths.every((x) => x === null)) delete blk.widths;
+    else blk.widths = widths;
+    this.ed.forgetBlock(blk);
+  }
+
   /** Change the table at the caret: add or remove a row or column, or align a column. */
-  tableCommand(what: 'row+' | 'row-' | 'col+' | 'col-' | 'left' | 'center' | 'right' | 'table-') {
+  tableCommand(what: 'row+' | 'row-' | 'col+' | 'col-' | 'left' | 'center' | 'right' | 'table-' | 'v-top' | 'v-middle' | 'v-bottom' | 'lines' | 'merge' | 'split') {
+    if (what === 'v-top' || what === 'v-middle' || what === 'v-bottom' || what === 'lines' || what === 'merge' || what === 'split') return this.cellCommand(what);
     const row = this.tableRow();
     if (!row) return this.ed.flash('not in a table');
     const c = Math.max(0, this.cellAt(this.ed.b, this.ed.o));
@@ -343,6 +431,13 @@ export class Tables {
       }
       if (what === 'col+') head.aligns = [...(head.aligns ?? []).slice(0, c + 1), null, ...(head.aligns ?? []).slice(c + 1)];
       else head.aligns = (head.aligns ?? []).filter((_, k) => k !== c);
+      // (each row's cells' looks and the columns' widths, with their columns)
+      const shift = <T,>(xs: (T | null)[] | undefined) => (!xs ? undefined : what === 'col+' ? [...xs.slice(0, c + 1), null, ...xs.slice(c + 1)] : xs.filter((_, k) => k !== c));
+      for (let b = row.table; b <= last; b++) {
+        const blk = this.ed.doc.blocks[b];
+        if (blk.cells) blk.cells = shift(blk.cells);
+      }
+      if (head.widths) head.widths = shift(head.widths);
       const spans = this.cellSpans(this.ed.b)!;
       this.ed.o = spans[Math.min(what === 'col+' ? c + 1 : c, spans.length - 1)][0];
       return;

@@ -101,6 +101,60 @@ test('cells pasted from a spreadsheet (Excel, Google Sheets) are a table, number
   expect(await view(page)).toEqual(['before ', 'H Name | Score', '  Ada | 92', '  Alan | 87', '  Grace | 95', 'after']);
 });
 
+test('cells merged, their text where it sits and their lines their own, and a column dragged wider; kept, and in LaTeX', async ({ page }) => {
+  await paste(page, 'Name\tScore\tNote\r\nAda\t92\tfirst\r\nAlan\t87\tsecond\r\nGrace\t95\tthird\r\n');
+  const doc = () => page.evaluate(() => (window as any).__nx.ed.doc.blocks.filter((b: any) => b.kind === 'tr').map((b: any) => ({ cells: b.cells ?? null, widths: b.widths ?? null })));
+  const C = String.fromCharCode(92);
+  const command = async (name: string) => {
+    await type(page, C + name);
+    await page.keyboard.press('Enter');
+  };
+  // the header's last two cells merged: one across them
+  await ed(page, (e) => { const b = e.doc.blocks.findIndex((x: any) => x.head); const sp = e.tables.cellSpans(b); e.b = b; e.anchor = { b, o: sp[1][0] }; e.o = sp[2][1]; });
+  await command('mergecells');
+  await expect(page.locator('.status .msg, .toast')).toContainText('2 cells merged');
+  expect((await doc())[0].cells).toEqual([null, { span: 1 }]);
+  expect(await page.locator('.block.tr.thead .td').nth(1).getAttribute('data-look')).toBe('spans no-right');
+  expect(await page.locator('.block.tr.thead .td').nth(2).getAttribute('data-look')).toBe('covered');
+  expect(await page.locator('.block.tr.thead .td').nth(1).innerText()).toContain('Score Note');
+  // Ada's and Alan's names merged down: one cell, its text at the top
+  await ed(page, (e) => { const b = e.doc.blocks.findIndex((x: any) => x.head) + 1; const sp = e.tables.cellSpans(b), sq = e.tables.cellSpans(b + 1); e.b = b + 1; e.anchor = { b, o: sp[0][0] }; e.o = sq[0][1]; });
+  await command('mergecells');
+  await command('celltop');
+  expect((await doc())[1].cells).toEqual([{ down: 1, v: 'top' }]);
+  expect(await page.locator('.block.tr').nth(1).locator('.td').first().getAttribute('style')).toContain('vertical-align: top');
+  // the lines: none, thick, under, the usual
+  await command('celllines');
+  expect((await doc())[1].cells[0].line).toBe('none');
+  await command('celllines');
+  await command('celllines');
+  expect((await doc())[1].cells[0].line).toBe('under');
+  // the first column dragged 60px wider by its right edge, in the header
+  const first = page.locator('.block.tr.thead .td').first();
+  const r = (await first.boundingBox())!;
+  await page.mouse.move(r.x + r.width - 1, r.y + r.height / 2);
+  await expect(page.locator('.page.colresize')).toHaveCount(1);
+  await page.mouse.down();
+  await page.mouse.move(r.x + r.width + 59, r.y + r.height / 2, { steps: 4 });
+  await page.mouse.up();
+  const w = (await doc())[0].widths[0];
+  expect(Math.abs(w - (r.width + 60))).toBeLessThan(3);
+  expect(Math.abs((await first.boundingBox())!.width - w)).toBeLessThan(3);
+  // undone, as it was before the drag
+  await page.keyboard.press('Control+z');
+  expect((await doc())[0].widths).toBeNull();
+  await page.keyboard.press('Control+y');
+  // in LaTeX
+  const tex = await page.evaluate(() => (window as any).__nx.tex() as string);
+  expect(tex).toContain('\\multicolumn{2}{r}{Score Note}');
+  expect(tex).toContain('\\multirow{2}{*}{Ada Alan}');
+  expect(tex).toMatch(/\\begin\{tabular\}\{>\{\\raggedright\\arraybackslash\}p\{\d+pt\} r l\}/);
+  expect(tex).toContain('\\cline{1-1}');
+  // split again
+  await command('splitcells');
+  expect((await doc())[1].cells).toEqual([{ v: 'top', line: 'under' }]);
+});
+
 // ── typing in cells ──
 
 test('anything can be typed in a cell: |, -, ---, and they stay text', async ({ page }) => {

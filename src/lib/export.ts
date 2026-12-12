@@ -7,7 +7,7 @@
 
 import { ANSWER_BOX, BOX_NAME, NUMBERED_BOX, OWN_COUNT, isFigure, isRefItem, itemAt, type Arrow, type Block, type Align, type Box, type BoxKind, type Char, type Doc, type Id, type Item, type ListMarker, type Mark, type MRow, type MSym, type TextFont, type TextSize, type Bullet } from './model';
 import { OBJ, itemsText, citationNumbers, contentsKind, linesBlock, pageBreakBlock, parseInline, ruleBlock, tableCaptionOf, type Cite, type Link, type Ref } from './markdown';
-import { cellSpans, findTables } from './tables';
+import { cellSpans, findTables, mergedInto } from './tables';
 import { GIVEN, givenNumber, isTableCaption, numberedRows, numberingOf, unnumbered, type Numbering } from './numbering';
 import { TEXT_ESC, alignedRows, toLatex, toLatexWrapped, type Wraps } from './math/latex';
 import { CMDS } from './math/defs';
@@ -196,6 +196,8 @@ const PKG = {
   fira: '\\usepackage[sfdefault]{FiraSans} \\usepackage{newtxsf}',
   libertinus: '\\usepackage{libertinus}',
   mathtools: '\\usepackage{mathtools}',
+  multirow: '\\usepackage{multirow}',
+  array: '\\usepackage{array}',
 };
 /** The paragraphs that run one way or the other (code and tables always left to right). */
 const RUNS = new Set<string | undefined>(['p', 'h1', 'h2', 'h3', 'li', 'ol']);
@@ -764,16 +766,39 @@ export function docToLatex(doc: Doc, num: Numbering = numberingOf(doc.settings),
     // table float, the caption above or below it as it is on the page)
     const row = tables.get(b);
     if (row) {
-      const cells = cellSpans(blk.items).map(([s, e]) => inline(blk.items.slice(s, e), b, s).trim());
+      const texts = cellSpans(blk.items).map(([s, e]) => inline(blk.items.slice(s, e), b, s).trim());
       const cap = tableCaps.get(row.table);
+      const letter = (c: number) => ({ left: 'l', center: 'c', right: 'r' })[row.aligns[c] ?? 'left'] ?? 'l';
+      // merged cells: \multicolumn across, \multirow down; the cells one takes in left out, or
+      // empty under a \multirow, as wide as it
+      const cells: string[] = [];
+      texts.forEach((t, c) => {
+        const look = blk.cells?.[c], into = look?.span || look?.down ? null : mergedInto(doc.blocks, b, c);
+        if (into) {
+          const m = doc.blocks[into[0]].cells![into[1]]!;
+          if (into[0] !== b && c === into[1]) cells.push(m.span ? `\\multicolumn{${m.span + 1}}{${letter(c)}}{}` : '');
+          return;
+        }
+        if (look?.down) need.add('multirow'), (t = `\\multirow{${look.down + 1}}{*}{${t}}`);
+        cells.push(look?.span ? `\\multicolumn{${look.span + 1}}{${letter(c)}}{${t}}` : t);
+      });
+      // (a thick line under a cell, or a thick one round it: a line under it)
+      const under = texts.map((_, c) => blk.cells?.[c]?.line === 'under' || blk.cells?.[c]?.line === 'thick');
+      const clines = under.every(Boolean) && !row.last ? ' \\hline' : under.flatMap((u, c) => (u ? [` \\cline{${c + 1}-${c + 1}}`] : [])).join('');
       if (row.role === 'head') {
-        const n = Math.max(cells.length, row.aligns.length);
-        const cols = Array.from({ length: n }, (_, c) => ({ left: 'l', center: 'c', right: 'r' })[row.aligns[c] ?? 'left'] ?? 'l').join(' ');
+        const n = Math.max(texts.length, row.aligns.length);
+        // (a column of its own width: as wide as on the page, lined up as it is, array's)
+        const widths = doc.blocks[row.table].widths;
+        if (widths?.some(Boolean)) need.add('array');
+        const cols = Array.from({ length: n }, (_, c) => {
+          const w = widths?.[c];
+          return w ? `>{${{ l: '\\raggedright', c: '\\centering', r: '\\raggedleft' }[letter(c)]}\\arraybackslash}p{${Math.round(w * 0.75)}pt}` : letter(c);
+        }).join(' ');
         const place = tablePlace(row.table);
         if (cap !== undefined) out.push('\\begin{table}[h]', `  ${ALIGN_FIG[doc.blocks[row.table].align ?? 'left'] ?? '\\centering'}`, ...(cap < b ? [tableCaption(cap)] : []));
         else if (place) out.push(`\\begin{${place}}`);
         out.push(`\\begin{tabular}{${cols}}`, `  ${cells.join(' & ')} \\\\ \\hline`);
-      } else out.push(`  ${cells.join(' & ')} \\\\`);
+      } else out.push(`  ${cells.join(' & ')} \\\\${clines}`);
       if (row.last) {
         const place = tablePlace(row.table);
         if (cap !== undefined) out.push('\\end{tabular}', ...(cap > b ? [tableCaption(cap)] : []), '\\end{table}\n');

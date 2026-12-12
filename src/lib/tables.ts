@@ -4,7 +4,7 @@
 // typed in a cell is just a character. Outside the editor (files, the clipboard, LaTeX)
 // tables are markdown: | a | b |, a separator line under the header, \| for a typed |.
 
-import { block, ch, type Block, type Char, type Item } from './model';
+import { block, ch, type Block, type CellLook, type Char, type Item } from './model';
 import { closesFence, fenceOf, itemsText } from './markdown';
 
 export type Align = 'left' | 'center' | 'right' | null;
@@ -45,6 +45,41 @@ export function tableRowAt(blocks: Block[], b: number): TableRow | null {
   let e = t + 1;
   while (blocks[e]?.kind === 'tr' && !blocks[e].head) e++;
   return { table: t, role: b === t ? 'head' : 'body', aligns: blocks[t].aligns ?? [], last: b === e - 1 };
+}
+
+/**
+ * The cell of a table another cell's merge takes in (see CellLook's `span` and `down`): the
+ * cell it's merged into, as [row block, column]; null if none does.
+ */
+export function mergedInto(blocks: Block[], b: number, c: number): [number, number] | null {
+  const row = tableRowAt(blocks, b);
+  if (!row) return null;
+  for (let r = row.table; r <= b; r++)
+    for (const [k, look] of (blocks[r].cells ?? []).entries()) {
+      if (!look || (!look.span && !look.down) || (r === b && k === c)) continue;
+      if (b >= r && b <= r + (look.down ?? 0) && c >= k && c <= k + (look.span ?? 0)) return [r, k];
+    }
+  return null;
+}
+
+/**
+ * How cell `c` of row `b` is drawn: its style (its column's alignment and width, where its text
+ * sits) and what it is besides (`look`: its lines, merged, taken into another's merge).
+ */
+export function cellView(blocks: Block[], b: number, c: number, row: { table: number; aligns: Align[] }): { style: string; look: string } {
+  const own = blocks[b].cells?.[c], w = blocks[row.table].widths?.[c];
+  const style = [row.aligns[c] ? `text-align: ${row.aligns[c]}` : '', own?.v ? `vertical-align: ${own.v}` : '', w ? `width: ${w}px; min-width: ${w}px; max-width: ${w}px` : ''].filter(Boolean).join('; ');
+  // (in a merge, or merging others: no lines inside it, as each cell draws its right and bottom lines)
+  const [r0, c0] = own?.span || own?.down ? [b, c] : (mergedInto(blocks, b, c) ?? [b, c]);
+  const m = blocks[r0].cells?.[c0];
+  const look = [
+    own?.line ? `line-${own.line}` : '',
+    own?.span ? 'spans' : '',
+    r0 !== b || c0 !== c ? 'covered' : '',
+    m && c < c0 + (m.span ?? 0) ? 'no-right' : '',
+    m && b < r0 + (m.down ?? 0) ? 'no-bottom' : '',
+  ].filter(Boolean).join(' ');
+  return { style, look };
 }
 
 /** A row's cells as item ranges [start, end): from after a wall to the next wall. */

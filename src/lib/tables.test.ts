@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { aligns, cellSpans, emptyRow, findTables, isSeparator, isWall, markdownCells, rowItems, rowLike, rowMarkdown, separatorLine, structureTables, tableRowAt, tsvTable } from './tables';
+import { aligns, cellSpans, emptyRow, findTables, isSeparator, isWall, markdownCells, rowItems, rowLike, rowMarkdown, separatorLine, structureTables, tableRowAt, tsvTable, cellView, mergedInto } from './tables';
 import { deserialize, serialize } from './format';
 import { block, chars, math, sym, type Block, type BlockKind, type Item } from './model';
 
@@ -124,5 +124,32 @@ describe('cells copied from a spreadsheet', () => {
   });
   it('are none when they aren’t one: one row, one column, rows of other lengths, no tabs', () => {
     expect([tsvTable('a\tb'), tsvTable('a\nb'), tsvTable('a\tb\nc'), tsvTable('plain text')]).toEqual([null, null, null, null]);
+  });
+});
+
+describe('cells with looks of their own', () => {
+  /** A table of `rows` rows of three cells (the first its header). */
+  const grid = (rows: number) => Array.from({ length: rows }, (_, r) => Object.assign(block(rowItems([chars('a'), chars('b'), chars('c')]), 'tr'), r === 0 ? { head: true as const, aligns: [null, null, null] } : {}));
+  it('a merge takes in the cells across and under it, with no lines inside it', () => {
+    const t = grid(3);
+    t[0].cells = [{ span: 1, down: 1 }];
+    const row = { table: 0, aligns: [] };
+    expect([mergedInto(t, 0, 1), mergedInto(t, 1, 0), mergedInto(t, 1, 1), mergedInto(t, 1, 2), mergedInto(t, 2, 0)]).toEqual([[0, 0], [0, 0], [0, 0], null, null]);
+    expect([0, 1, 2].flatMap((b) => [0, 1].map((c) => cellView(t, b, c, row).look))).toEqual(['spans no-right no-bottom', 'covered no-bottom', 'covered no-right', 'covered', '', '']);
+  });
+  it('drawn with its own alignment up and down, its lines, and its column’s width', () => {
+    const t = grid(2);
+    t[0].widths = [120];
+    t[1].cells = [{ v: 'bottom', line: 'under' }];
+    expect(cellView(t, 1, 0, { table: 0, aligns: ['center'] })).toEqual({ style: 'text-align: center; vertical-align: bottom; width: 120px; min-width: 120px; max-width: 120px', look: 'line-under' });
+  });
+  it('are kept in a note’s file, and what a file has that isn’t one is left out', () => {
+    const t = grid(2);
+    t[0].widths = [null, 90, null];
+    t[1].cells = [{ v: 'middle', span: 1 }, null, { line: 'thick' }];
+    const back = deserialize(serialize({ blocks: t, arrows: [], marks: [] })).blocks;
+    expect([back[0].widths, back[1].cells]).toEqual([[null, 90, null], [{ v: 'middle', span: 1 }, null, { line: 'thick' }]]);
+    const odd = deserialize(serialize({ blocks: grid(1), arrows: [], marks: [] }).replace('"tr"', '"tr","cells":[{"v":"sideways","span":-2}],"widths":["wide"]')).blocks[0];
+    expect([odd.cells, odd.widths]).toEqual([undefined, undefined]);
   });
 });

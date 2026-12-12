@@ -102,6 +102,12 @@ export const TABLE_ACTIONS = [
   ['left', 'alignleft', 'align this column left'],
   ['center', 'aligncenter', 'center this column'],
   ['right', 'alignright', 'align this column right'],
+  ['v-top', 'celltop', 'the text at the top of the cell (or the cells selected)'],
+  ['v-middle', 'cellmiddle', 'the text in the middle of the cell, up and down'],
+  ['v-bottom', 'cellbottom', 'the text at the bottom of the cell'],
+  ['lines', 'celllines', 'the cell’s lines: none, thick, a thick one under it, then the usual'],
+  ['merge', 'mergecells', 'merge the cells selected into one'],
+  ['split', 'splitcells', 'split merged cells apart again'],
   ['table-', 'deletetable', 'delete this table'],
 ] as const;
 /** What can be done to a matrix (or cases, aligned…) the caret is in: the palette, and the right-click menu. */

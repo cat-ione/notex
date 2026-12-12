@@ -101,6 +101,9 @@ export type Block = {
   fold?: true;
   marker?: ListMarker;
   bullet?: Bullet;
+  /** A table row's cells' own looks (see CellLook), by column; a header's columns' widths (px, null: as wide as they need). */
+  cells?: (CellLook | null)[];
+  widths?: (number | null)[];
   /** A numbered item's own number: the count starts again from it (5. typed, or restarted at 1). */
   start?: number;
   more?: true;
@@ -118,6 +121,12 @@ export const ALIGNS: Align[] = ['left', 'center', 'right', 'justify'];
  * or (`1.1.`) with the numbers of the items it's in, 1., 1.1., 1.1.1.
  */
 export type ListMarker = '1)' | 'a.' | 'a)' | '(a)' | 'i.' | 'i)' | '(i)' | '1.1.';
+/**
+ * A table cell's own look: `v`, where its text sits, top, middle or bottom; `line`, its lines:
+ * none, thick, or only a thick one under it; `span` and `down`, how many columns to its right
+ * and rows under it it takes in (merged with it, their own text gone into it).
+ */
+export type CellLook = { v?: 'top' | 'middle' | 'bottom'; line?: 'none' | 'thick' | 'under'; span?: number; down?: number };
 /** How a bulleted item (`li`) is marked when not as its depth has it (▸ ◦ ▹). */
 export type Bullet = 'dot' | 'circle' | 'square' | 'dash' | 'star' | 'arrow';
 export const BULLETS: Bullet[] = ['dot', 'circle', 'square', 'dash', 'star', 'arrow'];
