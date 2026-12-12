@@ -37,11 +37,20 @@ export type MRow = MNode[];
 /**
  * A character: its flags read from the text's markdown (bold… a marker, a link's), and what
  * markdown can't say: `k`, its colour, and `hk`, the colour of its highlight (==…==), each one
- * of the inks (red, green, blue, purple) or any colour as #rrggbb. An image in a line of text
- * is a character too (its `ch` the object character), with its `src`. `bl`: one of a blank's
+ * of the inks (red, green, blue, purple) or any colour as #rrggbb; `ff`, its typeface (see
+ * TEXT_FONTS) and `fz`, its size (see TEXT_SIZES), when not the text's. An image in a line of
+ * text is a character too (its `ch` the object character), with its `src`. `bl`: one of a blank's
  * underscores (____), drawn as a line.
  */
-export type Char = { t: 'c'; id: Id; ch: string; b?: true; i?: true; c?: true; m?: true; s?: true; h?: true; l?: true; fn?: true; cn?: true; cell?: true; u?: true; sup?: true; sub?: true; bl?: true; k?: string; hk?: string; src?: string };
+export type Char = { t: 'c'; id: Id; ch: string; b?: true; i?: true; c?: true; m?: true; s?: true; h?: true; l?: true; fn?: true; cn?: true; cell?: true; u?: true; sup?: true; sub?: true; bl?: true; k?: string; hk?: string; ff?: TextFont; fz?: TextSize; src?: string };
+/** The typefaces some of the text can be in besides the note's text font. */
+export const TEXT_FONTS = ['serif', 'sans', 'mono'] as const;
+export type TextFont = (typeof TEXT_FONTS)[number];
+/** The sizes it can be, smaller and larger than the text round it, as LaTeX names them, from the smallest. */
+export const TEXT_SIZES = ['tiny', 'small', 'large', 'Large', 'huge'] as const;
+export type TextSize = (typeof TEXT_SIZES)[number];
+/** Each size, as many times the text's as it is. */
+export const TEXT_SIZE_EM: Record<TextSize, number> = { tiny: 0.7, small: 0.85, large: 1.2, Large: 1.44, huge: 1.73 };
 /** The colours text can be by name: the inks drawings have, so a theme colours them alike. */
 export const TEXT_COLOURS = ['red', 'green', 'blue', 'purple'] as const;
 /** Whether `k` is a colour text can be: an ink, or #rrggbb. */

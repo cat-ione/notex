@@ -5,7 +5,7 @@
 // between places (arrows, circles, notes) wraps its targets in
 // \tikzmarknode{...}{...} and is drawn in a tikz overlay after the paragraph.
 
-import { ANSWER_BOX, BOX_NAME, NUMBERED_BOX, OWN_COUNT, isFigure, isRefItem, itemAt, type Arrow, type Block, type Align, type Box, type BoxKind, type Char, type Doc, type Id, type Item, type ListMarker, type Mark, type MRow, type MSym } from './model';
+import { ANSWER_BOX, BOX_NAME, NUMBERED_BOX, OWN_COUNT, isFigure, isRefItem, itemAt, type Arrow, type Block, type Align, type Box, type BoxKind, type Char, type Doc, type Id, type Item, type ListMarker, type Mark, type MRow, type MSym, type TextFont, type TextSize } from './model';
 import { OBJ, itemsText, citationNumbers, contentsKind, linesBlock, pageBreakBlock, parseInline, ruleBlock, tableCaptionOf, type Cite, type Link, type Ref } from './markdown';
 import { cellSpans, findTables } from './tables';
 import { GIVEN, givenNumber, isTableCaption, numberedRows, numberingOf, unnumbered, type Numbering } from './numbering';
@@ -552,12 +552,12 @@ export function docToLatex(doc: Doc, num: Numbering = numberingOf(doc.settings),
   // with what opens it and closes it; a highlight's colour set for soul's \hl in a group)
   const CLOSES: Record<string, string> = {};
   const codes = new Map<string, string>();
-  const codeOf = (key: string, open: string, close: string, soul: boolean) => {
+  const codeOf = (key: string, open: string, close: string, soul: boolean, colour = true) => {
     let c = codes.get(key);
     if (!c) {
       codes.set(key, (c = String.fromCharCode(0xe000 + codes.size)));
       (OPENS[c] = open), (CLOSES[c] = close);
-      need.add('xcolor');
+      if (colour) need.add('xcolor');
       if (soul) need.add('soul');
     }
     return c;
@@ -568,8 +568,11 @@ export function docToLatex(doc: Doc, num: Numbering = numberingOf(doc.settings),
     hk.startsWith('#')
       ? codeOf(`h${hk}`, `{\\definecolor{nxhl}{HTML}{${hexTex(hk)}}\\sethlcolor{nxhl}\\hl{`, '}}', true)
       : INK_TEX[hk] ? codeOf(`h${hk}`, `{\\colorlet{nxhl}{${INK_TEX[hk]}!30}\\sethlcolor{nxhl}\\hl{`, '}}', true) : 'h';
+  // (a typeface or a size of its own: \textsf{…}, {\large …})
+  const fontOf = (ff: TextFont) => codeOf(`f${ff}`, { serif: '\\textrm{', sans: '\\textsf{', mono: '\\texttt{' }[ff], '}', false, false);
+  const sizeOf = (fz: TextSize) => codeOf(`z${fz}`, `{\\${fz} `, '}', false, false);
   const styleOf = (it: Item) =>
-    it.t !== 'c' ? '' : (it.k ? textColour(it.k) : '') + (it.c ? 'c' : (it.h ? (it.hk ? hlColour(it.hk) : 'h') : '') + (it.s ? 's' : '') + (it.u ? 'u' : '') + (it.b ? 'b' : '') + (it.i ? 'i' : '') + (it.sup ? 'p' : it.sub ? 'd' : ''));
+    it.t !== 'c' ? '' : (it.fz ? sizeOf(it.fz) : '') + (it.ff ? fontOf(it.ff) : '') + (it.k ? textColour(it.k) : '') + (it.c ? 'c' : (it.h ? (it.hk ? hlColour(it.hk) : 'h') : '') + (it.s ? 's' : '') + (it.u ? 'u' : '') + (it.b ? 'b' : '') + (it.i ? 'i' : '') + (it.sup ? 'p' : it.sub ? 'd' : ''));
   const OPEN = (st: string) => [...st].map((c) => OPENS[c]).join('');
   const CLOSE = (st: string) => [...st].map((c) => CLOSES[c] ?? '}').join('');
   // (`base`: where `items` start in their block, for a cell of a table row)

@@ -362,6 +362,8 @@
       if (it.bl) c += ' bl';
     }
     if (it.k) c += ` ${colourClass(it.k)}`;
+    if (it.ff) c += ` ff-${it.ff}`;
+    if (it.fz) c += ` fz-${it.fz}`;
     if (it.cn) c += ' cn';
     if (it.c) c += ' c';
     if (codeText(it)) {

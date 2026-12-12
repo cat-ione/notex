@@ -14,7 +14,7 @@
 // Anchor forms: `c<block>.<offset>` a character, `b<block>` a whole block,
 // anything else a math item / math node id.
 
-import { ALIGNS, cleanTag, isTextColour, block, ch, chars, spliceItems, type Align, type Arrow, type Box, type Mark, type Block, type BlockKind, type Doc, type Id, type Item, type ListMarker, type MRow, type NoteSettings } from './model';
+import { ALIGNS, TEXT_FONTS, TEXT_SIZES, cleanTag, isTextColour, block, ch, chars, spliceItems, type TextFont, type TextSize, type Align, type Arrow, type Box, type Mark, type Block, type BlockKind, type Doc, type Id, type Item, type ListMarker, type MRow, type NoteSettings } from './model';
 import { moved, type Placed, type Shape } from './sketch/shapes';
 import { headingOf } from './markdown';
 import { isImageSrc } from './images';
@@ -23,7 +23,7 @@ import { mendDoc } from './mend';
 
 /** Plain text, styled text (bold / italic / inline code), or a formula. */
 /** (`k`: coloured text, its colour; `img`: an image in the line, its address) */
-type Content = string | { s: string; b?: 1; i?: 1; c?: 1; k?: string; hk?: string; img?: string } | { m: MRow; id: Id; d?: 1; n?: 1; r?: 1; tag?: string };
+type Content = string | { s: string; b?: 1; i?: 1; c?: 1; k?: string; hk?: string; ff?: string; fz?: string; img?: string } | { m: MRow; id: Id; d?: 1; n?: 1; r?: 1; tag?: string };
 /**
  * A table row (`tr`) is its text with | for each cell wall; `lit` lists the | that are typed
  * text, not walls. Its table's header has `head` and the columns' alignment.
@@ -88,9 +88,9 @@ export function encode(doc: Doc, parts?: FileParts): NoteFile {
 /** A block as it's written in the file (where it is in the note doesn't come into it). */
 function encodeBlock(b: Block): FileBlock {
   const content: Content[] = [];
-  let run = '', colour: string | undefined, hl: string | undefined;
+  let run = '', colour: string | undefined, hl: string | undefined, ff: TextFont | undefined, fz: TextSize | undefined;
   const flush = () => {
-    if (run) content.push(colour || hl ? { s: run, ...(colour ? { k: colour } : {}), ...(hl ? { hk: hl } : {}) } : run);
+    if (run) content.push(colour || hl || ff || fz ? { s: run, ...(colour ? { k: colour } : {}), ...(hl ? { hk: hl } : {}), ...(ff ? { ff } : {}), ...(fz ? { fz } : {}) } : run);
     run = '';
   };
   for (const it of b.items) {
@@ -98,7 +98,7 @@ function encodeBlock(b: Block): FileBlock {
       flush();
       content.push({ s: it.ch, img: it.src, ...(it.k ? { k: it.k } : {}) });
     } else if (it.t === 'c') {
-      if (it.k !== colour || it.hk !== hl) flush(), (colour = it.k), (hl = it.hk);
+      if (it.k !== colour || it.hk !== hl || it.ff !== ff || it.fz !== fz) flush(), (colour = it.k), (hl = it.hk), (ff = it.ff), (fz = it.fz);
       run += it.ch;
     } else {
       flush();
@@ -144,6 +144,8 @@ export function decode(file: NoteFile): Doc {
           if (c.c) x.c = true;
           if (isTextColour(c.k)) x.k = c.k;
           if (isTextColour(c.hk)) x.hk = c.hk;
+          if (TEXT_FONTS.includes(c.ff as TextFont)) x.ff = c.ff as TextFont;
+          if (TEXT_SIZES.includes(c.fz as TextSize)) x.fz = c.fz as TextSize;
           if (isImageSrc(c.img)) x.src = c.img;
           items.push(x);
         }

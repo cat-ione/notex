@@ -368,3 +368,27 @@ test('markdown images pasted in become images', async ({ page }) => {
   await expect(page.locator('.ch .iimg')).toHaveCount(1);
   expect(await line(page)).toBe('a ￼ b');
 });
+
+test('the selected text in a typeface or a size of its own: from the palette, typed on in, and in LaTeX', async ({ page }) => {
+  await type(page, 'a big word');
+  for (let k = 0; k < 4; k++) await page.keyboard.press('Shift+ArrowLeft');
+  await type(page, String.fromCharCode(92) + 'textlarger');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.status .msg, .toast')).toContainText('large text');
+  await type(page, String.fromCharCode(92) + 'textlarger');
+  await page.keyboard.press('Enter');
+  await type(page, String.fromCharCode(92) + 'seriftext');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.ch.fz-Large.ff-serif')).toHaveCount(4);
+  // (typed on after it, in the same)
+  await page.keyboard.press('End');
+  await type(page, 's');
+  await expect(page.locator('.ch.fz-Large.ff-serif')).toHaveCount(5);
+  const tex = await page.evaluate(() => (window as any).__nx.tex() as string);
+  expect(tex).toContain('a big {\\Large \\textrm{words}}');
+  // back to the usual
+  for (let k = 0; k < 5; k++) await page.keyboard.press('Shift+ArrowLeft');
+  await type(page, String.fromCharCode(92) + 'clearformatting');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.ch.fz-Large, .ch.ff-serif')).toHaveCount(0);
+});

@@ -5,7 +5,7 @@
 import katex from 'katex';
 import { escapeHtml as esc } from './escape';
 import { toLatex } from './math/latex';
-import type { BlockKind, Item, MRow } from './model';
+import { TEXT_SIZE_EM, type BlockKind, type Item, type MRow } from './model';
 
 /**
  * A formula as MathML. (The LaTeX it's made from, which MathML can carry beside it, is left
@@ -33,6 +33,8 @@ export function itemsHtml(items: Item[]): string {
       ? []
       : [
           c.k && wordColour(c.k) && `span style="color: ${wordColour(c.k)}"`,
+          c.ff && `span style="font-family: ${{ serif: 'Georgia, serif', sans: 'Calibri, Arial, sans-serif', mono: 'Consolas, monospace' }[c.ff]}"`,
+          c.fz && `span style="font-size: ${TEXT_SIZE_EM[c.fz]}em"`,
           c.b && 'b', c.i && 'i', c.c && 'code', c.s && 's', c.u && 'u',
           c.h && (c.hk && wordColour(c.hk) ? `mark style="background: ${wordColour(c.hk)}"` : 'mark'),
           c.sup && 'sup', c.sub && 'sub',

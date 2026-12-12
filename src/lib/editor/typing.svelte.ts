@@ -393,6 +393,9 @@ export class Typing {
       // (typed on from coloured text: in its colour, as a word processor does)
       const c = ch(k), prev = this.ed.blk.items[this.ed.o - 1];
       if (prev?.t === 'c' && prev.k && !literal) c.k = prev.k;
+      // (and its typeface and size, typed on in them)
+      if (prev?.t === 'c' && prev.ff && !literal) c.ff = prev.ff;
+      if (prev?.t === 'c' && prev.fz && !literal) c.fz = prev.fz;
       // (and inside a highlight, in its colour)
       if (prev?.t === 'c' && prev.hk && !literal) c.hk = prev.hk;
       spliceItems(this.ed.blk, this.ed.o, 0, [c]);

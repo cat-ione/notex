@@ -164,6 +164,17 @@ describe('boxes, numbered formulas and references', () => {
     // (a colour it doesn't know: none)
     expect((decode({ format: 'notex', version: 3, blocks: [{ kind: 'p', content: [{ s: 'x', k: 'chartreuse' }] }], arrows: [] }).blocks[0].items[0] as any).k).toBeUndefined();
   });
+  it('keep some text in a typeface or a size of its own, by run, and none they don’t know', () => {
+    const items = chars('big serif plain');
+    for (const it of items.slice(0, 3)) it.fz = 'Large';
+    for (const it of items.slice(4, 9)) (it.ff = 'serif'), (it.fz = 'small');
+    const file = encode({ blocks: [block(items)], arrows: [], marks: [] });
+    expect(file.blocks[0].content).toEqual([{ s: 'big', fz: 'Large' }, ' ', { s: 'serif', ff: 'serif', fz: 'small' }, ' plain']);
+    const back = decode(file).blocks[0].items;
+    expect(back.slice(0, 9).map((i) => (i.t === 'c' ? `${i.ff ?? ''}/${i.fz ?? ''}` : '?'))).toEqual(['/Large', '/Large', '/Large', '/', 'serif/small', 'serif/small', 'serif/small', 'serif/small', 'serif/small']);
+    const odd = decode({ format: 'notex', version: 3, blocks: [{ kind: 'p', content: [{ s: 'x', ff: 'comic', fz: 'gigantic' }] }], arrows: [] }).blocks[0].items[0] as any;
+    expect([odd.ff, odd.fz]).toEqual([undefined, undefined]);
+  });
   it('keep their indent and the room above and below them', () => {
     const a = Object.assign(block(chars('in')), { indent: 2, before: 1, after: 0.5 });
     const back = deserialize(serialize({ blocks: [a, block(chars('plain'))], arrows: [], marks: [] }));

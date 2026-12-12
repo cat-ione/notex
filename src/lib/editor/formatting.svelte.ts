@@ -2,7 +2,7 @@
 // place across the page), and the format menu (the toolbar's, and the right-click menu's)
 // that lists it with the text's styles. Part of the Editor (see editor.svelte.ts).
 
-import { MAX_INDENT, SPACINGS, TEXT_COLOURS, chars, isFigure, isListKind, isTextColour, itemAt, itemLines, type Align, type Block, type Id, type Item, spliceItems, setItem, charWith, itemList } from '../model';
+import { MAX_INDENT, SPACINGS, TEXT_COLOURS, chars, type Char, type TextFont, type TextSize, isFigure, isListKind, isTextColour, itemAt, itemLines, type Align, type Block, type Id, type Item, spliceItems, setItem, charWith, itemList } from '../model';
 import { MORE_COLOURS, MORE_HIGHLIGHTS } from '../textcolour';
 import { firstStrong, itemDirs, type Dir } from '../bidi';
 import { findTables } from '../tables';
@@ -141,6 +141,47 @@ export class Formatting {
     }
   }
 
+  /** The selected text in a typeface of its own (null: the text's again). */
+  font(ff: TextFont | null) {
+    const runs = this.selectedRuns();
+    if (!runs.length) return this.ed.flash('select the text first');
+    this.ed.checkpoint();
+    for (const [b, from, to] of runs) {
+      const blk = this.ed.doc.blocks[b];
+      for (let o = from; o < to; o++) {
+        const it = blk.items[o];
+        if (it.t === 'c' && it.ff !== (ff ?? undefined)) setItem(blk, o, charWith(it, { ff: ff ?? undefined }));
+      }
+      this.ed.forgetBlock(blk);
+    }
+  }
+
+  /**
+   * The selected text in a size of its own (null: the text's again), or a size smaller or larger
+   * than its first character's (`by`: -1 or 1; past the smallest or largest, as it is).
+   */
+  size(fz: TextSize | null | -1 | 1) {
+    const runs = this.selectedRuns();
+    if (!runs.length) return this.ed.flash('select the text first');
+    const first = runs.flatMap(([b, from, to]) => this.ed.doc.blocks[b].items.slice(from, to)).find((it) => it.t === 'c') as Char | undefined;
+    let next: TextSize | undefined = fz === null ? undefined : (fz as TextSize);
+    if (fz === -1 || fz === 1) {
+      // (the text's own size between small and large)
+      const steps: (TextSize | undefined)[] = ['tiny', 'small', undefined, 'large', 'Large', 'huge'];
+      next = steps[Math.max(0, Math.min(steps.length - 1, steps.indexOf(first?.fz) + fz))];
+    }
+    this.ed.checkpoint();
+    for (const [b, from, to] of runs) {
+      const blk = this.ed.doc.blocks[b];
+      for (let o = from; o < to; o++) {
+        const it = blk.items[o];
+        if (it.t === 'c' && it.fz !== next) setItem(blk, o, charWith(it, { fz: next }));
+      }
+      this.ed.forgetBlock(blk);
+    }
+    this.ed.flash(next ? `${next === 'Large' ? 'larger still' : next} text` : 'text at its usual size');
+  }
+
   /**
    * The selected text highlighted in a colour, an ink or #rrggbb (null: the usual highlight's):
    * ==…== put round it first if it isn't highlighted yet.
@@ -218,7 +259,7 @@ export class Formatting {
       }
       for (let o = from; o < to; o++) {
         const it = blk.items[o];
-        if (it.t === 'c' && (it.k || it.hk)) setItem(blk, o, charWith(it, { k: undefined, hk: undefined }));
+        if (it.t === 'c' && (it.k || it.hk || it.ff || it.fz)) setItem(blk, o, charWith(it, { k: undefined, hk: undefined, ff: undefined, fz: undefined }));
       }
       const drop = new Set(gone);
       blk.items = itemList(blk.items.filter((_, o) => !drop.has(o)));
@@ -297,6 +338,10 @@ export class Formatting {
       { name: 'nocolour', desc: 'no colour', keys: ['\\nocolour'], run: () => this.colour(null), off: !sel },
       { name: 'colours', desc: 'more colours…', keys: ['\\colours'], run: () => this.openPicker('text', ed.menus.menuAt), off: !sel },
       { name: 'highlightcolour', desc: 'highlight colour…', keys: ['\\highlightcolour'], run: () => this.openPicker('highlight', ed.menus.menuAt), off: !sel },
+      ...([['seriftext', 'serif', 'serif'], ['sanstext', 'sans serif', 'sans'], ['monotext', 'monospace', 'mono']] as const).map(([name, desc, ff], i): DrawingAction => ({ name, desc, keys: [`\\${name}`], run: () => this.font(ff), off: !sel, ...(i === 0 ? { sep: true as const } : {}) })),
+      { name: 'usualfont', desc: 'usual font', keys: ['\\usualfont'], run: () => this.font(null), off: !sel },
+      { name: 'textsmaller', desc: 'smaller', keys: ['\\textsmaller'], run: () => this.size(-1), off: !sel },
+      { name: 'textlarger', desc: 'larger', keys: ['\\textlarger'], run: () => this.size(1), off: !sel },
       { name: 'clearformatting', desc: 'clear formatting', keys: ['\\clearformatting'], run: () => this.clear(), off: !sel },
       ...aligns.map(([a, name, desc], i): DrawingAction => ({ name, desc, keys: [`\\${name}`], run: () => this.align(a), off: !alignable, on: alignable && cur === a, ...(i === 0 ? { sep: true as const } : {}) })),
       ...(blk.kind === 'img'

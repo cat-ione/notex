@@ -676,6 +676,12 @@ describe('alignment', () => {
     });
     const tex = docToLatex({ blocks: [block(items)], arrows: [], marks: [] });
     expect(tex).toContain(String.raw`a \textcolor[HTML]{E8871E}{orange} `);
+    // (a typeface and a size of its own)
+    const sized = chars('a big sans word');
+    for (const it of sized.slice(2, 5)) it.fz = 'large';
+    for (const it of sized.slice(6, 10)) it.ff = 'sans';
+    const st = docToLatex({ blocks: [block(sized)], arrows: [], marks: [] });
+    expect(st).toContain(String.raw`a {\large big} \textsf{sans} word`);
     expect(tex).toContain(String.raw`{\definecolor{nxhl}{HTML}{FFD54F}\sethlcolor{nxhl}\hl{lit}}`);
     expect(tex).toContain(String.raw`{\colorlet{nxhl}{green!50!black!30}\sethlcolor{nxhl}\hl{inked}} b`);
     expect(tex).toContain(String.raw`\usepackage{soul}`);

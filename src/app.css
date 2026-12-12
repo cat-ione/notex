@@ -12,6 +12,15 @@
 @font-face { font-family: 'nx Fira'; src: url('./lib/fonts/FiraSans-Italic.woff2') format('woff2'); font-style: italic; font-display: swap; }
 @font-face { font-family: 'nx Libertinus'; src: url('./lib/fonts/LibertinusSerif-Regular.woff2') format('woff2'); font-style: normal; font-display: swap; }
 @font-face { font-family: 'nx Libertinus'; src: url('./lib/fonts/LibertinusSerif-Italic.woff2') format('woff2'); font-style: italic; font-display: swap; }
+/* some of a note's text in a typeface or a size of its own (see TEXT_FONTS, TEXT_SIZES in model.ts) */
+.ch.ff-serif { font-family: 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif; }
+.ch.ff-sans { font-family: system-ui, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; }
+.ch.ff-mono { font-family: var(--mono); }
+.ch.fz-tiny { font-size: 0.7em; }
+.ch.fz-small { font-size: 0.85em; }
+.ch.fz-large { font-size: 1.2em; }
+.ch.fz-Large { font-size: 1.44em; }
+.ch.fz-huge { font-size: 1.73em; }
 :root .katex {
   font-family: var(--math-font, KaTeX_Main), KaTeX_Main, 'Times New Roman', serif;
 }

@@ -215,7 +215,7 @@ export class Spell {
     while (z < was.length - a && z < want.length - a && was[was.length - 1 - z] === want[want.length - 1 - z]) z++;
     // (new letters take the styles the markdown can't say from the letter they replace: colour, underline…)
     const like = old[Math.min(a, old.length - 1)];
-    const keep: Partial<Char> = { k: like.k, u: like.u, sup: like.sup, sub: like.sub };
+    const keep: Partial<Char> = { k: like.k, ff: like.ff, fz: like.fz, u: like.u, sup: like.sup, sub: like.sub };
     const fresh = chars(want.slice(a, want.length - z).join('').replace(/'/g, was.includes('’') ? '’' : "'")).map((c) => charWith(c, keep));
     this.ed.checkpoint();
     editItems(blk, (l) => void l.splice(sw.s + a, was.length - a - z, ...fresh));
