@@ -6,7 +6,7 @@ import { shapeText } from '../labels';
 import * as M from '../math/edit';
 import { ch, math, type Id, type Item, spliceItems, itemList } from '../model';
 import { niceRange, parsePlot, rangeLine, type PlotSpec, type Table } from '../sketch/plot';
-import type { BoxShape, CurveLook } from '../sketch/shapes';
+import type { AxesLook, BoxShape, CurveLook } from '../sketch/shapes';
 import type { Editor } from '../editor.svelte';
 
 /** What's set in a graph's window besides what's typed: for its undo (see NoteTyping's noteSnap). */
@@ -16,7 +16,7 @@ export type GraphState = {
   looks?: Record<Id, CurveLook>;
   hidden: Record<Id, true>;
   tables: Table[];
-  shape: { params?: Record<string, number>; opacity?: number; view?: [number, number]; contours?: boolean; meets?: boolean };
+  shape: { params?: Record<string, number>; opacity?: number; view?: [number, number]; contours?: boolean; meets?: boolean; axes?: AxesLook };
 };
 
 /** Where each row of the formulas typed starts and ends (between their new lines). */
@@ -113,7 +113,7 @@ export class GraphEditing {
   /** What's set in the window besides what's typed, as it is now (for an undo step). */
   state(): GraphState {
     const s = this.shape;
-    return $state.snapshot({ ranges: this.ranges, colors: this.colors, looks: this.looks, hidden: this.hidden, tables: this.tables, shape: { params: s?.params, opacity: s?.opacity, view: s?.view, contours: s?.contours, meets: s?.meets } }) as GraphState;
+    return $state.snapshot({ ranges: this.ranges, colors: this.colors, looks: this.looks, hidden: this.hidden, tables: this.tables, shape: { params: s?.params, opacity: s?.opacity, view: s?.view, contours: s?.contours, meets: s?.meets, axes: s?.axes } }) as GraphState;
   }
 
   /** Set the window back as it was (an undo or redo in it). */

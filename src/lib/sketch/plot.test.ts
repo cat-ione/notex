@@ -213,6 +213,45 @@ describe('a curve’s own part and line', () => {
   });
 });
 
+describe('a graph’s axes', () => {
+  const spec = parsePlot('y = x\nx: -5..5\ny: -5..5'), box = { x: 0, y: 0, w: 300, h: 200 };
+  it('cross where 0 is as usual; at the edges or as a frame, along the left and bottom (and the frame round), or none', () => {
+    const usual = plotGeometry(spec, box);
+    expect(usual.axes).toHaveLength(2);
+    expect(usual.axes[0].y1).toBeCloseTo(100, 0);
+    const edges = plotGeometry(spec, box, undefined, { style: 'edges' });
+    expect(edges.axes[0].y1).toBeCloseTo(185, 0);
+    expect(edges.axes[1].x1).toBeCloseTo(32, 0);
+    // (ticks marked into the graph, and 0 numbered, as the axes don't cross there)
+    expect(edges.tickMarks.length).toBeGreaterThan(4);
+    expect(edges.xticks.some((t) => t.label === '0')).toBe(true);
+    expect(plotGeometry(spec, box, undefined, { style: 'frame' }).axes).toHaveLength(4);
+    const none = plotGeometry(spec, box, undefined, { style: 'none' });
+    expect([none.axes.length, none.xticks.length, none.heads]).toEqual([0, 0, '']);
+  });
+
+  it('with arrows at their ends, more or fewer ticks, small ticks between, no numbers or no grid', () => {
+    expect(plotGeometry(spec, box, undefined, { arrows: true }).heads).toMatch(/^M[\d.]+,[\d.]+L/);
+    const n = (look: object) => plotGeometry(spec, { ...box, w: 600 }, undefined, look).xticks.length;
+    expect(n({ ticks: 2 })).toBeGreaterThan(n({}));
+    expect(n({ ticks: -2 })).toBeLessThan(n({}));
+    const minor = plotGeometry(spec, box, undefined, { minor: true });
+    const long = minor.tickMarks.filter((l) => Math.hypot(l.x2 - l.x1, l.y2 - l.y1) > 4).length;
+    expect(minor.tickMarks.length).toBeGreaterThan(long * 3);
+    expect(plotGeometry(spec, box, undefined, { numbers: 'none' }).yticks).toHaveLength(0);
+    expect(plotGeometry(spec, box, undefined, { grid: false }).grid).toHaveLength(0);
+  });
+
+  it('go to LaTeX as they are drawn: arrows, marks and the size of the numbers', async () => {
+    const { diagramTikz } = await import('./tikz');
+    const { boxShape } = await import('./shapes');
+    const s = { ...boxShape('plot', { x: 0, y: 0, w: 200, h: 120 }, { label: 'y = x' }), axes: { arrows: true as const, numbers: 'large' as const, style: 'frame' as const } };
+    const tex = diagramTikz([s], 200, (c) => c, (t) => t).join('\n');
+    expect(tex.match(/-\{Stealth\[length=4pt\]\}/g)).toHaveLength(2);
+    expect(tex).toContain('font=\\scriptsize');
+  });
+});
+
 describe('a 3D graph', () => {
   it('is one when a line uses y: z = …, f(x, y) = …, or just the expression', () => {
     for (const src of ['z = x^2 + y^2', 'f(x, y) = x y', 'sin x cos y', String.raw`$z=\sqrt{x^{2}+y^{2}}$`]) expect(parsePlot(src).three).toBe(true);

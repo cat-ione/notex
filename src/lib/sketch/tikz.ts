@@ -201,11 +201,14 @@ export function diagramTikz(shapes: Shape[], w: number, color: (c: string) => st
           break;
         }
         // its grid, axes and tick labels; each curve as the points it's drawn through
-        const g = plotGeometry(spec, s, 120);
+        const g = plotGeometry(spec, s, 120, s.axes);
         for (const l of g.grid) out.push(`  \\draw[gray!25, very thin] ${pt(l.x1, l.y1)} -- ${pt(l.x2, l.y2)};`);
-        for (const l of g.axes) out.push(`  \\draw[gray, thin] ${pt(l.x1, l.y1)} -- ${pt(l.x2, l.y2)};`);
-        for (const t of g.xticks) out.push(`  \\node[font=\\tiny, gray] at ${pt(t.x, t.y - 3)} {${tickTex(t.label)}};`);
-        for (const t of g.yticks) out.push(`  \\node[font=\\tiny, gray, anchor=east] at ${pt(t.x, t.y - 3)} {${tickTex(t.label)}};`);
+        // (the axes as on the page: arrows at their far ends, the first two being the x and y axes)
+        g.axes.forEach((l, k) => out.push(`  \\draw[gray, thin${g.heads && k < 2 ? ', -{Stealth[length=4pt]}' : ''}] ${pt(l.x1, l.y1)} -- ${pt(l.x2, l.y2)};`));
+        for (const l of g.tickMarks) out.push(`  \\draw[gray, thin] ${pt(l.x1, l.y1)} -- ${pt(l.x2, l.y2)};`);
+        const font = s.axes?.numbers === 'large' ? '\\scriptsize' : s.axes?.numbers === 'small' ? '\\tiny' : '\\tiny';
+        for (const t of g.xticks) out.push(`  \\node[font=${font}, gray] at ${pt(t.x, t.y - 3)} {${tickTex(t.label)}};`);
+        for (const t of g.yticks) out.push(`  \\node[font=${font}, gray, anchor=east] at ${pt(t.x, t.y - 3)} {${tickTex(t.label)}};`);
         // an inequality's region, shaded as on the page: its cells, one fill
         for (const f of g.fills) {
           const col = curve(s, f.i);

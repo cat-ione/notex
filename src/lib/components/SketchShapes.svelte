@@ -1,6 +1,6 @@
 <script module lang="ts">
   import type { Id as ShapeId } from '$lib/model';
-  import { inkPoints, penOutline, smoothPath, strokePx, type InkShape } from '$lib/sketch/shapes';
+  import { inkPoints, penOutline, smoothPath, strokePx, type AxesLook, type InkShape } from '$lib/sketch/shapes';
   /**
    * 3D graphs drawn finely (by key), for every diagram: a graph is drawn coarsely at once as it
    * changes (a slider moved, typed in, panned), and finely once it's been still a moment (`due`,
@@ -109,10 +109,10 @@
   /** The graphs here (what's drawn on one is cut off at its edge). */
   const graphs = $derived(new Set(shapes.filter((s) => s.k === 'plot').map((s) => s.id)));
   const fine = fineDrawn as Map<string, Laid>;
-  function plotOf(s: Shape & { x: number; y: number; w: number; h: number; label?: string; view?: [number, number]; params?: Record<string, number>; colors?: (string | null)[]; opacity?: number; hidden?: boolean[]; tables?: Table[]; contours?: boolean; meets?: boolean }, turned = false): Laid {
+  function plotOf(s: Shape & { x: number; y: number; w: number; h: number; label?: string; view?: [number, number]; params?: Record<string, number>; colors?: (string | null)[]; opacity?: number; hidden?: boolean[]; tables?: Table[]; contours?: boolean; meets?: boolean; axes?: AxesLook }, turned = false): Laid {
     const read = () => parsePlot(s.label ?? '', { defs, values: s.params, hidden: s.hidden, tables: s.tables, meets: s.meets });
     const box = { x: s.x, y: s.y, w: s.w, h: s.h }, view = s.view ?? VIEW;
-    const key = `${s.label ?? ''}|${s.x},${s.y},${s.w},${s.h}|${s.view ?? ''}|${s.params ? JSON.stringify(s.params) : ''}|${s.color ?? ''}|${s.colors ?? ''}|${s.opacity ?? ''}|${s.hidden ?? ''}|${s.tables ? JSON.stringify(s.tables) : ''}|${s.contours ?? ''}|${s.meets ?? ''}|${themed}|${defsKey(s.label ?? '', defs)}`;
+    const key = `${s.label ?? ''}|${s.x},${s.y},${s.w},${s.h}|${s.view ?? ''}|${s.params ? JSON.stringify(s.params) : ''}|${s.color ?? ''}|${s.colors ?? ''}|${s.opacity ?? ''}|${s.hidden ?? ''}|${s.tables ? JSON.stringify(s.tables) : ''}|${s.contours ?? ''}|${s.meets ?? ''}|${s.axes ? JSON.stringify(s.axes) : ''}|${themed}|${defsKey(s.label ?? '', defs)}`;
     /** How a 3D graph is drawn: its functions' colours as the theme has them, and how see-through it is. */
     const look: Look3d = { rgb: (i) => cssRgb(curveColor(i, s.color, s.colors)), opacity: s.opacity ?? OPACITY, contours: s.contours ? 12 : 0 };
     /**
@@ -164,7 +164,7 @@
       // (a new way each frame: not kept, and its patches as points for the canvas)
       const spec = read();
       const legend = spec.fns.flatMap((f, i) => (f.hidden ? [] : [{ line: f.line, i }])), sliders = spec.sliders ?? [];
-      return spec.three ? three(spec, true) : { ...plotGeometry(spec, s), legend, sliders };
+      return spec.three ? three(spec, true) : { ...plotGeometry(spec, s, undefined, s.axes), legend, sliders };
     }
     // (kept, the plain ones and the fine pictures, every diagram's, by their key: it has the
     // definitions they use, so they're drawn again only when those change)
@@ -176,7 +176,7 @@
       if (plots.size > 64) plots.clear();
       const spec = read();
       const legend = spec.fns.flatMap((f, i) => (f.hidden ? [] : [{ line: f.line, i }])), sliders = spec.sliders ?? [];
-      g = spec.three ? three(spec, false) : { ...plotGeometry(spec, s), legend, sliders };
+      g = spec.three ? three(spec, false) : { ...plotGeometry(spec, s, undefined, s.axes), legend, sliders };
       // (one painted as it changes isn't kept: drawn again, it's drawn finely in a moment)
       if (!g.three || !g.gl) plots.set(key, g);
     }
@@ -420,6 +420,8 @@
         {:else}
         {#each g.grid as l, i (i)}<line class="pgrid" x1={l.x1} y1={l.y1} x2={l.x2} y2={l.y2} />{/each}
         {#each g.axes as l, i (i)}<line class="paxis" x1={l.x1} y1={l.y1} x2={l.x2} y2={l.y2} />{/each}
+        {#each g.tickMarks as l, i (i)}<line class="paxis" x1={l.x1} y1={l.y1} x2={l.x2} y2={l.y2} />{/each}
+        {#if g.heads}<path class="paxis phead" d={g.heads} />{/if}
         <clipPath id="plot-{s.id}"><rect x={g.area.x} y={g.area.y} width={g.area.w} height={g.area.h} /></clipPath>
         <g clip-path="url(#plot-{s.id})">
           <!-- (an inequality's region shaded under the curves; its edge dashed when it's not in it: < or >) -->
@@ -435,8 +437,8 @@
             {/each}
           {/if}
         </g>
-        {#each g.xticks as t, i (i)}<text class="ptick" x={t.x} y={t.y} text-anchor="middle">{t.label}</text>{/each}
-        {#each g.yticks as t, i (i)}<text class="ptick" x={t.x} y={t.y} text-anchor="end">{t.label}</text>{/each}
+        {#each g.xticks as t, i (i)}<text class="ptick" class:small={s.axes?.numbers === 'small'} class:large={s.axes?.numbers === 'large'} x={t.x} y={t.y} text-anchor="middle">{t.label}</text>{/each}
+        {#each g.yticks as t, i (i)}<text class="ptick" class:small={s.axes?.numbers === 'small'} class:large={s.axes?.numbers === 'large'} x={t.x} y={t.y} text-anchor="end">{t.label}</text>{/each}
         {/if}
         <!-- its sliders, under it: one for each letter it doesn't know -->
         <!-- (drawn in the svg, not a page's own slider: so it's copied into a PDF as it is) -->
@@ -623,6 +625,18 @@
   .paxis {
     stroke: color-mix(in srgb, var(--fg) 45%, transparent);
     stroke-width: 1.2;
+  }
+  .phead {
+    fill: none;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  /* (a graph's numbers smaller or larger: its axes' setting) */
+  .ptick.small {
+    font-size: 8px;
+  }
+  .ptick.large {
+    font-size: 13px;
   }
   .pcurve {
     fill: none;

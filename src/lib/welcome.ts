@@ -203,13 +203,13 @@ export function welcomeDoc(touch = touchFirst()): Doc {
       boxShape('plot', { x: 386, y: 12, w: 280, h: 276 }, { label: '$x^{2}+y^{2}+z^{2}=1$', view: [-50, 24] }),
     ],
   });
-  const graphMore = Object.assign(block(chars('Inequalities are shaded, you can plot sums, integrals and derivatives, braces after a curve draw only part of it, and a curve’s line can be dashed or dotted'), 'diagram'), {
+  const graphMore = Object.assign(block(chars('Inequalities are shaded, you can plot sums, integrals and derivatives, braces after a curve draw only part of it, a curve’s line can be dashed or dotted, and the axes can have arrows and small ticks (or be a frame)'), 'diagram'), {
     w: 680,
     h: 230,
     shapes: [
       // (x and y to the same scale: the disc round)
       boxShape('plot', { x: 14, y: 12, w: 220, h: 206 }, { label: '$x^{2}+y^{2}\\le 4$\n$y<x$\n$x:-3..3$\n$y:-2.8..2.8$' }),
-      { ...boxShape('plot', { x: 250, y: 12, w: 416, h: 206 }, { label: '$y=\\int_{0}^{x}e^{-t^{2}}dt$\n$y=\\frac{d}{dx}e^{-x^{2}}$\n$y=\\frac{x^{2}}{4}\\left\\{0<x<2\\right\\}$\n$x:-3..3$' }), looks: [null, { dash: true }, { width: 3 }] },
+      { ...boxShape('plot', { x: 250, y: 12, w: 416, h: 206 }, { label: '$y=\\int_{0}^{x}e^{-t^{2}}dt$\n$y=\\frac{d}{dx}e^{-x^{2}}$\n$y=\\frac{x^{2}}{4}\\left\\{0<x<2\\right\\}$\n$x:-3..3$' }), looks: [null, { dash: true }, { width: 3 }], axes: { arrows: true, minor: true } },
     ],
   });
 

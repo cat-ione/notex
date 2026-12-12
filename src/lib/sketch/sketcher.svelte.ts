@@ -22,7 +22,7 @@ import {
   endOn, lineEnds, moved, movedInk, nearOutline, scaled, shapeAt, shapesIn, shapesInLasso, simplify, WIDTHS, bounds, endsAt, keepJoined, snapEnd, snapMove,
   END_MARKS, POINT_SIZE, POINT_SYMS, arcAngleAt, arcEnds, crossings, polygonCorners, withCorners, grouped, linePath, lineRefs, marksOf, nextBend, nextCurve, nextDash, nextForm, pointAlong, rotated, sidesOf,
   straightened, turnsOf, unbent, wholeGroups, withMarks,
-  type Box, type BoxKind, type BoxShape, type Dash, type End, type EndMark, type EndRef, type LineShape, type Marks, type Placed, type Pt, type Shape, type Width,
+  type AxesLook, type Box, type BoxKind, type BoxShape, type Dash, type End, type EndMark, type EndRef, type LineShape, type Marks, type Placed, type Pt, type Shape, type Width,
 } from './shapes';
 
 export type Tool = 'select' | 'pen' | 'marker' | 'line' | 'arrow' | 'rect' | 'ellipse' | 'diamond' | 'polygon' | 'arc' | 'brace' | 'spiral' | 'point' | 'text' | 'plot' | 'eraser';
@@ -389,7 +389,7 @@ export class Sketcher {
     const kept = this.layouts.get(key);
     if (kept !== undefined) return kept;
     const spec = parsePlot(s.label ?? '', { defs, values: s.params, hidden: s.hidden, tables: s.tables, meets: s.meets });
-    const g = spec.three ? null : plotGeometry(spec, s);
+    const g = spec.three ? null : plotGeometry(spec, s, undefined, s.axes);
     const v = g && { area: g.area, x: g.ranges.x, y: g.ranges.y };
     if (this.layouts.size > 32) this.layouts.clear();
     this.layouts.set(key, v);
@@ -1465,7 +1465,7 @@ export class Sketcher {
   private graphView(s: Shape) {
     if (s.k !== 'plot') return null;
     const spec = parsePlot(s.label ?? '', { defs: this.ed.mathEd.plotDefs, values: s.params, hidden: s.hidden, tables: s.tables, meets: s.meets });
-    return spec.three ? null : plotGeometry(spec, s, 60);
+    return spec.three ? null : plotGeometry(spec, s, 60, s.axes);
   }
 
   /** A graph showing these ranges (written into its label: x: …, y: …). */
@@ -1613,15 +1613,26 @@ export class Sketcher {
   }
 
   /** A graph's sliders' values, how see-through and how turned it is, set back as they were (an undo in its window). */
-  setGraph(id: Id, set: { params?: Record<string, number>; opacity?: number; view?: [number, number]; contours?: boolean; meets?: boolean }) {
+  setGraph(id: Id, set: { params?: Record<string, number>; opacity?: number; view?: [number, number]; contours?: boolean; meets?: boolean; axes?: AxesLook }) {
     const blk = this.ed.doc.blocks.find((b) => b.shapes?.some((s) => s.id === id));
     const t: Target = blk ? { kind: 'block', id: blk.id } : { kind: 'free' };
     this.write(this.shapes(t).map((s) => {
       if (s.id !== id || s.k !== 'plot') return s;
       const next = { ...s, ...set };
-      for (const k of ['params', 'opacity', 'view', 'contours', 'meets'] as const) if (next[k] === undefined) delete next[k];
+      for (const k of ['params', 'opacity', 'view', 'contours', 'meets', 'axes'] as const) if (next[k] === undefined) delete next[k];
       return next;
     }), new Set([id]), t);
+  }
+
+  /** A 2D graph's axes drawn as `set` says, beside how they were (undefined in it: as usual; one undo step). */
+  setGraphAxes(id: Id, set: AxesLook) {
+    const s = this.shapes().find((x) => x.id === id);
+    if (s?.k !== 'plot') return;
+    this.ed.checkpoint('style');
+    const axes: AxesLook = { ...s.axes, ...set };
+    for (const k of Object.keys(axes) as (keyof AxesLook)[]) if (axes[k] === undefined || (k === 'ticks' && !axes.ticks)) delete axes[k];
+    this.setGraph(id, { axes: Object.keys(axes).length ? axes : undefined });
+    this.ed.touch();
   }
 
   /** A 3D graph's contour lines on or off, or where its surfaces meet drawn or not (one undo step). */

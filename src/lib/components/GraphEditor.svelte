@@ -14,7 +14,7 @@
   import { compile, curveColor, niceRange, valueAt, wheelZoom, zoomRange, withHidden, pan3d, parsePlot, plot3dGeometry, plotGeometry, zoom3d, type Frame3d, SLIDER_ROW, sliderName, sliderValue, VIEW, type Slider } from '$lib/sketch/plot';
   import { turned } from '$lib/sketch/sketcher.svelte';
   import { OPACITY } from '$lib/sketch/render3d';
-  import { strokePx, type CurveLook, type Shape } from '$lib/sketch/shapes';
+  import { strokePx, type AxesLook, type CurveLook, type Shape } from '$lib/sketch/shapes';
   import MathView from './MathView.svelte';
   import SketchShapes from './SketchShapes.svelte';
 
@@ -50,6 +50,24 @@
     { c: undefined, name: 'automatic', css: '' },
     ...INKS.map((c) => ({ c, name: c || 'text colour', css: c ? `var(--ink-${c})` : 'var(--fg)' })),
   ];
+  // ── a 2D graph's axes ──
+
+  const AXES: { style: AxesLook['style']; name: string }[] = [
+    { style: undefined, name: 'crossing' },
+    { style: 'frame', name: 'frame' },
+    { style: 'edges', name: 'at the edges' },
+    { style: 'none', name: 'none' },
+  ];
+  const NUMBER_SIZES: { size: AxesLook['numbers']; name: string }[] = [
+    { size: 'small', name: 'small' },
+    { size: undefined, name: 'usual' },
+    { size: 'large', name: 'large' },
+    { size: 'none', name: 'none' },
+  ];
+  const TICK_WORDS = ['far fewer', 'fewer', 'usual', 'more', 'many more'];
+  const axesLook = $derived(shape?.axes ?? {});
+  const setAxes = (set: AxesLook) => shape && ed.sketch.setGraphAxes(shape.id, set);
+
   /** A curve's own line: dashes, then thickness (undefined: as the graph draws its curves). */
   const DASHES: { dash: CurveLook['dash']; name: string; d: string }[] = [
     { dash: undefined, name: 'solid line', d: '' },
@@ -93,7 +111,7 @@
   const box = $derived({ x: 0, y: 0, w: W, h: H + (spec?.sliders?.length ?? 0) * SLIDER_ROW });
   const big = $derived(shape ? ({ ...shape, id: BIG, ...box, label, colors, looks, hidden, tables: g.tables, view: turnView ?? shape.view } as Shape) : null);
   /** The 2D graph as laid out in its pane: its ranges and plotting area. */
-  const laid = () => (drawnSpec && !drawnSpec.three ? plotGeometry(drawnSpec, box, 60) : null);
+  const laid = () => (drawnSpec && !drawnSpec.three ? plotGeometry(drawnSpec, box, 60, shape?.axes) : null);
   /**
    * The 2D graph's ranges and plotting area: as its label sets them, when it sets both (as it does
    * once it's panned or zoomed), without laying it out again; else as it's laid out.
@@ -194,7 +212,7 @@
   // ── tracing ──
 
   /** The 2D graph as drawn in the window (its curves, marked points, ranges), to trace. */
-  const drawnGeom = $derived(drawnSpec && !drawnSpec.three ? plotGeometry(drawnSpec, box) : null);
+  const drawnGeom = $derived(drawnSpec && !drawnSpec.three ? plotGeometry(drawnSpec, box, undefined, shape?.axes) : null);
   /** (its curves' lines, read once a drawing) */
   const traceLines = $derived(drawnGeom ? new Map<string, number[][][]>() : null);
   /** Where the pointer is on a curve, or a marked point it's over (null: neither, or dragging). */
@@ -511,6 +529,35 @@
               <div class="switches">
                 <button class="switch" aria-pressed={!!shape?.contours} onclick={() => shape && ed.sketch.setGraphLines(shape.id, { contours: !shape.contours })}>contour lines</button>
                 <button class="switch" aria-pressed={shape?.meets !== false} onclick={() => shape && ed.sketch.setGraphLines(shape.id, { meets: shape.meets === false })}>where surfaces meet</button>
+              </div>
+            </section>
+          {/if}
+
+          {#if spec && !spec.three}
+            <!-- (a 2D graph: how its axes are drawn) -->
+            <section class="axes">
+              <h3>axes</h3>
+              <div class="switches" role="radiogroup" aria-label="axes">
+                {#each AXES as a (a.name)}<button class="switch" role="radio" aria-checked={axesLook.style === a.style} onclick={() => setAxes({ style: a.style })}>{a.name}</button>{/each}
+              </div>
+              <div class="switches">
+                <button class="switch" aria-pressed={!!axesLook.arrows} onclick={() => setAxes({ arrows: axesLook.arrows ? undefined : true })}>arrows</button>
+                <button class="switch" aria-pressed={!!axesLook.minor} onclick={() => setAxes({ minor: axesLook.minor ? undefined : true })}>small ticks</button>
+                <button class="switch" aria-pressed={axesLook.grid !== false} onclick={() => setAxes({ grid: axesLook.grid === false ? undefined : false })}>grid</button>
+              </div>
+              <div class="zoom">
+                <span class="rname">ticks</span>
+                <div class="steps">
+                  <button aria-label="fewer ticks" disabled={(axesLook.ticks ?? 0) <= -2} onclick={() => setAxes({ ticks: (axesLook.ticks ?? 0) - 1 })}>−</button>
+                  <span class="stepname">{TICK_WORDS[(axesLook.ticks ?? 0) + 2]}</span>
+                  <button aria-label="more ticks" disabled={(axesLook.ticks ?? 0) >= 2} onclick={() => setAxes({ ticks: (axesLook.ticks ?? 0) + 1 })}>+</button>
+                </div>
+              </div>
+              <div class="zoom">
+                <span class="rname">numbers</span>
+                <div class="switches numbers" role="radiogroup" aria-label="numbers">
+                  {#each NUMBER_SIZES as n (n.name)}<button class="switch" role="radio" aria-checked={axesLook.numbers === n.size} onclick={() => setAxes({ numbers: n.size })}>{n.name}</button>{/each}
+                </div>
               </div>
             </section>
           {/if}
@@ -934,9 +981,34 @@
     font-size: 11.5px;
     color: var(--muted);
   }
-  .switch[aria-pressed='true'] {
+  .switch[aria-pressed='true'],
+  .switch[aria-checked='true'] {
     color: var(--accent);
     border-color: var(--accent);
+  }
+  .axes .switches {
+    margin-bottom: 8px;
+  }
+  .axes .numbers {
+    grid-column: span 2;
+    margin-bottom: 0;
+  }
+  /* more or fewer ticks: − and + round what it is */
+  .steps {
+    grid-column: span 2;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .steps button {
+    width: 24px;
+    padding: 1px 0;
+  }
+  .stepname {
+    min-width: 6em;
+    text-align: center;
+    font-size: 11.5px;
+    color: var(--muted);
   }
   /* a slider's value: as plain as the text beside it, a field once pointed at, to type a value in */
   .val {

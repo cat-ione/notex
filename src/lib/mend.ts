@@ -7,7 +7,7 @@ import { CMDS } from './math/defs';
 import { mendLook } from './math/cd';
 import { INKS } from './marks';
 import { block, uid, type Arrow, type Block, type BlockKind, type Doc, type Id, type Item, type Mark, type MRow } from './model';
-import { BOX_KINDS, END_MARKS, LINE_FORMS, POINT_SYMS, WIDTHS, isBox, type BoxShape, type LineShape, type Shape } from './sketch/shapes';
+import { AXES_STYLES, BOX_KINDS, END_MARKS, LINE_FORMS, POINT_SYMS, WIDTHS, isBox, type AxesLook, type BoxShape, type LineShape, type Shape } from './sketch/shapes';
 
 const KINDS: BlockKind[] = ['p', 'h1', 'h2', 'h3', 'li', 'ol', 'code', 'fence', 'img', 'tr', 'diagram'];
 const BOXES: string[] = BOX_KINDS;
@@ -69,6 +69,20 @@ export function mendShapes<S extends Shape>(list: unknown, seen = new Set<Id>())
     if (b.label !== undefined && typeof b.label !== 'string') delete b.label;
     if (b.opacity !== undefined && !isNum(b.opacity)) delete b.opacity;
     if (b.colors !== undefined) b.colors = Array.isArray(b.colors) ? b.colors.map((c) => (isInk(c) ? c : null)) : undefined;
+    // (a graph's axes: each as it can be, the rest as usual)
+    if (b.axes !== undefined) {
+      const a = b.axes && typeof b.axes === 'object' ? (b.axes as Record<string, unknown>) : {};
+      const ok: AxesLook = {
+        ...(AXES_STYLES.includes(a.style as never) ? { style: a.style as AxesLook['style'] } : {}),
+        ...(a.arrows === true ? { arrows: true as const } : {}),
+        ...(Number.isInteger(a.ticks) && a.ticks && Math.abs(a.ticks as number) <= 2 ? { ticks: a.ticks as number } : {}),
+        ...(a.minor === true ? { minor: true as const } : {}),
+        ...(a.numbers === 'small' || a.numbers === 'large' || a.numbers === 'none' ? { numbers: a.numbers } : {}),
+        ...(a.grid === false ? { grid: false as const } : {}),
+      };
+      if (Object.keys(ok).length) b.axes = ok;
+      else delete b.axes;
+    }
     // (a graph's curves' own lines: a thickness of 1 to 3, dashed or dotted)
     if (b.looks !== undefined)
       b.looks = Array.isArray(b.looks)

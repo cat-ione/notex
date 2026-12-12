@@ -985,6 +985,30 @@ test('a curve with braces after it is drawn only there: y = x \\{0 < x < 2\\}', 
   expect(Math.min(...xs)).toBeGreaterThan(box.x + box.w * 0.45);
 });
 
+test('in the graph’s window, a 2D graph’s axes: a frame or at the edges, arrows, small ticks, more ticks, larger numbers, no grid; kept with it and undone in one step each', async ({ page }) => {
+  await graph(page);
+  await page.keyboard.type('y = x');
+  const axes = page.locator('.graph-ed section.axes');
+  await axes.getByRole('radio', { name: 'frame' }).click();
+  await axes.getByRole('button', { name: 'arrows' }).click();
+  await axes.getByRole('button', { name: 'small ticks' }).click();
+  await axes.getByRole('button', { name: 'more ticks' }).click();
+  await axes.getByRole('radio', { name: 'large' }).click();
+  await axes.getByRole('button', { name: 'grid' }).click();
+  await expect(axes.locator('.stepname')).toHaveText('more');
+  await expect(page.locator('.graph-ed .pane .phead')).toHaveCount(1);
+  await expect(page.locator('.graph-ed .pane .pgrid')).toHaveCount(0);
+  await page.locator('.graph-ed .done').click();
+  expect((await shapes(page))[0].axes).toEqual({ style: 'frame', arrows: true, minor: true, ticks: 1, numbers: 'large', grid: false });
+  await expect(page.locator('svg.canvas .phead')).toHaveCount(1);
+  await expect(page.locator('svg.canvas .ptick.large').first()).toBeVisible();
+  // the usual again, one step at a time from the window
+  await page.keyboard.press('Enter');
+  await axes.getByRole('radio', { name: 'crossing' }).click();
+  await page.keyboard.press('Control+z');
+  await expect(axes.getByRole('radio', { name: 'frame' })).toHaveAttribute('aria-checked', 'true');
+});
+
 /** A drag across the graph's window with a mouse button. */
 async function paneDrag(page: Page, button: 'left' | 'middle' | 'right', dx: number, dy = 0) {
   const p = (await page.locator('.graph-ed .pane').boundingBox())!;

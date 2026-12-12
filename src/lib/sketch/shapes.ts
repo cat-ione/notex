@@ -18,6 +18,14 @@ export const strokePx = (w: Width | undefined) => [1.25, 2, 3.5][(w ?? 2) - 1];
 
 /** How a shape's lines are drawn when not solid: dashed, or dotted. */
 export type Dash = true | 'dot';
+/**
+ * How a 2D graph's axes are drawn (see plotGeometry): crossing where 0 is (no `style`), as a frame
+ * round it, along its left and bottom edges, or none; `arrows` at their ends; `ticks`, fewer (below
+ * 0) or more (above), -2 to 2; `minor`, small ticks between them; their numbers small, large or
+ * none; `grid` false, no grid.
+ */
+export type AxesLook = { style?: 'frame' | 'edges' | 'none'; arrows?: true; ticks?: number; minor?: true; numbers?: 'small' | 'large' | 'none'; grid?: false };
+export const AXES_STYLES = ['frame', 'edges', 'none'] as const;
 /** A graph's curve's own line (see BoxShape's `looks`): its thickness, dashed or dotted. */
 export type CurveLook = { width?: Width; dash?: Dash };
 /** Solid, dashed, dotted, and round again (the - key and the dashes button). */
@@ -75,14 +83,15 @@ export type Marks = { a: EndMark | null; b: EndMark | null; mid: EndMark | null;
  * 3D one's surfaces hide what's behind them (1 solid; absent, see render3d's OPACITY); `hidden`:
  * the functions not drawn, as `colors` has them; `tables`: its tables of points (see plot.ts);
  * `contours`: a 3D one's surfaces with contour lines; `meets`: false, where they meet not drawn;
- * `looks`: each function's own line, thinner or thicker, dashed or dotted, as `colors` has them.
+ * `looks`: each function's own line, thinner or thicker, dashed or dotted, as `colors` has them;
+ * `axes`: how a 2D one's axes are drawn.
  */
 /**
  * `round`: a box with round corners; `turns`: how many times a spiral goes round; `sym`: the
  * sign a point is marked with.
  */
 export type BoxKind = 'rect' | 'ellipse' | 'diamond' | 'polygon' | 'arc' | 'brace' | 'spiral' | 'point' | 'text' | 'plot';
-export type BoxShape = Base & Box & { k: BoxKind; label?: string; fill?: boolean; view?: [number, number]; params?: Record<string, number>; colors?: (string | null)[]; looks?: (CurveLook | null)[]; opacity?: number; hidden?: boolean[]; tables?: Table[]; contours?: boolean; meets?: boolean; rot?: number; sides?: number; pts?: Pt[]; from?: number; to?: number; pie?: true; round?: true; turns?: number; sym?: PointSym };
+export type BoxShape = Base & Box & { k: BoxKind; label?: string; fill?: boolean; view?: [number, number]; params?: Record<string, number>; colors?: (string | null)[]; looks?: (CurveLook | null)[]; axes?: AxesLook; opacity?: number; hidden?: boolean[]; tables?: Table[]; contours?: boolean; meets?: boolean; rot?: number; sides?: number; pts?: Pt[]; from?: number; to?: number; pie?: true; round?: true; turns?: number; sym?: PointSym };
 export type Shape = InkShape | LineShape | BoxShape;
 export type ShapeKind = Shape['k'];
 

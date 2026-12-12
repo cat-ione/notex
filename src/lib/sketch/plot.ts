@@ -20,7 +20,7 @@
 // it), or (cos t, sin t, t) in 3D; or in polar coordinates, r = 1 + cos θ (θ: sets θ's range).
 // r and θ go in any other equation or inequality too (r < 2, θ = π/4; z = r in 3D).
 
-import type { Box } from './shapes';
+import type { AxesLook, Box } from './shapes';
 import { read, readTokens, relations, tokens, tupleOf, type Axis, type Defs, type Ev, type Read, type ReadOpts, type Scope, type Tok, type Var } from '../math/read';
 import { define } from '../math/definitions';
 
@@ -613,8 +613,12 @@ export type PlotGeom = {
   sliderRows: { y: number; h: number };
   /** The ranges shown (as written, or as it fits what it draws). */
   ranges: { x: [number, number]; y: [number, number] };
-  /** The axes (where 0 is, else the edge), and the box's frame. */
+  /** The axes (where 0 is, else the edge; or as `look` says: a frame, the edges, none). */
   axes: { x1: number; y1: number; x2: number; y2: number }[];
+  /** Arrowheads at the axes' ends (a path), if they have them. */
+  heads: string;
+  /** Short marks across the axes at the ticks, and at the small ticks between them. */
+  tickMarks: { x1: number; y1: number; x2: number; y2: number }[];
   grid: { x1: number; y1: number; x2: number; y2: number }[];
   xticks: { x: number; y: number; label: string }[];
   yticks: { x: number; y: number; label: string }[];
@@ -852,11 +856,17 @@ function framed(lines: [number, number][][], whole: number[][], xr: [number, num
   return { xr: [cx - w / 2, cx + w / 2], yr: [cy - h / 2, cy + h / 2] };
 }
 
-/** A graph laid out in box `b`: its curves sampled (broken where they jump off or aren't defined), its equations traced. */
-export function plotGeometry(spec: PlotSpec, b: Box, samples = Math.max(120, Math.round(b.w * 1.5))): PlotGeom {
+/**
+ * A graph laid out in box `b`: its curves sampled (broken where they jump off or aren't defined),
+ * its equations traced; its axes as `look` says (see AxesLook).
+ */
+export function plotGeometry(spec: PlotSpec, b: Box, samples = Math.max(120, Math.round(b.w * 1.5)), look: AxesLook = {}): PlotGeom {
   // (a row under the plotting area for each slider)
   const rows = spec.sliders?.length ?? 0;
-  const pad = { l: 6, r: 6, t: 6, b: 6 + rows * SLIDER_ROW };
+  // (axes at the edges or framing it: room outside them for their numbers)
+  const outside = (look.style === 'edges' || look.style === 'frame') && look.numbers !== 'none';
+  const room = look.numbers === 'large' ? [38, 18] : look.numbers === 'small' ? [26, 12] : [32, 15];
+  const pad = { l: outside ? room[0] : 6, r: 6, t: 6, b: (outside ? room[1] : 6) + rows * SLIDER_ROW };
   const area: Box = { x: b.x + pad.l, y: b.y + pad.t, w: Math.max(10, b.w - pad.l - pad.r), h: Math.max(10, b.h - pad.t - pad.b) };
   let [x0, x1] = spec.xr;
   const fs = spec.fns.filter((f) => f.f && !f.hidden);
@@ -958,23 +968,53 @@ export function plotGeometry(spec: PlotSpec, b: Box, samples = Math.max(120, Mat
     d: regionCells((x, y) => fn.f!(x, y), [x0, x1], [y0, y1], gridFor(area.w), gridFor(area.h)).map((poly) => path(poly, true)).join(''),
     i: spec.fns.indexOf(fn),
   }));
-  // the axes where 0 is (else along the edge)
-  const ax = y0 <= 0 && y1 >= 0 ? at(x0, 0).y : area.y + area.h;
-  const ay = x0 <= 0 && x1 >= 0 ? at(0, y0).x : area.x;
-  const axes = [
+  // the axes where 0 is (else along the edge); or along the left and bottom edges, a frame, none
+  const edges = look.style === 'edges' || look.style === 'frame', none = look.style === 'none';
+  const ax = !edges && y0 <= 0 && y1 >= 0 ? at(x0, 0).y : area.y + area.h;
+  const ay = !edges && x0 <= 0 && x1 >= 0 ? at(0, y0).x : area.x;
+  const axes = none ? [] : [
     { x1: area.x, y1: ax, x2: area.x + area.w, y2: ax },
     { x1: ay, y1: area.y, x2: ay, y2: area.y + area.h },
+    ...(look.style === 'frame' ? [{ x1: area.x, y1: area.y, x2: area.x + area.w, y2: area.y }, { x1: area.x + area.w, y1: area.y, x2: area.x + area.w, y2: area.y + area.h }] : []),
   ];
-  const tx = ticks(x0, x1, Math.max(2, Math.round(area.w / 70)), spec.piTicks), ty = ticks(y0, y1, Math.max(2, Math.round(area.h / 45)));
-  const grid = [
+  // (more or fewer ticks than the usual)
+  const more = [0.5, 0.7, 1, 1.5, 2][Math.max(-2, Math.min(2, Math.round(look.ticks ?? 0))) + 2];
+  const tx = ticks(x0, x1, Math.max(2, Math.round((area.w / 70) * more)), spec.piTicks), ty = ticks(y0, y1, Math.max(2, Math.round((area.h / 45) * more)));
+  const grid = look.grid === false ? [] : [
     ...tx.map((t) => ({ x1: at(t.v, 0).x, y1: area.y, x2: at(t.v, 0).x, y2: area.y + area.h })),
     ...ty.map((t) => ({ x1: area.x, y1: at(0, t.v).y, x2: area.x + area.w, y2: at(0, t.v).y })),
   ];
-  // tick labels by the axes (not at 0, where the axes cross)
-  const xticks = tx.filter((t) => Math.abs(t.v) > 1e-9 || ay === area.x).map((t) => ({ x: at(t.v, 0).x, y: Math.min(area.y + area.h - 2, ax + 12), label: t.label }));
-  const yticks = ty.filter((t) => Math.abs(t.v) > 1e-9 || ax === area.y + area.h).map((t) => ({ x: Math.max(area.x + 2, ay - 4), y: at(0, t.v).y + 4, label: t.label }));
+  // tick labels by the axes (not at 0, where the axes cross), as big as they're asked to be
+  const numbers = !none && look.numbers !== 'none', below = look.numbers === 'large' ? 14 : look.numbers === 'small' ? 10 : 12;
+  const xticks = numbers ? tx.filter((t) => Math.abs(t.v) > 1e-9 || ay === area.x).map((t) => ({ x: at(t.v, 0).x, y: outside ? ax + below : Math.min(area.y + area.h - 2, ax + below), label: t.label })) : [];
+  const yticks = numbers ? ty.filter((t) => Math.abs(t.v) > 1e-9 || ax === area.y + area.h).map((t) => ({ x: outside ? ay - 4 : Math.max(area.x + 2, ay - 4), y: at(0, t.v).y + below / 3, label: t.label })) : [];
+  // marks across the axes at the ticks, and smaller ones between (into the graph from an edge)
+  const tickMarks: PlotGeom['tickMarks'] = [];
+  if (!none && (look.minor || edges)) {
+    const mark = (v: number, axis: 'x' | 'y', len: number) => {
+      if (axis === 'x') {
+        const x = at(v, 0).x;
+        if (x >= area.x - 0.5 && x <= area.x + area.w + 0.5) tickMarks.push({ x1: x, y1: ax - (edges ? len : len / 2), x2: x, y2: edges ? ax : ax + len / 2 });
+      } else {
+        const y = at(0, v).y;
+        if (y >= area.y - 0.5 && y <= area.y + area.h + 0.5) tickMarks.push({ x1: ay + (edges ? 0 : -len / 2), y1: y, x2: ay + (edges ? len : len / 2), y2: y });
+      }
+    };
+    for (const [ts, axis, pi] of [[tx, 'x', spec.piTicks], [ty, 'y', false]] as const) {
+      for (const t of ts) mark(t.v, axis, 5);
+      if (!look.minor || ts.length < 2) continue;
+      // (each gap cut in five, or four for a step of 2, two for π's)
+      const step = ts[1].v - ts[0].v, lead = Math.round(step / Math.pow(10, Math.floor(Math.log10(step) + 1e-9)));
+      const parts = pi ? 2 : lead === 2 ? 4 : 5;
+      for (let k = -1; k < ts.length; k++) for (let j = 1; j < parts; j++) mark(ts[0].v + (k + j / parts) * step, axis, 2.5);
+    }
+  }
+  // arrowheads at the axes' far ends
+  const heads = look.arrows && !none
+    ? (({ x, y }) => `M${(x - 7).toFixed(1)},${(ax - 3.5).toFixed(1)}L${x.toFixed(1)},${ax.toFixed(1)}L${(x - 7).toFixed(1)},${(ax + 3.5).toFixed(1)}M${(ay - 3.5).toFixed(1)},${(y + 7).toFixed(1)}L${ay.toFixed(1)},${y.toFixed(1)}L${(ay + 3.5).toFixed(1)},${(y + 7).toFixed(1)}`)({ x: area.x + area.w, y: area.y })
+    : '';
   const sliderRows = { y: area.y + area.h + 4, h: SLIDER_ROW };
-  return { curves, fills, dots, marks, sliderRows, ranges: { x: [x0, x1], y: [y0, y1] }, axes, grid, xticks, yticks, errors: spec.fns.filter((f) => f.err && !f.hidden).map((f) => `${f.src}: ${f.err}`), area, at };
+  return { curves, fills, dots, marks, sliderRows, ranges: { x: [x0, x1], y: [y0, y1] }, axes, heads, tickMarks, grid, xticks, yticks, errors: spec.fns.filter((f) => f.err && !f.hidden).map((f) => `${f.src}: ${f.err}`), area, at };
 }
 
 /** Each set of definitions a graph has been read with, by a number of its own (a graph read with others is drawn afresh). */
