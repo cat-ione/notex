@@ -5,6 +5,7 @@
 import { untrack } from 'svelte';
 import type { Editor } from '../editor.svelte';
 import { CMDS, GREEK_LEADER, OPENERS, SUB_GROUPS } from '../math/defs';
+import { cdEdit, type CdEdit } from '../math/cd';
 import * as M from '../math/edit';
 import { type Doc, type MathItem, type MCmd, type MRow, cmd, sym, spliceItems } from '../model';
 import { definitions } from '../math/definitions';
@@ -13,8 +14,28 @@ import type { Defs } from '../math/read';
 import type { Shape } from '../sketch/shapes';
 import { type MCursor, toLatex } from '../math/latex';
 
+/** Which way each arrow key goes, in rows and columns. */
+const KEY_WAY: Record<string, [number, number]> = { Left: [0, -1], Right: [0, 1], Up: [-1, 0], Down: [1, 0] };
+
 export class MathTyping {
   constructor(private ed: Editor) {}
+
+  /**
+   * A change to the arrow (or loop) of the commutative diagram cell the caret is in (see cdEdit),
+   * what it is now said in the status bar. Whether the caret is in one.
+   */
+  cdEdit(e: CdEdit): boolean {
+    const item = this.ed.mathItem, cur = this.ed.mc;
+    const g = item && M.gridAt(item.root, cur);
+    if (!g || g.node.name !== 'cd') return false;
+    this.ed.checkpoint('style');
+    const top = cur.path.length === g.d + 1, r = cdEdit(g.node, cur.path[g.d].s, top ? cur.off : null, e);
+    // (an arrow typed at the start of the cell: the caret kept where it was in it)
+    if (r.typed && top) cur.off++;
+    else if (r.typed) cur.path = cur.path.map((st, i) => (i === g.d + 1 ? { ...st, i: st.i + 1 } : st));
+    this.ed.flash(r.said);
+    return true;
+  }
 
   /**
    * The selections a selection grew out of, at the edge of a box (the innermost first): a
@@ -71,6 +92,10 @@ export class MathTyping {
       }
     }
     if (this.ed.typing.island && this.ed.typing.island !== item.id) this.ed.typing.island = null;
+
+    // in a commutative diagram: alt+arrows move an arrow's head (a loop round its object), alt+shift+arrows bend it
+    const cdk = /^A-(S-)?(Left|Right|Up|Down)$/.exec(k);
+    if (cdk && this.cdEdit(cdk[1] ? { bend: KEY_WAY[cdk[2]] } : { head: KEY_WAY[cdk[2]] })) return true;
 
     // in a blank, or beside one: alt+→ makes it longer, alt+← shorter
     if (k === 'A-Right' || k === 'A-Left') {

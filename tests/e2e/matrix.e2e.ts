@@ -274,6 +274,89 @@ test('a commutative diagram with a diagonal arrow: drawn from object to object w
   expect(tex).toContain('\\begin{tikzcd}\nA \\arrow[r, "f"] \\arrow[dr, "h"] & B \\arrow[d, "g"] \\\\\n & C\n\\end{tikzcd}');
 });
 
+/** A square diagram from \cd: A f B, g and h down, C k D; the caret left in D. */
+async function square(page: Page) {
+  await type(page, '$$');
+  await type(page, `${B}cd `);
+  for (const [k, v] of [['A', '&'], ['f', '&'], ['B', 'Enter'], ['g', '&'], ['', '&'], ['h', 'Enter'], ['C', '&'], ['k', '&'], ['D', '']] as const) {
+    if (k) await type(page, k);
+    if (v) await page.keyboard.press(v);
+  }
+}
+const cdTex = (page: Page) => page.evaluate(() => (window as any).__nx.tex() as string);
+
+test('in a commutative diagram, alt+shift+arrow keys bend an arrow and alt+arrow keys move its head; drawn over it, faintly while it’s edited, and written to tikz-cd', async ({ page }) => {
+  await square(page);
+  // (the caret after f, in the cell between A and B)
+  await ed(page, (e) => ((e.mc.path = [{ i: 0, s: 1 }]), (e.mc.off = 1)));
+  await page.keyboard.press('Alt+Shift+ArrowUp');
+  await expect(page.locator('.status .msg, .toast')).toContainText('bent up');
+  expect(await ed(page, (e) => e.mathItem.root[0].slots[1].map((x: any) => [x.v, x.cd ?? null]))).toEqual([['\\rightarrow', { bend: 30 }], ['f', null]]);
+  // (the caret stays after f, past the arrow put before it)
+  expect(await ed(page, (e) => e.mc.off)).toBe(2);
+  await expect(page.locator('svg.cdarrows path[opacity="0.4"]')).toHaveCount(1);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('svg.cdarrows path')).toHaveCount(1);
+  await expect(page.locator('svg.cdarrows path[opacity]')).toHaveCount(0);
+  await expect(page.locator('.math .katex-error')).toHaveCount(0);
+  expect(await cdTex(page)).toContain('A \\arrow[r, "f", bend left] \\arrow[d, "g"] & B \\arrow[d, "h"]');
+  // its head moved down a row, to D; the other way back; a third bend is more of it
+  await page.locator('.math.display').click();
+  await ed(page, (e) => ((e.mc.path = [{ i: 0, s: 1 }]), (e.mc.off = 2)));
+  await page.keyboard.press('Alt+ArrowDown');
+  await expect(page.locator('.status .msg, .toast')).toContainText('the arrow goes 1 right and 1 down');
+  expect(await cdTex(page)).toContain('A \\arrow[dr, "f", bend left]');
+  await page.keyboard.press('Alt+ArrowDown');
+  await expect(page.locator('.status .msg, .toast')).toContainText('no object that way');
+  await page.keyboard.press('Alt+ArrowUp');
+  await page.keyboard.press('Alt+Shift+ArrowDown');
+  await expect(page.locator('.status .msg, .toast')).toContainText('a straight arrow');
+  expect(await ed(page, (e) => e.mathItem.root[0].slots[1][0].cd ?? null)).toBe(null);
+  // dashed, from the palette
+  await type(page, `${B}dashedarrow`);
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.status .msg, .toast')).toContainText('a dashed arrow');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('svg.cdarrows path[stroke-dasharray]')).toHaveCount(1);
+  expect(await cdTex(page)).toContain('A \\arrow[r, "f", dashed]');
+  // undone, step by step
+  await page.keyboard.press('Control+z');
+  expect(await cdTex(page)).toContain('A \\arrow[r, "f"]');
+});
+
+test('two arrows typed in one cell are drawn side by side, labelled ^ and _, and a loop typed after an object goes where there is room', async ({ page }) => {
+  await type(page, '$$');
+  await type(page, `${B}cd `);
+  await type(page, `A${B}circlearrowright l`);
+  await page.keyboard.press('&');
+  await type(page, `${B}rightleftarrows ^F`);
+  await page.keyboard.press('ArrowRight');
+  await type(page, '_G');
+  await page.keyboard.press('&');
+  await type(page, 'B');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.math .katex-error')).toHaveCount(0);
+  // a loop and two arrows over the diagram, their labels moved beside them
+  await expect(page.locator('svg.cdarrows path')).toHaveCount(3);
+  const at = await page.evaluate(() => {
+    const box = (sel: string) => document.querySelector(sel)!.getBoundingClientRect();
+    const labels = [...document.querySelectorAll('[data-nxfrom], [data-nxloop]')].map((el) => ({ t: el.textContent!.trim(), r: el.getBoundingClientRect() }));
+    const obj = [...document.querySelectorAll('[data-nxcd]')].map((el) => ({ t: el.textContent!.trim(), r: el.getBoundingClientRect() }));
+    return { labels, a: obj.find((o) => o.t === 'A')!.r, svg: box('svg.cdarrows') };
+  });
+  const lab = (t: string) => at.labels.find((l) => l.t === t)!.r;
+  // F over the arrows, G under them, l over A
+  expect(lab('F').bottom).toBeLessThan(lab('G').top);
+  expect(lab('l').bottom).toBeLessThan(at.a.top);
+  expect(await cdTex(page)).toContain('A \\arrow[loop above, "l"] \\arrow[r, "F", shift left] & B \\arrow[l, "G", shift left]');
+  // the loop moved round to A's left with alt+←
+  await page.locator('.math.display').click();
+  await ed(page, (e) => ((e.mc.path = [{ i: 0, s: 0 }]), (e.mc.off = 1)));
+  await page.keyboard.press('Alt+ArrowLeft');
+  await expect(page.locator('.status .msg, .toast')).toContainText('the loop at the left of its object');
+  expect(await cdTex(page)).toContain('A \\arrow[loop left, "l"]');
+});
+
 // ── shapes on a matrix's cells ──
 
 /** A 3×3 matrix of a…i, and the text after it. */

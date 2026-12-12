@@ -188,6 +188,7 @@ const PKG = {
   enumitem: '\\usepackage{enumitem}',
   caption: '\\usepackage{caption}',
   tikzcd: '\\usepackage{tikz-cd}',
+  xy: '\\usepackage[all]{xy}',
   mathtools: '\\usepackage{mathtools}',
 };
 /** A numbered list's style as enumitem's label. */
@@ -473,10 +474,11 @@ export function docToLatex(doc: Doc, num: Numbering = numberingOf(doc.settings),
   const mathWraps: Wraps = { before: new Map(), after: new Map() };
   for (const [k, ws] of before) if (!k.includes(':')) mathWraps.before.set(k, opens(ws));
   for (const [k, ws] of after) if (!k.includes(':')) mathWraps.after.set(k, closes(ws));
-  /** A formula as LaTeX, its commutative diagrams as tikz-cd draws them. */
+  /** A formula as LaTeX, its commutative diagrams as tikz-cd draws them (or xymatrix: the setting). */
   const mathTex = (root: MRow) => {
-    const t = toLatexWrapped(root, mathWraps, true);
+    const t = toLatexWrapped(root, mathWraps, c.cdPackage === 'xymatrix' ? 'xy' : true);
     if (t.includes('\\begin{tikzcd}')) need.add('tikzcd');
+    if (t.includes('\\xymatrix')) need.add('xy');
     // (a blank's answer, in the middle of its line)
     if (t.includes('\\mathclap')) need.add('mathtools');
     return t;

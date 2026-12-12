@@ -139,6 +139,8 @@ export type Config = {
   cites: 'numbers' | 'author-year';
   /** The LaTeX document class a note is exported with. */
   latexClass: LatexClass;
+  /** How commutative diagrams are written in a LaTeX file: with tikz-cd, or xymatrix (the xy package). */
+  cdPackage: 'tikz-cd' | 'xymatrix';
   /**
    * New notes: whether the setup dialog opens (else the preset last used, at once), that
    * preset, and the details last filled in for each preset (your name, course, instructor).
@@ -296,6 +298,7 @@ export const DEFAULT_CONFIG: Config = {
   allow: { typing: true, drawing: true, annotations: true, links: true, checklists: true, pdfpages: true },
   cites: 'numbers',
   latexClass: 'article',
+  cdPackage: 'tikz-cd',
   newNote: { preset: 'blank' },
   presets: {},
 };
@@ -491,7 +494,7 @@ export const NOTE_KEYS = [
   'page.header.left', 'page.header.center', 'page.header.right', 'page.footer.left', 'page.footer.center', 'page.footer.right',
   'page.firstHeader', 'page.numberStyle', 'page.numberFrom',
   'details.author', 'details.course', 'details.instructor', 'details.date',
-  'allow.typing', 'allow.drawing', 'allow.annotations', 'allow.links', 'allow.checklists', 'allow.pdfpages', 'cites', 'latexClass',
+  'allow.typing', 'allow.drawing', 'allow.annotations', 'allow.links', 'allow.checklists', 'allow.pdfpages', 'cites', 'latexClass', 'cdPackage',
   'spell.lang', 'direction', 'study',
 ] as const;
 export type NoteKey = (typeof NOTE_KEYS)[number];
@@ -595,7 +598,7 @@ export const NOTE_LABEL: Record<NoteKey, string> = {
   'page.firstHeader': 'header on first page', 'page.numberStyle': 'page numbers', 'page.numberFrom': 'first page number',
   'details.author': 'author', 'details.course': 'course', 'details.instructor': 'instructor', 'details.date': 'date',
   'allow.typing': 'typing', 'allow.drawing': 'drawing', 'allow.annotations': 'annotations',
-  'allow.links': 'note links', 'allow.checklists': 'checklists', 'allow.pdfpages': 'PDF slides', cites: 'citations', latexClass: 'LaTeX class',
+  'allow.links': 'note links', 'allow.checklists': 'checklists', 'allow.pdfpages': 'PDF slides', cites: 'citations', latexClass: 'LaTeX class', cdPackage: 'diagrams in LaTeX',
   'spell.lang': 'spell check',
   direction: 'text direction',
   study: 'study mode',

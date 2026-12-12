@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { latexToDoc } from './teximport';
 import { docToLatex } from './export';
 import { toLatex } from './math/latex';
-import { block, chars, isRefItem, type Doc, type MSym } from './model';
+import { block, chars, isRefItem, type Doc, type MathItem, type MCmd, type MSym } from './model';
 
 /** The note as lines: a block's kind, and its text with formulas as $…$ ($$…$$ for display, # for numbered). */
 function lines(doc: Doc): string[] {
@@ -203,12 +203,21 @@ See \ref{t}, \eqref{a} and \eqref{b}.`;
     // (no arrow from B or C, as there's no object below B or right of C; none between Y and Z)
     expect(one(d)).toEqual([
       String.raw`$$\begin{array}{ccc}A & \xrightarrow{\;f\;} & B \\ \Big\downarrow & & \\ C & & \end{array}$$`,
-      String.raw`$$\begin{array}{ccccc}X & \xrightarrow{\quad} & Y & \quad & Z\end{array}$$`,
+      String.raw`$$\begin{array}{ccccc}X & \rightarrow \rightarrow & Y & \quad & Z\end{array}$$`,
     ]);
     expect(d.blocks.map((b) => b.items[0])).toMatchObject([{ root: [{ k: 'cmd', name: 'cd' }] }, { root: [{ k: 'cmd', name: 'cd' }] }]);
-    expect(d.dropped).toEqual(['the bends of curved arrows', 'arrows longer than one step']);
+    // (the arrow bent over Y kept, typed in the cell of the arrow to Y, saying where it goes)
+    expect(((d.blocks[1].items[0] as MathItem).root[0] as MCmd).slots[1]).toMatchObject([{ v: '\\rightarrow', cd: { bend: 30, to: [0, 2] } }, { v: '\\rightarrow' }]);
+    expect(d.dropped ?? []).toEqual([]);
     // (an ampersand of its own for the columns)
     expect(one(doc(String.raw`\[\begin{tikzcd}[ampersand replacement=\&] A \arrow[r] \& B\end{tikzcd}\]`))).toEqual([String.raw`$$\begin{array}{ccc}A & \xrightarrow{\quad} & B\end{array}$$`]);
+  });
+
+  it('reads an xymatrix as a commutative diagram, its options before its braces left out', () => {
+    const d = doc(String.raw`\[\xymatrix@C=3em{ A \ar[r]^{f} \ar@/^/[rr]^{h} & B \ar[r]_{g} & C }\]`);
+    expect(d.blocks[0].items[0]).toMatchObject({ root: [{ k: 'cmd', name: 'cd' }] });
+    expect(((d.blocks[0].items[0] as MathItem).root[0] as MCmd).slots[1].slice(0, 2)).toMatchObject([{ v: '\\rightarrow', cd: { bend: 30, to: [0, 2] } }, { v: '\\rightarrow' }]);
+    expect(d.dropped ?? []).toEqual([]);
   });
 
   it('reads a matrix in inline math as part of the formula', () => {

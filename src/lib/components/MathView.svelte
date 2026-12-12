@@ -34,11 +34,11 @@
       return `<span class="nx-err">${escapeHtml(String(e))}</span>`;
     }
   });
-  // a commutative diagram's diagonal arrows, drawn over it once it's laid out (and again when its size changes)
+  // a commutative diagram's arrows that KaTeX can't draw (diagonal, bent, longer, loops…), drawn over it once it's laid out (and again when its size changes)
   let el: HTMLSpanElement | undefined = $state();
   let lines: CdLines | null = $state(null);
   $effect(() => {
-    if (!el || !html.includes('data-nxfrom')) return void (lines = null);
+    if (!el || !/data-nx(from|loop)/.test(html)) return void (lines = null);
     const at = el;
     const draw = () => (lines = cdDiagonals(at));
     draw();
@@ -62,7 +62,7 @@
   role="img"
   aria-label={said}
   style={pad ? `padding-top: ${pad.above ?? 0}px; padding-bottom: ${pad.below ?? 0}px` : undefined}
->{#if ref !== null}<span class="nx-ref">{ref}</span>{:else}{@html html}{/if}{#if lines}<svg class="cdarrows" aria-hidden="true">{#each lines.paths as d}<path {d} fill="none" stroke="currentColor" stroke-width={lines.width} stroke-linecap="round" stroke-linejoin="round" />{/each}</svg>{/if}{#if eqn}<span class="eqn">{eqn}</span>{/if}</span>
+>{#if ref !== null}<span class="nx-ref">{ref}</span>{:else}{@html html}{/if}{#if lines}<svg class="cdarrows" aria-hidden="true">{#each lines.paths as p}<path d={p.d} fill="none" stroke="currentColor" stroke-width={lines.width} stroke-linecap="round" stroke-linejoin="round" stroke-dasharray={p.dash ? `${lines.width * 4} ${lines.width * 3}` : undefined} opacity={p.faint ? 0.4 : undefined} />{/each}</svg>{/if}{#if eqn}<span class="eqn">{eqn}</span>{/if}</span>
 
 <style>
   .math {

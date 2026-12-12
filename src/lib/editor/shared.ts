@@ -123,11 +123,18 @@ export const MATRIX_ACTIONS = [
   ['kind:vmatrix', 'bars', 'determinant bars | |'],
   ['kind:Bmatrix', 'braces', 'curly braces { }'],
   ['kind:matrix', 'nobrackets', 'no brackets'],
+  // (a commutative diagram's: the arrow or loop in the cell)
+  ['cd:bend', 'bendarrow', 'bend the arrow (again bends it more, then the other way)'],
+  ['cd:longer', 'longerarrow', 'the arrow on to the next object along'],
+  ['cd:shorter', 'shorterarrow', 'the arrow back a step'],
+  ['cd:dash', 'dashedarrow', 'a dashed arrow (again for a solid one)'],
+  ['cd:loop', 'moveloop', 'the loop round its object, to its next side'],
 ] as const;
 /** The matrix actions for the grid the caret is in (a matrix's own only in a matrix). */
 export const gridActions = (name: string) =>
   MATRIX_ACTIONS.filter(([what]) =>
-    what.startsWith('align:') ? name === 'array'
+    what.startsWith('cd:') ? name === 'cd'
+    : what.startsWith('align:') ? name === 'array'
     : what === 'vline' || what === 'hline' ? name === 'array' || MATRICES.includes(name)
     : !(what === 'T' || what.startsWith('kind:')) || (MATRICES.includes(name) && what !== `kind:${name}`),
   );

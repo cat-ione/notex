@@ -6,7 +6,8 @@
 // where the caret should land.
 
 import { cmd, sym, type MCmd, type MNode, type MRow } from '../model';
-import { BIG_OPS, CD_ACROSS, CD_BLANK, CD_DIAGONAL, CD_DOWN, CMDS, OWN_ARROW } from './defs';
+import { BIG_OPS, CMDS } from './defs';
+import { CD_ACROSS, CD_BLANK, CD_DIAGONAL, CD_DOWN, OWN_ARROW, readLook } from './cd';
 import type { MCursor, Step } from './latex';
 
 /** LaTeX command → [editor cmd name, number of braced args]. */
@@ -177,6 +178,14 @@ export function parseLatex(src: string): Parsed {
           const n = row(at(0), [']']);
           r.push(cmd('root', [n, arg(at(1))]));
         } else r.push(cmd('sqrt', [arg(at(0))]));
+        continue;
+      }
+
+      if (t === '\\nxcd') {
+        // (how the arrow typed after it is drawn in a commutative diagram, as a diagram read in from tikz-cd says it)
+        const look = readLook(readName());
+        const next = row(path, [], 1)[0];
+        if (next) r.push(next.k === 'sym' && look ? { ...next, cd: look } : next);
         continue;
       }
 

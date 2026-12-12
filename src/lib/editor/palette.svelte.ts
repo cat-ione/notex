@@ -100,7 +100,9 @@ export class Palette {
       const pics = q.length >= 2 ? PICTURES.filter(([n, , d]) => n.startsWith(q) || d.includes(q)).map(([n, , d]) => ({ name: n, desc: d })) : [];
       // (in lined-up equations shown apart: \numberrows, a number on each row)
       const rows = q.length >= 3 && 'numberrows'.startsWith(q) && this.ed.mathItem?.display ? [{ name: 'numberrows', desc: 'number each row of these equations (again, the whole as one)' }] : [];
-      return [...sized, ...tag, ...rows, ...pics, ...gridItems, ...math.filter((m) => !grid.some(([, n]) => n === m.name)), ...extra];
+      // (a math command typed by its whole name first, before the matrix's actions it may look like)
+      const exact = math.filter((m) => m.name === q && !grid.some(([, n]) => n === q));
+      return [...exact, ...sized, ...tag, ...rows, ...pics, ...gridItems, ...math.filter((m) => m.name !== q && !grid.some(([, n]) => n === m.name)), ...extra];
     }
     const cmds = this.listable(this.textCommands());
     // what fits where the caret is comes first (as typed, an exact name still wins)
@@ -546,7 +548,8 @@ export class Palette {
       const item = this.ed.mathItem!;
       // a matrix's rows and columns
       const at = M.gridAt(item.root, this.ed.mc), acts = at ? gridActions(at.node.name) : [];
-      const ga = acts.find(([, n]) => n === q) ?? acts.find(([, n]) => n === name);
+      const exact = this.ed.config.snippets.math[q] !== undefined || !!MATH_PALETTE[q];
+      const ga = acts.find(([, n]) => n === q) ?? (exact ? undefined : acts.find(([, n]) => n === name));
       if (ga) return picks(ga[1]), this.ed.menus.matrixCommand(ga[0]);
       if (item.display && (name === 'tag' || q === 'tag') && !MATH_PALETTE.tag) return picks('tag'), this.ed.refs.askTag();
       if (item.display && (name === 'numberrows' || q === 'numberrows')) return picks('numberrows'), this.ed.refs.toggleRows();

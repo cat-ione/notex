@@ -5,6 +5,7 @@
 import { MARK_KINDS } from '../marks';
 import * as C from '../config';
 import * as M from '../math/edit';
+import type { CdEdit } from '../math/cd';
 import { block, cmd, math, type Id } from '../model';
 import * as F from '../files';
 import { keepsNotes, oneNote, usesLibrary, vault } from '../vault.svelte';
@@ -137,12 +138,14 @@ export class Menus {
 
   /** In a formula: the commonest structures (wrapping the selection, if any), and the rest of math's commands. */
   /** A row or column of the matrix the caret is in, added or taken away. */
-  matrixCommand(what: M.GridEdit) {
+  matrixCommand(what: M.GridEdit | `cd:${string}`) {
+    // (a commutative diagram's arrow or loop)
+    if (what.startsWith('cd:')) return void this.ed.mathEd.cdEdit(what.slice(3) as CdEdit);
     const item = this.ed.mathItem;
     if (!item || !M.gridAt(item.root, this.ed.mc)) return this.ed.flash('not in a matrix');
     this.ed.checkpoint();
     this.ed.msel = null;
-    if (!M.gridEdit(item.root, this.ed.mc, what)) this.ed.flash(what === 'row-' ? 'a matrix needs at least one row' : 'a matrix needs at least one column');
+    if (!M.gridEdit(item.root, this.ed.mc, what as M.GridEdit)) this.ed.flash(what === 'row-' ? 'a matrix needs at least one row' : 'a matrix needs at least one column');
   }
 
   private mathActions(): DrawingAction[] {

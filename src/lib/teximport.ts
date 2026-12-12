@@ -9,7 +9,7 @@ import { escapeRegex } from './escape';
 import { headingOf } from './markdown';
 import { markdownToDoc } from './mdfile';
 import { BOX_KINDS, BOX_NAME, NUMBERED_BOX, ch, math, uid, type BoxKind, type Doc, type Id, type Item, type NoteSettings } from './model';
-import { tikzcdToArray } from './math/tikzcd';
+import { tikzcdToArray, xyToTikzcd } from './math/tikzcd';
 import { numberLabels, parseMarker } from './numbering';
 
 /** Characters escaped in the LaTeX (\$ \_ …), kept apart from markdown till the note is read. */
@@ -183,6 +183,18 @@ function envBody(s: string, i: number, name: string): [string, number] {
  * tikzcd.ts), which the formula reader takes for one; what it couldn't keep goes in `dropped`.
  */
 function cdArrays(tex: string, st: State): string {
+  // (an \xymatrix, its options @C=… or @!R before its braces, read as the tikz-cd it says)
+  for (let m: RegExpExecArray | null; (m = /\\xymatrix((?:@[!=+\-\w.]*)*)\s*\{/.exec(tex)); ) {
+    let depth = 1, j = m.index + m[0].length;
+    for (; j < tex.length && depth; j++) {
+      if (tex[j] === '\\') j++;
+      else if (tex[j] === '{') depth++;
+      else if (tex[j] === '}') depth--;
+    }
+    const r = tikzcdToArray(xyToTikzcd(tex.slice(m.index + m[0].length, j - 1)));
+    for (const l of r.lost) st.dropped.add(l);
+    tex = tex.slice(0, m.index) + r.tex + tex.slice(j);
+  }
   return tex.replace(/\\begin\s*\{tikzcd\}(\s*\[(?:[^[\]]|\[[^\]]*\])*\])?([^]*?)\\end\s*\{tikzcd\}/g, (_, opts: string | undefined, body: string) => {
     // (with ampersand replacement=\&, the columns are split at \&)
     const r = tikzcdToArray(/ampersand replacement/.test(opts ?? '') ? body.replace(/\\&/g, '&') : body);

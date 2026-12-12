@@ -4,6 +4,7 @@
 
 import { isImageSrc } from './images';
 import { CMDS } from './math/defs';
+import { mendLook } from './math/cd';
 import { INKS } from './marks';
 import { block, uid, type Arrow, type Block, type BlockKind, type Doc, type Id, type Item, type Mark, type MRow } from './model';
 import { BOX_KINDS, END_MARKS, LINE_FORMS, POINT_SYMS, isBox, type BoxShape, type LineShape, type Shape } from './sketch/shapes';
@@ -27,6 +28,12 @@ function mendRow(row: unknown, depth = 0): MRow {
     if (!n || typeof n !== 'object') continue;
     if (typeof n.id !== 'string') n.id = uid();
     if (n.k === 'sym') {
+      // (an arrow of a commutative diagram: how it's drawn, kept where it makes sense)
+      if (n.cd !== undefined) {
+        const look = mendLook(n.cd);
+        if (look) n.cd = look;
+        else delete n.cd;
+      }
       if (typeof n.v === 'string') out.push(n);
     } else if (n.k === 'cmd' && Array.isArray(n.slots)) {
       n.slots = n.slots.map((s) => mendRow(s, depth + 1));

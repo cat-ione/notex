@@ -131,6 +131,7 @@
     { note: toggle('allow.checklists', 'page', 'Off: [ ] stays as typed, and \\todo and ctrl+enter are gone. Boxes already in the text still show.') },
     { note: toggle('allow.pdfpages', 'page', 'Off: \\loadpdf, which puts PDF pages in the note to write on, is gone.') },
     { note: { key: 'cites', cat: 'page', tip: 'Citations shown as numbers, [1], or by author and year, (Rudin 1976).', step: (v) => (v === 'numbers' ? 'author-year' : 'numbers') } },
+    { note: { key: 'cdPackage', cat: 'page', tip: 'How commutative diagrams (\\cd) are written in a LaTeX file: with tikz-cd, or with xymatrix (the xy package) for a journal or a template that uses it.', step: (v) => (v === 'xymatrix' ? 'tikz-cd' : 'xymatrix') } },
     { note: { key: 'latexClass', cat: 'page', tip: 'The LaTeX document class the note is exported with: article, report (chapters), amsart, IEEEtran (two columns) or acmart.', step: (v, d) => cycle(LATEX_CLASSES, v, d) } },
     // typing
     { note: toggle('typing.autoMath', 'typing', 'Typing ^ or _ right after a word in text, like x^2 or a_n, turns it into math without typing $ first, along with the math around it, as in f(x) = x^2 + 1.') },

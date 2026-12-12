@@ -536,6 +536,12 @@ describe('LaTeX export of a note’s setup', () => {
     expect(three).toContain('\\begin{multicols}{3}');
     expect(three).toContain('\\end{multicols}');
     expect(docToLatex(note('# One\n\nText.', { latexClass: 'report' }))).toContain('\\chapter*{One}');
+    // (commutative diagrams as xymatrix, the setting, with the xy package)
+    const cd = String.raw`$$\begin{array}{ccc}A & \xrightarrow{\;f\;} & B\end{array}$$`;
+    const xy = docToLatex(note(cd, { cdPackage: 'xymatrix' }));
+    expect(xy).toContain('\\usepackage[all]{xy}');
+    expect(xy).toContain('\\xymatrix{\nA \\ar[r]^{f} & B\n}');
+    expect(docToLatex(note(cd, {}))).toContain('\\begin{tikzcd}');
   });
 
   it('double spaces a double-spaced paper', () => {

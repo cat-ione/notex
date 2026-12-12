@@ -11,7 +11,15 @@ export type Id = string;
 
 /** A symbol; `ref`: a reference to a numbered equation or box (its `v` the label shown, kept up to date). */
 /** `big`: a big operator (\int, \sum, \lim…) at display size wherever it is, limits under and over it. */
-export type MSym = { k: 'sym'; id: Id; v: string; src?: string; ref?: Id; big?: true };
+/** A side of an object in a commutative diagram, where a loop on it is drawn. */
+export type CdSide = 'up' | 'down' | 'left' | 'right';
+/**
+ * How an arrow typed in a commutative diagram is drawn, beyond its cell (see math/cd.ts): `bend`,
+ * in degrees, to the left of where it goes (to its right below 0); `to`, its head moved, in rows
+ * and columns of objects from where it starts; `dash`, dashed; `side`, a loop's side.
+ */
+export type CdLook = { bend?: number; to?: [number, number]; dash?: true; side?: CdSide };
+export type MSym = { k: 'sym'; id: Id; v: string; src?: string; ref?: Id; big?: true; cd?: CdLook };
 /**
  * (`align`: an array's columns, each lined up l, c or r, one letter a column; a grid's lines, a
  * matrix's or an array's: `vlines` after those columns, `hlines` under those rows, counted from 0;
