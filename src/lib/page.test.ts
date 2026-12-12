@@ -105,4 +105,20 @@ describe('page', () => {
     expect(heads[1].header).toEqual(['Ada', '', 'S1']);
     expect(heads[2].footer[1]).toBe('3');
   });
+
+  it('gives a run of pages its own header and footer, and fills in the ## and ### headings a page is in', () => {
+    const c = withDefaults({});
+    const run = { from: 1, to: 2, header: { left: 'A: {subsection}', center: '', right: '' }, footer: { left: '', center: '', right: '' } };
+    const p = { ...c.page, header: { left: '{section} / {subsubsection}', center: '', right: '' }, firstHeader: false, ranges: [run] };
+    const secs = [
+      { section: 'One', subsection: 'Sub', subsubsection: '' },
+      { section: 'One', subsection: 'Sub', subsubsection: 'Deep' },
+      { section: 'Two', subsection: '', subsubsection: 'x' },
+    ];
+    const heads = headsOf(p, 3, noteFields(c, 'Notes'), (k) => secs[k]);
+    // (the first page too: the run starts there)
+    expect(heads.map((h) => h.header[0])).toEqual(['A: Sub', 'A: Sub', 'Two / x']);
+    expect(heads[0].footer[1]).toBe('');
+    expect(heads[2].footer[1]).toBe('3');
+  });
 });

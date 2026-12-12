@@ -998,3 +998,61 @@ test.describe('footnotes and citations', () => {
     expect(tex).toContain(`${B}bibitem{rudin} W. Rudin, Principles.\n  ${B}bibitem{munkres} J. Munkres, Topology.`);
   });
 });
+
+test('a reference shown in words of its own (\\reftext) still goes to what it refers to, keeps up with its number, and is a link in LaTeX', async ({ page }) => {
+  const B = String.fromCharCode(92);
+  await type(page, 'intro');
+  await page.keyboard.press('Enter');
+  await type(page, '$$x=1');
+  await type(page, B + 'number');
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Control+End');
+  await page.keyboard.press('Enter');
+  await type(page, 'see ' + B + 'ref');
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.nx-ref').first()).toHaveText('(1)');
+  await type(page, B + 'reftext');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('the first equation');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.nx-ref').first()).toHaveText('the first equation');
+  expect(await page.evaluate(() => (window as any).__nx.tex() as string)).toMatch(/see \\hyperref\[[^\]]+\]\{the first equation\}/);
+  // (still its target's number underneath, as it changes)
+  await page.keyboard.press('Control+Home');
+  await page.keyboard.press('End');
+  await page.keyboard.press('Enter');
+  await type(page, '$$y=2');
+  await page.evaluate(() => (window as any).__nx.ed.refs.toggleEqNumber());
+  await page.keyboard.press('Escape');
+  await expect.poll(() => page.evaluate(() => (window as any).__nx.ed.doc.blocks.flatMap((b: any) => b.items).find((i: any) => i.t === 'm' && i.root[0]?.ref)?.root[0].v)).toBe('(2)');
+  await expect(page.locator('.nx-ref').first()).toHaveText('the first equation');
+  // nothing: its number again
+  await page.keyboard.press('Control+End');
+  await type(page, B + 'reftext');
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Control+a');
+  await page.keyboard.press('Backspace');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.nx-ref').first()).toHaveText('(2)');
+});
+
+test('theorems numbered with something before and after their numbers, Theorem A.1′, and references to them the same', async ({ page }) => {
+  const B = String.fromCharCode(92);
+  await type(page, 'Theorem. Every x is x.');
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Enter');
+  await type(page, 'by ' + B + 'ref');
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.boxhead').first()).toHaveText('Theorem 1.');
+  await type(page, B + 'theoremprefix');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('A.');
+  await page.keyboard.press('Enter');
+  await page.evaluate(() => (window as any).__nx.ed.switchNoteSetting('theorems.suffix', '′'));
+  await expect(page.locator('.boxhead').first()).toHaveText('Theorem A.1′.');
+  await expect(page.locator('.nx-ref').first()).toHaveText('Theorem A.1′');
+  expect(await ed(page, (e) => e.doc.settings?.theorems)).toEqual({ prefix: 'A.', suffix: '′' });
+});

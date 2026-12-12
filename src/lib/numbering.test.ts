@@ -122,3 +122,12 @@ describe('problems and exercises', () => {
     expect(names(blocks, true)).toEqual(['Problem 1.1', 'Problem 9', 'Problem 1.10', 'Problem 2.1']);
   });
 });
+
+describe('theorems’ numbers with something before or after them', () => {
+  it('are Theorem A.1′, Lemma A.2′, and a problem counted on its own Problem A.1′', () => {
+    const thm = (k: 'theorem' | 'lemma' | 'problem', text = 'x') => Object.assign(block(chars(text)), { box: { k, id: `${k}-${text}` } });
+    const blocks = [thm('theorem'), thm('lemma'), thm('problem', 'y')];
+    const labels = numberLabels(blocks, false, { prefix: 'A.', suffix: '′' });
+    expect([...labels.values()]).toEqual(['Theorem A.1′', 'Lemma A.2′', 'Problem A.1′']);
+  });
+});

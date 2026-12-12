@@ -18,7 +18,8 @@
   }: { item: MathItem; cursor?: MCursor | null; sel?: MSelRange | null; selected?: boolean; pad?: { above?: number; below?: number }; eqn?: string; tags?: string[] } = $props();
 
   // a reference: its label as text in the page's own font (no formula to typeset)
-  const ref = $derived(item.root.length === 1 && item.root[0].k === 'sym' && item.root[0].ref ? item.root[0].v : null);
+  // (or the words it has of its own instead)
+  const ref = $derived(item.root.length === 1 && item.root[0].k === 'sym' && item.root[0].ref ? (item.root[0].say ?? item.root[0].v) : null);
   const html = $derived.by(() => {
     if (ref !== null) return '';
     try {

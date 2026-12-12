@@ -27,6 +27,8 @@ export type Config = {
   formulas: { align: 'center' | 'left'; numbers: 'right' | 'left'; font: MathFont };
   /** The room above and below each kind of paragraph, as `before/after` in lines of text ('' as the page has it; see SPACINGS). */
   spacing: { h1: string; h2: string; h3: string; p: string };
+  /** What goes before and after a theorem's (lemma's, definition's…) number: Theorem A.2, Lemma 3′. */
+  theorems: { prefix: string; suffix: string };
   /**
    * Your own substitutions, made as you type their trigger (they win over the built-in ones).
    * math: trigger → LaTeX (`#` marks where the caret goes).
@@ -175,6 +177,8 @@ export const PAPER_MARGIN = 0.7;
  * The rest is for paper: `view` shows it as sheets or as one long page; margins in inches;
  * the header's and footer's three parts, with fields ({page}, {title}…, see page.ts).
  */
+/** A run of pages with a header and a footer of their own (see PageSetup's `ranges`). */
+export type PageRange = { from: number; to: number; header: { left: string; center: string; right: string }; footer: { left: string; center: string; right: string } };
 export type PageSetup = {
   size: 'screen' | 'canvas' | Paper;
   landscape: boolean;
@@ -184,6 +188,8 @@ export type PageSetup = {
   footer: { left: string; center: string; right: string };
   /** Header and footer on the first page too (off: a title page, or a first page without them). */
   firstHeader: boolean;
+  /** Headers and footers of their own for some pages: pages `from` to `to` (0: to the last), the first that has a page. */
+  ranges: PageRange[];
   /** Page numbers as 1, 2, 3 or i, ii, iii, counted from `numberFrom` on the first page. */
   numberStyle: 'arabic' | 'roman';
   numberFrom: number;
@@ -243,6 +249,7 @@ export const DEFAULT_PAGE: PageSetup = {
   header: { left: '', center: '', right: '' },
   footer: { left: '', center: '{page}', right: '' },
   firstHeader: true,
+  ranges: [],
   numberStyle: 'arabic',
   numberFrom: 1,
   columns: 1,
@@ -263,6 +270,7 @@ export const DEFAULT_CONFIG: Config = {
   fonts: { prose: '', mono: '', heading: '' },
   formulas: { align: 'center', numbers: 'right', font: '' },
   spacing: { h1: '', h2: '', h3: '', p: '' },
+  theorems: { prefix: '', suffix: '' },
   snippets: {
     math: {},
     text: {
@@ -319,6 +327,7 @@ export function withDefaults(user: Partial<Config> | null | undefined): Config {
     fonts: { ...DEFAULT_CONFIG.fonts, ...(u.fonts ?? {}) },
     formulas: { ...DEFAULT_CONFIG.formulas, ...(u.formulas ?? {}) },
     spacing: { ...DEFAULT_CONFIG.spacing, ...(u.spacing ?? {}) },
+    theorems: { ...DEFAULT_CONFIG.theorems, ...(u.theorems ?? {}) },
     files: { ...DEFAULT_CONFIG.files, ...(u.files ?? {}) },
     snippets: {
       math: oldDefaults(u.snippets?.math) ? {} : (u.snippets?.math ?? DEFAULT_CONFIG.snippets.math),
@@ -500,13 +509,13 @@ export const allThemes =(c: Config) => [...BUILTIN_THEMES, ...Object.keys(c.them
 
 /** The settings a note can set for itself (dotted paths into Config). */
 export const NOTE_KEYS = [
-  'numbering', 'headings', 'theme', 'fontSize', 'pageWidth', 'lineHeight', 'fonts.prose', 'fonts.mono', 'fonts.heading', 'formulas.align', 'formulas.numbers', 'formulas.font', 'spacing.h1', 'spacing.h2', 'spacing.h3', 'spacing.p',
+  'numbering', 'headings', 'theme', 'fontSize', 'pageWidth', 'lineHeight', 'fonts.prose', 'fonts.mono', 'fonts.heading', 'formulas.align', 'formulas.numbers', 'formulas.font', 'spacing.h1', 'spacing.h2', 'spacing.h3', 'spacing.p', 'theorems.prefix', 'theorems.suffix',
   'typing.latexScripts', 'typing.autoMath', 'typing.pairBrackets', 'typing.pairMarkdown', 'typing.listShortcuts', 'typing.boxShortcuts', 'highlightCode',
   'sketch.snap', 'sketch.join',
   'page.size', 'page.landscape', 'page.view', 'page.columns', 'page.indent', 'page.titleBlock', 'page.titleDetails', 'page.breakHeadings', 'page.figureNumbers',
   'page.margins.top', 'page.margins.right', 'page.margins.bottom', 'page.margins.left',
   'page.header.left', 'page.header.center', 'page.header.right', 'page.footer.left', 'page.footer.center', 'page.footer.right',
-  'page.firstHeader', 'page.numberStyle', 'page.numberFrom',
+  'page.firstHeader', 'page.ranges', 'page.numberStyle', 'page.numberFrom',
   'details.author', 'details.course', 'details.instructor', 'details.date',
   'allow.typing', 'allow.drawing', 'allow.annotations', 'allow.links', 'allow.checklists', 'allow.pdfpages', 'cites', 'latexClass', 'cdPackage',
   'spell.lang', 'direction', 'study',
@@ -601,7 +610,7 @@ export const NOTE_LABEL: Record<NoteKey, string> = {
   numbering: 'numbering', headings: 'heading numbers', theme: 'theme', fontSize: 'text size', pageWidth: 'page width',
   'typing.latexScripts': 'superscripts & subscripts', 'typing.autoMath': 'detect math in text', 'typing.pairBrackets': 'close brackets',
   'typing.pairMarkdown': 'close markdown', highlightCode: 'code colours', 'sketch.snap': 'snap to the grid', 'sketch.join': 'snap to shapes',
-  lineHeight: 'line spacing', 'fonts.prose': 'text font', 'fonts.mono': 'code font', 'fonts.heading': 'heading font', 'formulas.align': 'display formulas', 'formulas.font': 'math font', 'spacing.h1': 'space round # headings', 'spacing.h2': 'space round ## headings', 'spacing.h3': 'space round ### headings', 'spacing.p': 'space between paragraphs', 'formulas.numbers': 'formula numbers',
+  lineHeight: 'line spacing', 'fonts.prose': 'text font', 'fonts.mono': 'code font', 'fonts.heading': 'heading font', 'formulas.align': 'display formulas', 'formulas.font': 'math font', 'spacing.h1': 'space round # headings', 'spacing.h2': 'space round ## headings', 'spacing.h3': 'space round ### headings', 'spacing.p': 'space between paragraphs', 'theorems.prefix': 'before theorem numbers', 'theorems.suffix': 'after theorem numbers', 'formulas.numbers': 'formula numbers',
   'typing.listShortcuts': 'start lists as you type',
   'typing.boxShortcuts': 'start boxes as you type',
   'page.size': 'layout', 'page.landscape': 'orientation', 'page.view': 'view', 'page.columns': 'columns', 'page.indent': 'first-line indent',
@@ -609,7 +618,7 @@ export const NOTE_LABEL: Record<NoteKey, string> = {
   'page.margins.top': 'top margin', 'page.margins.right': 'right margin', 'page.margins.bottom': 'bottom margin', 'page.margins.left': 'left margin',
   'page.header.left': 'header left', 'page.header.center': 'header middle', 'page.header.right': 'header right',
   'page.footer.left': 'footer left', 'page.footer.center': 'footer middle', 'page.footer.right': 'footer right',
-  'page.firstHeader': 'header on first page', 'page.numberStyle': 'page numbers', 'page.numberFrom': 'first page number',
+  'page.firstHeader': 'header on first page', 'page.ranges': 'headers of some pages', 'page.numberStyle': 'page numbers', 'page.numberFrom': 'first page number',
   'details.author': 'author', 'details.course': 'course', 'details.instructor': 'instructor', 'details.date': 'date',
   'allow.typing': 'typing', 'allow.drawing': 'drawing', 'allow.annotations': 'annotations',
   'allow.links': 'note links', 'allow.checklists': 'checklists', 'allow.pdfpages': 'PDF slides', cites: 'citations', latexClass: 'LaTeX class', cdPackage: 'diagrams in LaTeX',
@@ -645,6 +654,7 @@ export function showSetting(key: NoteKey, v: unknown): string {
   if (key === 'direction') return DIRECTION_NAMES[v as Direction] ?? String(v);
   if (key === 'spell.lang') return v === 'auto' ? 'system language' : v === 'off' ? 'off' : (SPELL_LANGS[v as keyof typeof SPELL_LANGS] ?? String(v));
   if (typeof v === 'string' && (key.startsWith('page.') || key.startsWith('details.'))) return v ? `“${v}”` : 'empty';
+  if (key === 'page.ranges') return Array.isArray(v) && v.length ? `${v.length} run${v.length === 1 ? '' : 's'} of pages` : 'none';
   if (typeof v === 'boolean') return v ? 'on' : 'off';
   return typeof v === 'number' ? `${v}px` : String(v);
 }

@@ -34,6 +34,8 @@ function mendRow(row: unknown, depth = 0): MRow {
         if (look) n.cd = look;
         else delete n.cd;
       }
+      // (a reference's words of its own: words)
+      if (n.say !== undefined && (typeof n.say !== 'string' || !n.say.trim())) delete n.say;
       if (typeof n.v === 'string') out.push(n);
     } else if (n.k === 'cmd' && Array.isArray(n.slots)) {
       n.slots = n.slots.map((s) => mendRow(s, depth + 1));

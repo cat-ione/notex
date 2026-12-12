@@ -308,7 +308,7 @@ export class Paper {
                   return rel(new DOMRect(l, t, Math.max(...ink.map((r) => r.right)) - l, Math.max(...ink.map((r) => r.bottom)) - t));
                 })()
               : q;
-            runs.push({ ...box, size: size(at.el), text: isRefItem(it) ? it.root[0].v : `$${toLatex(it.root)}$` });
+            runs.push({ ...box, size: size(at.el), text: isRefItem(it) ? (it.root[0].say ?? it.root[0].v) : `$${toLatex(it.root)}$` });
             // its number, (1)
             const eqn = at.el.querySelector('.eqn');
             if (eqn?.textContent) runs.push({ ...rel(eqn.getBoundingClientRect()), size: size(eqn), text: eqn.textContent });

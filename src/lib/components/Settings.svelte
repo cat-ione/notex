@@ -134,6 +134,8 @@
     { note: toggle('allow.links', 'page', 'Off: typing [[ doesn’t list your notes, \\link and \\backlinks are gone, and a link to another note doesn’t open. Links already in the text still show.') },
     { note: toggle('allow.checklists', 'page', 'Off: [ ] stays as typed, and \\todo and ctrl+enter are gone. Boxes already in the text still show.') },
     { note: toggle('allow.pdfpages', 'page', 'Off: \\loadpdf, which puts PDF pages in the note to write on, is gone.') },
+    { note: { key: 'theorems.prefix', cat: 'page', tip: 'What goes before a theorem’s, lemma’s or definition’s number, as Theorem A.2 in an appendix (any text: \\theoremprefix). LaTeX files number them the same.', step: (v, d) => cycle(fontsWith(['', 'A.', 'B.', 'S'], v), v, d) } },
+    { note: { key: 'theorems.suffix', cat: 'page', tip: 'What goes after a theorem’s number, as Lemma 3′ or Theorem 2* (any text: \\theoremsuffix).', step: (v, d) => cycle(fontsWith(['', '′', '*', 'a'], v), v, d) } },
     { note: { key: 'cites', cat: 'page', tip: 'Citations shown as numbers, [1], or by author and year, (Rudin 1976).', step: (v) => (v === 'numbers' ? 'author-year' : 'numbers') } },
     { note: { key: 'cdPackage', cat: 'page', tip: 'How commutative diagrams (\\cd) are written in a LaTeX file: with tikz-cd, or with xymatrix (the xy package) for a journal or a template that uses it.', step: (v) => (v === 'xymatrix' ? 'tikz-cd' : 'xymatrix') } },
     { note: { key: 'latexClass', cat: 'page', tip: 'The LaTeX document class the note is exported with: article, report (chapters), amsart, IEEEtran (two columns) or acmart.', step: (v, d) => cycle(LATEX_CLASSES, v, d) } },

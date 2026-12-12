@@ -2,7 +2,7 @@
 // (and what goes in columns), and the header's and footer's fields. Plain functions: the
 // editor's part that uses them is editor/sheets.svelte.ts.
 
-import { PAPERS, type Config, type PageSetup } from './config';
+import { PAPERS, type Config, type PageRange, type PageSetup } from './config';
 import { roman } from './numbering';
 
 /** CSS pixels in an inch. */
@@ -146,19 +146,34 @@ export const pageNumber = (k: number, p: Pick<PageSetup, 'numberFrom' | 'numberS
 export const fillFields = (text: string, f: Fields) => text.replace(/\{\s*(\w+)\s*\}/g, (all, k: string) => f[k.toLowerCase()] ?? all);
 
 /** The fields there are, for the setup's hints. */
-export const FIELD_NAMES = ['page', 'pages', 'title', 'author', 'course', 'instructor', 'date', 'today', 'section'];
+export const FIELD_NAMES = ['page', 'pages', 'title', 'author', 'course', 'instructor', 'date', 'today', 'section', 'subsection', 'subsubsection'];
 
-/** Each sheet's header and footer, its three parts each, filled in (empty where there's none). */
-export function headsOf(p: PageSetup, sheets: number, f: Fields, sectionOf: (k: number) => string): { header: string[]; footer: string[] }[] {
+/** The headings a page is in: the # heading, the ## heading under it, the ### under that ('' none yet). */
+export type Sections = { section: string; subsection: string; subsubsection: string };
+
+/** The run of pages with a header and footer of its own that sheet `page` (from 1) is in, if one is. */
+export function rangeAt(p: PageSetup, page: number): PageRange | null {
+  const rs = Array.isArray(p.ranges) ? p.ranges : [];
+  return rs.find((r) => r && Number.isFinite(r.from) && page >= r.from && (!r.to || page <= r.to) && r.header && r.footer) ?? null;
+}
+
+/**
+ * Each sheet's header and footer, its three parts each, filled in (empty where there's none): a
+ * page in a run of its own (see `ranges`) has that run's, the first page none unless it's to.
+ */
+export function headsOf(p: PageSetup, sheets: number, f: Fields, sectionOf: (k: number) => Sections | string): { header: string[]; footer: string[] }[] {
   const out: { header: string[]; footer: string[] }[] = [];
   const parts = ['left', 'center', 'right'] as const;
   for (let k = 0; k < sheets; k++) {
-    if (k === 0 && !p.firstHeader) {
+    const range = rangeAt(p, k + 1);
+    if (k === 0 && !p.firstHeader && !range) {
       out.push({ header: ['', '', ''], footer: ['', '', ''] });
       continue;
     }
-    const pf = { ...f, page: pageNumber(k, p), pages: pageNumber(sheets - 1, p), section: sectionOf(k) };
-    out.push({ header: parts.map((x) => fillFields(p.header[x], pf)), footer: parts.map((x) => fillFields(p.footer[x], pf)) });
+    const s = sectionOf(k), secs = typeof s === 'string' ? { section: s, subsection: '', subsubsection: '' } : s;
+    const pf = { ...f, page: pageNumber(k, p), pages: pageNumber(sheets - 1, p), ...secs };
+    const hf = range ?? p;
+    out.push({ header: parts.map((x) => fillFields(hf.header[x] ?? '', pf)), footer: parts.map((x) => fillFields(hf.footer[x] ?? '', pf)) });
   }
   return out;
 }

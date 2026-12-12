@@ -150,6 +150,51 @@ export class References {
     this.ed.o++;
   }
 
+  /** \\theoremprefix, \\theoremsuffix: the field asking what goes before (or after) theorems' numbers in this note. */
+  askTheoremAffix(which: 'prefix' | 'suffix') {
+    const r = this.ed.page?.getBoundingClientRect();
+    this.ed.menus.ask = {
+      x: r ? r.left + r.width / 2 - 130 : 120, y: r ? r.top + 80 : 120, width: 260, label: which === 'prefix' ? 'before theorem numbers' : 'after theorem numbers', value: this.ed.config.theorems?.[which] ?? '',
+      placeholder: which === 'prefix' ? 'A. for Theorem A.1, or nothing' : '′ for Lemma 3′, or nothing', hint: 'enter sets it · esc closes',
+      done: (v) => {
+        this.ed.switchNoteSetting(`theorems.${which}`, v.trim().slice(0, 20));
+        this.ed.flash(`theorems numbered like Theorem ${this.ed.config.theorems.prefix}1${this.ed.config.theorems.suffix}`);
+      },
+    };
+  }
+
+  /** The reference beside the caret (after it, else before it), if there is one: where it is. */
+  refAt(): { b: number; o: number; sym: MSym } | null {
+    const items = this.ed.blk.items;
+    for (const o of [this.ed.o - 1, this.ed.o]) if (isRefItem(items[o])) return { b: this.ed.b, o, sym: (items[o] as MathItem).root[0] as MSym };
+    return null;
+  }
+
+  /** \reftext: the field asking for words of its own for the reference beside the caret, shown in place of its number. */
+  askRefText() {
+    const at = this.refAt();
+    if (!at) return this.ed.flash('put the caret beside a reference to give it words of its own');
+    const r = this.ed.el(this.ed.blk.items[at.o].id, at.b)?.getBoundingClientRect();
+    this.ed.menus.ask = {
+      x: r ? r.left : 120, y: r ? r.bottom + 4 : 120, width: 260, label: 'shown as', value: at.sym.say ?? '',
+      placeholder: `the main lemma, or nothing for ${at.sym.v}`, hint: 'enter sets it · esc closes',
+      done: (v) => this.setRefText(at.b, at.o, v),
+    };
+  }
+
+  /** Reference item `o` of block `b` shown as `typed` (nothing: as its number again), still pointing where it did. */
+  setRefText(b: number, o: number, typed: string) {
+    const blk = this.ed.doc.blocks[b], it = blk?.items[o];
+    if (!it || !isRefItem(it)) return;
+    const s = it.root[0] as MSym, say = typed.replace(/\s+/g, ' ').trim().slice(0, 200);
+    if ((s.say ?? '') === say) return;
+    this.ed.checkpoint();
+    const { say: _, ...rest } = s;
+    setItem(blk, o, { ...it, root: [say ? { ...rest, say } : rest] });
+    this.ed.forgetBlock(blk);
+    this.ed.flash(say ? `shown as “${say}”` : `shown as ${s.v} again`);
+  }
+
   /** Go to what a reference points at. */
   followRef(id: Id) {
     const b = this.ed.doc.blocks.findIndex((x) => x.box?.id === id || x.items[0]?.id === id || x.id === id);

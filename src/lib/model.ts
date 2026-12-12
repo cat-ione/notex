@@ -19,7 +19,8 @@ export type CdSide = 'up' | 'down' | 'left' | 'right';
  * and columns of objects from where it starts; `dash`, dashed; `side`, a loop's side.
  */
 export type CdLook = { bend?: number; to?: [number, number]; dash?: true; side?: CdSide };
-export type MSym = { k: 'sym'; id: Id; v: string; src?: string; ref?: Id; big?: true; cd?: CdLook };
+/** (a reference, `ref`: `v` its target's label as it is now, `say` words of its own shown instead) */
+export type MSym = { k: 'sym'; id: Id; v: string; src?: string; ref?: Id; say?: string; big?: true; cd?: CdLook };
 /**
  * (`align`: an array's columns, each lined up l, c or r, one letter a column; a grid's lines, a
  * matrix's or an array's: `vlines` after those columns, `hlines` under those rows, counted from 0;

@@ -220,16 +220,33 @@
   };
   const parts = ['left', 'center', 'right'] as const;
   const PART_NAME = { left: 'left', center: 'centre', right: 'right' };
-  /** The header or footer field last typed in, for a field's chip to go into. */
-  let lastHead: { key: C.NoteKey; el: HTMLInputElement } | null = null;
+  /** The header or footer field last typed in, for a field's chip to go into: what it holds, and how to change it. */
+  let lastHead: { value: () => string; put: (v: string) => void; el: HTMLInputElement } | null = null;
+  const headOf = (k: C.NoteKey, el: HTMLInputElement) => ({ value: () => String(get(k) ?? ''), put: (v: string) => set(k, v), el });
   function addField(f: string) {
     if (!lastHead) return;
-    const { key, el } = lastHead;
-    const v = String(get(key) ?? '');
+    const { value, put, el } = lastHead;
+    const v = value();
     const at = el.selectionStart ?? v.length;
-    set(key, v.slice(0, at) + `{${f}}` + v.slice(el.selectionEnd ?? at));
+    put(v.slice(0, at) + `{${f}}` + v.slice(el.selectionEnd ?? at));
     tick().then(() => (el.focus(), el.setSelectionRange(at + f.length + 2, at + f.length + 2)));
   }
+
+  // ── runs of pages with a header and footer of their own ──
+  const runs = $derived(Array.isArray(eff.page.ranges) ? eff.page.ranges : []);
+  const setRuns = (list: C.PageRange[]) => set('page.ranges', list.length ? list : undefined);
+  /** Run `i` changed (a part of its header or footer, or where it starts and ends). */
+  const setRun = (i: number, change: Partial<C.PageRange>) => setRuns(runs.map((r, j) => (j === i ? { ...r, ...change } : r)));
+  /** A new run, after the last one, starting with the usual header and footer. */
+  function addRun() {
+    const from = Math.max(2, ...runs.map((r) => (r.to || r.from) + 1));
+    setRuns([...runs, { from, to: 0, header: { ...eff.page.header }, footer: { ...eff.page.footer } }]);
+  }
+  const runHead = (i: number, hf: 'header' | 'footer', part: (typeof parts)[number], el: HTMLInputElement) => ({
+    value: () => runs[i]?.[hf][part] ?? '',
+    put: (v: string) => setRun(i, { [hf]: { ...runs[i][hf], [part]: v } }),
+    el,
+  });
   const num = (v: string, lo: number, hi: number, fb: number) => {
     const n = parseFloat(v);
     return Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : fb;
@@ -411,11 +428,34 @@
                   <div class="heads">
                     {#each parts as part (part)}
                       {@const k = `page.${hf}.${part}` as C.NoteKey}
-                      <input aria-label="{hf} {PART_NAME[part]}" placeholder={PART_NAME[part]} value={String(get(k) ?? '')} spellcheck="false" oninput={(e) => set(k, e.currentTarget.value)} onfocus={(e) => (lastHead = { key: k, el: e.currentTarget })} />
+                      <input aria-label="{hf} {PART_NAME[part]}" placeholder={PART_NAME[part]} value={String(get(k) ?? '')} spellcheck="false" oninput={(e) => set(k, e.currentTarget.value)} onfocus={(e) => (lastHead = headOf(k, e.currentTarget))} />
                     {/each}
                   </div>
                 </div>
               {/each}
+              {#each runs as r, i (i)}
+                <div class="row run">
+                  <span class="name">pages</span>
+                  <label class="mini">from<input type="number" step="1" min="1" max="999" aria-label="run {i + 1} from page" value={r.from} onchange={(e) => setRun(i, { from: Math.round(num(e.currentTarget.value, 1, 999, r.from)) })} /></label>
+                  <label class="mini">to<input type="number" step="1" min="0" max="999" aria-label="run {i + 1} to page" placeholder="end" value={r.to || ''} onchange={(e) => setRun(i, { to: e.currentTarget.value ? Math.round(num(e.currentTarget.value, 0, 999, r.to)) : 0 })} /></label>
+                  <span class="unit">have their own header and footer</span>
+                  <button class="chip" onclick={() => setRuns(runs.filter((_, j) => j !== i))} title="Pages {r.from} to {r.to || 'the end'} get the usual header and footer again.">remove</button>
+                </div>
+                {#each ['header', 'footer'] as const as hf (hf)}
+                  <div class="row">
+                    <span class="name sub">{hf}</span>
+                    <div class="heads">
+                      {#each parts as part (part)}
+                        <input aria-label="run {i + 1} {hf} {PART_NAME[part]}" placeholder={PART_NAME[part]} value={r[hf][part] ?? ''} spellcheck="false" oninput={(e) => setRun(i, { [hf]: { ...r[hf], [part]: e.currentTarget.value } })} onfocus={(e) => (lastHead = runHead(i, hf, part, e.currentTarget))} />
+                      {/each}
+                    </div>
+                  </div>
+                {/each}
+              {/each}
+              <div class="row">
+                <span class="name"></span>
+                <button class="chip" onclick={addRun} title="Some pages, such as an appendix, with a header and footer other than the rest.">+ another header and footer for some pages</button>
+              </div>
               <div class="row">
                 <span class="name">insert</span>
                 <div class="chips" aria-label="fields">
@@ -786,6 +826,12 @@
   .heads input {
     flex: 1;
     min-width: 110px;
+  }
+  .mini input[type='number'] {
+    width: 4.5em;
+  }
+  .name.sub {
+    padding-left: 1em;
   }
   .details input {
     flex: 1 1 140px;

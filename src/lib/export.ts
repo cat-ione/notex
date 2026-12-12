@@ -248,6 +248,10 @@ export function docToLatex(doc: Doc, num: Numbering = numberingOf(doc.settings),
   const thms = doc.blocks.some((b) => b.box && NUMBERED_BOX.has(b.box.k));
   const within = num.within && (eqs || thms);
   const numberedHeadings = num.headings;
+  // the headings a header or footer shows ({section}, {subsection}, {subsubsection}): marked after each heading
+  const pageRuns = paged && Array.isArray(pg.ranges) ? pg.ranges.filter((r) => r && Number.isFinite(r.from) && r.header && r.footer) : [];
+  const marksHeadings = paged && /\{\s*(sub)*section\s*\}/i.test(JSON.stringify([pg.header, pg.footer, pageRuns]));
+  const headingNow = { h1: '', h2: '', h3: '' };
   // (a ## before the first numbered #: 1 in the note, so not 0.1 in LaTeX)
   const firstSection = doc.blocks.findIndex((b) => b.kind === 'h1' && !unnumbered(b));
   const subFirst = numberedHeadings && doc.blocks.some((b, i) => b.kind === 'h2' && !unnumbered(b) && (firstSection < 0 || i < firstSection));
@@ -661,7 +665,9 @@ export function docToLatex(doc: Doc, num: Numbering = numberingOf(doc.settings),
         const r = it.root[0] as MSym;
         refs = true;
         if (cur) (out += CLOSE(cur)), (cur = '');
-        out += pre + (/^\(/.test(r.v) ? `\\eqref{${labelOf(r.ref!)}}` : `${r.v.replace(/\s*\d[\d.]*[a-z]?$/, '')}~\\ref{${labelOf(r.ref!)}}`) + post;
+        // (with words of its own: those, a link to what it refers to)
+        if (r.say) need.add('hyperref');
+        out += pre + (r.say ? `\\hyperref[${labelOf(r.ref!)}]{${escText(r.say)}}` : /^\(/.test(r.v) ? `\\eqref{${labelOf(r.ref!)}}` : `${r.v.replace(/\s*\d[\d.]*[a-z]?$/, '')}~\\ref{${labelOf(r.ref!)}}`) + post;
         letGo(o);
         return;
       }
@@ -896,7 +902,14 @@ export function docToLatex(doc: Doc, num: Numbering = numberingOf(doc.settings),
       if (blk.kind === 'h1' && pg.breakHeadings && paged && !chapters && out.length) out.push('\\clearpage');
       const level = chapters ? { h1: 'chapter', h2: 'section', h3: 'subsection' }[blk.kind] : `${{ h1: '', h2: 'sub', h3: 'subsub' }[blk.kind]}section`;
       const env = blk.align && ALIGN_ENV[blk.align];
-      out.push(...(env ? [`\\begin{${env}}`] : []), `\\${level}${star}{${body}}${step}${star ? '' : labelIf(blk.id)}`, ...(env ? [`\\end{${env}}`] : []));
+      // (the headings it's under now, for the headers: a # heading starts afresh)
+      if (marksHeadings) {
+        if (blk.kind === 'h1') Object.assign(headingNow, { h1: body, h2: '', h3: '' });
+        else if (blk.kind === 'h2') Object.assign(headingNow, { h2: body, h3: '' });
+        else headingNow.h3 = body;
+      }
+      const mark = marksHeadings ? `\\nxmark{${headingNow.h1}}{${headingNow.h2}}{${headingNow.h3}}` : '';
+      out.push(...(env ? [`\\begin{${env}}`] : []), `\\${level}${star}{${body}}${step}${star ? '' : labelIf(blk.id)}${mark}`, ...(env ? [`\\end{${env}}`] : []));
     }
     else if (goesOn) out.push(`${pad(depth)}\\par ${body}`);
     else if (list && blk.kind === 'li' && blk.check !== undefined) (need.add('amssymb'), out.push(`${pad(depth)}\\item[$${blk.check ? '\\boxtimes' : '\\square'}$] ${body}`));
@@ -920,8 +933,10 @@ export function docToLatex(doc: Doc, num: Numbering = numberingOf(doc.settings),
   // what starts the text (after the title, if there's one): the first page's style, page numbers, columns
   const startLines: string[] = [];
   const heads = [...Object.values(pg.header), ...Object.values(pg.footer)];
-  const fancy = paged && heads.some(Boolean) && !(heads.join('|') === '||||{page}|');
-  if (paged && !pg.firstHeader) startLines.push('\\thispagestyle{empty}');
+  const runHeads = pageRuns.flatMap((r) => [...Object.values(r.header), ...Object.values(r.footer)].map((h) => String(h ?? '')));
+  const fancy = paged && (heads.some(Boolean) || runHeads.some(Boolean)) && !(heads.join('|') === '||||{page}|' && !pageRuns.length);
+  // (the first page without them, unless a run of pages with its own starts there)
+  if (paged && !pg.firstHeader && !pageRuns.some((r) => r.from <= 1)) startLines.push('\\thispagestyle{empty}');
   if (paged && pg.numberStyle === 'roman') startLines.push('\\pagenumbering{roman}');
   if (paged && pg.numberFrom !== 1) startLines.push(`\\setcounter{page}{${pg.numberFrom}}`);
   // (two columns are the class's own: twocolumn, or IEEEtran's; more, multicol's)
@@ -988,16 +1003,38 @@ export function docToLatex(doc: Doc, num: Numbering = numberingOf(doc.settings),
       const d = c.details;
       const field = (t: string) =>
         escText(t).replace(/\\\{\s*(\w+)\s*\\\}/g, (all, k: string) =>
-          ({ page: '\\thepage', pages: '\\pageref{LastPage}', title: titleTex || '', author: escText(d.author), course: escText(d.course), instructor: escText(d.instructor), date: escText(d.date) || '\\today', today: '\\today', section: '\\leftmark' })[k.toLowerCase()] ?? all,
+          ({ page: '\\thepage', pages: '\\pageref{LastPage}', title: titleTex || '', author: escText(d.author), course: escText(d.course), instructor: escText(d.instructor), date: escText(d.date) || '\\today', today: '\\today', section: '\\nxsec', subsection: '\\nxsubsec', subsubsection: '\\nxsubsubsec' })[k.toLowerCase()] ?? all,
         );
       setupLines.push('\\usepackage{fancyhdr}', '\\pagestyle{fancy}', '\\fancyhf{}', '\\renewcommand{\\headrulewidth}{0pt}');
+      if (marksHeadings)
+        // (the last heading on the page or before it, as notex shows it: e-TeX's marks, a class of notex's own)
+        setupLines.push(
+          '\\newcommand{\\nxmark}[3]{\\marks42{\\unexpanded{{#1}{#2}{#3}}}}',
+          '\\def\\nxpickA#1#2#3#4\\nxend{#1}\\def\\nxpickB#1#2#3#4\\nxend{#2}\\def\\nxpickC#1#2#3#4\\nxend{#3}',
+          '\\newcommand{\\nxsec}{\\expandafter\\nxpickA\\botmarks42{}{}{}\\nxend}',
+          '\\newcommand{\\nxsubsec}{\\expandafter\\nxpickB\\botmarks42{}{}{}\\nxend}',
+          '\\newcommand{\\nxsubsubsec}{\\expandafter\\nxpickC\\botmarks42{}{}{}\\nxend}',
+        );
+      // runs of pages with their own: which run a page is in (0 none), the first that has it
+      const letter = (i: number) => String.fromCharCode(65 + i);
+      const at = (k: number) => k + (Number.isFinite(pg.numberFrom) ? pg.numberFrom : 1) - 1;
+      if (pageRuns.length) {
+        setupLines.push(`\\newcommand{\\nxrun${letter(pageRuns.length)}}{0}`);
+        for (let i = pageRuns.length - 1; i >= 0; i--) {
+          const r = pageRuns[i], next = `\\nxrun${letter(i + 1)}`;
+          setupLines.push(`\\newcommand{\\nxrun${letter(i)}}{\\ifnum\\value{page}<${at(r.from)} ${next}\\else${r.to ? `\\ifnum\\value{page}>${at(r.to)} ${next}\\else ${i + 1}\\fi` : ` ${i + 1}`}\\fi}`);
+        }
+      }
       const sides = { left: 'L', center: 'C', right: 'R' } as const;
       for (const [k, s] of Object.entries(sides)) {
-        const h = pg.header[k as keyof typeof sides], f = pg.footer[k as keyof typeof sides];
-        if (h) setupLines.push(`\\fancyhead[${s}]{${field(h)}}`);
-        if (f) setupLines.push(`\\fancyfoot[${s}]{${field(f)}}`);
+        const part = k as keyof typeof sides;
+        for (const [hf, cmd] of [['header', 'fancyhead'], ['footer', 'fancyfoot']] as const) {
+          const own = String(pg[hf][part] ?? ''), inRuns = pageRuns.map((r) => String(r[hf][part] ?? ''));
+          if (!own && !inRuns.some(Boolean)) continue;
+          setupLines.push(`\\${cmd}[${s}]{${pageRuns.length ? `\\ifcase\\nxrunA\\relax ${field(own)}${inRuns.map((t) => `\\or ${field(t)}`).join('')}\\fi` : field(own)}}`);
+        }
       }
-      if (heads.some((h) => /\{\s*pages\s*\}/.test(h))) setupLines.push('\\usepackage{lastpage}');
+      if ([...heads, ...runHeads].some((h) => /\{\s*pages\s*\}/.test(h))) setupLines.push('\\usepackage{lastpage}');
     } else if (paged && !heads.some(Boolean)) setupLines.push('\\pagestyle{empty}');
     if (titled) {
       const d = c.details, under = titleDetailsOf(pg);
@@ -1052,6 +1089,11 @@ export function docToLatex(doc: Doc, num: Numbering = numberingOf(doc.settings),
     pre.push(...own.map(plainFirst));
   }
   if (subFirst) pre.push(plainFirst('subsection'));
+  // what goes before and after theorems' numbers (a prime as one, in math)
+  const affix = (s: string) => [...s].map((ch) => (ch === '′' ? "\\ensuremath{'}" : texChar(ch))).join('');
+  const [tp, ts] = [affix(c.theorems?.prefix ?? ''), affix(c.theorems?.suffix ?? '')];
+  if ((tp || ts) && thm.length)
+    for (const k of [...(shared ? ['theorem'] : []), ...own]) pre.push(`\\renewcommand{\\the${k}}{${tp}${within ? '\\ifnum\\value{section}>0 \\thesection.\\fi' : ''}\\arabic{${k}}${ts}}`);
   const notes: string[] = [];
   if (rtlLangs.size) notes.push('% (right-to-left text: compile with XeLaTeX)');
   if (names.size) notes.push('% (drawings use tikzmark: compile twice)');

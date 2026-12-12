@@ -1667,7 +1667,7 @@ export class Editor {
    * or `(2.5)` and `Theorem 2.3` when the note numbers within its headings.
    */
   // (figures and tables numbered when asked, or when the note lists them)
-  labels = $derived(numberLabels(this.doc.blocks, this.config.numbering === 'heading', { figures: this.config.page.figureNumbers || this.doc.blocks.some((b) => (contentsKind(b) ?? 'toc') !== 'toc'), sections: this.config.headings }));
+  labels = $derived(numberLabels(this.doc.blocks, this.config.numbering === 'heading', { figures: this.config.page.figureNumbers || this.doc.blocks.some((b) => (contentsKind(b) ?? 'toc') !== 'toc'), sections: this.config.headings, prefix: this.config.theorems?.prefix, suffix: this.config.theorems?.suffix }));
 
   /** How this note is numbered (its settings over the settings for all notes), for the exports. */
   get numbering(): Numbering {

@@ -735,6 +735,9 @@ export class Palette {
       { name: 'numberrows', desc: 'number each row of these equations, lined up with \\aligned (again, the whole as one)', run: () => this.ed.refs.toggleRows(), tags: 'align equation rows lines numbers' },
       { name: 'tag', desc: 'a tag of its own for this display formula, (1a) or (*), in place of its number', run: () => this.ed.refs.askTag(), tags: 'number label equation' },
       { name: 'ref', desc: 'reference a numbered formula or theorem, like (3) or Theorem 2', run: () => this.openPalette('ref') },
+      { name: 'theoremprefix', desc: 'what goes before theorems’ numbers in this note, as A. for Theorem A.1', run: () => this.ed.refs.askTheoremAffix('prefix'), tags: 'theorem number numbering prefix appendix lemma definition' },
+      { name: 'theoremsuffix', desc: 'what goes after theorems’ numbers in this note, as ′ for Lemma 3′', run: () => this.ed.refs.askTheoremAffix('suffix'), tags: 'theorem number numbering suffix prime lemma definition' },
+      { name: 'reftext', desc: 'words of its own for the reference beside the caret, shown instead of its number (it still goes there)', run: () => this.ed.refs.askRefText(), keep: true, when: () => !!this.ed.refs.refAt(), tags: 'reference ref anchor link text label name' },
       {
         name: 'numberwithin',
         desc: this.ed.config.numbering === 'heading' ? 'number through the note again: (12), Theorem 7' : 'number within each # heading: (2.5), Theorem 2.3 (this note only)',

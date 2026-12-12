@@ -63,7 +63,7 @@ export function rowTags(m: MathItem, labels: Map<Id, string>): string[] | undefi
   return k > 1 ? Array.from({ length: k }, (_, r) => (labels.get(r ? `${m.id}:${r}` : m.id) ?? '').replace(/^\((.*)\)$/, '$1')) : undefined;
 }
 
-export function numberLabels(blocks: Block[], within = false, more: { figures?: boolean; sections?: boolean } = {}): Map<Id, string> {
+export function numberLabels(blocks: Block[], within = false, more: { figures?: boolean; sections?: boolean; prefix?: string; suffix?: string } = {}): Map<Id, string> {
   const out = new Map<Id, string>();
   let eq = 0, bx = 0, h = 0, own: Record<string, number> = {}, fig = 0, tab = 0;
   if (more.sections) for (const [id, n] of headingNumbers(blocks)) out.set(id, `Section ${n}`);
@@ -76,7 +76,8 @@ export function numberLabels(blocks: Block[], within = false, more: { figures?: 
     if (box && NUMBERED_BOX.has(box.k) && blocks[b - 1]?.box?.id !== box.id) {
       const given = givenNumber(blk);
       if (given && /^\d+$/.test(given)) own[box.k] = +given;
-      const n = given ?? (OWN_COUNT.has(box.k) ? pre + (own[box.k] = (own[box.k] ?? 0) + 1) : pre + ++bx);
+      // (a counted one with what goes before and after it: A.2, 3′; one given as typed)
+      const n = given ?? (more.prefix ?? '') + (OWN_COUNT.has(box.k) ? pre + (own[box.k] = (own[box.k] ?? 0) + 1) : pre + ++bx) + (more.suffix ?? '');
       out.set(box.id, `${BOX_NAME[box.k]} ${n}`);
     }
     // (a display formula is a line of its own; one with a tag of its own is called that, and counts for nothing)

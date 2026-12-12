@@ -155,6 +155,30 @@ test('the header and footer fill in their fields on each sheet, none on the firs
   await expect(page.locator('.pagehead.foot[data-foot="1"] span').nth(1)).toHaveText(`page 2 of ${n}`);
 });
 
+test('headers show the ## and ### headings a page is in, and some pages set up in page setup have a header of their own', async ({ page }) => {
+  await setNote(page, { 'page.size': 'A4', 'page.breakHeadings': true, 'page.header.left': '{section}', 'page.header.right': '{subsubsection}' });
+  await page.keyboard.type('# One\nfirst\n## Sub\n### Deep\ntext\n# Two\n## Two sub\nmore\n# Three\nend');
+  await expect.poll(() => ed(page, (e) => e.sheets.count)).toBe(3);
+  await expect(page.locator('.pagehead[data-head="0"] span').nth(0)).toHaveText('One');
+  await expect(page.locator('.pagehead[data-head="0"] span').nth(2)).toHaveText('Deep');
+  await expect(page.locator('.pagehead[data-head="1"] span').nth(0)).toHaveText('Two');
+  // the second page with a header of its own
+  await type(page, String.fromCharCode(92) + 'pagesetup');
+  await page.keyboard.press('Enter');
+  await page.getByRole('button', { name: /more page settings/ }).click();
+  await page.getByRole('button', { name: '+ another header and footer for some pages' }).click();
+  await page.getByLabel('run 1 from page').fill('2');
+  await page.getByLabel('run 1 from page').press('Tab');
+  await page.getByLabel('run 1 to page').fill('2');
+  await page.getByLabel('run 1 to page').press('Tab');
+  await page.getByLabel('run 1 header left').fill('appendix: {subsection}');
+  await page.getByRole('button', { name: 'apply' }).click();
+  expect(await ed(page, (e) => e.config.page.ranges.map((r: any) => [r.from, r.to, r.header.left]))).toEqual([[2, 2, 'appendix: {subsection}']]);
+  await expect(page.locator('.pagehead[data-head="1"] span').nth(0)).toHaveText('appendix: Two sub');
+  await expect(page.locator('.pagehead[data-head="2"] span').nth(0)).toHaveText('Three');
+  await expect(page.locator('.pagehead[data-head="0"] span').nth(0)).toHaveText('One');
+});
+
 test('a continuous page shows a line at each page break, as many as there are sheets after the first', async ({ page }) => {
   await setNote(page, { 'page.size': 'Letter', 'page.view': 'continuous' });
   await fill(page, 24);

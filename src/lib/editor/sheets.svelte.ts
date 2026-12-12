@@ -72,8 +72,8 @@ export class Sheets {
   count = $state(1);
   /** One long page: where each page after the first starts (its top on the page, CSS px). */
   breaks = $state<number[]>([]);
-  /** The # heading each sheet is in (for {section}). */
-  sections = $state<string[]>([]);
+  /** The headings each sheet is in (for {section}, {subsection}, {subsubsection}). */
+  sections = $state<P.Sections[]>([]);
   /** The sheet each heading is on (by id, from 0), for the contents. */
   pageOf = $state<Record<string, number>>({});
   /** Passes in a row that moved something (a safety net: see apply). */
@@ -83,7 +83,7 @@ export class Sheets {
   get heads(): Heads {
     if (!this.paged) return [];
     const title = this.ed.note.title || this.ed.file.name;
-    return P.headsOf(this.setup, this.count, P.noteFields(this.ed.config, title), (k) => this.sections[k] ?? '');
+    return P.headsOf(this.setup, this.count, P.noteFields(this.ed.config, title), (k) => this.sections[k] ?? { section: '', subsection: '', subsubsection: '' });
   }
 
   /** The block's move into its column, for its style (none: not in columns). */
@@ -107,7 +107,7 @@ export class Sheets {
     const blocks = this.ed.doc.blocks;
     const byId = new Map(blocks.map((b, i) => [b.id, i]));
     // the units laid out down the page: each block (a table's rows together), the details
-    type U = P.Unit & { key: string; last: string; heading?: string };
+    type U = P.Unit & { key: string; last: string; heading?: string; level?: string };
     const units: U[] = [];
     let pushed = 0;
     let breakNext = false;
@@ -137,7 +137,7 @@ export class Sheets {
         h,
         breakBefore: breakNext || (headingsBreak && kind === 'h1'),
         keep: heading,
-        ...(kind === 'h1' ? { heading: headingText(blk!.items) } : {}),
+        ...(heading ? { heading: headingText(blk!.items), level: kind } : {}),
       });
       breakNext = !!blk && pageBreakBlock(blk);
     }
@@ -162,13 +162,17 @@ export class Sheets {
     const pageOf: Record<string, number> = {};
     units.forEach((u, i) => u.keep && (pageOf[u.key] = Math.floor(r.slot[i] / cols)));
     if (JSON.stringify(pageOf) !== JSON.stringify(this.pageOf)) this.pageOf = pageOf;
-    // the # heading each sheet is in
-    const sections: string[] = [];
-    let cur = '';
+    // the headings each sheet is in: the last # heading on it or before it, the ## under that, the ### under that
+    const sections: P.Sections[] = [];
+    let cur: P.Sections = { section: '', subsection: '', subsubsection: '' };
     let ui = 0;
     for (let k = 0; k < sheets; k++) {
       // (the title is no section)
-      while (ui < units.length && Math.floor(r.slot[ui] / cols) <= k) cur = (ui >= tg && units[ui].heading) || cur, ui++;
+      for (; ui < units.length && Math.floor(r.slot[ui] / cols) <= k; ui++) {
+        const u = units[ui];
+        if (ui < tg || u.heading === undefined) continue;
+        cur = u.level === 'h1' ? { section: u.heading, subsection: '', subsubsection: '' } : u.level === 'h2' ? { ...cur, subsection: u.heading, subsubsection: '' } : { ...cur, subsubsection: u.heading };
+      }
       sections.push(cur);
     }
     if (!sheetsView) {
@@ -200,7 +204,7 @@ export class Sheets {
   }
 
   /** Keep what was worked out, if it differs (by more than a pixel's rounding) from what's kept. */
-  private apply(push: Record<string, number>, shift: Record<string, { x: number; y: number }>, count: number, breaks: number[], sections: string[]): boolean {
+  private apply(push: Record<string, number>, shift: Record<string, { x: number; y: number }>, count: number, breaks: number[], sections: P.Sections[]): boolean {
     const near = (a: Record<string, number>, b: Record<string, number>) => {
       const ks = new Set([...Object.keys(a), ...Object.keys(b)]);
       for (const k of ks) if (Math.abs((a[k] ?? 0) - (b[k] ?? 0)) > 1.5) return false;

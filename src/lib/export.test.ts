@@ -549,6 +549,9 @@ describe('LaTeX export of a note’s setup', () => {
     expect(roomy).toContain('\\titlespacing*{\\subsection}{0pt}{1\\baselineskip}{1.5ex plus .2ex}');
     expect(roomy).not.toContain('{\\subsubsection}');
     expect(roomy).toContain('\\setlength{\\parskip}{0.5\\baselineskip}');
+    // (theorems' numbers with something before and after them: their counters' \the…)
+    const affixed = docToLatex({ blocks: [Object.assign(block(chars('x')), { box: { k: 'theorem' as const, id: 't1' } })], arrows: [], marks: [], settings: { theorems: { prefix: 'A.', suffix: '′' } } });
+    expect(affixed).toContain(String.raw`\renewcommand{\thetheorem}{A.\arabic{theorem}\ensuremath{'}}`);
     // (a math font, as the note shows it: its package)
     expect(docToLatex(note('$x$', { formulas: { align: 'center', numbers: 'right', font: 'stix' } }))).toContain('\\usepackage{stix2}');
     expect(docToLatex(note('$x$', { formulas: { align: 'center', numbers: 'right', font: 'cambria' } }))).not.toMatch(/usepackage\{(stix2|lmodern|libertinus)\}/);
@@ -734,5 +737,38 @@ describe('right-to-left text in LaTeX', () => {
     expect(tex).toContain('% (right-to-left text: compile with XeLaTeX)');
     // (none: none of it)
     expect(docToLatex({ blocks: [block(chars('plain'))], arrows: [], marks: [] }, undefined, undefined, true)).not.toContain('polyglossia');
+  });
+});
+
+describe('headers and footers in a LaTeX file', () => {
+  const doc = (): Doc => ({
+    blocks: [block(chars('One'), 'h1'), block(chars('Sub'), 'h2'), block(chars('Deep'), 'h3'), block(chars('text')), block(chars('Two'), 'h1'), block(chars('more'))],
+    arrows: [],
+    marks: [],
+    settings: {
+      page: {
+        size: 'A4', breakHeadings: true,
+        header: { left: '{section}', center: '{subsection}', right: '{subsubsection}' },
+        ranges: [{ from: 2, to: 3, header: { left: 'run {section}', center: '', right: '' }, footer: { left: '', center: 'p. {page}', right: '' } }],
+      },
+    },
+  });
+
+  it('show the headings a page is in, at each level, and a run of pages has its own', () => {
+    const tex = docToLatex(doc(), undefined, undefined, true);
+    // (each heading marks the headings it's under, a # heading starting afresh)
+    expect(tex).toContain(String.raw`\section*{One}\nxmark{One}{}{}`);
+    expect(tex).toContain(String.raw`\subsubsection*{Deep}\nxmark{One}{Sub}{Deep}`);
+    expect(tex).toContain(String.raw`\section*{Two}\nxmark{Two}{}{}`);
+    expect(tex).toContain(String.raw`\newcommand{\nxrunA}{\ifnum\value{page}<2 \nxrunB\else\ifnum\value{page}>3 \nxrunB\else 1\fi\fi}`);
+    expect(tex).toContain(String.raw`\fancyhead[L]{\ifcase\nxrunA\relax \nxsec\or run \nxsec\fi}`);
+    expect(tex).toContain(String.raw`\fancyhead[R]{\ifcase\nxrunA\relax \nxsubsubsec\or \fi}`);
+    expect(tex).toContain(String.raw`\fancyfoot[C]{\ifcase\nxrunA\relax \thepage\or p. \thepage\fi}`);
+  });
+
+  it('mark no headings when no header or footer shows them', () => {
+    const plain = doc();
+    plain.settings = { page: { size: 'A4', header: { left: '{title}', center: '', right: '' } } };
+    expect(docToLatex(plain, undefined, undefined, true)).not.toContain('nxmark');
   });
 });
