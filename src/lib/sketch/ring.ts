@@ -14,7 +14,7 @@ export const RING_CONTEXTS: { id: RingContext; label: string; desc: string }[] =
 ];
 
 export type RingId =
-  | 'pen' | 'marker' | 'eraser' | 'select' | 'line' | 'arrow' | 'rect' | 'ellipse' | 'diamond' | 'polygon' | 'arc' | 'brace' | 'text' | 'plot'
+  | 'pen' | 'marker' | 'eraser' | 'select' | 'line' | 'arrow' | 'rect' | 'ellipse' | 'diamond' | 'polygon' | 'arc' | 'brace' | 'spiral' | 'point' | 'text' | 'plot'
   | 'colour' | 'width' | 'dash' | 'fill' | 'snap' | 'grid' | 'undo' | 'redo' | 'done'
   | 'zoom' | 'pan' | 'label' | 'duplicate' | 'front' | 'back' | 'group' | 'delete';
 
@@ -36,6 +36,8 @@ export const RING_ITEMS: { id: RingId; label: string; icon: IconName; desc: stri
   { id: 'polygon', label: 'polygon', icon: 'polygon', desc: 'the triangle and polygon tool', in: ALL },
   { id: 'arc', label: 'arc', icon: 'arc', desc: 'the arc tool, as for an angle', in: ALL },
   { id: 'brace', label: 'brace', icon: 'brace', desc: 'the curly brace tool', in: ALL },
+  { id: 'spiral', label: 'spiral', icon: 'spiral', desc: 'the spiral tool', in: ALL },
+  { id: 'point', label: 'point', icon: 'point', desc: 'the point tool, to mark a point with a cross or another sign', in: ALL },
   { id: 'text', label: 'text', icon: 'text', desc: 'the text tool', in: ALL },
   { id: 'plot', label: 'graph', icon: 'plot', desc: 'the graph tool', in: ALL },
   { id: 'label', label: 'edit', icon: 'label', desc: 'edit a box’s label, a text or a graph (one of them selected, or the graph the ring is on)', in: GRAPH },

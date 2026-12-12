@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   attachTarget, boundsOf, bounds, boxOf, boxShape, cloneShapes, detach, erased, hits, inkShape, lineEnds, lineShape, lookupIn,
   endsAt, keepJoined, scratched, snapEnd, snapMove, inPolygon, labelled, lineLabelBox, moved, nearOutline, outlinePoint, penOutline, scaled, shapeAt, shapesIn, shapesInLasso, simplify, smoothPath, type BoxShape, type LineShape,
-  markPath, marksOf, nextDash, withMarks,
+  markPath, marksOf, nextDash, withMarks, markGeom, bendPlaces, formPoints, formSize, rulerTicks, spiralPoints, turnsOf, pointGeom, cornerRadius,
   linePath, nextBend, pathAt, pathT, straightened, grouped, wholeGroups, rotated, centre, endOn, polygonPoints, sidesOf, lineCurve, nextCurve, trimPath, arcPoints, arcAngleAt, crossings,
 } from './shapes';
 
@@ -541,5 +541,76 @@ describe('scratching out', () => {
     const beside = ink([[200, 10], [260, 40]]);
     const graph = boxShape('plot', { x: 20, y: 10, w: 60, h: 40 });
     expect(scratched([long, beside, graph], passes, 6)).toHaveLength(0);
+  });
+});
+
+describe('more marks, lines drawn as waves, springs and rulers, spirals and points', () => {
+  const L = (x0: number, y0: number, x1: number, y1: number) => [{ x: x0, y: y0 }, { x: x1, y: y1 }];
+  it('two bars sit one behind the other at an end, and either side of the middle', () => {
+    const end = markGeom('dbar', { x: 0, y: 0 }, { x: 100, y: 0 }, 2);
+    expect(end.lines.map((l) => l[0].x)).toEqual([100, 95]);
+    const mid = markGeom('dbar', { x: 0, y: 0 }, { x: 100, y: 0 }, 2, true);
+    expect(mid.lines.map((l) => l[0].x)).toEqual([102.5, 97.5]);
+  });
+  it('a cross is two strokes across the line at 45°, centred on the end', () => {
+    const g = markGeom('cross', { x: 0, y: 0 }, { x: 100, y: 0 }, 2);
+    expect(g.lines).toHaveLength(2);
+    for (const [a, b] of g.lines) {
+      expect((a.x + b.x) / 2).toBeCloseTo(100);
+      expect(Math.abs(b.x - a.x)).toBeCloseTo(Math.abs(b.y - a.y));
+    }
+  });
+  it('marks at the bends go at each bend point, pointing the way the line goes there', () => {
+    const l: LineShape = { ...lineShape({ x: 0, y: 0 }, { x: 100, y: 100 }, 'none'), via: [{ x: 100, y: 0 }], bends: 'arrow' };
+    expect(marksOf(l).bends).toBe('arrow');
+    const [b] = bendPlaces(l, lookupIn([l]));
+    expect(b.at).toEqual({ x: 100, y: 0 });
+    expect(b.from).toEqual({ x: 0, y: 0 });
+    // (none set: not in the marks at all, so lines without stay as they were)
+    expect('bends' in marksOf({ ...l, bends: undefined })).toBe(false);
+  });
+  it('a wave keeps to within its height of the line, straight at both ends, its ends where the line’s are', () => {
+    const ps = formPoints(L(0, 0, 200, 0), 'wave', 2), { amp, ends } = formSize(2);
+    expect(ps[0]).toEqual({ x: 0, y: 0 });
+    expect(ps[ps.length - 1]).toEqual({ x: 200, y: 0 });
+    expect(Math.max(...ps.map((p) => Math.abs(p.y)))).toBeCloseTo(amp, 1);
+    expect(ps.filter((p) => p.x < ends - 0.01).every((p) => p.y === 0)).toBe(true);
+  });
+  it('a zigzag goes out to each side in turn; a spring goes back on itself at each turn', () => {
+    const z = formPoints(L(0, 0, 200, 0), 'zigzag', 2);
+    expect(z.some((p) => p.y > 0) && z.some((p) => p.y < 0)).toBe(true);
+    const c = formPoints(L(0, 0, 200, 0), 'coil', 2);
+    expect(c.some((p, i) => i > 0 && p.x < c[i - 1].x)).toBe(true);
+    // (too short for one: drawn straight)
+    expect(formPoints(L(0, 0, 20, 0), 'wave', 2)).toHaveLength(2);
+  });
+  it('a ruler has a tick every 8 pixels, every fifth longer and numbered', () => {
+    const t = rulerTicks(L(0, 0, 80, 0));
+    expect(t).toHaveLength(11);
+    expect(t.filter((x) => x.n !== undefined).map((x) => x.n)).toEqual([0, 1, 2]);
+    // (under a line going right: on its right as it goes)
+    expect(t[0].b.y).toBeGreaterThan(0);
+  });
+  it('a spiral goes from its middle out to the middle of its right side, three turns unless set', () => {
+    const s = boxShape('spiral', { x: 0, y: 0, w: 100, h: 60 });
+    expect(turnsOf(s)).toBe(3);
+    const ps = spiralPoints(s, 8);
+    expect(ps).toHaveLength(25);
+    expect(ps[0]).toEqual({ x: 50, y: 30 });
+    expect(ps[24].x).toBeCloseTo(100);
+    expect(ps[24].y).toBeCloseTo(30);
+    expect(turnsOf({ turns: 40 })).toBe(12);
+  });
+  it('a point is a cross unless it has another sign; a dot is always filled', () => {
+    const p = boxShape('point', { x: 0, y: 0, w: 10, h: 10 });
+    expect(pointGeom(p).lines).toHaveLength(2);
+    expect(pointGeom({ ...p, sym: 'dot' })).toMatchObject({ filled: true, circle: { c: { x: 5, y: 5 } } });
+    expect(pointGeom({ ...p, sym: 'square' })).toMatchObject({ closed: true, filled: false });
+    expect(pointGeom({ ...p, sym: 'square', fill: true }).filled).toBe(true);
+  });
+  it('a box’s corners are rounder with round corners, a flat one a pill', () => {
+    expect(cornerRadius({ x: 0, y: 0, w: 100, h: 50 })).toBe(4);
+    expect(cornerRadius({ x: 0, y: 0, w: 100, h: 50, round: true })).toBe(12);
+    expect(cornerRadius({ x: 0, y: 0, w: 100, h: 16, round: true })).toBe(8);
   });
 });

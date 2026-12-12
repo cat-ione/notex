@@ -48,17 +48,23 @@ export const HL_PX = 16;
  */
 export type End = Pt & { to?: Id; at?: Pt; t?: number };
 export type Head = 'none' | 'end' | 'both';
-/** What a line's end (or its middle) can have: an arrowhead, a filled one, a bar across it, a dot, an open circle. */
-export type EndMark = 'arrow' | 'triangle' | 'bar' | 'dot' | 'circle';
-export const END_MARKS: EndMark[] = ['arrow', 'triangle', 'bar', 'dot', 'circle'];
+/** What a line's end (or its middle, or its bends) can have: an arrowhead, a filled one, a bar across it, two bars, a dot, an open circle, a cross. */
+export type EndMark = 'arrow' | 'triangle' | 'bar' | 'dbar' | 'dot' | 'circle' | 'cross';
+export const END_MARKS: EndMark[] = ['arrow', 'triangle', 'bar', 'dbar', 'dot', 'circle', 'cross'];
+/** How a line is drawn other than straight along it: a wave, a zigzag, a spring, or a ruler's ticks. */
+export type LineForm = 'wave' | 'zigzag' | 'coil' | 'ruler';
+export const LINE_FORMS: LineForm[] = ['wave', 'zigzag', 'coil', 'ruler'];
+/** The next way to draw a line: straight, then each form in turn, then straight again. */
+export const nextForm = (f: LineForm | undefined): LineForm | undefined => LINE_FORMS[(f ? LINE_FORMS.indexOf(f) : -1) + 1];
 /**
  * A line, with an optional label at its middle. `head`: which ends have an arrowhead, unless
  * `tail` (at `a`) or `tip` (at `b`) says what that end has; `mid`: a mark at its middle,
- * pointing the way it goes. (See marksOf.)
+ * pointing the way it goes; `bends`: one at each bend point. (See marksOf.) `form`: drawn as a
+ * wave, a zigzag, a spring or a ruler along its path.
  */
-export type LineShape = Base & { k: 'line'; a: End; b: End; head: Head; tail?: EndMark | 'none'; tip?: EndMark | 'none'; mid?: EndMark; label?: string; via?: Pt[]; smooth?: true };
-/** A line's marks: at its first end, its other end, and its middle (null: none). */
-export type Marks = { a: EndMark | null; b: EndMark | null; mid: EndMark | null };
+export type LineShape = Base & { k: 'line'; a: End; b: End; head: Head; tail?: EndMark | 'none'; tip?: EndMark | 'none'; mid?: EndMark; bends?: EndMark; label?: string; via?: Pt[]; smooth?: true; form?: LineForm };
+/** A line's marks: at its first end, its other end, its middle and its bends (null: none). */
+export type Marks = { a: EndMark | null; b: EndMark | null; mid: EndMark | null; bends?: EndMark | null };
 /** A box, ellipse or diamond (with a label inside), or a text (a label with no outline). */
 /**
  * `plot`: a graph of the functions its label says (see plot.ts); `view`: how a 3D one is turned;
@@ -68,15 +74,20 @@ export type Marks = { a: EndMark | null; b: EndMark | null; mid: EndMark | null 
  * the functions not drawn, as `colors` has them; `tables`: its tables of points (see plot.ts);
  * `contours`: a 3D one's surfaces with contour lines; `meets`: false, where they meet not drawn.
  */
-export type BoxKind = 'rect' | 'ellipse' | 'diamond' | 'polygon' | 'arc' | 'brace' | 'text' | 'plot';
-export type BoxShape = Base & Box & { k: BoxKind; label?: string; fill?: boolean; view?: [number, number]; params?: Record<string, number>; colors?: (string | null)[]; opacity?: number; hidden?: boolean[]; tables?: Table[]; contours?: boolean; meets?: boolean; rot?: number; sides?: number; pts?: Pt[]; from?: number; to?: number; pie?: true };
+/**
+ * `round`: a box with round corners; `turns`: how many times a spiral goes round; `sym`: the
+ * sign a point is marked with.
+ */
+export type BoxKind = 'rect' | 'ellipse' | 'diamond' | 'polygon' | 'arc' | 'brace' | 'spiral' | 'point' | 'text' | 'plot';
+export type BoxShape = Base & Box & { k: BoxKind; label?: string; fill?: boolean; view?: [number, number]; params?: Record<string, number>; colors?: (string | null)[]; opacity?: number; hidden?: boolean[]; tables?: Table[]; contours?: boolean; meets?: boolean; rot?: number; sides?: number; pts?: Pt[]; from?: number; to?: number; pie?: true; round?: true; turns?: number; sym?: PointSym };
 export type Shape = InkShape | LineShape | BoxShape;
 export type ShapeKind = Shape['k'];
 
 /** A shape on top of a note: pinned to a block (`at`), in coordinates from that block's top left. */
 export type Placed = Shape & { at: Id };
 
-export const isBox = (s: Shape): s is BoxShape => s.k === 'rect' || s.k === 'ellipse' || s.k === 'diamond' || s.k === 'polygon' || s.k === 'arc' || s.k === 'brace' || s.k === 'text' || s.k === 'plot';
+export const BOX_KINDS: BoxKind[] = ['rect', 'ellipse', 'diamond', 'polygon', 'arc', 'brace', 'spiral', 'point', 'text', 'plot'];
+export const isBox = (s: Shape): s is BoxShape => (BOX_KINDS as string[]).includes(s.k);
 
 // ── making them ──
 
@@ -86,42 +97,72 @@ export const lineShape = (a: End, b: End, head: Head, style: Partial<Base> = {})
 /** What a line has at its ends and its middle (see LineShape). */
 export function marksOf(s: LineShape): Marks {
   const at = (own: EndMark | 'none' | undefined, arrow: boolean) => (own === 'none' ? null : (own ?? (arrow ? 'arrow' : null)));
-  return { a: at(s.tail, s.head === 'both'), b: at(s.tip, s.head !== 'none'), mid: s.mid ?? null };
+  return { a: at(s.tail, s.head === 'both'), b: at(s.tip, s.head !== 'none'), mid: s.mid ?? null, ...(s.bends ? { bends: s.bends } : {}) };
 }
 
 /** Line `s` with marks `m`: its arrowheads in `head` where that says it, the rest in `tail`, `tip` and `mid`. */
 export function withMarks(s: LineShape, m: Marks): LineShape {
-  const { tail: _t, tip: _p, mid: _m, ...rest } = s;
+  const { tail: _t, tip: _p, mid: _m, bends: _b, ...rest } = s;
   const n: LineShape = { ...rest, head: m.b === 'arrow' ? (m.a === 'arrow' ? 'both' : 'end') : 'none' };
   const plain = marksOf(n);
   if (plain.a !== m.a) n.tail = m.a ?? 'none';
   if (plain.b !== m.b) n.tip = m.b ?? 'none';
   if (m.mid) n.mid = m.mid;
+  if (m.bends) n.bends = m.bends;
   return n;
 }
 
 /**
- * Mark `kind` drawn at `at`, on a line coming from `from` (`w`: the line's width), as SVG path
- * data: whether it's filled, and how far short of `at` the line stops (so it doesn't poke
- * through an arrowhead's point, or into a circle). In the middle (`mid`), an arrowhead's point
- * goes past `at` by half its length, so it's centred there.
+ * A mark's lines (each a list of points, `closed` round to its first), its circle if it's a dot or
+ * a circle, whether it's filled, and how far short of where it's put the line stops (so it doesn't
+ * poke through an arrowhead's point, or into a circle). (The page draws it as SVG, LaTeX as TikZ.)
  */
-export function markPath(kind: EndMark, from: Pt, at: Pt, w: number, mid = false): { d: string; filled: boolean; back: number } {
+export type MarkGeom = { lines: Pt[][]; closed: boolean; circle?: { c: Pt; r: number }; filled: boolean; back: number };
+
+/**
+ * Mark `kind` drawn at `at`, on a line coming from `from` (`w`: the line's width). In the middle
+ * (`mid`), an arrowhead's point goes past `at` by half its length, so it's centred there, and two
+ * bars sit either side of it.
+ */
+export function markGeom(kind: EndMark, from: Pt, at: Pt, w: number, mid = false): MarkGeom {
   const len = Math.hypot(at.x - from.x, at.y - from.y) || 1, ux = (at.x - from.x) / len, uy = (at.y - from.y) / len;
-  const f = (x: number, y: number) => `${r1(x)},${r1(y)}`;
   if (kind === 'arrow' || kind === 'triangle') {
     const L = 7 + w * 2.2, W = kind === 'arrow' ? 0.42 : 0.36, c = Math.cos(W) * L, s = Math.sin(W) * L;
     const tx = at.x + (mid ? (ux * L) / 2 : 0), ty = at.y + (mid ? (uy * L) / 2 : 0);
-    const p1 = f(tx - ux * c - uy * s, ty - uy * c + ux * s), p2 = f(tx - ux * c + uy * s, ty - uy * c - ux * s);
-    return kind === 'arrow' ? { d: `M${p1}L${f(tx, ty)}L${p2}`, filled: false, back: w } : { d: `M${p1}L${f(tx, ty)}L${p2}Z`, filled: true, back: c * 0.85 };
+    const p1 = { x: tx - ux * c - uy * s, y: ty - uy * c + ux * s }, p2 = { x: tx - ux * c + uy * s, y: ty - uy * c - ux * s };
+    return kind === 'arrow' ? { lines: [[p1, { x: tx, y: ty }, p2]], closed: false, filled: false, back: w } : { lines: [[p1, { x: tx, y: ty }, p2]], closed: true, filled: true, back: c * 0.85 };
   }
-  if (kind === 'bar') {
-    const h = 4 + w * 1.5;
-    return { d: `M${f(at.x - uy * h, at.y + ux * h)}L${f(at.x + uy * h, at.y - ux * h)}`, filled: false, back: 0 };
+  if (kind === 'bar' || kind === 'dbar') {
+    const h = 4 + w * 1.5, gap = 3 + w;
+    // (two bars: the second further back along the line, or either side of the middle)
+    const offs = kind === 'bar' ? [0] : mid ? [gap / 2, -gap / 2] : [0, -gap];
+    return { lines: offs.map((o) => [{ x: at.x + ux * o - uy * h, y: at.y + uy * o + ux * h }, { x: at.x + ux * o + uy * h, y: at.y + uy * o - ux * h }]), closed: false, filled: false, back: 0 };
+  }
+  if (kind === 'cross') {
+    // (across the line at 45° either way)
+    const h = 3 + w * 1.2, r = Math.SQRT1_2, a = { x: (ux - uy) * r * h, y: (uy + ux) * r * h }, b = { x: (ux + uy) * r * h, y: (uy - ux) * r * h };
+    return { lines: [[{ x: at.x - a.x, y: at.y - a.y }, { x: at.x + a.x, y: at.y + a.y }], [{ x: at.x - b.x, y: at.y - b.y }, { x: at.x + b.x, y: at.y + b.y }]], closed: false, filled: false, back: 0 };
   }
   const r = kind === 'dot' ? 2 + w * 0.9 : 2.5 + w;
-  const circle = `M${f(at.x - r, at.y)}a${r1(r)},${r1(r)} 0 1,0 ${r1(2 * r)},0a${r1(r)},${r1(r)} 0 1,0 ${r1(-2 * r)},0Z`;
-  return { d: circle, filled: kind === 'dot', back: kind === 'circle' && !mid ? r : 0 };
+  return { lines: [], closed: false, circle: { c: at, r }, filled: kind === 'dot', back: kind === 'circle' && !mid ? r : 0 };
+}
+
+/** A circle as SVG path data. */
+const circleD = (c: Pt, r: number) => `M${r1(c.x - r)},${r1(c.y)}a${r1(r)},${r1(r)} 0 1,0 ${r1(2 * r)},0a${r1(r)},${r1(r)} 0 1,0 ${r1(-2 * r)},0Z`;
+
+/** Mark `kind` (see markGeom) as SVG path data: whether it's filled, and how far short of `at` the line stops. */
+export function markPath(kind: EndMark, from: Pt, at: Pt, w: number, mid = false): { d: string; filled: boolean; back: number } {
+  const g = markGeom(kind, from, at, w, mid);
+  const d = g.lines.map((l) => 'M' + l.map((p) => `${r1(p.x)},${r1(p.y)}`).join('L') + (g.closed ? 'Z' : '')).join('') + (g.circle ? circleD(g.circle.c, g.circle.r) : '');
+  return { d, filled: g.filled, back: g.back };
+}
+
+/** Where a line's marks at its bends go: each bend point, and the point on the line just before it (the way the line goes there). */
+export function bendPlaces(s: LineShape, find: Lookup): { from: Pt; at: Pt }[] {
+  if (!s.via?.length) return [];
+  // (a smooth line's curve has 16 points to a stretch, each bend point one of them)
+  const ps = lineCurve(s, find), per = s.smooth ? 16 : 1;
+  return s.via.map((_, i) => ({ from: ps[(i + 1) * per - 1], at: ps[(i + 1) * per] })).filter((b) => b.from && b.at);
 }
 export const boxShape = (k: BoxKind, box: Box, style: Partial<Base> & { label?: string; fill?: boolean; view?: [number, number]; params?: Record<string, number> } = {}): BoxShape => ({ id: uid(), k, ...normBox(box), ...style });
 
@@ -192,7 +233,7 @@ export function outlinePoint(s: BoxShape, to: Pt, gap = GAP): Pt {
   if (!dx && !dy) dy = 1;
   const hw = s.w / 2 + gap, hh = s.h / 2 + gap;
   let t: number;
-  if (s.k === 'ellipse' || s.k === 'arc') t = 1 / Math.sqrt((dx * dx) / (hw * hw) + (dy * dy) / (hh * hh));
+  if (s.k === 'ellipse' || s.k === 'arc' || s.k === 'spiral' || s.k === 'point') t = 1 / Math.sqrt((dx * dx) / (hw * hw) + (dy * dy) / (hh * hh));
   else if (s.k === 'diamond') t = 1 / (Math.abs(dx) / hw + Math.abs(dy) / hh);
   else if (s.k === 'polygon') {
     // (where the ray crosses the nearest side, then the gap further along it)
@@ -1064,3 +1105,111 @@ export const polygonCorners = (s: BoxShape): Pt[] => polygonPoints(s).map((p) =>
 
 /** A diamond's outline. */
 export const diamondPath = (b: Box) => `M${r1(b.x + b.w / 2)},${r1(b.y)}L${r1(b.x + b.w)},${r1(b.y + b.h / 2)}L${r1(b.x + b.w / 2)},${r1(b.y + b.h)}L${r1(b.x)},${r1(b.y + b.h / 2)}Z`;
+
+// ── round corners, spirals, points, and lines drawn as waves, springs and rulers ──
+
+/** How round a box's corners are: a little, or with round corners, round enough to make a flat one a pill. */
+export const cornerRadius = (s: Box & { round?: true }) => (s.round ? Math.max(0, Math.min(12, s.w / 2, s.h / 2)) : 4);
+
+/** How many times a spiral goes round (3, unless set: 1 to 12). */
+export const turnsOf = (s: { turns?: number }) => Math.max(1, Math.min(12, Math.round(s.turns ?? 3)));
+/** A spiral filling its box (unturned): from its middle out to the middle of its right side, going round clockwise. */
+export function spiralPoints(s: Box & { turns?: number }, perTurn = 48): Pt[] {
+  const n = turnsOf(s), c = centre(s), steps = n * perTurn;
+  return Array.from({ length: steps + 1 }, (_, i) => {
+    const t = i / steps, a = t * n * 2 * Math.PI;
+    return { x: c.x + (s.w / 2) * t * Math.cos(a), y: c.y + (s.h / 2) * t * Math.sin(a) };
+  });
+}
+export const spiralPath = (s: Box & { turns?: number }) => 'M' + spiralPoints(s).map((p) => `${r1(p.x)},${r1(p.y)}`).join('L');
+
+/** The signs a point can be marked with. */
+export type PointSym = 'cross' | 'plus' | 'dot' | 'circle' | 'square' | 'triangle' | 'diamond' | 'star';
+export const POINT_SYMS: PointSym[] = ['cross', 'plus', 'dot', 'circle', 'square', 'triangle', 'diamond', 'star'];
+/** A new point's size. */
+export const POINT_SIZE = 10;
+/** A point's sign filling its box (unturned), drawn as a mark is (see MarkGeom); filled if the point is, a dot and a star always. */
+export function pointGeom(s: Box & { sym?: PointSym; fill?: boolean }): MarkGeom {
+  const c = centre(s), hw = s.w / 2, hh = s.h / 2, at = (x: number, y: number): Pt => ({ x: c.x + x * hw, y: c.y + y * hh });
+  const shape = (lines: Pt[][], closed: boolean, filled = false): MarkGeom => ({ lines, closed, filled, back: 0 });
+  switch (s.sym ?? 'cross') {
+    case 'cross': return shape([[at(-1, -1), at(1, 1)], [at(-1, 1), at(1, -1)]], false);
+    case 'plus': return shape([[at(-1, 0), at(1, 0)], [at(0, -1), at(0, 1)]], false);
+    case 'dot': return { lines: [], closed: false, circle: { c, r: Math.min(hw, hh) * 0.7 }, filled: true, back: 0 };
+    case 'circle': return { lines: [], closed: false, circle: { c, r: Math.min(hw, hh) }, filled: !!s.fill, back: 0 };
+    case 'square': return shape([[at(-1, -1), at(1, -1), at(1, 1), at(-1, 1)]], true, !!s.fill);
+    case 'triangle': return shape([[at(0, -1), at(1, 0.8), at(-1, 0.8)]], true, !!s.fill);
+    case 'diamond': return shape([[at(0, -1), at(1, 0), at(0, 1), at(-1, 0)]], true, !!s.fill);
+    case 'star': {
+      // (five points, every other corner nearer the middle)
+      const ps = Array.from({ length: 10 }, (_, i) => {
+        const a = -Math.PI / 2 + (i * Math.PI) / 5, r = i % 2 ? 0.45 : 1;
+        return at(r * Math.cos(a), r * Math.sin(a) + 0.1);
+      });
+      return shape([ps], true, true);
+    }
+  }
+}
+/** A point's sign as SVG path data. */
+export function pointPath(s: Box & { sym?: PointSym; fill?: boolean }): { d: string; filled: boolean } {
+  const g = pointGeom(s);
+  return { d: g.lines.map((l) => 'M' + l.map((p) => `${r1(p.x)},${r1(p.y)}`).join('L') + (g.closed ? 'Z' : '')).join('') + (g.circle ? circleD(g.circle.c, g.circle.r) : ''), filled: g.filled };
+}
+/** Where a point's label goes: at its right. */
+export const pointLabelBox = (s: Box): Box => ({ x: s.x + s.w + 3, y: s.y + s.h / 2 - 13, w: 160, h: 26 });
+
+/** A path walked along: its length, and the point `d` along it, with the way it goes there (a unit vector). */
+function walker(ps: Pt[]) {
+  const r = runs(ps), total = r[r.length - 1];
+  return {
+    total,
+    at(d: number): { p: Pt; u: Pt } {
+      let i = 1;
+      while (i < ps.length - 1 && r[i] < d) i++;
+      const a = ps[i - 1], b = ps[i], seg = r[i] - r[i - 1] || 1, t = (d - r[i - 1]) / seg;
+      return { p: { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t }, u: { x: (b.x - a.x) / seg, y: (b.y - a.y) / seg } };
+    },
+  };
+}
+
+/** A wave's, zigzag's or spring's size on a line `w` wide: how far out it goes, how long each wave or turn is, and the straight part at each end (room for a mark). */
+export const formSize = (w: number) => ({ amp: 3 + w * 1.2, len: 14 + w * 3, ends: 10 + w * 2 });
+
+/** A path drawn as a wave, a zigzag or a spring (`w`: the line's width): the points to draw through, straight at each end. */
+export function formPoints(ps: Pt[], form: Exclude<LineForm, 'ruler'>, w: number): Pt[] {
+  if (ps.length < 2) return ps;
+  const W = walker(ps), { amp, len, ends } = formSize(w), run = W.total - 2 * ends;
+  if (run < len / 2) return ps;
+  // (a whole number of waves or turns, stretched to fit)
+  const count = Math.max(1, Math.round(run / len)), L = run / count;
+  const put = (along: number, across: number): Pt => {
+    const { p, u } = W.at(ends + along);
+    return { x: p.x - u.y * across, y: p.y + u.x * across };
+  };
+  const out: Pt[] = [ps[0], put(0, 0)];
+  if (form === 'zigzag') for (let k = 0; k < count; k++) out.push(put((k + 0.25) * L, amp), put((k + 0.75) * L, -amp), put((k + 1) * L, 0));
+  else if (form === 'wave') for (let i = 1; i <= count * 16; i++) out.push(put((i / 16) * L, amp * Math.sin((i / 16) * 2 * Math.PI)));
+  else {
+    // (a spring as it looks from the side: a loop to each turn, where it goes back on itself)
+    const c = L / (2 * Math.PI), d = c * 2.4;
+    for (let i = 1; i <= count * 24; i++) {
+      const th = (i / 24) * 2 * Math.PI;
+      out.push(put(c * th + d * (Math.cos(th) - 1), amp * 1.4 * Math.sin(th)));
+    }
+  }
+  out.push(ps[ps.length - 1]);
+  return out;
+}
+
+/** How far apart a ruler's ticks are (every fifth longer, and numbered). */
+export const RULER_STEP = 8;
+/** A ruler along a path: its ticks (on the line's right as it goes), every fifth longer and numbered 0, 1, 2… (`n`, written at `at`). */
+export function rulerTicks(ps: Pt[]): { a: Pt; b: Pt; n?: number; at?: Pt }[] {
+  if (ps.length < 2) return [];
+  const W = walker(ps), out: { a: Pt; b: Pt; n?: number; at?: Pt }[] = [];
+  for (let k = 0; k * RULER_STEP <= W.total + 0.01; k++) {
+    const { p, u } = W.at(k * RULER_STEP), major = k % 5 === 0, h = major ? 8 : 4, n = { x: -u.y, y: u.x };
+    out.push({ a: p, b: { x: p.x + n.x * h, y: p.y + n.y * h }, ...(major ? { n: k / 5, at: { x: p.x + n.x * (h + 7), y: p.y + n.y * (h + 7) } } : {}) });
+  }
+  return out;
+}

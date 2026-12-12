@@ -14,7 +14,7 @@ export const HINTS: Record<string, string> = {
   label: 'enter save · esc cancel',
   shape: '$ math · enter or esc done · shift+enter new line · ctrl+→ add a connected box',
   plot: 'enter new row · ↑↓ rows · backspace in an empty row removes it · esc done',
-  sketch: 'v select · p pen · h highlighter · a arrow · r box · o ellipse · d diamond · n polygon · u arc · k brace · t text · e eraser · s snapping · enter new box · esc done',
+  sketch: 'v select · p pen · h highlighter · a arrow · r box · o ellipse · d diamond · n polygon · u arc · k brace · @ spiral · . point · t text · e eraser · s snapping · enter new box · esc done',
 };
 // choosing what to draw on: on a piece of a matrix, and on a block of its cells
 export const PICK_GRID = '←→↑↓ move · shift+↑ its cell · c its column · r its row · shift+←→ extend · enter choose · esc cancel';
@@ -22,7 +22,7 @@ export const PICK_CELLS = '←→↑↓ move · shift+←→↑↓ take in more 
 // drawing, with something selected
 export const SKETCH_SEL = 'enter label · ctrl+→ add a connected box · ←→↑↓ move · alt+←→ turn · ctrl+g group · del delete · c colour · w width · - dashes · f fill · ] [ bring forward / send back · ctrl+d copy · esc done';
 // drawing, with one line selected
-export const SKETCH_LINE = 'enter label · drag its middle to bend it · b square corner · shift+b curve · > < m marks · - dashes · c colour · w width · del delete · esc done';
+export const SKETCH_LINE = 'enter label · drag its middle to bend it · b square corner · shift+b curve · z wave · > < m , marks · - dashes · c colour · w width · del delete · esc done';
 // drawing, with a 3D graph selected
 export const TURN = 'drag inside to turn it · wheel to zoom · drag its edge to move it · alt+←→↑↓ turn · enter edit · del delete · esc done';
 export const PAN = 'drag inside to pan · wheel or two fingers to zoom · drag its edge to move it · enter edit · esc done';

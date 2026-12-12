@@ -20,11 +20,12 @@ import { svgPoint, svgScale } from '../geom';
 import {
   attachTarget, boundsOf, boxOf, boxShape, centre, cloneShapes, detach, erased, scratched, InkList, inkShape, isBox, labelled, lineShape, lookupIn,
   endOn, lineEnds, moved, movedInk, nearOutline, scaled, shapeAt, shapesIn, shapesInLasso, simplify, WIDTHS, bounds, endsAt, keepJoined, snapEnd, snapMove,
-  END_MARKS, arcAngleAt, arcEnds, crossings, polygonCorners, withCorners, grouped, linePath, lineRefs, marksOf, nextBend, nextCurve, nextDash, pointAlong, rotated, sidesOf, straightened, unbent, wholeGroups, withMarks,
+  END_MARKS, POINT_SIZE, POINT_SYMS, arcAngleAt, arcEnds, crossings, polygonCorners, withCorners, grouped, linePath, lineRefs, marksOf, nextBend, nextCurve, nextDash, nextForm, pointAlong, rotated, sidesOf,
+  straightened, turnsOf, unbent, wholeGroups, withMarks,
   type Box, type BoxKind, type BoxShape, type Dash, type End, type EndMark, type EndRef, type LineShape, type Marks, type Placed, type Pt, type Shape, type Width,
 } from './shapes';
 
-export type Tool = 'select' | 'pen' | 'marker' | 'line' | 'arrow' | 'rect' | 'ellipse' | 'diamond' | 'polygon' | 'arc' | 'brace' | 'text' | 'plot' | 'eraser';
+export type Tool = 'select' | 'pen' | 'marker' | 'line' | 'arrow' | 'rect' | 'ellipse' | 'diamond' | 'polygon' | 'arc' | 'brace' | 'spiral' | 'point' | 'text' | 'plot' | 'eraser';
 /** What's drawn on: the note itself, or a diagram block. */
 export type Target = { kind: 'free' } | { kind: 'block'; id: Id };
 
@@ -41,11 +42,13 @@ export const TOOLS: { tool: Tool; key: string; num: string; desc: string }[] = [
   { tool: 'polygon', key: 'n', num: '', desc: 'triangle or polygon (n again on one adds a side)' },
   { tool: 'arc', key: 'u', num: '', desc: 'arc, as for an angle (drag its ends; u again on one makes it a pie slice)' },
   { tool: 'brace', key: 'k', num: '', desc: 'curly brace, its label at its point' },
+  { tool: 'spiral', key: '@', num: '', desc: 'spiral (n on one adds a turn)' },
+  { tool: 'point', key: '.', num: '', desc: 'point, marked with a cross (. again on one for the next sign)' },
   { tool: 'text', key: 't', num: '8', desc: 'text ($math$ too)' },
   { tool: 'plot', key: 'g', num: '', desc: 'graph: drag out a box, then type the formulas' },
   { tool: 'eraser', key: 'e', num: '0', desc: 'eraser' },
 ];
-const BOX_TOOLS: Tool[] = ['rect', 'ellipse', 'diamond', 'polygon', 'arc', 'brace', 'text', 'plot'];
+const BOX_TOOLS: Tool[] = ['rect', 'ellipse', 'diamond', 'polygon', 'arc', 'brace', 'spiral', 'point', 'text', 'plot'];
 /** The cursor over each handle. */
 const HANDLE_CURSOR: Partial<Record<Handle, string>> = { nw: 'nwse-resize', se: 'nwse-resize', ne: 'nesw-resize', sw: 'nesw-resize', n: 'ns-resize', s: 'ns-resize', e: 'ew-resize', w: 'ew-resize', rot: 'grab' };
 /** The tools that draw a shape (not ink). */
@@ -53,6 +56,8 @@ const SHAPE_TOOLS: Tool[] = [...BOX_TOOLS, 'line', 'arrow'];
 /** A new box placed with a tap, or from the keyboard (a graph: bigger). */
 const NEW_BOX = { w: 120, h: 56 };
 const NEW_PLOT = { w: 280, h: 180 };
+/** A new shape's size, placed with a tap: a graph's bigger, a spiral's square, a point's small. */
+const newSize = (t: Tool) => (t === 'plot' ? NEW_PLOT : t === 'spiral' ? { w: 64, h: 64 } : t === 'point' ? { w: POINT_SIZE, h: POINT_SIZE } : NEW_BOX);
 /** How far a pointer may be from something to pick it up (more for a finger). */
 const TOL = { mouse: 5, pen: 6, touch: 12 } as Record<string, number>;
 /** A diagram's canvas: its height when made, and its least. */
@@ -1036,12 +1041,13 @@ export class Sketcher {
           this.add(d);
           // a box drawn: its label to type next (Esc leaves it without); not with a pen (no keyboard
           // popping up on a tablet: a graph's window too opens when asked, from the ring or a double tap)
-          if (isBox(d) && d.k !== 'text' && this.lastType !== 'pen') this.editLabel(d.id);
+          // (a spiral or a point: the next drawn at once, their labels only when asked)
+          if (isBox(d) && d.k !== 'text' && d.k !== 'spiral' && d.k !== 'point' && this.lastType !== 'pen') this.editLabel(d.id);
         }
-        // a tap with a box tool: a box of the usual size, centred there
+        // a tap with a box tool: a box of the usual size, centred there (a point right where the tap was)
         else if (BOX_TOOLS.includes(g.tool)) {
-          const size = g.tool === 'plot' ? NEW_PLOT : NEW_BOX;
-          this.addBox(g.tool as BoxKind, { ...this.snap({ x: g.raw.x - size.w / 2, y: g.raw.y - size.h / 2 }, e), ...size });
+          const size = newSize(g.tool), at = { x: g.raw.x - size.w / 2, y: g.raw.y - size.h / 2 };
+          this.addBox(g.tool as BoxKind, { ...(g.tool === 'point' ? roundBox({ ...at, ...size }) : this.snap(at, e)), ...size });
         }
         break;
       }
@@ -1140,7 +1146,7 @@ export class Sketcher {
 
   /** A new box (or text) where given, selected, its label to type. */
   /** (its label to type then, but for a box drawn with a pen: no keyboard popping up on a tablet) */
-  private addBox(k: BoxKind, b: Box, label = k === 'text' || this.lastType !== 'pen') {
+  private addBox(k: BoxKind, b: Box, label = k === 'text' || (this.lastType !== 'pen' && k !== 'spiral' && k !== 'point')) {
     const s = boxShape(k, b, { ...this.style(), ...(this.fill && k !== 'text' && k !== 'plot' ? { fill: true } : {}) });
     this.add(s);
     // (a text is nothing till it's typed: the keyboard even for a pen; a graph's window, only when asked)
@@ -1429,16 +1435,23 @@ export class Sketcher {
       this.write(next, at);
       return;
     }
-    const b = g.box;
-    const fixed = { x: g.h.includes('w') ? b.x + b.w : b.x, y: g.h.includes('n') ? b.y + b.h : b.y };
-    let to = boxOf(fixed, p);
-    // (a side: only it moves, by as much as the pointer has, wherever along it it was taken hold of)
-    if (g.h === 'n' || g.h === 's') to = boxOf(fixed, { x: b.x + b.w, y: (g.h === 'n' ? b.y : b.y + b.h) + p.y - g.from.y });
-    else if (g.h === 'e' || g.h === 'w') to = boxOf(fixed, { x: (g.h === 'w' ? b.x : b.x + b.w) + p.x - g.from.x, y: b.y + b.h });
+    // (ctrl held: from the middle, the other side moving as much the other way; shift on a corner: its proportions kept)
+    const b = g.box, mid = e.ctrlKey || e.metaKey, c = centre(b);
+    const fixed = mid ? c : { x: g.h.includes('w') ? b.x + b.w : b.x, y: g.h.includes('n') ? b.y + b.h : b.y };
+    // (where the corner or side taken hold of goes: a side by as much as the pointer has moved, wherever along it it was taken)
+    const side = g.h === 'n' || g.h === 's' ? 'y' : g.h === 'e' || g.h === 'w' ? 'x' : null;
+    let q = p;
+    if (side === 'y') q = { x: b.x + b.w, y: (g.h === 'n' ? b.y : b.y + b.h) + p.y - g.from.y };
+    else if (side === 'x') q = { x: (g.h === 'w' ? b.x : b.x + b.w) + p.x - g.from.x, y: b.y + b.h };
     else if (e.shiftKey && b.w && b.h) {
-      const s = Math.max(to.w / b.w, to.h / b.h);
-      to = boxOf(fixed, { x: fixed.x + Math.sign(p.x - fixed.x || 1) * b.w * s, y: fixed.y + Math.sign(p.y - fixed.y || 1) * b.h * s });
+      const hw = mid ? b.w / 2 : b.w, hh = mid ? b.h / 2 : b.h, s = Math.max(Math.abs(p.x - fixed.x) / hw, Math.abs(p.y - fixed.y) / hh);
+      q = { x: fixed.x + Math.sign(p.x - fixed.x || 1) * hw * s, y: fixed.y + Math.sign(p.y - fixed.y || 1) * hh * s };
     }
+    let to: Box;
+    if (!mid) to = boxOf(fixed, q);
+    else if (side === 'y') to = { x: b.x, w: b.w, y: c.y - Math.abs(q.y - c.y), h: 2 * Math.abs(q.y - c.y) };
+    else if (side === 'x') to = { y: b.y, h: b.h, x: c.x - Math.abs(q.x - c.x), w: 2 * Math.abs(q.x - c.x) };
+    else to = boxOf({ x: 2 * c.x - q.x, y: 2 * c.y - q.y }, q);
     to = { ...to, w: Math.max(4, to.w), h: Math.max(4, to.h) };
     const by = new Map(g.orig.map((s) => [s.id, scaled(s, b, to)]));
     this.write(list.map((s) => by.get(s.id) ?? s), new Set(by.keys()));
@@ -1795,6 +1808,10 @@ export class Sketcher {
     if (k === 'n' && sel.some((s) => s.k === 'polygon')) return this.moreSides(), true;
     if ((k === 'S-n' || k === 'N') && sel.some((s) => s.k === 'polygon')) return this.moreSides(-1), true;
     if (k === 'u' && sel.some((s) => s.k === 'arc')) return this.togglePie(), true;
+    // (r on a box: round corners, or square again; . on a point: its next sign)
+    if (k === 'r' && sel.some((s) => s.k === 'rect')) return this.toggleRound(), true;
+    if (k === '.' && sel.some((s) => s.k === 'point')) return this.nextSign(), true;
+    if ((k === 'n' || k === 'S-n' || k === 'N') && sel.some((s) => s.k === 'spiral')) return this.moreSides(k === 'n' ? 1 : -1), true;
     if (k === 'x') return this.markCrossings(), true;
     const t = TOOLS.find((x) => x.key === k || x.num === k);
     if (t) {
@@ -1858,8 +1875,10 @@ export class Sketcher {
       case '-':
         // (solid, dashed, dotted, as what's selected is)
         return this.restyle({ dash: nextDash(sel.length ? sel[0].dash : this.dash) }), true;
-      case '<': case '>': case 'm':
-        return this.cycleMark(k === '<' ? 'a' : k === '>' ? 'b' : 'mid'), true;
+      case '<': case '>': case 'm': case ',':
+        return this.cycleMark(k === '<' ? 'a' : k === '>' ? 'b' : k === ',' ? 'bends' : 'mid'), true;
+      case 'z':
+        return this.cycleForm(), true;
       case 'b':
         return this.bend(), true;
       case 'S-b': case 'B':
@@ -1944,14 +1963,48 @@ export class Sketcher {
     this.write(this.shapes().map((s) => (ids.has(s.id) && s.k === 'arc' ? (pie ? { ...s, pie: true as const } : (({ pie: _, ...rest }) => rest as Shape)(s)) : s)), ids);
   }
 
-  /** The selected polygons with a side more (a triangle again after 12). */
+  /** The selected polygons with a side more (a triangle again after 12), and spirals with a turn more (one again after 12). */
   moreSides(by = 1) {
-    const ids = new Set(this.selected.filter((s) => s.k === 'polygon').map((s) => s.id));
+    const ids = new Set(this.selected.filter((s) => s.k === 'polygon' || s.k === 'spiral').map((s) => s.id));
     this.ed.checkpoint('style');
     // (a polygon with corners of its own: regular again, a side more or less than it has)
     const count = (s: BoxShape) => (s.pts?.length ?? sidesOf(s));
-    const next = (n: number) => (n + by > 12 ? 3 : n + by < 3 ? 12 : n + by);
-    this.write(this.shapes().map((s) => (ids.has(s.id) && isBox(s) ? (({ pts: _, ...rest }) => ({ ...rest, sides: next(count(s)) }) as Shape)(s) : s)), ids);
+    const next = (n: number, least: number) => (n + by > 12 ? least : n + by < least ? 12 : n + by);
+    this.write(
+      this.shapes().map((s) => {
+        if (!ids.has(s.id) || !isBox(s)) return s;
+        if (s.k === 'spiral') return { ...s, turns: next(turnsOf(s), 1) };
+        const { pts: _, ...rest } = s;
+        return { ...rest, sides: next(count(s), 3) };
+      }),
+      ids,
+    );
+  }
+
+  /** The selected boxes with round corners, or square ones again. */
+  toggleRound() {
+    const boxes = this.selected.filter((s): s is BoxShape => s.k === 'rect'), round = !boxes.every((s) => s.round), ids = new Set(boxes.map((s) => s.id));
+    this.ed.checkpoint('style');
+    this.write(this.shapes().map((s) => (ids.has(s.id) && s.k === 'rect' ? (round ? { ...s, round: true as const } : (({ round: _, ...rest }) => rest as Shape)(s)) : s)), ids);
+  }
+
+  /** The selected points marked with the next sign (a cross, a plus, a dot, a circle, a square, a triangle, a diamond, a star). */
+  nextSign() {
+    const pts = this.selected.filter((s): s is BoxShape => s.k === 'point'), ids = new Set(pts.map((s) => s.id));
+    if (!pts.length) return;
+    const sym = POINT_SYMS[(POINT_SYMS.indexOf(pts[0].sym ?? 'cross') + 1) % POINT_SYMS.length];
+    this.ed.checkpoint('style');
+    this.write(this.shapes().map((s) => (ids.has(s.id) && s.k === 'point' ? (sym === 'cross' ? (({ sym: _, ...rest }) => rest as Shape)(s) : { ...s, sym }) : s)), ids);
+  }
+
+  /** The selected lines drawn the next way: a wave, a zigzag, a spring, a ruler, and straight again. */
+  cycleForm() {
+    const lines = this.selected.filter((s): s is LineShape => s.k === 'line'), ids = new Set(lines.map((s) => s.id));
+    if (!lines.length) return this.ed.flash('select a line first');
+    const form = nextForm(lines[0].form);
+    this.ed.checkpoint('style');
+    this.write(this.shapes().map((s) => (ids.has(s.id) && s.k === 'line' ? (form ? { ...s, form } : (({ form: _, ...rest }) => rest as Shape)(s)) : s)), ids);
+    this.ed.flash(form ? { wave: 'a wave', zigzag: 'a zigzag', coil: 'a spring', ruler: 'a ruler' }[form] : 'a straight line');
   }
 
   /** The handles of a polygon on its own: its corners, then the middle of each side long enough to leave room. */
@@ -2061,11 +2114,16 @@ export class Sketcher {
                 { name: 'tip', desc: 'next mark at the end', keys: ['>'], run: run('>') },
                 { name: 'tail', desc: 'next mark at the start', keys: ['<'], run: run('<') },
                 { name: 'middle', desc: 'next mark in the middle', keys: ['m'], run: run('m') },
+                ...(sel.some((x) => x.k === 'line' && x.via?.length) ? [{ name: 'bends', desc: 'next mark at each bend', keys: [','], run: run(',') }] : []),
+                { name: 'form', desc: 'a wave, a zigzag, a spring or a ruler (again for the next)', keys: ['z'], run: run('z') },
                 { name: 'bend', desc: sel.some((x) => x.k === 'line' && x.via?.length) ? 'bend the other way, or straighten' : 'bend at a square corner', keys: ['b'], run: run('b') },
                 { name: 'curve', desc: sel.some((x) => x.k === 'line' && x.smooth) ? 'corners again' : 'a smooth curve through its bends', keys: ['S-b'], run: run('S-b') },
               ]
             : []),
           ...(sel.some((x) => x.k === 'polygon') ? [{ name: 'sides', desc: 'a side more', keys: ['n'], run: run('n') }, { name: 'fewer', desc: 'a side fewer', keys: ['S-n'], run: run('S-n') }] : []),
+          ...(sel.some((x) => x.k === 'spiral') && !sel.some((x) => x.k === 'polygon') ? [{ name: 'turns', desc: 'a turn more', keys: ['n'], run: run('n') }, { name: 'fewer', desc: 'a turn fewer', keys: ['S-n'], run: run('S-n') }] : []),
+          ...(sel.some((x) => x.k === 'rect') ? [{ name: 'round', desc: sel.every((x) => x.k !== 'rect' || (isBox(x) && x.round)) ? 'square corners' : 'round corners', keys: ['r'], run: run('r') }] : []),
+          ...(sel.some((x) => x.k === 'point') ? [{ name: 'sign', desc: 'the next sign for the point', keys: ['.'], run: run('.') }] : []),
           ...(sel.length > 1 ? [{ name: 'crossings', desc: 'a dot where they cross', keys: ['x'], run: run('x') }] : []),
           ...(sel.some((x) => x.k === 'arc') ? [{ name: 'pie', desc: sel.every((x) => x.k !== 'arc' || (isBox(x) && x.pie)) ? 'an arc again' : 'a pie slice', keys: ['u'], run: run('u') }] : []),
           ...(sel.some((x) => isBox(x) && x.k !== 'text') ? [{ name: 'fill', desc: sel.some((x) => isBox(x) && x.fill) ? 'not filled' : 'filled', keys: ['f'], run: run('f') }] : []),
@@ -2078,6 +2136,8 @@ export class Sketcher {
           tool('polygon', 'draw a triangle or polygon'),
           tool('arc', 'draw an arc'),
           tool('brace', 'draw a curly brace'),
+          tool('spiral', 'draw a spiral'),
+          tool('point', 'mark a point'),
           tool('arrow', 'draw an arrow'),
           tool('text', 'write text'),
           tool('pen', 'draw with the pen'),
@@ -2178,7 +2238,7 @@ export class Sketcher {
       const sc = this.scroller(), o = this.page?.getBoundingClientRect(), r = sc?.getBoundingClientRect(), z = this.ed.zoom;
       at = { x: (this.page?.clientWidth ?? 600) / z / 2 - NEW_BOX.w / 2, y: (r && o ? r.top + r.height / 2 - o.top : 100) / z - NEW_BOX.h / 2 };
     }
-    this.addBox(k, { ...at, ...(k === 'text' ? { w: 40, h: 24 } : NEW_BOX) }, true);
+    this.addBox(k, { ...at, ...(k === 'text' ? { w: 40, h: 24 } : newSize(k)) }, true);
   }
 
   // ── the clipboard ──

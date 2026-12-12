@@ -1,7 +1,10 @@
 // A diagram as TikZ: its shapes in a tikzpicture as wide as the text (the diagram was as wide
 // as the page's text), y going down as on the page.
 
-import { arcAngles, arcPoints, braceAcross, bracePath, centre, inkPoints, isBox, lineCurve, linePath, lookupIn, marksOf, pathAt, polygonPoints, simplify, turn, type EndMark, type Shape } from './shapes';
+import {
+  arcAngles, arcPoints, bendPlaces, braceAcross, bracePath, centre, cornerRadius, formPoints, inkPoints, isBox, lineCurve, linePath, lookupIn, markGeom, marksOf, pathAt, pathPlace, pointGeom,
+  polygonPoints, rulerTicks, simplify, spiralPoints, strokePx, turn, type Box, type EndMark, type MarkGeom, type Shape,
+} from './shapes';
 import { parsePlot, plot3dGeometry, plotGeometry, VIEW } from './plot';
 import type { Defs } from '../math/read';
 
@@ -14,7 +17,28 @@ const n = (v: number) => String(Math.round(v * 10) / 10);
 const pt = (x: number, y: number) => `(${n(x)},${n(y)})`;
 const WIDTH = ['thin', 'semithick', 'very thick'];
 /** A line's marks as arrows.meta's tips. */
-const TIP: Record<EndMark, string> = { arrow: 'To', triangle: 'Latex', bar: 'Bar', dot: 'Circle', circle: 'Circle[open]' };
+const TIP: Record<Exclude<EndMark, 'cross' | 'dbar'>, string> = { arrow: 'To', triangle: 'Latex', bar: 'Bar', dot: 'Circle', circle: 'Circle[open]' };
+/** Marks TikZ has no tip for, drawn as they are on the page. */
+const drawn = (k: EndMark | null | undefined): k is 'cross' | 'dbar' => k === 'cross' || k === 'dbar';
+
+/** A mark drawn as it is on the page (see markGeom), with the line's options (its width, colour, turn). */
+function markTikz(g: MarkGeom, opts: string[]): string[] {
+  const o = ['line cap=round', 'line join=round', ...opts].join(', ');
+  const out = g.lines.map((l) => `  \\${g.filled ? 'filldraw' : 'draw'}[${o}] ${l.map((p) => pt(p.x, p.y)).join(' -- ')}${g.closed ? ' -- cycle' : ''};`);
+  if (g.circle) out.push(`  \\${g.filled ? 'fill' : 'draw'}[${o}] ${pt(g.circle.c.x, g.circle.c.y)} circle[radius=${n(g.circle.r)}];`);
+  return out;
+}
+
+/** A box with round corners (`r` round), as TikZ's curves: the page's corners, as they are drawn there. */
+function roundRect(b: Box, r: number): string {
+  const k = r * 0.5523, { x, y, w, h } = b;
+  return [
+    `${pt(x + r, y)} -- ${pt(x + w - r, y)} .. controls ${pt(x + w - r + k, y)} and ${pt(x + w, y + r - k)} .. ${pt(x + w, y + r)}`,
+    `-- ${pt(x + w, y + h - r)} .. controls ${pt(x + w, y + h - r + k)} and ${pt(x + w - r + k, y + h)} .. ${pt(x + w - r, y + h)}`,
+    `-- ${pt(x + r, y + h)} .. controls ${pt(x + r - k, y + h)} and ${pt(x, y + h - r + k)} .. ${pt(x, y + h - r)}`,
+    `-- ${pt(x, y + r)} .. controls ${pt(x, y + r - k)} and ${pt(x + r - k, y)} .. cycle`,
+  ].join(' ');
+}
 /** The TikZ libraries the marks of `tikz` (a diagram's) need, if any (arrows.meta, decorations.markings). */
 export const marksLibraries = (tikz: string) =>
   [/-\{|\}-|\\arrow\{/.test(tikz) && 'arrows.meta', /markings/.test(tikz) && 'decorations.markings'].filter((x): x is string => !!x);
@@ -56,30 +80,64 @@ export function diagramTikz(shapes: Shape[], w: number, color: (c: string) => st
         break;
       }
       case 'line': {
-        const path = linePath(s, find);
+        const path = linePath(s, find), curve = lineCurve(s, find), w = strokePx(s.width);
         const m = marksOf(s);
+        // (a cross or two bars have no tip in TikZ: drawn as they are on the page, after the line)
+        const own = (k: EndMark | null | undefined) => (k && !drawn(k) ? k : null);
+        const ma = own(m.a), mb = own(m.b), mm = own(m.mid);
         // (arrowheads as TikZ's own -> where that's all there is; else arrows.meta's tips, and a mark
         // in the middle put there by decorations.markings)
-        const plain = (!m.a || m.a === 'arrow') && (!m.b || m.b === 'arrow') && !m.mid;
-        const tip = plain ? `${m.a ? '<' : ''}-${m.b ? '>' : ''}` : `{${m.a ? TIP[m.a] : ''}}-{${m.b ? TIP[m.b] : ''}}`;
-        const mid = m.mid ? [`postaction={decorate, decoration={markings, mark=at position 0.5 with {\\arrow{${TIP[m.mid]}}}}}`] : [];
+        const plain = (!ma || ma === 'arrow') && (!mb || mb === 'arrow') && !mm;
+        const tip = plain ? `${ma ? '<' : ''}-${mb ? '>' : ''}` : `{${ma ? TIP[ma] : ''}}-{${mb ? TIP[mb] : ''}}`;
+        const mid = mm ? [`postaction={decorate, decoration={markings, mark=at position 0.5 with {\\arrow{${TIP[mm]}}}}}`] : [];
         const style = `fill=white, inner sep=1.5pt${s.color ? `, ${color(s.color)}` : ''}`;
-        if (path.length > 2) {
+        // (a wave, a zigzag or a spring: the points the page draws it through)
+        const formed = s.form && s.form !== 'ruler' ? formPoints(curve, s.form, w) : null;
+        if (formed || path.length > 2) {
           // (bent: its label at the middle of the whole path, not of one of its segments)
           // (smooth: a curve through them, as plot draws it)
-          const c = pathAt(lineCurve(s, find), 0.5);
-          const route = s.smooth ? `plot[smooth, tension=0.5] coordinates {${path.map((p) => pt(p.x, p.y)).join(' ')}}` : path.map((p) => pt(p.x, p.y)).join(' -- ');
-          out.push(`  \\draw${opt([tip, ...mid])} ${route};`, ...(s.label ? [`  \\node[${style}] at ${pt(c.x, c.y)} {${text(s.label)}};`] : []));
-          break;
+          const c = pathAt(curve, 0.5);
+          const route = formed ? formed.map((p) => pt(p.x, p.y)).join(' -- ') : s.smooth ? `plot[smooth, tension=0.5] coordinates {${path.map((p) => pt(p.x, p.y)).join(' ')}}` : path.map((p) => pt(p.x, p.y)).join(' -- ');
+          out.push(`  \\draw${opt([tip, ...mid, ...(formed ? ['line join=round'] : [])])} ${route};`, ...(s.label ? [`  \\node[${style}] at ${pt(c.x, c.y)} {${text(s.label)}};`] : []));
+        } else {
+          const [a, b] = path;
+          const lbl = s.label ? ` node[midway, ${style}] {${text(s.label)}}` : '';
+          out.push(`  \\draw${opt([tip, ...mid])} ${pt(a.x, a.y)} --${lbl} ${pt(b.x, b.y)};`);
         }
-        const [a, b] = path;
-        const lbl = s.label ? ` node[midway, ${style}] {${text(s.label)}}` : '';
-        out.push(`  \\draw${opt([tip, ...mid])} ${pt(a.x, a.y)} --${lbl} ${pt(b.x, b.y)};`);
+        const marks: MarkGeom[] = [];
+        if (drawn(m.a)) marks.push(markGeom(m.a, curve[1], curve[0], w));
+        if (drawn(m.b)) marks.push(markGeom(m.b, curve[curve.length - 2], curve[curve.length - 1], w));
+        if (drawn(m.mid)) {
+          const h = pathPlace(curve, 0.5);
+          marks.push(markGeom(m.mid, curve[h.i], h.p, w, true));
+        }
+        if (m.bends) for (const b of bendPlaces(s, find)) marks.push(markGeom(m.bends, b.from, b.at, w));
+        const plainSt = st.filter((x) => x !== 'dashed' && x !== 'dotted');
+        for (const g of marks) out.push(...markTikz(g, plainSt));
+        // (a ruler: its ticks, every fifth numbered)
+        if (s.form === 'ruler')
+          for (const t of rulerTicks(curve)) {
+            out.push(`  \\draw[thin${s.color ? `, ${color(s.color)}` : ''}] ${pt(t.a.x, t.a.y)} -- ${pt(t.b.x, t.b.y)};`);
+            if (t.at) out.push(`  \\node[font=\\tiny, inner sep=0${s.color ? `, ${color(s.color)}` : ''}] at ${pt(t.at.x, t.at.y)} {${t.n}};`);
+          }
         break;
       }
       case 'rect':
-        out.push(`  \\draw${opt(['rounded corners=1pt', ...fill])} ${pt(s.x, s.y)} rectangle ${pt(s.x + s.w, s.y + s.h)};`, ...label(centre(s).x, centre(s).y).map((l) => '  ' + l));
+        // (round corners: drawn as the page has them)
+        if (s.round) out.push(`  \\draw${opt(fill)} ${roundRect(s, cornerRadius(s))};`, ...label(centre(s).x, centre(s).y).map((l) => '  ' + l));
+        else out.push(`  \\draw${opt(['rounded corners=1pt', ...fill])} ${pt(s.x, s.y)} rectangle ${pt(s.x + s.w, s.y + s.h)};`, ...label(centre(s).x, centre(s).y).map((l) => '  ' + l));
         break;
+      case 'spiral': {
+        const c = centre(s);
+        out.push(`  \\draw${opt(['line cap=round'])} plot[smooth, tension=0.5] coordinates {${spiralPoints(s, 24).map((p) => pt(p.x, p.y)).join(' ')}};`, ...label(c.x, c.y).map((l) => '  ' + l));
+        break;
+      }
+      case 'point': {
+        // (its sign as the page draws it; its label at its right)
+        out.push(...markTikz(pointGeom(s), [WIDTH[Math.min(2, s.width ?? 2) - 1], ...(s.color ? [color(s.color)] : []), ...spin]));
+        if (s.label) out.push(`  \\node[anchor=west, inner sep=1pt${s.color ? `, ${color(s.color)}` : ''}] at ${pt(s.x + s.w + 3, s.y + s.h / 2)} {${text(s.label)}};`);
+        break;
+      }
       case 'ellipse': {
         const c = centre(s);
         out.push(`  \\draw${opt(fill)} ${pt(c.x, c.y)} ellipse [x radius=${n(s.w / 2)}, y radius=${n(s.h / 2)}];`, ...label(c.x, c.y).map((l) => '  ' + l));

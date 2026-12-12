@@ -7,7 +7,7 @@
   import type { Editor } from '$lib/editor.svelte';
   import { INKS, inkVar } from '$lib/marks';
   import { TOOLS, type Tool } from '$lib/sketch/sketcher.svelte';
-  import { WIDTHS, isBox, markPath, marksOf, nextDash, sidesOf, type BoxShape, type EndMark, type LineShape, type Marks } from '$lib/sketch/shapes';
+  import { WIDTHS, isBox, markPath, marksOf, nextDash, sidesOf, turnsOf, type BoxShape, type EndMark, type LineShape, type Marks } from '$lib/sketch/shapes';
   import Icon from './Icon.svelte';
 
   let { ed }: { ed: Editor } = $props();
@@ -21,22 +21,31 @@
   // a selected line's marks, at its start, middle and end
   const line = $derived(sk.selected.find((s): s is LineShape => s.k === 'line'));
   const marks = $derived(line ? marksOf(line) : null);
-  // (a polygon selected: its sides, a side fewer or more; corners of its own count as its sides)
-  const polygon = $derived(sk.selected.find((s): s is BoxShape => s.k === 'polygon'));
-  const sides = $derived(polygon ? (polygon.pts?.length ?? sidesOf(polygon)) : 0);
+  // (a polygon selected: its sides, a side fewer or more; corners of its own count as its sides; a spiral: its turns)
+  const polygon = $derived(sk.selected.find((s): s is BoxShape => s.k === 'polygon') ?? sk.selected.find((s): s is BoxShape => s.k === 'spiral'));
+  const spiral = $derived(polygon?.k === 'spiral');
+  const sides = $derived(polygon ? (spiral ? turnsOf(polygon) : (polygon.pts?.length ?? sidesOf(polygon))) : 0);
   // what the right-click menu offers only for what's selected (a line bent or curved, an arc made a
   // pie slice, shapes grouped, turned, their crossings marked), here too, so it isn't only in the menu
-  const CONTEXT = ['bend', 'curve', 'pie', 'turn', 'crossings', 'group', 'ungroup'];
+  const CONTEXT = ['bend', 'curve', 'form', 'pie', 'round', 'sign', 'turn', 'crossings', 'group', 'ungroup'];
   const extra = $derived(sk.sel.length ? sk.actions().filter((a) => CONTEXT.includes(a.name)) : []);
   const ENDS: { at: keyof Marks; key: string; tip: string }[] = [
     { at: 'a', key: '<', tip: 'mark at the start' },
     { at: 'mid', key: 'm', tip: 'mark in the middle' },
     { at: 'b', key: '>', tip: 'mark at the end' },
+    { at: 'bends', key: ',', tip: 'mark at each bend' },
   ];
+  // (a mark at the bends only for a line that has some)
+  const ends = $derived(line?.via?.length ? ENDS : ENDS.filter((e) => e.at !== 'bends'));
   /** A mark's look on its button: a short line with the mark where it goes. */
-  const markIcon = (at: keyof Marks, m: EndMark | null) => {
+  const markIcon = (at: keyof Marks, m: EndMark | null | undefined) => {
     const a = { x: 3, y: 8 }, b = { x: 27, y: 8 };
     if (!m) return { line: `M${a.x},8L${b.x},8`, d: '', filled: false };
+    // (at the bends: a line bent in the middle, the mark at its corner)
+    if (at === 'bends') {
+      const p = markPath(m, { x: 3, y: 13 }, { x: 15, y: 4 }, 1.25);
+      return { line: 'M3,13L15,4L27,13', d: p.d, filled: p.filled };
+    }
     const p = at === 'a' ? markPath(m, b, a, 1.25) : at === 'b' ? markPath(m, a, b, 1.25) : markPath(m, a, { x: 15, y: 8 }, 1.25, true);
     return { line: `M${at === 'a' ? a.x + p.back : a.x},8L${at === 'b' ? b.x - p.back : b.x},8`, d: p.d, filled: p.filled };
   };
@@ -51,7 +60,7 @@
     f();
     ed.touch();
   };
-  const NAMES: Record<Tool, string> = { select: 'select', pen: 'pen', marker: 'highlighter', line: 'line', arrow: 'arrow', rect: 'box', ellipse: 'ellipse', diamond: 'diamond', polygon: 'polygon', arc: 'arc', brace: 'brace', text: 'text', plot: 'graph', eraser: 'eraser' };
+  const NAMES: Record<Tool, string> = { select: 'select', pen: 'pen', marker: 'highlighter', line: 'line', arrow: 'arrow', rect: 'box', ellipse: 'ellipse', diamond: 'diamond', polygon: 'polygon', arc: 'arc', brace: 'brace', spiral: 'spiral', point: 'point', text: 'text', plot: 'graph', eraser: 'eraser' };
   const fingers = $derived(ed.config.sketch.touch);
 </script>
 
@@ -84,9 +93,9 @@
   </div>
   {#if polygon}
     <div class="group sides">
-      <button data-tip="a side fewer" data-tip-key="shift+n" aria-label="a side fewer" onpointerdown={act(() => sk.moreSides(-1))}>−</button>
-      <span class="count" aria-label="{sides} sides">{sides}</span>
-      <button data-tip="a side more" data-tip-key="n" aria-label="a side more" onpointerdown={act(() => sk.moreSides(1))}>+</button>
+      <button data-tip={spiral ? 'a turn fewer' : 'a side fewer'} data-tip-key="shift+n" aria-label={spiral ? 'a turn fewer' : 'a side fewer'} onpointerdown={act(() => sk.moreSides(-1))}>−</button>
+      <span class="count" aria-label="{sides} {spiral ? 'turns' : 'sides'}">{sides}</span>
+      <button data-tip={spiral ? 'a turn more' : 'a side more'} data-tip-key="n" aria-label={spiral ? 'a turn more' : 'a side more'} onpointerdown={act(() => sk.moreSides(1))}>+</button>
     </div>
   {/if}
   {#if extra.length}
@@ -98,7 +107,7 @@
   {/if}
   {#if marks}
     <div class="group">
-      {#each ENDS as e (e.at)}
+      {#each ends as e (e.at)}
         {@const ic = markIcon(e.at, marks[e.at])}
         <button class="mark" class:on={!!marks[e.at]} data-tip="{e.tip}: {marks[e.at] ?? 'none'} (press for the next)" data-tip-key={e.key} aria-label="{e.tip}: {marks[e.at] ?? 'none'}" onpointerdown={act(() => sk.cycleMark(e.at))}>
           <svg viewBox="0 0 30 16" width="24" height="13" aria-hidden="true"><path d={ic.line} />{#if ic.d}<path class:filled={ic.filled} d={ic.d} />{/if}</svg>

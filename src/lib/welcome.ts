@@ -148,8 +148,8 @@ export function welcomeDoc(touch = touchFirst()): Doc {
 
   // ── a line's marks ──
   const at = (x0: number, x1: number) => [{ x: x0, y: 40 }, { x: x1, y: 40 }] as const;
-  const lineMarks = 'A line can end in an arrowhead, a filled one, a bar, a dot or a circle, and have one in its middle.';
-  const ends = Object.assign(block(chars(K(`${lineMarks} Select it and press >, < or m. Press - for dashed, then dotted. Drag the middle of a selected line to bend it, or press b for a square corner and shift+b for a curve. Ctrl+G groups what's selected, and x puts a dot where the selected lines cross`, `${lineMarks} Select it and use the buttons in the bar. Drag the middle of a selected line to bend it`)), 'diagram'), {
+  const lineMarks = 'A line can end in an arrowhead, a filled one, a bar, two bars, a dot, a circle or a cross, and have one in its middle and at each bend.';
+  const ends = Object.assign(block(chars(K(`${lineMarks} Select it and press >, < or m, or a comma for the bends. Press - for dashed, then dotted. Drag the middle of a selected line to bend it, or press b for a square corner and shift+b for a curve. Ctrl+G groups what's selected, and x puts a dot where the selected lines cross`, `${lineMarks} Select it and use the buttons in the bar. Drag the middle of a selected line to bend it`)), 'diagram'), {
     w: 680,
     h: 80,
     shapes: [
@@ -169,6 +169,23 @@ export function welcomeDoc(touch = touchFirst()): Doc {
       { ...boxShape('polygon', { x: 190, y: 15, w: 92, h: 80 }, { color: 'green' }), sides: 6 },
       { ...boxShape('arc', { x: 330, y: 15, w: 80, h: 80 }, { color: 'red', fill: true }), from: 0, to: 60, pie: true },
       { ...boxShape('rect', { x: 470, y: 30, w: 150, h: 50 }, { label: 'turned' }), rot: -12 },
+    ] as Shape[],
+  });
+
+
+  // ── lines drawn as waves, springs and rulers; spirals, points, round corners ──
+  const formAt = (y: number) => [{ x: 40, y }, { x: 240, y }] as const;
+  const forms = Object.assign(block(chars(K('A selected line can be a wave, a zigzag, a spring or a ruler (z). There are spirals (@, and n for a turn more), points marked with a cross or another sign (., and . again for the next), boxes with round corners (r on a selected box), and ctrl on a handle resizes from the middle', 'A selected line can be a wave, a zigzag, a spring or a ruler. There are spirals, points marked with a cross or another sign, and boxes with round corners')), 'diagram'), {
+    w: 680,
+    h: 170,
+    shapes: [
+      { ...lineShape(...formAt(20), 'end'), form: 'wave' },
+      { ...lineShape(...formAt(55), 'none', { color: 'blue' }), form: 'coil' },
+      { ...lineShape(...formAt(90), 'none'), form: 'zigzag' },
+      { ...lineShape(...formAt(125), 'none'), form: 'ruler' },
+      boxShape('spiral', { x: 300, y: 20, w: 90, h: 90 }, { color: 'green' }),
+      ...(['cross', 'dot', 'star'] as const).map((sym, k) => ({ ...boxShape('point', { x: 440 + k * 36, y: 40, w: 10, h: 10 }, { label: k === 0 ? '$P$' : undefined }), ...(k ? { sym } : {}) })),
+      { ...boxShape('rect', { x: 440, y: 90, w: 180, h: 44 }, { label: 'round corners' }), round: true },
     ] as Shape[],
   });
 
@@ -331,6 +348,7 @@ export function welcomeDoc(touch = touchFirst()): Doc {
       joined,
       ends,
       more,
+      forms,
       P('The end of a line snaps onto another line’s end, onto a line, or onto a box, and a box you move snaps to the corners of other boxes. Lines that meet stay joined, so dragging the point where they meet, or one of the lines, moves the others too. ' + K('Hold Ctrl while dragging to place something exactly, or press S to turn snapping off. On a tablet, use snap to shapes in the ring menu.', 'To place something exactly, turn off snap to shapes in the ring menu.')),
 
       P('Graphs', 'h2'),

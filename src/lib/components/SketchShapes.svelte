@@ -35,7 +35,8 @@
   import { plotLineTex, renderLabel } from '$lib/labels';
   import { svgPoint } from '$lib/geom';
   import {
-    arcPath, braceLabelBox, bracePath, diamondPath, HL_PX, isBox, polygonPath, lineLabelBox, lineCurve, lookupIn, markPath, marksOf, movedFrom, pathLength, pathPlace, trimPath,
+    arcPath, bendPlaces, braceLabelBox, bracePath, cornerRadius, diamondPath, formPoints, HL_PX, isBox, polygonPath, lineLabelBox, lineCurve, lookupIn, markPath, marksOf, movedFrom, pathLength, pathPlace,
+    pointLabelBox, pointPath, rulerTicks, spiralPath, trimPath,
     type Box, type Pt, type Shape,
   } from '$lib/sketch/shapes';
 
@@ -362,13 +363,25 @@
       {@const eb = mk.b ? markPath(mk.b, path[n - 2], b, w) : null}
       {@const half = pathPlace(path, 0.5)}
       {@const em = mk.mid ? markPath(mk.mid, path[half.i], half.p, w, true) : null}
-      {@const drawn = trimPath(path, ea?.back ?? 0, eb?.back ?? 0)}
-      {#if n > 2}
+      <!-- (a wave, a zigzag or a spring along it, straight at its ends where the marks are) -->
+      {@const formed = s.form && s.form !== 'ruler' ? formPoints(path, s.form, w) : path}
+      {@const drawn = trimPath(formed, ea?.back ?? 0, eb?.back ?? 0)}
+      {#if drawn.length > 2}
         <polyline class="stroke" class:dash={s.dash === true} class:dot={s.dash === 'dot'} points={drawn.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ')} stroke-width={w} />
       {:else}
         <line class="stroke" class:dash={s.dash === true} class:dot={s.dash === 'dot'} x1={drawn[0].x} y1={drawn[0].y} x2={drawn[1].x} y2={drawn[1].y} stroke-width={w} />
       {/if}
+      {#if s.form === 'ruler'}
+        <!-- (a ruler: its ticks, and a number at every fifth) -->
+        {#each rulerTicks(path) as t, i (i)}
+          <line class="stroke" x1={t.a.x} y1={t.a.y} x2={t.b.x} y2={t.b.y} stroke-width={Math.min(w, 1.25)} />
+          {#if t.at}<text class="tick" x={t.at.x} y={t.at.y + 3.5} text-anchor="middle">{t.n}</text>{/if}
+        {/each}
+      {/if}
       {#each [ea, eb, em] as m, i (i)}{#if m}<path class="head" class:filled={m.filled} d={m.d} stroke-width={w} />{/if}{/each}
+      {#if mk.bends}
+        {#each bendPlaces(s, find) as bp, i (i)}{@const m = markPath(mk.bends, bp.from, bp.at, w)}<path class="head" class:filled={m.filled} d={m.d} stroke-width={w} />{/each}
+      {/if}
       {#if s.label && editing !== s.id}
         {@const lb = lineLabelBox(s, find, 240, 40)}
         <!-- (on the line, over it: the line stops either side of the words; a short line: above it) -->
@@ -477,7 +490,7 @@
       <!-- (turned round its middle) -->
       <g transform={s.rot ? `rotate(${s.rot} ${s.x + s.w / 2} ${s.y + s.h / 2})` : undefined}>
       {#if s.k === 'rect'}
-        <rect class="stroke" class:dash={s.dash === true} class:dot={s.dash === 'dot'} class:filled={s.fill} x={s.x} y={s.y} width={s.w} height={s.h} rx="4" stroke-width={w} />
+        <rect class="stroke" class:dash={s.dash === true} class:dot={s.dash === 'dot'} class:filled={s.fill} x={s.x} y={s.y} width={s.w} height={s.h} rx={cornerRadius(s)} stroke-width={w} />
       {:else if s.k === 'ellipse'}
         <ellipse class="stroke" class:dash={s.dash === true} class:dot={s.dash === 'dot'} class:filled={s.fill} cx={s.x + s.w / 2} cy={s.y + s.h / 2} rx={s.w / 2} ry={s.h / 2} stroke-width={w} />
       {:else if s.k === 'diamond'}
@@ -488,12 +501,17 @@
         <path class="stroke" class:dash={s.dash === true} class:dot={s.dash === 'dot'} class:filled={s.fill && s.pie} d={arcPath(s)} stroke-width={w} />
       {:else if s.k === 'brace'}
         <path class="stroke" class:dash={s.dash === true} class:dot={s.dash === 'dot'} d={bracePath(s)} stroke-width={w} />
+      {:else if s.k === 'spiral'}
+        <path class="stroke" class:dash={s.dash === true} class:dot={s.dash === 'dot'} d={spiralPath(s)} stroke-width={w} />
+      {:else if s.k === 'point'}
+        {@const pp = pointPath(s)}
+        <path class="head" class:filled={pp.filled} d={pp.d} stroke-width={Math.min(w, 2)} />
       {/if}
       {#if s.label && editing !== s.id}
-        <!-- (a brace's beyond its point, not in it) -->
-        {@const lb = s.k === 'brace' ? braceLabelBox(s) : s}
+        <!-- (a brace's beyond its point, not in it; a point's at its right) -->
+        {@const lb = s.k === 'brace' ? braceLabelBox(s) : s.k === 'point' ? pointLabelBox(s) : s}
         <foreignObject x={lb.x} y={lb.y} width={Math.max(1, lb.w)} height={Math.max(1, lb.h)}>
-          <div class="label" class:free={s.k === 'text'} class:beside={s.k === 'brace' && lb.x > s.x}>{@html renderLabel(s.label)}</div>
+          <div class="label" class:free={s.k === 'text'} class:beside={(s.k === 'brace' || s.k === 'point') && lb.x > s.x}>{@html renderLabel(s.label)}</div>
         </foreignObject>
       {/if}
       </g>
@@ -713,6 +731,13 @@
   }
   .head.filled {
     fill: var(--c);
+  }
+  /* a ruler's numbers */
+  .tick {
+    font-family: var(--mono);
+    font-size: 8px;
+    fill: var(--c);
+    stroke: none;
   }
   /* a highlighter: wide and see-through, the text showing under it */
   .stroke.hl {

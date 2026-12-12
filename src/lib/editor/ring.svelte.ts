@@ -54,7 +54,7 @@ export class Ring {
     // (the style shown: what's selected has, else what new shapes get)
     const dash = sel.length ? (sel[0].dash ?? false) : sk.dash;
     const fill = sel.length ? sel.every((s) => isBox(s) && s.fill) : sk.fill;
-    const TOOL_IDS: RingId[] = ['pen', 'marker', 'eraser', 'select', 'line', 'arrow', 'rect', 'ellipse', 'diamond', 'polygon', 'arc', 'brace', 'text', 'plot'];
+    const TOOL_IDS: RingId[] = ['pen', 'marker', 'eraser', 'select', 'line', 'arrow', 'rect', 'ellipse', 'diamond', 'polygon', 'arc', 'brace', 'spiral', 'point', 'text', 'plot'];
     /** An item as set for the ring (see ring.ts), or null where it can't be used. */
     const make = (id: RingId): RadialItem | null => {
       const r = RING_ITEMS.find((x) => x.id === id)!;
@@ -103,7 +103,7 @@ export class Ring {
     if (ctx === 'tools' && !sk.active && !this.canvas) items.unshift(...this.colourAt(x, y));
     // (what it is, in the middle: one shape's kind, or how many)
     const name = (s: Shape) =>
-      s.k === 'ink' ? (s.hl ? 'highlight' : 'stroke') : s.k === 'line' ? (Object.values(marksOf(s)).some((m) => m === 'arrow' || m === 'triangle') ? 'arrow' : 'line') : ({ rect: 'box', ellipse: 'ellipse', diamond: 'diamond', polygon: s.k === 'polygon' && sidesOf(s) === 3 ? 'triangle' : 'polygon', arc: s.k === 'arc' && s.pie ? 'pie slice' : 'arc', brace: 'brace', text: 'text', plot: 'graph' } as const)[s.k];
+      s.k === 'ink' ? (s.hl ? 'highlight' : 'stroke') : s.k === 'line' ? (Object.values(marksOf(s)).some((m) => m === 'arrow' || m === 'triangle') ? 'arrow' : 'line') : ({ rect: 'box', ellipse: 'ellipse', diamond: 'diamond', polygon: s.k === 'polygon' && sidesOf(s) === 3 ? 'triangle' : 'polygon', arc: s.k === 'arc' && s.pie ? 'pie slice' : 'arc', brace: 'brace', spiral: 'spiral', point: 'point', text: 'text', plot: 'graph' } as const)[s.k];
     const title = one ? name(one) : sel.length ? `${sel.length} selected` : g ? 'graph' : sk.active ? 'tools' : 'draw';
     this.menu = { x, y, title, items, ...(pointer !== undefined ? { pointer } : {}) };
   }

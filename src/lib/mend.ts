@@ -6,10 +6,10 @@ import { isImageSrc } from './images';
 import { CMDS } from './math/defs';
 import { INKS } from './marks';
 import { block, uid, type Arrow, type Block, type BlockKind, type Doc, type Id, type Item, type Mark, type MRow } from './model';
-import { END_MARKS, isBox, type BoxShape, type LineShape, type Shape } from './sketch/shapes';
+import { BOX_KINDS, END_MARKS, LINE_FORMS, POINT_SYMS, isBox, type BoxShape, type LineShape, type Shape } from './sketch/shapes';
 
 const KINDS: BlockKind[] = ['p', 'h1', 'h2', 'h3', 'li', 'ol', 'code', 'fence', 'img', 'tr', 'diagram'];
-const BOXES = ['rect', 'ellipse', 'diamond', 'polygon', 'arc', 'brace', 'text', 'plot'];
+const BOXES: string[] = BOX_KINDS;
 const isInk = (c: unknown) => (INKS as readonly unknown[]).includes(c);
 const isNum = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n);
 const isPt = (p: unknown) => !!p && typeof p === 'object' && isNum((p as { x: unknown }).x) && isNum((p as { y: unknown }).y);
@@ -78,6 +78,10 @@ export function mendShapes<S extends Shape>(list: unknown, seen = new Set<Id>())
       const a = s as BoxShape;
       for (const key of ['from', 'to'] as const) if (a[key] !== undefined && (a.k !== 'arc' || !isNum(a[key]))) delete a[key];
       if (a.pie !== undefined && (a.k !== 'arc' || a.pie !== true)) delete a.pie;
+      // (a box's round corners, a spiral's turns, a point's sign)
+      if (a.round !== undefined && (a.k !== 'rect' || a.round !== true)) delete a.round;
+      if (a.turns !== undefined && (a.k !== 'spiral' || !Number.isInteger(a.turns) || a.turns < 1 || a.turns > 12)) delete a.turns;
+      if (a.sym !== undefined && (a.k !== 'point' || !(POINT_SYMS as unknown[]).includes(a.sym))) delete a.sym;
     }
     // (turned by a number of degrees, or not at all)
     if ('rot' in s && s.rot !== undefined && (!isNum(s.rot) || !s.rot || s.k === 'plot')) delete (s as BoxShape).rot;
@@ -86,6 +90,8 @@ export function mendShapes<S extends Shape>(list: unknown, seen = new Set<Id>())
       if (l.tail !== undefined && !ok(l.tail, true)) delete l.tail;
       if (l.tip !== undefined && !ok(l.tip, true)) delete l.tip;
       if (l.mid !== undefined && !ok(l.mid, false)) delete l.mid;
+      if (l.bends !== undefined && !ok(l.bends, false)) delete l.bends;
+      if (l.form !== undefined && !(LINE_FORMS as unknown[]).includes(l.form)) delete l.form;
       // (its bend points: those that are points, and none at all rather than an empty list)
       if (l.smooth !== undefined && l.smooth !== true) delete l.smooth;
       if (l.via !== undefined) {

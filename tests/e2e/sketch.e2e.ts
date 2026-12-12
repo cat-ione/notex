@@ -599,7 +599,7 @@ test('a line bends: the middle of a selected line dragged out is a bend point, b
   expect((await line()).via).toEqual([{ x: l0.a.x, y: l0.b.y }]);
 });
 
-test('a line’s marks: > < and m (or the bar’s buttons) go through an arrowhead, a filled one, a bar, a dot and a circle at its end, start and middle; - goes dashed, dotted, solid', async ({ page }) => {
+test('a line’s marks: > < and m (or the bar’s buttons) go through an arrowhead, a filled one, a bar, two bars, a dot, a circle and a cross at its end, start and middle; - goes dashed, dotted, solid', async ({ page }) => {
   const c = await diagram(page);
   await page.keyboard.press('a');
   await drag(page, c.at(80, 80), c.at(360, 80));
@@ -620,8 +620,8 @@ test('a line’s marks: > < and m (or the bar’s buttons) go through an arrowhe
   expect(await line()).toMatchObject({ tail: 'triangle', tip: 'triangle', mid: 'arrow' });
   await expect(page.locator('svg.canvas .head')).toHaveCount(3);
   await expect(marks.nth(0)).toHaveAttribute('aria-label', 'mark at the start: triangle');
-  // a bar, a dot, a circle, then none at the end
-  for (const want of ['bar', 'dot', 'circle', 'none']) {
+  // a bar, two bars, a dot, a circle, a cross, then none at the end
+  for (const want of ['bar', 'dbar', 'dot', 'circle', 'cross', 'none']) {
     await page.keyboard.press('>');
     // (none at the end: nothing kept for it, as the line has no arrowhead there anyway)
     expect((await line()).tip ?? 'none').toBe(want);
@@ -1652,6 +1652,116 @@ test('a pen stroke made dashed shows dashed', async ({ page }) => {
   expect((await shapes(page))[0].dash).toBe(true);
   const dashes = await page.evaluate(() => getComputedStyle(document.querySelector('svg.canvas .k-ink .stroke')!).strokeDasharray);
   expect(dashes).not.toBe('none');
+});
+
+test('ctrl on a corner handle resizes a box from its middle, and shift with it keeps its proportions', async ({ page }) => {
+  const c = await diagram(page);
+  await page.keyboard.press('r');
+  await drag(page, c.at(100, 60), c.at(200, 120));
+  await page.keyboard.press('Escape');
+  const se = async () => (await sk(page, (s) => s.handles()))!.find((x: any) => x.h === 'se').p;
+  let h = await se();
+  await drag(page, c.at(h.x, h.y), c.at(h.x + 20, h.y + 10), ['Control']);
+  let [b] = await shapes(page);
+  // (its middle where it was, grown both ways)
+  expect(b.x + b.w / 2).toBeCloseTo(150, 0);
+  expect(b.y + b.h / 2).toBeCloseTo(90, 0);
+  expect(b.w).toBeGreaterThan(130);
+  const ratio = b.w / b.h;
+  h = await se();
+  await drag(page, c.at(h.x, h.y), c.at(h.x + 30, h.y + 2), ['Control', 'Shift']);
+  [b] = await shapes(page);
+  expect(b.x + b.w / 2).toBeCloseTo(150, 0);
+  expect(b.w / b.h).toBeCloseTo(ratio, 1);
+});
+
+test('a line can end in two bars or a cross, and , puts a mark at each of its bends; LaTeX draws them as they are', async ({ page }) => {
+  const c = await diagram(page);
+  await page.keyboard.press('l');
+  await drag(page, c.at(60, 40), c.at(300, 160));
+  // (> goes through an arrowhead, a filled one, a bar, two bars...)
+  for (let i = 0; i < 4; i++) await page.keyboard.press('>');
+  let [l] = await shapes(page);
+  expect(l.tip).toBe('dbar');
+  for (let i = 0; i < 3; i++) await page.keyboard.press('>');
+  [l] = await shapes(page);
+  expect(l.tip).toBe('cross');
+  await page.keyboard.press('b');
+  await page.keyboard.press(',');
+  [l] = await shapes(page);
+  expect(l.via).toHaveLength(1);
+  expect(l.bends).toBe('arrow');
+  // (the bar shows the bends' mark too, the line having one)
+  await expect(page.locator('.sbar button[aria-label^="mark at each bend"]')).toBeVisible();
+  await expect(page.locator('svg.canvas path.head')).toHaveCount(2);
+  const tex: string = await page.evaluate(() => (window as any).__nx.tex());
+  // (the cross's two strokes and the bend's arrowhead, drawn in TikZ as on the page)
+  expect(tex.match(/\\draw\[line cap=round, line join=round/g)).toHaveLength(3);
+});
+
+test('r on a selected box rounds its corners, and r again makes them square', async ({ page }) => {
+  const c = await diagram(page);
+  await page.keyboard.press('r');
+  await drag(page, c.at(100, 60), c.at(220, 120));
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('r');
+  let [b] = await shapes(page);
+  expect(b.round).toBe(true);
+  await expect(page.locator('svg.canvas rect.stroke')).toHaveAttribute('rx', '12');
+  const tex: string = await page.evaluate(() => (window as any).__nx.tex());
+  expect(tex).toContain('.. controls');
+  await page.keyboard.press('r');
+  [b] = await shapes(page);
+  expect(b.round).toBeUndefined();
+});
+
+test('z draws a selected line as a wave, a zigzag, a spring and a ruler, then straight again', async ({ page }) => {
+  const c = await diagram(page);
+  await page.keyboard.press('l');
+  await drag(page, c.at(40, 80), c.at(340, 80));
+  for (const form of ['wave', 'zigzag', 'coil', 'ruler', undefined]) {
+    await page.keyboard.press('z');
+    const [l] = await shapes(page);
+    expect(l.form).toBe(form);
+    if (form && form !== 'ruler') await expect(page.locator('svg.canvas polyline.stroke')).toHaveCount(1);
+  }
+  // (a ruler's numbers: one every fifth tick, 0 to 7 along 300 pixels)
+  await page.keyboard.press('z');
+  await page.keyboard.press('z');
+  await page.keyboard.press('z');
+  await page.keyboard.press('z');
+  await expect(page.locator('svg.canvas text.tick')).toHaveCount(8);
+  await expect(page.locator('svg.canvas text.tick').first()).toHaveText('0');
+});
+
+test('@ draws a spiral, and n on it gives it a turn more', async ({ page }) => {
+  const c = await diagram(page);
+  await page.keyboard.press('@');
+  await drag(page, c.at(100, 40), c.at(200, 140));
+  let [s] = await shapes(page);
+  expect(s.k).toBe('spiral');
+  await page.keyboard.press('n');
+  [s] = await shapes(page);
+  expect(s.turns).toBe(4);
+  await expect(page.locator('.sbar .sides .count')).toHaveText('4');
+  const tex: string = await page.evaluate(() => (window as any).__nx.tex());
+  expect(tex).toMatch(/\\draw\[semithick, line cap=round\] plot\[smooth, tension=0\.5\] coordinates/);
+});
+
+test('. marks a point where it’s clicked, . again on it gives it the next sign, and its label goes at its right', async ({ page }) => {
+  const c = await diagram(page);
+  await page.keyboard.press('.');
+  await page.mouse.click(...c.at(150, 100));
+  let [p] = await shapes(page);
+  expect(p).toMatchObject({ k: 'point', x: 145, y: 95, w: 10, h: 10 });
+  await page.keyboard.press('.');
+  [p] = await shapes(page);
+  expect(p.sym).toBe('plus');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('A');
+  await page.keyboard.press('Enter');
+  const label = (await page.locator('svg.canvas .label').boundingBox())!;
+  expect(label.x).toBeGreaterThan(c.x + 155);
 });
 
 // ── snapping to shapes, and joints ──
