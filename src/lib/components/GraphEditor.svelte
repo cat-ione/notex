@@ -11,7 +11,7 @@
   import { rowsOf, shownEnd } from '$lib/editor/graph.svelte';
   import { INKS } from '$lib/marks';
   import { markAt, traceAt } from '$lib/sketch/trace';
-  import { compile, curveColor, niceRange, valueAt, wheelZoom, zoomRange, withHidden, pan3d, parsePlot, plot3dGeometry, plotGeometry, zoom3d, type Frame3d, SLIDER_ROW, sliderName, sliderValue, VIEW, type Slider } from '$lib/sketch/plot';
+  import { compile, curveColor, niceRange, valueAt, wheelZoom, zoomRange, withHidden, pan3d, parsePlot, plot3dGeometry, plotGeometry, plotLook, zoom3d, type Frame3d, SLIDER_ROW, sliderName, sliderValue, VIEW, type Slider } from '$lib/sketch/plot';
   import { turned } from '$lib/sketch/sketcher.svelte';
   import { OPACITY } from '$lib/sketch/render3d';
   import { strokePx, type AxesLook, type CurveLook, type Shape } from '$lib/sketch/shapes';
@@ -111,7 +111,7 @@
   const box = $derived({ x: 0, y: 0, w: W, h: H + (spec?.sliders?.length ?? 0) * SLIDER_ROW });
   const big = $derived(shape ? ({ ...shape, id: BIG, ...box, label, colors, looks, hidden, tables: g.tables, view: turnView ?? shape.view } as Shape) : null);
   /** The 2D graph as laid out in its pane: its ranges and plotting area. */
-  const laid = () => (drawnSpec && !drawnSpec.three ? plotGeometry(drawnSpec, box, 60, shape?.axes) : null);
+  const laid = () => (drawnSpec && !drawnSpec.three ? plotGeometry(drawnSpec, box, 60, shape ? plotLook(shape) : undefined) : null);
   /**
    * The 2D graph's ranges and plotting area: as its label sets them, when it sets both (as it does
    * once it's panned or zoomed), without laying it out again; else as it's laid out.
@@ -203,7 +203,11 @@
     // (a click, not a drag: on a marked point, its coordinates kept showing, or no longer)
     const p = pressed;
     pressed = null;
-    if (p && p.button === 0 && e.type === 'pointerup' && Math.hypot(e.clientX - p.x, e.clientY - p.y) < 4) pin(e);
+    if (p && p.button === 0 && e.type === 'pointerup' && Math.hypot(e.clientX - p.x, e.clientY - p.y) < 4) {
+      // (shift+click with a vector field: a trajectory from there, or no longer)
+      if (e.shiftKey && hasField) startAt(e);
+      else pin(e);
+    }
     if (drag?.view && turnView && shape) ed.sketch.turnGraph(shape.id, turnView);
     cancelAnimationFrame(frame);
     turnView = null;
@@ -212,7 +216,7 @@
   // ── tracing ──
 
   /** The 2D graph as drawn in the window (its curves, marked points, ranges), to trace. */
-  const drawnGeom = $derived(drawnSpec && !drawnSpec.three ? plotGeometry(drawnSpec, box, undefined, shape?.axes) : null);
+  const drawnGeom = $derived(drawnSpec && !drawnSpec.three ? plotGeometry(drawnSpec, box, undefined, shape ? plotLook(shape) : undefined) : null);
   /** (its curves' lines, read once a drawing) */
   const traceLines = $derived(drawnGeom ? new Map<string, number[][][]>() : null);
   /** Where the pointer is on a curve, or a marked point it's over (null: neither, or dragging). */
@@ -234,6 +238,18 @@
     if (m) return void (hover = { x: m.x, y: m.y, i: m.i, label: m.label, mark: true });
     const t = traceAt(drawnSpec, drawnGeom, p, 14, traceLines ?? undefined);
     hover = t && { x: t.x, y: t.y, i: t.i, label: t.label, mark: false };
+  }
+  /** Whether the graph has a vector field (and so trajectories to draw). */
+  const hasField = $derived(!!drawnSpec && !drawnSpec.three && drawnSpec.fns.some((f) => f.field && !f.hidden));
+  /** A trajectory from where the graph is shift+clicked, or none from a start there (within a few pixels) any more. */
+  function startAt(e: PointerEvent) {
+    if (!drawnGeom || !shape) return;
+    const [px, py] = inPane(e), { area, ranges } = drawnGeom;
+    const near = (shape.starts ?? []).findIndex(([x, y]) => { const q = drawnGeom.at(x, y); return Math.hypot(q.x - px, q.y - py) < 8; });
+    const x = ranges.x[0] + ((px - area.x) / area.w) * (ranges.x[1] - ranges.x[0]), y = ranges.y[0] + ((area.y + area.h - py) / area.h) * (ranges.y[1] - ranges.y[0]);
+    const round = (v: number, span: number) => +v.toFixed(Math.max(0, 3 - Math.floor(Math.log10(span))));
+    const starts = near >= 0 ? (shape.starts ?? []).filter((_, k) => k !== near) : [...(shape.starts ?? []), [round(x, ranges.x[1] - ranges.x[0]), round(y, ranges.y[1] - ranges.y[0])] as [number, number]];
+    ed.sketch.setGraphFlow(shape.id, { flow: true, starts });
   }
   /** A click on a marked point: its coordinates kept showing, or no longer. */
   function pin(e: PointerEvent) {
@@ -559,6 +575,18 @@
                   {#each NUMBER_SIZES as n (n.name)}<button class="switch" role="radio" aria-checked={axesLook.numbers === n.size} onclick={() => setAxes({ numbers: n.size })}>{n.name}</button>{/each}
                 </div>
               </div>
+            </section>
+          {/if}
+
+          {#if hasField}
+            <!-- (a vector field: its trajectories, a phase portrait) -->
+            <section class="flow">
+              <h3>vector field</h3>
+              <div class="switches">
+                <button class="switch" aria-pressed={!!shape?.flow} onclick={() => shape && ed.sketch.setGraphFlow(shape.id, { flow: !shape.flow })}>trajectories</button>
+                {#if shape?.starts?.length}<button class="switch" onclick={() => shape && ed.sketch.setGraphFlow(shape.id, { starts: [] })}>spread them out again</button>{/if}
+              </div>
+              <p class="note">{shape?.starts?.length ? `from ${shape.starts.length} point${shape.starts.length === 1 ? '' : 's'}: ` : ''}shift+click the graph to start one there (again on it takes it away)</p>
             </section>
           {/if}
 
@@ -988,6 +1016,11 @@
   }
   .axes .switches {
     margin-bottom: 8px;
+  }
+  .flow .note {
+    margin: 6px 0 0;
+    font-size: 11px;
+    color: var(--muted);
   }
   .axes .numbers {
     grid-column: span 2;

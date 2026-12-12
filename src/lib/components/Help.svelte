@@ -132,6 +132,7 @@
       ['(\\cos u \\sin v, \\sin u \\sin v, \\cos v)', 'a surface in u and v (a range like u: 0..pi limits how much is drawn); in the graph window, turn on contour lines or turn off where surfaces meet'],
       ['y = a \\sin(bx)', 'an unknown letter gets a slider (click the value to type one; set the range in the graph window); write a = 2 in the note or as a graph row to fix its value instead'],
       ['(1, 2)   (y, -x)   \\begin{cases}', 'a point, a vector field (arrows), and a piecewise function'],
+      ['trajectories (graph window)', 'a vector field’s paths, as in a phase portrait: from points spread over the graph, or shift+click the graph to start one there (again on it takes it away)'],
       ['select a 2D graph', 'marks where curves cross the axes and their turning points; scroll to zoom'],
       ['drag in a graph', 'in its empty space, pans a 2D graph and turns a 3D one, selected or not (with the pen’s side button too); by its edge, moves it'],
       ['two fingers on a graph', 'pinch to zoom the graph and drag to pan it, drawing or not (the page stays as it is)'],

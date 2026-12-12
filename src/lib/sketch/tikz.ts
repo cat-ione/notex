@@ -5,7 +5,7 @@ import {
   arcAngles, arcPoints, bendPlaces, braceAcross, bracePath, centre, cornerRadius, formPoints, inkPoints, isBox, lineCurve, linePath, lookupIn, markGeom, marksOf, pathAt, pathPlace, pointGeom,
   polygonPoints, rulerTicks, simplify, spiralPoints, strokePx, turn, type Box, type EndMark, type MarkGeom, type Shape,
 } from './shapes';
-import { parsePlot, plot3dGeometry, plotGeometry, VIEW } from './plot';
+import { parsePlot, plot3dGeometry, plotGeometry, plotLook, VIEW } from './plot';
 import type { Defs } from '../math/read';
 
 /** A graph's curve colours, as the page has them (the graph's own first). */
@@ -201,7 +201,7 @@ export function diagramTikz(shapes: Shape[], w: number, color: (c: string) => st
           break;
         }
         // its grid, axes and tick labels; each curve as the points it's drawn through
-        const g = plotGeometry(spec, s, 120, s.axes);
+        const g = plotGeometry(spec, s, 120, plotLook(s));
         for (const l of g.grid) out.push(`  \\draw[gray!25, very thin] ${pt(l.x1, l.y1)} -- ${pt(l.x2, l.y2)};`);
         // (the axes as on the page: arrows at their far ends, the first two being the x and y axes)
         g.axes.forEach((l, k) => out.push(`  \\draw[gray, thin${g.heads && k < 2 ? ', -{Stealth[length=4pt]}' : ''}] ${pt(l.x1, l.y1)} -- ${pt(l.x2, l.y2)};`));

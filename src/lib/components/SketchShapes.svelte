@@ -28,7 +28,7 @@
   // lines with their heads, boxes, ellipses, diamonds and their labels; the selection and its
   // handles; the shape being drawn and the selection rectangle; graphs of functions.
   import type { Id } from '$lib/model';
-  import { compile, curveColor, defsKey, parsePlot, solidReady, type PlotSpec, type Table, type View, sliderName, sliderValue, plot3dGeometry, plotGeometry, VIEW, type Plot3dGeom, type PlotGeom, type Slider } from '$lib/sketch/plot';
+  import { compile, curveColor, defsKey, parsePlot, solidReady, type PlotSpec, type Table, type View, sliderName, sliderValue, plot3dGeometry, plotGeometry, plotLook, VIEW, type Plot3dGeom, type PlotGeom, type Slider } from '$lib/sketch/plot';
   import type { Defs } from '$lib/math/read';
   import { onMount } from 'svelte';
   import { cssRgb, GL_N, OPACITY, QUICK_N, gl3d, hold, makeFine, onLook, paint3d, ratio, render3d, type Look3d } from '$lib/sketch/render3d';
@@ -109,10 +109,10 @@
   /** The graphs here (what's drawn on one is cut off at its edge). */
   const graphs = $derived(new Set(shapes.filter((s) => s.k === 'plot').map((s) => s.id)));
   const fine = fineDrawn as Map<string, Laid>;
-  function plotOf(s: Shape & { x: number; y: number; w: number; h: number; label?: string; view?: [number, number]; params?: Record<string, number>; colors?: (string | null)[]; opacity?: number; hidden?: boolean[]; tables?: Table[]; contours?: boolean; meets?: boolean; axes?: AxesLook }, turned = false): Laid {
+  function plotOf(s: Shape & { x: number; y: number; w: number; h: number; label?: string; view?: [number, number]; params?: Record<string, number>; colors?: (string | null)[]; opacity?: number; hidden?: boolean[]; tables?: Table[]; contours?: boolean; meets?: boolean; axes?: AxesLook; flow?: true; starts?: [number, number][] }, turned = false): Laid {
     const read = () => parsePlot(s.label ?? '', { defs, values: s.params, hidden: s.hidden, tables: s.tables, meets: s.meets });
     const box = { x: s.x, y: s.y, w: s.w, h: s.h }, view = s.view ?? VIEW;
-    const key = `${s.label ?? ''}|${s.x},${s.y},${s.w},${s.h}|${s.view ?? ''}|${s.params ? JSON.stringify(s.params) : ''}|${s.color ?? ''}|${s.colors ?? ''}|${s.opacity ?? ''}|${s.hidden ?? ''}|${s.tables ? JSON.stringify(s.tables) : ''}|${s.contours ?? ''}|${s.meets ?? ''}|${s.axes ? JSON.stringify(s.axes) : ''}|${themed}|${defsKey(s.label ?? '', defs)}`;
+    const key = `${s.label ?? ''}|${s.x},${s.y},${s.w},${s.h}|${s.view ?? ''}|${s.params ? JSON.stringify(s.params) : ''}|${s.color ?? ''}|${s.colors ?? ''}|${s.opacity ?? ''}|${s.hidden ?? ''}|${s.tables ? JSON.stringify(s.tables) : ''}|${s.contours ?? ''}|${s.meets ?? ''}|${s.axes ? JSON.stringify(s.axes) : ''}|${s.flow ?? ''}|${s.starts ? JSON.stringify(s.starts) : ''}|${themed}|${defsKey(s.label ?? '', defs)}`;
     /** How a 3D graph is drawn: its functions' colours as the theme has them, and how see-through it is. */
     const look: Look3d = { rgb: (i) => cssRgb(curveColor(i, s.color, s.colors)), opacity: s.opacity ?? OPACITY, contours: s.contours ? 12 : 0 };
     /**
@@ -164,7 +164,7 @@
       // (a new way each frame: not kept, and its patches as points for the canvas)
       const spec = read();
       const legend = spec.fns.flatMap((f, i) => (f.hidden ? [] : [{ line: f.line, i }])), sliders = spec.sliders ?? [];
-      return spec.three ? three(spec, true) : { ...plotGeometry(spec, s, undefined, s.axes), legend, sliders };
+      return spec.three ? three(spec, true) : { ...plotGeometry(spec, s, undefined, plotLook(s)), legend, sliders };
     }
     // (kept, the plain ones and the fine pictures, every diagram's, by their key: it has the
     // definitions they use, so they're drawn again only when those change)
@@ -176,7 +176,7 @@
       if (plots.size > 64) plots.clear();
       const spec = read();
       const legend = spec.fns.flatMap((f, i) => (f.hidden ? [] : [{ line: f.line, i }])), sliders = spec.sliders ?? [];
-      g = spec.three ? three(spec, false) : { ...plotGeometry(spec, s, undefined, s.axes), legend, sliders };
+      g = spec.three ? three(spec, false) : { ...plotGeometry(spec, s, undefined, plotLook(s)), legend, sliders };
       // (one painted as it changes isn't kept: drawn again, it's drawn finely in a moment)
       if (!g.three || !g.gl) plots.set(key, g);
     }

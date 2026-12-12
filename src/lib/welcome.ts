@@ -222,12 +222,12 @@ export function welcomeDoc(touch = touchFirst()): Doc {
     ],
   });
 
-  const graphLetters = Object.assign(block(chars('Unknown letters get a slider, (1, a) plots a point, and (y, -x) draws a vector field'), 'diagram'), {
+  const graphLetters = Object.assign(block(chars('Unknown letters get a slider, (1, a) plots a point, and (y, -x) draws a vector field, with its trajectories if you like'), 'diagram'), {
     w: 680,
     h: 252,
     shapes: [
       boxShape('plot', { x: 14, y: 12, w: 360, h: 228 }, { label: '$y=a\\sin \\left(bx\\right)$\n$\\left(1,a\\right)$\n$a:0..3$', params: { a: 1.5, b: 2 } }),
-      boxShape('plot', { x: 386, y: 12, w: 280, h: 228 }, { label: '$\\left(y,-x\\right)$\n$x:-2..2$\n$y:-2..2$' }),
+      { ...boxShape('plot', { x: 386, y: 12, w: 280, h: 228 }, { label: '$\\left(y,-x\\right)$\n$x:-2..2$\n$y:-2..2$' }), flow: true, starts: [[0.6, 0], [1.4, 0]] },
     ],
   });
 

@@ -14,7 +14,7 @@ import { mendShapes } from '../mend';
 import { getPath } from '../config';
 import { renderLabel } from '../labels';
 import { outline, recognize, scratchPasses } from './recognize';
-import { defsKey, isPlot3d, parsePlot, plotGeometry, rangeLine, valueAt, VIEW, wheelZoom, withRanges, zoom3d, zoomRange } from './plot';
+import { defsKey, isPlot3d, parsePlot, plotGeometry, plotLook, rangeLine, valueAt, VIEW, wheelZoom, withRanges, zoom3d, zoomRange } from './plot';
 import { followGraphs, type GraphView } from './ongraph';
 import { svgPoint, svgScale } from '../geom';
 import {
@@ -389,7 +389,7 @@ export class Sketcher {
     const kept = this.layouts.get(key);
     if (kept !== undefined) return kept;
     const spec = parsePlot(s.label ?? '', { defs, values: s.params, hidden: s.hidden, tables: s.tables, meets: s.meets });
-    const g = spec.three ? null : plotGeometry(spec, s, undefined, s.axes);
+    const g = spec.three ? null : plotGeometry(spec, s, undefined, plotLook(s));
     const v = g && { area: g.area, x: g.ranges.x, y: g.ranges.y };
     if (this.layouts.size > 32) this.layouts.clear();
     this.layouts.set(key, v);
@@ -1465,7 +1465,7 @@ export class Sketcher {
   private graphView(s: Shape) {
     if (s.k !== 'plot') return null;
     const spec = parsePlot(s.label ?? '', { defs: this.ed.mathEd.plotDefs, values: s.params, hidden: s.hidden, tables: s.tables, meets: s.meets });
-    return spec.three ? null : plotGeometry(spec, s, 60, s.axes);
+    return spec.three ? null : plotGeometry(spec, s, 60, plotLook(s));
   }
 
   /** A graph showing these ranges (written into its label: x: …, y: …). */
@@ -1613,13 +1613,13 @@ export class Sketcher {
   }
 
   /** A graph's sliders' values, how see-through and how turned it is, set back as they were (an undo in its window). */
-  setGraph(id: Id, set: { params?: Record<string, number>; opacity?: number; view?: [number, number]; contours?: boolean; meets?: boolean; axes?: AxesLook }) {
+  setGraph(id: Id, set: { params?: Record<string, number>; opacity?: number; view?: [number, number]; contours?: boolean; meets?: boolean; axes?: AxesLook; flow?: true; starts?: [number, number][] }) {
     const blk = this.ed.doc.blocks.find((b) => b.shapes?.some((s) => s.id === id));
     const t: Target = blk ? { kind: 'block', id: blk.id } : { kind: 'free' };
     this.write(this.shapes(t).map((s) => {
       if (s.id !== id || s.k !== 'plot') return s;
       const next = { ...s, ...set };
-      for (const k of ['params', 'opacity', 'view', 'contours', 'meets', 'axes'] as const) if (next[k] === undefined) delete next[k];
+      for (const k of ['params', 'opacity', 'view', 'contours', 'meets', 'axes', 'flow', 'starts'] as const) if (next[k] === undefined) delete next[k];
       return next;
     }), new Set([id]), t);
   }
@@ -1632,6 +1632,16 @@ export class Sketcher {
     const axes: AxesLook = { ...s.axes, ...set };
     for (const k of Object.keys(axes) as (keyof AxesLook)[]) if (axes[k] === undefined || (k === 'ticks' && !axes.ticks)) delete axes[k];
     this.setGraph(id, { axes: Object.keys(axes).length ? axes : undefined });
+    this.ed.touch();
+  }
+
+  /** A graph's vector fields drawn with trajectories or not, or from these starts (none: spread over it; one undo step). */
+  setGraphFlow(id: Id, set: { flow?: boolean; starts?: [number, number][] }) {
+    const s = this.shapes().find((x) => x.id === id);
+    if (s?.k !== 'plot') return;
+    this.ed.checkpoint('style');
+    const flow = set.flow ?? !!s.flow, starts = set.starts ?? s.starts;
+    this.setGraph(id, { flow: flow ? true : undefined, starts: starts?.length ? starts : undefined });
     this.ed.touch();
   }
 

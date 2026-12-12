@@ -1009,6 +1009,31 @@ test('in the graph’s window, a 2D graph’s axes: a frame or at the edges, arr
   await expect(axes.getByRole('radio', { name: 'frame' })).toHaveAttribute('aria-checked', 'true');
 });
 
+test('a vector field’s trajectories: switched on in the graph’s window, from points spread over it or from where it’s shift+clicked; kept with the graph', async ({ page }) => {
+  await graph(page);
+  await page.keyboard.type('(y, -x)');
+  const flow = page.locator('.graph-ed section.flow');
+  await expect(flow).toBeVisible();
+  const length = () => page.locator('.graph-ed .pane .pcurve').first().getAttribute('d').then((d) => d!.length);
+  const plain = await length();
+  await flow.getByRole('button', { name: 'trajectories' }).click();
+  await expect.poll(length).toBeGreaterThan(plain * 2);
+  // shift+click: one from there only
+  const p = (await page.locator('.graph-ed .pane').boundingBox())!;
+  await page.keyboard.down('Shift');
+  await page.mouse.click(p.x + p.width * 0.6, p.y + p.height / 2);
+  await page.keyboard.up('Shift');
+  await expect(flow.locator('.note')).toContainText('from 1 point');
+  await page.locator('.graph-ed .done').click();
+  const s = (await shapes(page))[0];
+  expect(s.flow).toBe(true);
+  expect(s.starts).toHaveLength(1);
+  expect(s.starts[0][0]).toBeGreaterThan(0);
+  // (in LaTeX too: the field's arrows and the orbit through it)
+  const tex = await page.evaluate(() => (window as any).__nx.tex() as string);
+  expect(tex.match(/plot coordinates/g)!.length).toBeGreaterThan(20);
+});
+
 /** A drag across the graph's window with a mouse button. */
 async function paneDrag(page: Page, button: 'left' | 'middle' | 'right', dx: number, dy = 0) {
   const p = (await page.locator('.graph-ed .pane').boundingBox())!;

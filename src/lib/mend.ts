@@ -83,6 +83,13 @@ export function mendShapes<S extends Shape>(list: unknown, seen = new Set<Id>())
       if (Object.keys(ok).length) b.axes = ok;
       else delete b.axes;
     }
+    // (a graph's trajectories: on or not, from points each two numbers)
+    if (b.flow !== undefined && b.flow !== true) delete b.flow;
+    if (b.starts !== undefined) {
+      const ok = Array.isArray(b.starts) ? b.starts.filter((p) => Array.isArray(p) && p.length === 2 && p.every(isNum)).slice(0, 100) : [];
+      if (ok.length) b.starts = ok.map(([x, y]) => [x, y] as [number, number]);
+      else delete b.starts;
+    }
     // (a graph's curves' own lines: a thickness of 1 to 3, dashed or dotted)
     if (b.looks !== undefined)
       b.looks = Array.isArray(b.looks)

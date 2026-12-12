@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { compile, curveColor, defsKey, niceRange, pan3d, parsePlot, plotGeometry, rangeLine, restricted, solidOf, ticks, zoom3d } from './plot';
+import { compile, curveColor, defsKey, niceRange, pan3d, parsePlot, plotGeometry, rangeLine, restricted, solidOf, ticks, trajectories, zoom3d } from './plot';
 
 describe('expressions in x', () => {
   it.each([
@@ -249,6 +249,38 @@ describe('a graph’s axes', () => {
     const tex = diagramTikz([s], 200, (c) => c, (t) => t).join('\n');
     expect(tex.match(/-\{Stealth\[length=4pt\]\}/g)).toHaveLength(2);
     expect(tex).toContain('font=\\scriptsize');
+  });
+});
+
+describe('trajectories in a vector field', () => {
+  const box = { x: 0, y: 0, w: 300, h: 200 }, area = { x: 6, y: 6, w: 288, h: 188 };
+  const at = (x: number, y: number) => ({ x: area.x + ((x + 3) / 6) * area.w, y: area.y + area.h - ((y + 2) / 4) * area.h });
+  it('go round a centre once and close, each with its arrowhead', () => {
+    const d = trajectories((x, y) => [y, -x], [[1, 0]], [-3, 3], [-2, 2], area, at);
+    const paths = d.split('M').filter(Boolean);
+    // (the orbit, then its head)
+    expect(paths).toHaveLength(2);
+    const pts = paths[0].split('L').map((q) => q.split(',').map(Number));
+    expect(Math.hypot(pts[0][0] - pts.at(-1)![0], pts[0][1] - pts.at(-1)![1])).toBeLessThan(1);
+    // (radius 1 all the way round)
+    const r = pts.map(([px, py]) => Math.hypot(((px - area.x) / area.w) * 6 - 3, 2 - ((py - area.y) / area.h) * 4));
+    expect(Math.max(...r.map((v) => Math.abs(v - 1)))).toBeLessThan(0.02);
+  });
+
+  it('go both ways from a start until they leave the graph, and none starts where the field is nothing', () => {
+    const d = trajectories((x, y) => [x, -y], [[0.5, 1]], [-3, 3], [-2, 2], area, at);
+    const pts = d.split('M')[1].split('L').map((q) => q.split(',').map(Number));
+    // (from the top, in towards the x axis, then out to the right)
+    expect(pts[0][1]).toBeLessThan(area.y + 20);
+    expect(pts.at(-1)![0]).toBeGreaterThan(area.x + area.w - 5);
+    expect(trajectories(() => [0, 0], [[1, 1]], [-3, 3], [-2, 2], area, at)).toBe('');
+  });
+
+  it('are drawn with a graph’s vector field when it says so, from points spread over it when none are given', () => {
+    const spec = parsePlot('$\\left(y,-x\\right)$\nx: -3..3\ny: -2..2');
+    const plain = plotGeometry(spec, box).curves[0].d, flow = plotGeometry(spec, box, undefined, { flow: true }).curves[0].d;
+    expect(flow.length).toBeGreaterThan(plain.length * 2);
+    expect(flow.startsWith(plain)).toBe(true);
   });
 });
 

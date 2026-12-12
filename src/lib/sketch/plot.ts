@@ -856,11 +856,17 @@ function framed(lines: [number, number][][], whole: number[][], xr: [number, num
   return { xr: [cx - w / 2, cx + w / 2], yr: [cy - h / 2, cy + h / 2] };
 }
 
+/** How a 2D graph is drawn besides what it plots: its axes (see AxesLook), and its vector fields' trajectories (`flow`), from `starts`. */
+export type PlotLook = AxesLook & { flow?: true; starts?: [number, number][] };
+/** A graph shape's look, as plotGeometry takes it. */
+export const plotLook = (s: { axes?: AxesLook; flow?: true; starts?: [number, number][] }): PlotLook =>
+  s.flow ? { ...s.axes, flow: true, ...(s.starts?.length ? { starts: s.starts } : {}) } : (s.axes ?? {});
+
 /**
  * A graph laid out in box `b`: its curves sampled (broken where they jump off or aren't defined),
- * its equations traced; its axes as `look` says (see AxesLook).
+ * its equations traced; its axes and trajectories as `look` says (see PlotLook).
  */
-export function plotGeometry(spec: PlotSpec, b: Box, samples = Math.max(120, Math.round(b.w * 1.5)), look: AxesLook = {}): PlotGeom {
+export function plotGeometry(spec: PlotSpec, b: Box, samples = Math.max(120, Math.round(b.w * 1.5)), look: PlotLook = {}): PlotGeom {
   // (a row under the plotting area for each slider)
   const rows = spec.sliders?.length ?? 0;
   // (axes at the edges or framing it: room outside them for their numbers)
@@ -959,7 +965,7 @@ export function plotGeometry(spec: PlotSpec, b: Box, samples = Math.max(120, Mat
     })),
     ...traced.map((t) => ({ d: trace(t, [x0, x1], [y0, y1], gridFor(area.w), gridFor(area.h)).map((l) => path(l)).join(''), i: t.i, dash: t.dash })),
     ...params.map((p) => ({ d: paramPath(p.c, p.tr, p.pts, [x0, x1], [y0, y1], at), i: p.i, dash: p.dash })),
-    ...fields.map((v) => ({ d: arrows(v.f, [x0, x1], [y0, y1], area, at), i: v.i, dash: false })),
+    ...fields.map((v) => ({ d: arrows(v.f, [x0, x1], [y0, y1], area, at) + (look.flow ? trajectories(v.f, look.starts, [x0, x1], [y0, y1], area, at) : ''), i: v.i, dash: false })),
   ].sort((p, q) => p.i - q.i);
   const dots = points.filter((p) => p.p.every(Number.isFinite)).map((p) => ({ ...at(p.p[0], p.p[1]), i: p.i }));
   const marks = markPoints(ofX.map((c, k) => ({ ...c, ys: vals[k] })).filter((c) => !c.dash), [x0, x1], [y0, y1], samples, at);
@@ -1051,6 +1057,52 @@ export const SLIDER_ROW = 22;
  * A vector field as arrows on a grid across the area: each from its point the way its vector
  * goes, the longest about as long as the grid is wide (so none run into the next).
  */
+/**
+ * Trajectories of vector field `f` (a path in box coordinates): from each start (none given, from
+ * points spread over the graph), forwards and backwards along the field until it leaves the
+ * graph, stops, or comes round to where it began; each with an arrowhead the way it goes. (Each a
+ * step of a pixel or two at a time, whatever each axis's scale, by Runge–Kutta: a phase portrait's
+ * paths, not how fast they go.)
+ */
+export function trajectories(f: (x: number, y: number) => number[], starts: number[][] | undefined, [x0, x1]: Range, [y0, y1]: Range, area: Box, at: (x: number, y: number) => { x: number; y: number }): string {
+  const sx = (x1 - x0) / area.w, sy = (y1 - y0) / area.h, step = 1.5;
+  const seeds = starts?.length ? starts : Array.from({ length: 12 }, (_, k) => [x0 + (x1 - x0) * ((k % 4) + 0.5) / 4, y0 + (y1 - y0) * (Math.floor(k / 4) + 0.5) / 3]);
+  // (where the field goes from a point, `step` pixels on the page, either way)
+  const along = (x: number, y: number, dir: number): number[] | null => {
+    const [u, v] = f(x, y), pu = u / sx, pv = v / sy, l = Math.hypot(pu, pv);
+    return Number.isFinite(l) && l > 1e-12 ? [(dir * step * u) / l, (dir * step * v) / l] : null;
+  };
+  const mx = (x1 - x0) * 0.05, my = (y1 - y0) * 0.05;
+  const go = (x: number, y: number, dir: number): { pts: number[][]; closed: boolean } => {
+    const pts = [[x, y]];
+    for (let k = 0; k < 2000; k++) {
+      const k1 = along(x, y, dir), k2 = k1 && along(x + k1[0] / 2, y + k1[1] / 2, dir), k3 = k2 && along(x + k2[0] / 2, y + k2[1] / 2, dir), k4 = k3 && along(x + k3[0], y + k3[1], dir);
+      if (!k1 || !k2 || !k3 || !k4) break;
+      x += (k1[0] + 2 * k2[0] + 2 * k3[0] + k4[0]) / 6;
+      y += (k1[1] + 2 * k2[1] + 2 * k3[1] + k4[1]) / 6;
+      pts.push([x, y]);
+      if (x < x0 - mx || x > x1 + mx || y < y0 - my || y > y1 + my) break;
+      // (round to where it began: a closed orbit, drawn once)
+      if (k > 40 && Math.hypot((x - pts[0][0]) / sx, (y - pts[0][1]) / sy) < step * 1.2) return { pts: [...pts, pts[0]], closed: true };
+    }
+    return { pts, closed: false };
+  };
+  const f1 = (n: number) => n.toFixed(1);
+  let d = '';
+  for (const [sx0, sy0] of seeds) {
+    if (!Number.isFinite(sx0) || !Number.isFinite(sy0)) continue;
+    const ahead = go(sx0, sy0, 1), back = ahead.closed ? { pts: [] } : go(sx0, sy0, -1);
+    const pts = [...back.pts.slice(1).reverse(), ...ahead.pts].map(([x, y]) => at(x, y));
+    if (pts.length < 3) continue;
+    d += pts.map((p, k) => `${k ? 'L' : 'M'}${f1(p.x)},${f1(p.y)}`).join('');
+    // (its arrowhead, partway along the way it goes)
+    const n = back.pts.length ? back.pts.length - 1 : 0, m = Math.min(pts.length - 2, n + Math.max(2, Math.floor((ahead.pts.length - 1) / 2)));
+    const a = pts[m], z = pts[m + 1], l = Math.hypot(z.x - a.x, z.y - a.y) || 1, ux = (z.x - a.x) / l, uy = (z.y - a.y) / l, h = 4.5;
+    d += `M${f1(z.x - ux * h - uy * h * 0.6)},${f1(z.y - uy * h + ux * h * 0.6)}L${f1(z.x)},${f1(z.y)}L${f1(z.x - ux * h + uy * h * 0.6)},${f1(z.y - uy * h - ux * h * 0.6)}`;
+  }
+  return d;
+}
+
 function arrows(f: (x: number, y: number) => number[], [x0, x1]: Range, [y0, y1]: Range, area: Box, at: (x: number, y: number) => { x: number; y: number }): string {
   const nx = Math.max(4, Math.round(area.w / 26)), ny = Math.max(3, Math.round(area.h / 26));
   const cell = Math.min(area.w / nx, area.h / ny);
