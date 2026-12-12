@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { aligns, cellSpans, emptyRow, findTables, isSeparator, isWall, markdownCells, rowItems, rowLike, rowMarkdown, separatorLine, structureTables, tableRowAt } from './tables';
+import { aligns, cellSpans, emptyRow, findTables, isSeparator, isWall, markdownCells, rowItems, rowLike, rowMarkdown, separatorLine, structureTables, tableRowAt, tsvTable } from './tables';
 import { deserialize, serialize } from './format';
 import { block, chars, math, sym, type Block, type BlockKind, type Item } from './model';
 
@@ -112,5 +112,17 @@ describe('tables in a note file', () => {
   it('a note with a markdown table (from before) opens as a table', () => {
     const file = serialize({ blocks: [P('| a | b |'), P('| - | - |'), P('| 1 | 2 |')], arrows: [], marks: [] });
     expect(rows(deserialize(file).blocks)).toEqual(['Ha ‖ b', ' 1 ‖ 2']);
+  });
+});
+
+describe('cells copied from a spreadsheet', () => {
+  it('are a markdown table: the first row its header, a column of numbers at the right', () => {
+    expect(tsvTable('Name\tScore\r\nAda\t92\r\nAlan\t87.5\r\n')).toBe('| Name | Score |\n| --- | ---: |\n| Ada | 92 |\n| Alan | 87.5 |');
+  });
+  it('keep a cell with a tab, a line break or quotes in it, as Excel writes one, and a | as text', () => {
+    expect(tsvTable('a\tb\n"two\nlines"\t"say ""hi"" | there"')).toBe('| a | b |\n| --- | --- |\n| two lines | say "hi" \\| there |');
+  });
+  it('are none when they aren’t one: one row, one column, rows of other lengths, no tabs', () => {
+    expect([tsvTable('a\tb'), tsvTable('a\nb'), tsvTable('a\tb\nc'), tsvTable('plain text')]).toEqual([null, null, null, null]);
   });
 });

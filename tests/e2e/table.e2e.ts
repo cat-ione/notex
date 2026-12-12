@@ -91,6 +91,16 @@ test('a markdown table pasted onto a line goes between its halves', async ({ pag
   expect(await view(page)).toEqual(['before ', 'H a | b', '  1 | 2', 'after']);
 });
 
+test('cells pasted from a spreadsheet (Excel, Google Sheets) are a table, numbers at the right; into a table, its rows', async ({ page }) => {
+  await type(page, 'before after');
+  for (let i = 0; i < 5; i++) await page.keyboard.press('ArrowLeft');
+  await paste(page, 'Name\tScore\r\nAda\t92\r\n');
+  expect(await view(page)).toEqual(['before ', 'H Name | Score', '  Ada | 92', 'after']);
+  expect(await page.evaluate(() => (window as any).__nx.ed.doc.blocks[1].aligns)).toEqual([null, 'right']);
+  await paste(page, 'Alan\t87\r\nGrace\t95\r\n');
+  expect(await view(page)).toEqual(['before ', 'H Name | Score', '  Ada | 92', '  Alan | 87', '  Grace | 95', 'after']);
+});
+
 // ── typing in cells ──
 
 test('anything can be typed in a cell: |, -, ---, and they stay text', async ({ page }) => {

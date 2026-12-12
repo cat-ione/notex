@@ -13,7 +13,7 @@ import { likeLine, linesFor, standsAlone, takeLines, type Clip } from '../clip';
 import { InkList } from '../sketch/shapes';
 import { parsePaste, type PastedBlock } from '../paste';
 import { blocksHtml, itemsHtml, mathML, type HtmlLine } from '../copyhtml';
-import { cellSpans, rowMarkdown, separatorLine } from '../tables';
+import { cellSpans, rowMarkdown, separatorLine, tsvTable } from '../tables';
 import type { Editor } from '../editor.svelte';
 import { NOTE_B } from './shared';
 
@@ -231,6 +231,9 @@ export class Clipboard {
     if (this.ed.mode !== 'text') return;
     this.ed.checkpoint();
     this.ed.deleteSelection();
+    // (cells copied from a spreadsheet: a table)
+    const sheet = this.ed.blk.kind !== 'code' && !(clip && clip.text === text) ? tsvTable(text) : null;
+    if (sheet) text = sheet;
     if (this.ed.tables.tableRow()) return this.ed.tables.pasteInTable(text);
     // our own copy comes back as it was; anything else is read for its math and markdown
     if (clip && clip.text === text && this.ed.blk.kind !== 'code') return this.pasteLines(clip);

@@ -12,6 +12,7 @@
       ['`code`  ctrl+e', 'inline code'], ['```py  enter', 'code block (the closing ``` is added for you)'],
       ['\\table   | a | b |', 'table: tab next cell, enter new row, ↓ on the last row leaves the table'],
       ['in a table', 'home / end go to the start / end of the cell, press again for the row; to delete a table, \\deletetable or select every cell and delete'],
+      ['paste cells from a spreadsheet', 'cells copied in Excel, Google Sheets or LibreOffice paste as a table (its first row the header, numbers at the right), or as rows of the table the caret is in'],
       ['Table: …', 'a line starting with Table: right under a table (or above it) is the table’s caption, centred; numbered Table 1, 2… when figures are numbered'],
       ['ctrl+u', 'underline (or ++underlined++)'],
       ['^raised^  ~lowered~', 'superscript and subscript in text (or \\superscript, \\subscript), as 2^nd^ or H~2~O'],

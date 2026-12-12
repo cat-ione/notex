@@ -69,6 +69,38 @@ export const emptyRow = (n: number) => block(rowItems(Array.from({ length: Math.
 // ── markdown ──
 
 
+/**
+ * Cells copied from a spreadsheet (Excel, Google Sheets, LibreOffice), as their text is: rows of
+ * cells between tabs, a cell with a tab, a line break or a quote in it in quotes (a quote in it
+ * twice). As a markdown table, its first row the header, a column of numbers lined up at the
+ * right; null if it isn't one (two rows and two columns at least, each row as many).
+ */
+export function tsvTable(text: string): string | null {
+  if (!text.includes('\t')) return null;
+  const rows: string[][] = [];
+  let row: string[] = [], cell = '', quoted = false;
+  const s = text.replace(/\r\n?/g, '\n');
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (quoted) {
+      if (c !== '"') cell += c;
+      else if (s[i + 1] === '"') (cell += '"'), i++;
+      else quoted = false;
+    } else if (c === '"' && !cell) quoted = true;
+    else if (c === '\t') row.push(cell), (cell = '');
+    else if (c === '\n') row.push(cell), rows.push(row), (row = []), (cell = '');
+    else cell += c;
+  }
+  if (cell || row.length) row.push(cell), rows.push(row);
+  while (rows.length && rows.at(-1)!.every((x) => !x.trim())) rows.pop();
+  const n = rows[0]?.length ?? 0;
+  if (rows.length < 2 || n < 2 || rows.some((r) => r.length !== n)) return null;
+  const line = (r: string[]) => `| ${r.map((x) => x.replace(/\s*\n\s*/g, ' ').replace(/\|/g, '\\|').trim()).join(' | ')} |`;
+  // (a column of numbers, as a spreadsheet shows it: at the right)
+  const numeric = (c: number) => rows.slice(1).every((r) => !r[c].trim() || /^[-+−]?[\d.,\s]*\d[\d.,]*\s*%?$/.test(r[c].trim())) && rows.slice(1).some((r) => r[c].trim());
+  return [line(rows[0]), `|${rows[0].map((_, c) => (numeric(c) ? ' ---: ' : ' --- ')).join('|')}|`, ...rows.slice(1).map(line)].join('\n');
+}
+
 /** A markdown row line: it starts with | (after spaces). */
 export const rowLike = (text: string) => /^\s*\|/.test(text);
 
