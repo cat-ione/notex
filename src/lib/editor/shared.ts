@@ -57,7 +57,8 @@ export type Pos = { b: number; o: number };
 /** `tags`: words it's found by too, as a group (draw, table, box…), besides its description's. */
 /** `short`: names it's known by in LaTeX (thm, defn), which find it first when typed whole. */
 /** A command in the palette; `needs`: what a note must allow for it to be listed (else typing its name says it's off). */
-export type PaletteEntry = { name: string; desc: string; run: () => void; draw?: boolean; keep?: true; tags?: string; short?: string[]; early?: string; needs?: C.AllowKey };
+/** (`when`: listed only then, as a selection's style with text selected; typed by its name, it runs anyway) */
+export type PaletteEntry = { name: string; desc: string; run: () => void; draw?: boolean; keep?: true; tags?: string; short?: string[]; early?: string; needs?: C.AllowKey; when?: () => boolean };
 /** A choice on the ring menu: does `run`, or opens a ring of its own (`sub`). `color`: shown as a dot of it. */
 /** An item of the ring menu: its icon (see icons.ts), or a colour's dot, or a line `width` wide; `bottom`: the ring turns to put it at the bottom. */
 export type RadialItem = { label: string; icon: IconName | ''; run?: () => void; sub?: () => RadialItem[]; on?: boolean; off?: boolean; color?: string; width?: number; bottom?: boolean };

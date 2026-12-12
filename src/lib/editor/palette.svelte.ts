@@ -187,7 +187,7 @@ export class Palette {
 
   /** The commands this note allows (the rest are only named, to say they're off). */
   private listable(cs: PaletteEntry[]): PaletteEntry[] {
-    return cs.filter((c) => !c.needs || this.ed.config.allow[c.needs]);
+    return cs.filter((c) => (!c.needs || this.ed.config.allow[c.needs]) && (!c.when || c.when()));
   }
 
   /** How often each math command is in this note's formulas (worked out when the palette opens). */
@@ -618,6 +618,8 @@ export class Palette {
   }
 
   textCommands(query = this.ed.palette?.query ?? ''): PaletteEntry[] {
+    // (a selection's styles: listed with text selected)
+    const selected = () => !!(this.ed.cmdSel ?? this.ed.selection);
     // (\blank20, \lines5: a blank or answer lines of a size, as typed)
     const sized = /^(blank|lines)(\d{1,2})$/.exec(query.trim());
     // (a blank put in the text at the caret, `w` halves of an em long, the caret after it)
@@ -715,17 +717,17 @@ export class Palette {
       { name: 'colours', desc: 'colour the selected text: any colour, or #rrggbb', run: () => this.ed.formatting.openPicker('text'), tags: 'colour color colours colors picker hex style format text' },
       { name: 'highlightcolour', desc: 'highlight the selected text in a colour', run: () => this.ed.formatting.openPicker('highlight'), tags: 'colour color highlighter marker background picker hex style format text' },
       { name: 'clearformatting', desc: 'take every style off the selected text (bold, italic, colour, font, size…)', run: () => this.ed.formatting.clear(), keep: true, tags: 'style format text plain remove' },
-      { name: 'seriftext', desc: 'the selected text in a serif typeface', run: () => this.ed.formatting.font('serif'), keep: true, tags: 'font typeface style format text' },
-      { name: 'sanstext', desc: 'the selected text in a sans serif typeface', run: () => this.ed.formatting.font('sans'), keep: true, tags: 'font typeface style format text' },
-      { name: 'monotext', desc: 'the selected text in a monospace typeface (not code)', run: () => this.ed.formatting.font('mono'), keep: true, tags: 'font typeface style format text typewriter' },
-      { name: 'usualfont', desc: 'the selected text back in the usual typeface', run: () => this.ed.formatting.font(null), keep: true, tags: 'font typeface style format text' },
-      { name: 'textsmaller', desc: 'the selected text a size smaller (again for smaller still)', run: () => this.ed.formatting.size(-1), keep: true, tags: 'size font small smaller tiny style format text' },
-      { name: 'textlarger', desc: 'the selected text a size larger (again for larger still)', run: () => this.ed.formatting.size(1), keep: true, tags: 'size font large larger big bigger huge style format text' },
-      { name: 'usualsize', desc: 'the selected text back at the usual size', run: () => this.ed.formatting.size(null), keep: true, tags: 'size font style format text normal' },
+      { name: 'seriftext', desc: 'the selected text in a serif typeface', run: () => this.ed.formatting.font('serif'), keep: true, when: selected, tags: 'font typeface style format text' },
+      { name: 'sanstext', desc: 'the selected text in a sans serif typeface', run: () => this.ed.formatting.font('sans'), keep: true, when: selected, tags: 'font typeface style format text' },
+      { name: 'monotext', desc: 'the selected text in a monospace typeface (not code)', run: () => this.ed.formatting.font('mono'), keep: true, when: selected, tags: 'font typeface style format text typewriter' },
+      { name: 'usualfont', desc: 'the selected text back in the usual typeface', run: () => this.ed.formatting.font(null), keep: true, when: selected, tags: 'font typeface style format text' },
+      { name: 'textsmaller', desc: 'the selected text a size smaller (again for smaller still)', run: () => this.ed.formatting.size(-1), keep: true, when: selected, tags: 'size font small smaller tiny style format text' },
+      { name: 'textlarger', desc: 'the selected text a size larger (again for larger still)', run: () => this.ed.formatting.size(1), keep: true, when: selected, tags: 'size font large larger big bigger huge style format text' },
+      { name: 'usualsize', desc: 'the selected text back at the usual size', run: () => this.ed.formatting.size(null), keep: true, when: selected, tags: 'size font style format text normal' },
       { name: 'texthighlight', desc: 'highlight text, a text style ==…==  ctrl+shift+h', run: () => this.ed.formatting.toggleStyle('h'), keep: true },
       { name: 'todo', desc: 'checkbox (ctrl+enter ticks it)', run: () => this.ed.lists.toggleTasks(), keep: true, needs: 'checklists' },
-      { name: 'bullets', desc: 'another style of bullet for this list: •, ◦, ▪, –, ★, ➤ (again for the next)', run: () => this.ed.lists.nextBullet(), keep: true, tags: 'list bullet bullets style marker format' },
-      { name: 'numberlevels', desc: 'number this list with its levels together, 1., 1.1., 1.1.1. (again for each level on its own)', run: () => this.ed.lists.numberLevels(), keep: true, tags: 'list numbered numbering levels nested outline legal format' },
+      { name: 'bullets', desc: 'another style of bullet for this list: •, ◦, ▪, –, ★, ➤ (again for the next)', run: () => this.ed.lists.nextBullet(), keep: true, when: () => this.ed.blk.kind === 'li', tags: 'list bullet bullets style marker format' },
+      { name: 'numberlevels', desc: 'number this list with its levels together, 1., 1.1., 1.1.1. (again for each level on its own)', run: () => this.ed.lists.numberLevels(), keep: true, when: () => this.ed.blk.kind === 'ol', tags: 'list numbered numbering levels nested outline legal format' },
       { name: 'restart', desc: 'number this item 1 again (or, restarted, count on from the items above)', run: () => this.ed.lists.restartNumbering(), keep: true, tags: 'list numbered numbering start continue count' },
       ...BOX_KINDS.map((k): PaletteEntry => ({ name: k, desc: BOX_DESC[k], run: () => this.ed.lists.setBox(k), keep: true, tags: 'box environment structure', short: BOX_SHORT[k] })),
       { name: 'study', desc: this.ed.config.study ? 'study mode off: show the hints and solutions' : 'study mode: hide the hints and solutions until tapped (this note only)', run: () => this.ed.study.toggle(), tags: 'exercise problem hint solution answer hide quiz review revise' },
