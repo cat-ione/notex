@@ -34,6 +34,12 @@ class Library {
     return read.length;
   }
 
+  /** One source added (one with its key here already replaced). */
+  put(s: Source) {
+    this.list = [...this.list.filter((x) => x.key !== s.key), s];
+    this.save();
+  }
+
   /** Every source forgotten (the notes keep the ones written out in them). */
   clear() {
     this.list = [];

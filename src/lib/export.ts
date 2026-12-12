@@ -6,7 +6,7 @@
 // \tikzmarknode{...}{...} and is drawn in a tikz overlay after the paragraph.
 
 import { ANSWER_BOX, BOX_NAME, NUMBERED_BOX, OWN_COUNT, isFigure, isRefItem, itemAt, type Arrow, type Block, type Align, type Box, type BoxKind, type Char, type Doc, type Id, type Item, type ListMarker, type Mark, type MRow, type MSym, type TextFont, type TextSize, type Bullet } from './model';
-import { OBJ, itemsText, citationNumbers, contentsKind, linesBlock, pageBreakBlock, parseInline, ruleBlock, tableCaptionOf, type Cite, type Link, type Ref } from './markdown';
+import { OBJ, itemsText, citationNumbers, contentsKind, linesBlock, pageBreakBlock, parseInline, refDefOf, ruleBlock, sourceLists, tableCaptionOf, type Cite, type Link, type Ref } from './markdown';
 import { cellSpans, findTables, mergedInto } from './tables';
 import { GIVEN, givenNumber, isTableCaption, numberedRows, numberingOf, unnumbered, type Numbering } from './numbering';
 import { TEXT_ESC, alignedRows, toLatex, toLatexWrapped, type Wraps } from './math/latex';
@@ -944,8 +944,39 @@ export function docToLatex(doc: Doc, num: Numbering = numberingOf(doc.settings),
   if (multi) startLines.push(`\\begin{multicols}{${pg.columns}}`);
   let started = !titled;
   if (!titled) out.push(...startLines);
+  // the lists of sources: each where it is in the note, its heading its name, its sources in the
+  // order they're first cited (numbered through the note, as it numbers them, when there are several)
+  const citeNumbers = citationNumbers(doc.blocks.map((blk) => (blk.kind === 'code' || blk.kind === 'fence' ? '' : itemsText(blk.items))));
+  const sourceRuns = sourceLists(doc.blocks)
+    .map((l) => ({
+      ...l,
+      keys: doc.blocks.slice(l.from, l.to + 1).flatMap((blk, i) => {
+        const d = refDefOf(itemsText(blk.items.slice(0, 80)));
+        return d?.kind === 'cite' && written.get(`cite:${d.key}`)?.b === l.from + i ? [d.key] : [];
+      }),
+    }))
+    .filter((l) => l.keys.length);
+  const listHeads = new Set(sourceRuns.map((l) => l.head).filter((h) => h >= 0));
+  const bibliography = (l: (typeof sourceRuns)[number]) => {
+    const keys = [...l.keys].sort((x, y) => (citeNumbers.get(x) ?? 1e9) - (citeNumbers.get(y) ?? 1e9));
+    // (by author and year: each with its label, as natbib reads it, [Rudin(1976)]; numbered through the note: its number)
+    const item = (key: string, text: string) => {
+      const ay = byAuthor ? /^(.*) (\d{4})$/.exec(authorYear(text) ?? '') : null;
+      const label = ay ? `[${escText(ay[1])}(${ay[2]})]` : !byAuthor && sourceRuns.length > 1 && citeNumbers.has(key) ? `[${citeNumbers.get(key)}]` : '';
+      return `  \\bibitem${label}{${key}} ${text}`;
+    };
+    const name = l.head >= 0 ? `\\renewcommand{\\${chapters ? 'bibname' : 'refname'}}{${inline(doc.blocks[l.head].items, l.head).trim()}}` : '';
+    const w = (key: string) => written.get(`cite:${key}`)!;
+    return [...(name ? [name] : []), '\\begin{thebibliography}{99}', ...keys.map((k) => item(k, inline(doc.blocks[w(k).b].items.slice(w(k).from), w(k).b, w(k).from).trim())), '\\end{thebibliography}\n'];
+  };
   doc.blocks.forEach((blk, b) => {
-    if (defBlocks.has(b)) return;
+    const run = sourceRuns.find((l) => l.from === b);
+    if (run) {
+      closeLists();
+      setRegion(null);
+      out.push(...bibliography(run));
+    }
+    if (defBlocks.has(b) || listHeads.has(b)) return;
     const box = blk.box;
     // right to left: a run of such paragraphs in its language's environment, switched only where
     // no list or box goes on (closing a list first for a paragraph after it); tables and code
@@ -964,18 +995,6 @@ export function docToLatex(doc: Doc, num: Numbering = numberingOf(doc.settings),
   });
   closeLists();
   setRegion(null);
-  // the sources written out ([@rudin]: …), in the order they're first cited
-  const sources = [...written].filter(([k]) => k.startsWith('cite:')).map(([k, w]) => ({ key: k.slice(5), ...w }));
-  if (sources.length) {
-    const n = citationNumbers(doc.blocks.map((blk) => (blk.kind === 'code' || blk.kind === 'fence' ? '' : itemsText(blk.items))));
-    sources.sort((x, y) => (n.get(x.key) ?? 1e9) - (n.get(y.key) ?? 1e9));
-    // (by author and year: each with its label, as natbib reads it, [Rudin(1976)])
-    const item = (key: string, text: string) => {
-      const ay = byAuthor ? /^(.*) (\d{4})$/.exec(authorYear(text) ?? '') : null;
-      return `  \\bibitem${ay ? `[${escText(ay[1])}(${ay[2]})]` : ''}{${key}} ${text}`;
-    };
-    out.push('\\begin{thebibliography}{99}', ...sources.map((w) => item(w.key, inline(doc.blocks[w.b].items.slice(w.from), w.b, w.from).trim())), '\\end{thebibliography}\n');
-  }
   if (multi) out.push('\\end{multicols}');
   if (!started) out.push(...startLines);
 

@@ -142,6 +142,8 @@ export type Config = {
   allow: Record<AllowKey, boolean>;
   /** Citations shown as numbers, [1], or by author and year, (Rudin 1976). */
   cites: 'numbers' | 'author-year';
+  /** How a source from your sources is written out in the note: notex's short form, APA's or Chicago's (author-date). */
+  sourceStyle: 'plain' | 'apa' | 'chicago';
   /** The LaTeX document class a note is exported with. */
   latexClass: LatexClass;
   /** How commutative diagrams are written in a LaTeX file: with tikz-cd, or xymatrix (the xy package). */
@@ -309,6 +311,7 @@ export const DEFAULT_CONFIG: Config = {
   details: { author: '', course: '', instructor: '', date: '' },
   allow: { typing: true, drawing: true, annotations: true, links: true, checklists: true, pdfpages: true },
   cites: 'numbers',
+  sourceStyle: 'plain',
   latexClass: 'article',
   cdPackage: 'tikz-cd',
   newNote: { preset: 'blank' },
@@ -517,7 +520,7 @@ export const NOTE_KEYS = [
   'page.header.left', 'page.header.center', 'page.header.right', 'page.footer.left', 'page.footer.center', 'page.footer.right',
   'page.firstHeader', 'page.ranges', 'page.numberStyle', 'page.numberFrom',
   'details.author', 'details.course', 'details.instructor', 'details.date',
-  'allow.typing', 'allow.drawing', 'allow.annotations', 'allow.links', 'allow.checklists', 'allow.pdfpages', 'cites', 'latexClass', 'cdPackage',
+  'allow.typing', 'allow.drawing', 'allow.annotations', 'allow.links', 'allow.checklists', 'allow.pdfpages', 'cites', 'sourceStyle', 'latexClass', 'cdPackage',
   'spell.lang', 'direction', 'study',
 ] as const;
 export type NoteKey = (typeof NOTE_KEYS)[number];
@@ -621,7 +624,7 @@ export const NOTE_LABEL: Record<NoteKey, string> = {
   'page.firstHeader': 'header on first page', 'page.ranges': 'headers of some pages', 'page.numberStyle': 'page numbers', 'page.numberFrom': 'first page number',
   'details.author': 'author', 'details.course': 'course', 'details.instructor': 'instructor', 'details.date': 'date',
   'allow.typing': 'typing', 'allow.drawing': 'drawing', 'allow.annotations': 'annotations',
-  'allow.links': 'note links', 'allow.checklists': 'checklists', 'allow.pdfpages': 'PDF slides', cites: 'citations', latexClass: 'LaTeX class', cdPackage: 'diagrams in LaTeX',
+  'allow.links': 'note links', 'allow.checklists': 'checklists', 'allow.pdfpages': 'PDF slides', cites: 'citations', sourceStyle: 'sources written as', latexClass: 'LaTeX class', cdPackage: 'diagrams in LaTeX',
   'spell.lang': 'spell check',
   direction: 'text direction',
   study: 'study mode',
@@ -651,6 +654,7 @@ export function showSetting(key: NoteKey, v: unknown): string {
   if (key === 'page.numberFrom' || key === 'page.columns') return String(v);
   if (key.startsWith('page.margins.')) return showMargin(Number(v));
   if (key === 'cites') return v === 'author-year' ? 'author and year' : 'numbers';
+  if (key === 'sourceStyle') return v === 'apa' ? 'APA' : v === 'chicago' ? 'Chicago' : 'short';
   if (key === 'direction') return DIRECTION_NAMES[v as Direction] ?? String(v);
   if (key === 'spell.lang') return v === 'auto' ? 'system language' : v === 'off' ? 'off' : (SPELL_LANGS[v as keyof typeof SPELL_LANGS] ?? String(v));
   if (typeof v === 'string' && (key.startsWith('page.') || key.startsWith('details.'))) return v ? `“${v}”` : 'empty';

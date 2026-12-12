@@ -137,6 +137,7 @@
     { note: { key: 'theorems.prefix', cat: 'page', tip: 'What goes before a theorem’s, lemma’s or definition’s number, as Theorem A.2 in an appendix (any text: \\theoremprefix). LaTeX files number them the same.', step: (v, d) => cycle(fontsWith(['', 'A.', 'B.', 'S'], v), v, d) } },
     { note: { key: 'theorems.suffix', cat: 'page', tip: 'What goes after a theorem’s number, as Lemma 3′ or Theorem 2* (any text: \\theoremsuffix).', step: (v, d) => cycle(fontsWith(['', '′', '*', 'a'], v), v, d) } },
     { note: { key: 'cites', cat: 'page', tip: 'Citations shown as numbers, [1], or by author and year, (Rudin 1976).', step: (v) => (v === 'numbers' ? 'author-year' : 'numbers') } },
+    { note: { key: 'sourceStyle', cat: 'page', tip: 'How a source from your sources is written out when you cite it: short (W. Rudin. *Principles…*. McGraw-Hill, 1976.), APA or Chicago (author and date). \\rewritesources writes those already in the note the new way.', step: (v, d) => cycle(['plain', 'apa', 'chicago'], v, d) } },
     { note: { key: 'cdPackage', cat: 'page', tip: 'How commutative diagrams (\\cd) are written in a LaTeX file: with tikz-cd, or with xymatrix (the xy package) for a journal or a template that uses it.', step: (v) => (v === 'xymatrix' ? 'tikz-cd' : 'xymatrix') } },
     { note: { key: 'latexClass', cat: 'page', tip: 'The LaTeX document class the note is exported with: article, report (chapters), amsart, IEEEtran (two columns) or acmart.', step: (v, d) => cycle(LATEX_CLASSES, v, d) } },
     // typing

@@ -342,7 +342,7 @@ export function welcomeDoc(touch = touchFirst()): Doc {
         'Type [ ] for a checkbox, and press Ctrl+Enter to check it. [[A note]] links to another note. Typing [[ lists your notes, and \\backlinks shows the notes that link here. Web addresses become links automatically, and Ctrl+click opens any link, as does Alt+Enter with the caret on it.',
         'Type [ ] for a checkbox, and tap it to check it. [[A note]] links to another note. Typing [[ lists your notes, and \\backlinks shows the notes that link here. Web addresses become links automatically, and a tap opens any link.',
       )),
-      P('`[^1]` adds a footnote and `[@rudin]` a citation. Write what each one refers to on a line starting with `[^1]:` or `[@rudin]:`. Citations are numbered in order, `[@rudin, p. 12]` adds a page number, and `[@a; @b]` cites two sources at once. \\importbib reads a .bib file, after which typing [@ lists its sources, and each source you cite is added under References.'),
+      P('`[^1]` adds a footnote and `[@rudin]` a citation. Write what each one refers to on a line starting with `[^1]:` or `[@rudin]:`. Citations are numbered in order, `[@rudin, p. 12]` adds a page number, and `[@a; @b]` cites two sources at once. \\importbib reads a .bib file, after which typing [@ lists its sources, and each source you cite is added under References. \\addsource cites one by its DOI, ISBN or PubMed id, and sources can be written in APA’s or Chicago’s style.'),
 
       P('Diagrams', 'h2'),
       P('\\diagram inserts a diagram. Draw boxes, ellipses and diamonds with $math$ in their labels, connect them with arrows, or draw freely with the pen.' + K(' Ctrl+arrow on a box adds a connected box.', '')),

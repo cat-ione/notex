@@ -88,3 +88,73 @@ test('in LaTeX, a page is \\cite[p.~12]{…} and the sources written out a bibli
   expect(tex).toContain(String.raw`see \cite[p.~12]{rudin}`);
   expect(tex).toContain(String.raw`\bibitem{rudin} W. Rudin. \emph{Principles of Mathematical Analysis}. McGraw-Hill, 1976.`);
 });
+
+test('\\addsource cites a source by its DOI: looked up, kept in your sources, and written out under References', async ({ page }) => {
+  const asked: string[] = [];
+  await page.route('https://api.crossref.org/**', (route) => {
+    asked.push(route.request().url());
+    return route.fulfill({ json: { message: { type: 'book', title: ['Principles of Mathematical Analysis'], author: [{ given: 'Walter', family: 'Rudin' }], issued: { 'date-parts': [[1976]] }, publisher: 'McGraw-Hill' } } });
+  });
+  await type(page, 'see ');
+  await type(page, BS + 'addsource');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('https://doi.org/10.1000/rudin');
+  await page.keyboard.press('Enter');
+  await expect.poll(() => text(page)).toBe('see [@rudin1976]\n## References\n[@rudin1976]: W. Rudin. *Principles of Mathematical Analysis*. McGraw-Hill, 1976.');
+  expect(asked).toEqual(['https://api.crossref.org/works/10.1000%2Frudin']);
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('notex.sources') ?? '[]').map((s: any) => s.key))).toEqual(['rudin1976']);
+  // (not found: said so, and nothing typed)
+  await page.route('https://openlibrary.org/**', (route) => route.fulfill({ json: {} }));
+  await page.keyboard.press('Control+End');
+  await type(page, BS + 'addsource');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('978-0-07-054235-8');
+  await page.keyboard.press('Enter');
+  await expect.poll(() => ed(page, (e) => e.message)).toContain('nothing found for ISBN 9780070542358');
+});
+
+test('sources written in APA’s style, cited by author and year in it, and \\rewritesources writes them in Chicago’s', async ({ page }) => {
+  await readBib(page);
+  await page.evaluate(() => {
+    const e = (window as any).__nx.ed;
+    e.setNoteSetting('sourceStyle', 'apa');
+    e.setNoteSetting('cites', 'author-year');
+  });
+  await type(page, 'by [@erd');
+  await page.keyboard.press('Enter');
+  expect((await text(page)).split('\n')[2]).toBe('[@erdos]: Erdős, P., & Rényi, A. (1959). On random graphs. *Publ. Math.*, *6*.');
+  await page.keyboard.press('Home');
+  await expect.poll(async () => (await labels(page))[0]).toBe('Erdős et al., 1959');
+  await page.evaluate(() => (window as any).__nx.ed.setNoteSetting('sourceStyle', 'chicago'));
+  await page.keyboard.press('Control+End');
+  await type(page, BS + 'rewritesources');
+  await page.keyboard.press('Enter');
+  expect((await text(page)).split('\n')[2]).toBe('[@erdos]: Erdős, Paul, and Alfréd Rényi. 1959. “On random graphs.” *Publ. Math.* 6.');
+  await expect.poll(() => ed(page, (e) => e.message)).toContain('1 source written again (Chicago)');
+});
+
+test('with a list of sources in each # section, a source cited goes in the list of the section it’s cited in', async ({ page }) => {
+  await readBib(page);
+  const lines = ['# One', 'see [@erdos]', '## Primary sources', '[@erdos]: P. Erdős. On random graphs, 1959.', '# Two', 'also ', '## Secondary sources', '[@zorn]: M. Zorn, 1935.'];
+  for (const [i, line] of lines.entries()) {
+    if (i) await page.keyboard.press('Enter');
+    await page.evaluate((l) => (window as any).__nx.ed.typeText(l), line);
+  }
+  await expect.poll(() => kinds(page)).toEqual(['h1', 'p', 'h2', 'p', 'h1', 'p', 'h2', 'p']);
+  await page.evaluate(() => {
+    const e = (window as any).__nx.ed;
+    e.b = 5;
+    e.o = e.blk.items.length;
+  });
+  await type(page, '[@rud');
+  await page.keyboard.press('Enter');
+  expect((await text(page)).split('\n').slice(5)).toEqual([
+    'also [@rudin]',
+    '## Secondary sources',
+    '[@zorn]: M. Zorn, 1935.',
+    '[@rudin]: W. Rudin. *Principles of Mathematical Analysis*. McGraw-Hill, 1976.',
+  ]);
+  const tex = await page.evaluate(() => (window as any).__nx.tex() as string);
+  expect(tex.match(/begin\{thebibliography\}/g)?.length).toBe(2);
+  expect(tex).toContain(String.raw`\renewcommand{\refname}{Secondary sources}`);
+});

@@ -772,3 +772,26 @@ describe('headers and footers in a LaTeX file', () => {
     expect(docToLatex(plain, undefined, undefined, true)).not.toContain('nxmark');
   });
 });
+
+describe('lists of sources in a LaTeX file', () => {
+  it('writes each list where it is, named by its heading, numbered through the note as it shows them', () => {
+    const d = markdownToDoc('# One\n\nSee [@b] and [@a].\n\n## Primary sources\n\n[@a]: A. Author. *A book*, 2001.\n\n# Two\n\nAlso [@c].\n\n## Secondary sources\n\n[@b]: B. Bee. *Another*, 2002.\n[@c]: C. Sea. *Third*, 2003.');
+    d.blocks = d.blocks.map((b) => {
+      const t = b.items.map((i) => (i.t === 'c' ? i.ch : '')).join('');
+      const m = /^(#+) /.exec(t);
+      return m ? Object.assign(block(b.items.slice(m[0].length), (['h1', 'h2', 'h3'] as const)[m[1].length - 1]), { id: b.id }) : b;
+    });
+    const tex = docToLatex(d);
+    const at = (s: string) => tex.indexOf(s);
+    expect(tex).toContain(String.raw`\renewcommand{\refname}{Primary sources}`);
+    expect(tex).toContain(String.raw`\renewcommand{\refname}{Secondary sources}`);
+    expect(tex).not.toContain('section*{Primary sources}');
+    // (each under its own # heading, between them)
+    expect(at('Primary sources')).toBeLessThan(at('Two'));
+    expect(at('Secondary sources')).toBeGreaterThan(at('Two'));
+    expect(tex).toContain(String.raw`\bibitem[2]{a} A. Author.`);
+    expect(tex).toContain(String.raw`\bibitem[1]{b} B. Bee.`);
+    expect(tex).toContain(String.raw`\bibitem[3]{c} C. Sea.`);
+    expect(tex.match(/begin\{thebibliography\}/g)?.length).toBe(2);
+  });
+});

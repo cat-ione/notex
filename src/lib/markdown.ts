@@ -298,6 +298,28 @@ export const refDefBlock = (blk: { kind: string; items: { t: string; ch?: string
 };
 
 /**
+ * The lists of sources a note has: each run of sources written out ([@rudin]: …, blank lines
+ * between them going on with it), from the heading over it if there's one, to its last source.
+ */
+export function sourceLists(blocks: readonly { kind: string; items: { t: string; ch?: string }[] }[]): { head: number; from: number; to: number }[] {
+  const out: { head: number; from: number; to: number }[] = [];
+  for (let b = 0; b < blocks.length; b++) {
+    if (!refDefBlock(blocks[b]) || refDefOf(itemsText(blocks[b].items.slice(0, 80)))?.kind !== 'cite') continue;
+    const last = out.at(-1);
+    let gap = last ? last.to + 1 : -1;
+    while (last && gap < b && !blocks[gap].items.length) gap++;
+    if (last && gap === b) {
+      last.to = b;
+      continue;
+    }
+    let h = b - 1;
+    while (h >= 0 && !blocks[h].items.length) h--;
+    out.push({ head: h >= 0 && /^h[123]$/.test(blocks[h].kind) ? h : -1, from: b, to: b });
+  }
+  return out;
+}
+
+/**
  * Each citation's number, by its key: 1, 2… in the order they're first cited in the text
  * (where sources are written out doesn't count). `texts`: the note's paragraphs' text.
  */

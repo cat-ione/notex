@@ -150,28 +150,115 @@ export function people(field: string | undefined): { first: string; last: string
     });
 }
 
+/** A first name as initials: Jean-Pierre Marie → J.-P. M. */
+const initialsOf = (first: string) =>
+  first
+    .split(/[\s.]+/)
+    .filter(Boolean)
+    .map((w) => (w.includes('-') ? w.split('-').filter(Boolean).map((x) => `${x[0]}.`).join('-') : `${w[0]}.`))
+    .join(' ');
+
 /** Names as a reference lists them: W. Rudin, E. M. Stein and R. Shakarchi. */
 function names(field: string | undefined): string {
   const ps = people(field).map(({ first, last }) => {
-    const initials = first
-      .split(/[\s.]+/)
-      .filter(Boolean)
-      .map((w) => (w.includes('-') ? w.split('-').map((x) => `${x[0]}.`).join('-') : `${w[0]}.`))
-      .join(' ');
+    const initials = initialsOf(first);
     return initials ? `${initials} ${last}` : last;
   });
   return ps.length <= 1 ? (ps[0] ?? '') : `${ps.slice(0, -1).join(', ')} and ${ps.at(-1)}`;
 }
 
-/** A source written out, as the note writes one (markdown: a book's title in italics). */
-export function formatSource(s: Source): string {
+/** How sources are written out: notex's own short form, APA (7th edition) or Chicago (author-date). */
+export type SourceStyle = 'plain' | 'apa' | 'chicago';
+
+/** A source's link: its DOI's, else its address, else its arXiv page ('' none). */
+const linkOf = (f: Record<string, string>) =>
+  f.doi ? `https://doi.org/${f.doi.replace(/^https?:\/\/(dx\.)?doi\.org\//, '')}` : (f.url ?? (f.eprint && /arxiv/i.test(f.archiveprefix ?? f.eprinttype ?? '') ? `https://arxiv.org/abs/${f.eprint}` : ''));
+const WHOLE = /^(book|booklet|manual|phdthesis|mastersthesis|thesis|proceedings|collection|mvbook)$/;
+const dash = (pages: string) => pages.replace(/-+/g, '–');
+/** (a sentence's end: a full stop, unless it ends with one, or a ? or !) */
+const stop = (t: string) => (/[.?!]$/.test(t.trim()) ? t.trim() : `${t.trim()}.`);
+
+/** Authors as APA lists them: Rudin, W.; Erdős, P., & Rényi, A.; up to twenty, then … and the last. */
+function apaNames(field: string | undefined): string {
+  const ps = people(field).map(({ first, last }) => (first ? `${last}, ${initialsOf(first)}` : last));
+  if (ps.length <= 1) return ps[0] ?? '';
+  if (ps.length > 20) return `${ps.slice(0, 19).join(', ')}, … ${ps.at(-1)}`;
+  return `${ps.slice(0, -1).join(', ')}, & ${ps.at(-1)}`;
+}
+
+/** Authors as Chicago lists them: Rudin, Walter; Erdős, Paul, and Alfréd Rényi (the first one surname first). */
+function chicagoNames(field: string | undefined): string {
+  const ps = people(field).map(({ first, last }, i) => (!first ? last : i ? `${first} ${last}` : `${last}, ${first}`));
+  if (ps.length <= 1) return ps[0] ?? '';
+  if (ps.length > 10) return `${ps.slice(0, 7).join(', ')}, et al.`;
+  return `${ps.slice(0, -1).join(', ')}, and ${ps.at(-1)}`;
+}
+
+/** A source in APA's form: Rudin, W. (1976). *Principles of mathematical analysis* (3rd ed.). McGraw-Hill. */
+function apa(s: Source): string {
+  const f = s.fields, year = f.year ?? f.date?.slice(0, 4) ?? '';
+  const who = apaNames(f.author) || (f.editor ? `${apaNames(f.editor)} (Ed${people(f.editor).length > 1 ? 's' : ''}.)` : '');
+  const whole = WHOLE.test(s.type), title = f.title ?? '';
+  const parts: string[] = [];
+  const when = `(${year || 'n.d.'})`;
+  if (who) parts.push(`${stop(who)} ${when}.`);
+  const ed = f.edition ? (/^\d+$/.test(f.edition) ? ` (${ordinal(+f.edition)} ed.)` : ` (${f.edition})`) : '';
+  if (title) parts.push(whole ? `*${title}*${ed}.` : stop(title));
+  if (!who) parts.push(`${when}.`);
+  const journal = f.journal ?? f.journaltitle;
+  if (journal) parts.push(`*${journal}*${f.volume ? `, *${f.volume}*` : ''}${f.number ? `(${f.number})` : ''}${f.pages ? `, ${dash(f.pages)}` : ''}.`);
+  else if (f.booktitle) parts.push(`In *${f.booktitle}*${f.pages ? ` (pp. ${dash(f.pages)})` : ''}.`);
+  if (s.type === 'phdthesis' || s.type === 'mastersthesis') parts.push(`[${s.type === 'phdthesis' ? 'Doctoral dissertation' : 'Master’s thesis'}${f.school ? `, ${f.school}` : ''}].`);
+  const by = s.type.endsWith('thesis') ? '' : (f.publisher ?? f.institution ?? f.organization);
+  if (by) parts.push(stop(by));
+  const link = linkOf(f);
+  return [...parts, ...(link ? [link] : [])].join(' ');
+}
+
+/** A source in Chicago's author-date form: Rudin, Walter. 1976. *Principles of Mathematical Analysis*. 3rd ed. McGraw-Hill. */
+function chicago(s: Source): string {
+  const f = s.fields, year = f.year ?? f.date?.slice(0, 4) ?? '';
+  const who = chicagoNames(f.author) || (f.editor ? `${chicagoNames(f.editor)}, ed${people(f.editor).length > 1 ? 's' : ''}.` : '');
+  const whole = WHOLE.test(s.type), title = f.title ?? '';
+  const parts: string[] = [];
+  if (who) parts.push(stop(who));
+  parts.push(`${year || 'n.d.'}.`);
+  if (title) parts.push(whole ? `*${title}*.` : `“${stop(title)}”`);
+  const journal = f.journal ?? f.journaltitle;
+  if (journal) parts.push(`*${journal}*${f.volume ? ` ${f.volume}` : ''}${f.number ? ` (${f.number})` : ''}${f.pages ? `: ${dash(f.pages)}` : ''}.`);
+  else if (f.booktitle) parts.push(`In *${f.booktitle}*${f.pages ? `, ${dash(f.pages)}` : ''}.`);
+  if (f.edition) parts.push(/^\d+$/.test(f.edition) ? `${ordinal(+f.edition)} ed.` : stop(f.edition));
+  if (s.type === 'phdthesis' || s.type === 'mastersthesis') parts.push(`${s.type === 'phdthesis' ? 'PhD diss.' : 'Master’s thesis'}${f.school ? `, ${f.school}` : ''}.`);
+  const by = s.type.endsWith('thesis') ? '' : (f.publisher ?? f.institution ?? f.organization);
+  if (by) parts.push(stop(f.address ? `${f.address}: ${by}` : by));
+  const link = linkOf(f);
+  return [...parts, ...(link ? [`${link}.`] : [])].join(' ');
+}
+
+/**
+ * A source's author and year as a citation shows it: Rudin 1976, Erdős et al. 1960; in APA's form
+ * Rudin, 1976 and Erdős & Rényi, 1960, in Chicago's Erdős and Rényi 1960 ('' if it has neither).
+ */
+export function citeLabel(s: Source, style: SourceStyle = 'plain'): string {
+  const last = people(s.fields.author ?? s.fields.editor).map((p) => p.last);
+  const year = s.fields.year ?? s.fields.date?.slice(0, 4) ?? '';
+  if (!last.length) return year;
+  const two = style === 'apa' ? `${last[0]} & ${last[1]}` : `${last[0]} and ${last[1]}`;
+  const who = last.length === 1 ? last[0] : last.length === 2 && style !== 'plain' ? two : `${last[0]} et al.`;
+  return year ? `${who}${style === 'apa' ? ',' : ''} ${year}` : who;
+}
+
+/** A source written out, as the note writes one (markdown: a book's title in italics), in a style. */
+export function formatSource(s: Source, style: SourceStyle = 'plain'): string {
+  if (style === 'apa') return apa(s);
+  if (style === 'chicago') return chicago(s);
   const f = s.fields;
   const who = names(f.author) || (f.editor ? `${names(f.editor)} (ed.)` : '');
   const title = f.title ?? '';
   const year = f.year ?? f.date?.slice(0, 4) ?? '';
   const parts: string[] = [];
   if (who) parts.push(who);
-  const whole = /^(book|booklet|manual|phdthesis|mastersthesis|thesis|proceedings|collection|mvbook)$/.test(s.type);
+  const whole = WHOLE.test(s.type);
   if (title) parts.push(whole ? `*${title}*` : `“${title}”`);
   const where: string[] = [];
   const journal = f.journal ?? f.journaltitle;
@@ -184,7 +271,7 @@ export function formatSource(s: Source): string {
   if (f.edition) where.push(/^\d+$/.test(f.edition) ? `${ordinal(+f.edition)} ed.` : f.edition);
   if (year) where.push(year);
   if (where.length) parts.push(where.join(', '));
-  const link = f.doi ? `https://doi.org/${f.doi.replace(/^https?:\/\/(dx\.)?doi\.org\//, '')}` : (f.url ?? (f.eprint && /arxiv/i.test(f.archiveprefix ?? f.eprinttype ?? '') ? `https://arxiv.org/abs/${f.eprint}` : ''));
+  const link = linkOf(f);
   const text = parts.map((p) => p.replace(/[.\s]+$/, '')).join('. ') + (parts.length ? '.' : '');
   return link ? `${text} ${link}` : text;
 }
@@ -209,7 +296,8 @@ export function authorYear(text: string): string | null {
   if (!years) return null;
   const year = years[years.length - 1];
   const names = text.split(/,\s|[“"*]|(?<=\p{L}{2})\.\s/u)[0].trim();
-  const more = /\s(and|&)\s|et al/i.test(names);
+  // (several: an "and" or "&" among the names, or before the title or the year in brackets, as APA and Chicago write them)
+  const more = /\s(and|&)\s|et al/i.test(names) || /^[^“"*(]*?(\s&\s|,\s+and\s)/.test(text);
   const first = names.split(/\s+(?:and|&)\s+/)[0];
   // (its surname: the last word that isn't an initial, W. or J.-P.)
   const surname = first.split(/\s+/).filter((w) => !/^(\p{Lu}\.-?)+$/u.test(w) && !/^et$|^al\.?$/.test(w)).pop();

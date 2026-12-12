@@ -6,8 +6,9 @@
 import type { Editor } from '../editor.svelte';
 import { type PaletteItem, plainText } from './shared';
 import { block, chars, type Block, type Doc, type Item } from '../model';
-import { citationNumbers, citesOf, refDefBlock, refDefOf } from '../markdown';
-import { authorYear, describeSource, formatSource, people } from '../bib';
+import { citationNumbers, citesOf, refDefBlock, refDefOf, sourceLists } from '../markdown';
+import { authorYear, citeLabel, describeSource, formatSource, people } from '../bib';
+import { idOf, lookUp } from '../lookup';
 import { sources } from '../sources.svelte';
 import * as F from '../files';
 
@@ -86,15 +87,16 @@ export class Citations {
     return cs.map(one).join(cs.some((c) => c.loc) ? '; ' : ', ');
   }
 
-  /** A source's first author and year (Rudin 1976): from your sources' fields, else as the note writes it out; its key if neither says. */
+  /**
+   * A source's first author and year (Rudin 1976; Rudin, 1976 in APA's style): from your sources'
+   * fields, else as the note writes it out; its key if neither says.
+   */
   authorYearOf(key: string): string {
+    const style = this.ed.config.sourceStyle ?? 'plain';
     const s = this.written().has(key) ? null : sources.find(key);
-    if (s) {
-      const last = people(s.fields.author ?? s.fields.editor).map((p) => p.last);
-      const year = s.fields.year ?? s.fields.date?.slice(0, 4) ?? '';
-      if (last.length) return `${last[0]}${last.length > 1 ? ' et al.' : ''}${year ? ` ${year}` : ''}`;
-    }
-    return authorYear(this.sourceText(key)) ?? key;
+    if (s && people(s.fields.author ?? s.fields.editor).length) return citeLabel(s, style);
+    const ay = authorYear(this.sourceText(key));
+    return ay ? (style === 'apa' ? ay.replace(/ (\d{4})$/, ', $1') : ay) : key;
   }
 
   /** What a citation's sources are, for its tooltip. */
@@ -118,13 +120,20 @@ export class Citations {
    */
   writeOut(keys: string[], blanks = false): number {
     const ed = this.ed, written = this.written();
+    const style = ed.config.sourceStyle ?? 'plain';
     const lines = keys.filter((k, n) => keys.indexOf(k) === n && !written.has(k)).flatMap((k) => {
       const s = sources.find(k);
-      return s ? [`[@${k}]: ${formatSource(s)}`] : blanks ? [`[@${k}]: `] : [];
+      return s ? [`[@${k}]: ${formatSource(s, style)}`] : blanks ? [`[@${k}]: `] : [];
     });
     if (!lines.length) return 0;
     const blocks = ed.doc.blocks;
-    let at = blocks.findIndex((b) => /^h[123]$/.test(b.kind) && REFERENCES.test(plainText(b.items)));
+    // (with several lists, the one in the # section the caret is in, else the last one; none: a References heading)
+    // (or a References heading with none under it yet, in that section first)
+    const lists = sourceLists(blocks), here = this.h1Before(ed.b);
+    const heads = blocks.flatMap((b, k) => (/^h[123]$/.test(b.kind) && REFERENCES.test(plainText(b.items)) ? [k] : []));
+    const mine = lists.filter((l) => this.h1Before(l.from) === here).at(-1);
+    const head = heads.find((k) => this.h1Before(k) === here) ?? -1;
+    let at = mine ? mine.to : head >= 0 ? head : lists.length ? lists.at(-1)!.to : (heads[0] ?? -1);
     const add = lines.map((l) => block(chars(l)));
     if (at < 0) {
       // (a last line left empty is used for the heading)
@@ -141,6 +150,64 @@ export class Citations {
     if (at <= ed.b) ed.b += add.length;
     ed.derive(at, at + add.length);
     return lines.length;
+  }
+
+  /** The # heading block `b` is under (-1: none). */
+  private h1Before(b: number): number {
+    for (let k = Math.min(b, this.ed.doc.blocks.length - 1); k >= 0; k--) if (this.ed.doc.blocks[k].kind === 'h1') return k;
+    return -1;
+  }
+
+  /** \addsource: the field asking for a DOI, an ISBN or a PubMed id, looked up and cited at the caret. */
+  askSource() {
+    if (this.ed.mode !== 'text') return this.ed.flash('put the caret in text to cite a source there');
+    const r = this.ed.page?.getBoundingClientRect();
+    this.ed.menus.ask = {
+      x: r ? r.left + r.width / 2 - 170 : 120, y: r ? r.top + 80 : 120, width: 340, label: 'source', value: '',
+      placeholder: 'a DOI, an ISBN or a PubMed id', hint: 'enter looks it up (at Crossref, Open Library or PubMed) · esc closes',
+      done: (v) => void this.addSource(v),
+    };
+  }
+
+  /** A source looked up by its DOI, ISBN or PubMed id, kept in your sources, cited at the caret and written out. */
+  async addSource(typed: string) {
+    if (!typed.trim()) return;
+    if (!idOf(typed)) return this.ed.flash('that isn’t a DOI (10.…/…), an ISBN or a PubMed id');
+    const ed = this.ed, at = { b: ed.b, o: ed.o, blk: ed.blk };
+    ed.flash('looking it up…');
+    let s;
+    try {
+      s = await lookUp(typed, (k) => !!sources.find(k) || this.written().has(k));
+    } catch (e) {
+      return ed.flash(e instanceof Error ? e.message : 'the lookup failed');
+    }
+    sources.put(s);
+    // (the caret where it was, if that line is still there)
+    if (ed.doc.blocks[at.b] === at.blk) (ed.b = at.b), (ed.o = Math.min(at.o, at.blk.items.length));
+    ed.setMode('text');
+    ed.checkpoint();
+    ed.typeText(`[@${s.key}]`);
+    this.writeOut([s.key]);
+    ed.touch();
+    ed.flash(`cited ${describeSource(s)} as [@${s.key}], and kept in your sources`);
+  }
+
+  /** \rewritesources: the sources written out in the note that are in your sources, written again in the note's style. */
+  rewriteSources() {
+    const ed = this.ed, style = ed.config.sourceStyle ?? 'plain';
+    const changes: { b: number; text: string }[] = [];
+    ed.doc.blocks.forEach((blk, b) => {
+      if (!refDefBlock(blk)) return;
+      const text = plainText(blk.items), d = refDefOf(text), s = d?.kind === 'cite' ? sources.find(d.key) : undefined;
+      const want = s && `[@${s.key}]: ${formatSource(s, style)}`;
+      if (want && want !== text) changes.push({ b, text: want });
+    });
+    if (!changes.length) return ed.flash('no sources to write again (only those in your sources can be)');
+    ed.checkpoint();
+    for (const { b, text } of changes) ed.doc.blocks[b] = block(chars(text));
+    ed.derive(0, ed.doc.blocks.length);
+    ed.touch();
+    ed.flash(`${changes.length} source${changes.length === 1 ? '' : 's'} written again (${style === 'apa' ? 'APA' : style === 'chicago' ? 'Chicago' : 'short'})`);
   }
 
   /** \references: every source cited but not written out, written out (from your sources, or left to fill in). */
