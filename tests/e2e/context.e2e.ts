@@ -219,7 +219,8 @@ const listTop = (page: Page) => page.evaluate(() => document.querySelector('.pal
 
 test('the palette lists every command, and the arrows scroll through them', async ({ page }) => {
   await type(page, '\\');
-  const all = await ed(page, (e) => e.commands.textCommands().length);
+  // (those listed where the caret is: a selection's styles only with text selected, a list's in one)
+  const all = await ed(page, (e) => e.commands.textCommands().filter((c: any) => (!c.needs || e.config.allow[c.needs]) && (!c.when || c.when())).length);
   expect(await names(page)).toHaveLength(all);
   expect(await listTop(page)).toBe(0);
   for (let i = 0; i < 20; i++) await page.keyboard.press('ArrowDown');
