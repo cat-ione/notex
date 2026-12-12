@@ -710,3 +710,29 @@ describe('alignment', () => {
     expect(tex).toContain(String.raw`a \includegraphics[height=1em]{image2.jpg} b`);
   });
 });
+
+describe('right-to-left text in LaTeX', () => {
+  it('a run of right-to-left paragraphs in its language’s environment, words the other way wrapped, and polyglossia last, for XeLaTeX', () => {
+    const blocks = [
+      block(chars('An English line with שלום עולם in it.')),
+      block(chars('שורה בעברית עם word באנגלית')),
+      block(chars('פריט'), 'li'),
+      block(chars('مرحبا بالعالم')),
+      block(chars('Back to English.')),
+    ];
+    const tex = docToLatex({ blocks, arrows: [], marks: [] }, undefined, undefined, true);
+    expect(tex).toContain('An English line with \\texthebrew{שלום עולם} in it.');
+    expect(tex).toContain('\\begin{hebrew}\nשורה בעברית עם \\textenglish{word} באנגלית\n');
+    // (the list in it, closed before it ends; Arabic's environment is Arabic)
+    expect(tex).toMatch(/\\begin\{itemize\}\n  \\item פריט\n\\end\{itemize\}\n\\end\{hebrew\}\n+\\begin\{Arabic\}\nمرحبا بالعالم\n+\\end\{Arabic\}\n+Back to English\./);
+    const pre = tex.slice(0, tex.indexOf('\\begin{document}'));
+    expect(pre.trim().split('\n').filter((l) => !l.startsWith('%')).slice(-7)).toEqual([
+      '\\usepackage{fontspec}', '\\usepackage{polyglossia}', '\\setdefaultlanguage{english}',
+      '\\setotherlanguage{arabic}', '\\newfontfamily\\arabicfont[Script=Arabic]{Amiri}',
+      '\\setotherlanguage{hebrew}', '\\newfontfamily\\hebrewfont[Script=Hebrew]{FreeSerif.otf}',
+    ]);
+    expect(tex).toContain('% (right-to-left text: compile with XeLaTeX)');
+    // (none: none of it)
+    expect(docToLatex({ blocks: [block(chars('plain'))], arrows: [], marks: [] }, undefined, undefined, true)).not.toContain('polyglossia');
+  });
+});

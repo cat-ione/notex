@@ -18,6 +18,7 @@ import { definitions } from './math/definitions';
 import { DEFAULT_CONFIG, forNote, spaceOf, titleDetailsOf, type Config, type Paper } from './config';
 import { isPaged } from './page';
 import { authorYear } from './bib';
+import { firstStrong, itemDirs, strongDir, type Dir } from './bidi';
 
 /** Paper sizes as geometry's options. */
 const GEOMETRY_PAPER: Record<Paper, string> = {
@@ -196,6 +197,10 @@ const PKG = {
   libertinus: '\\usepackage{libertinus}',
   mathtools: '\\usepackage{mathtools}',
 };
+/** The paragraphs that run one way or the other (code and tables always left to right). */
+const RUNS = new Set<string | undefined>(['p', 'h1', 'h2', 'h3', 'li', 'ol']);
+/** Polyglossia's language for a letter written right to left: Arabic's, else Hebrew's. */
+const rtlLang = (ch: string) => (/\p{Script=Arabic}/u.test(ch) ? 'arabic' : 'hebrew');
 /** A bullet's style as enumitem's label. */
 const BULLET_TEX: Record<Bullet, string> = { dot: '\\textbullet', circle: '$\\circ$', square: '\\raisebox{0.15ex}{\\tiny$\\blacksquare$}', dash: '--', star: '$\\star$', arrow: '$\\triangleright$' };
 /** A numbered list's style as enumitem's label. */
@@ -245,6 +250,49 @@ export function docToLatex(doc: Doc, num: Numbering = numberingOf(doc.settings),
   const firstSection = doc.blocks.findIndex((b) => b.kind === 'h1' && !unnumbered(b));
   const subFirst = numberedHeadings && doc.blocks.some((b, i) => b.kind === 'h2' && !unnumbered(b) && (firstSection < 0 || i < firstSection));
   const need = new Set<keyof typeof PKG>();
+  // which way each paragraph runs (as on the page: as the note says, or by its first letter, else
+  // as the one before), the language of a right-to-left one, and those used
+  const dirs: Dir[] = [], langs: (string | null)[] = [];
+  doc.blocks.forEach((blk, b) => {
+    const own = RUNS.has(blk.kind) ? firstStrong(blk.items) : null;
+    dirs.push(!RUNS.has(blk.kind) ? 'ltr' : c.direction !== 'auto' ? c.direction : (own ?? (RUNS.has(doc.blocks[b - 1]?.kind) ? dirs[b - 1] : 'ltr')));
+    const script = blk.items.find((it) => it.t === 'c' && strongDir(it.ch) === 'rtl') as Char | undefined;
+    langs.push(script ? rtlLang(script.ch) : RUNS.has(doc.blocks[b - 1]?.kind) ? (langs[b - 1] ?? null) : null);
+  });
+  const rtlLangs = new Set<string>();
+  let region: string | null = null;
+  const setRegion = (lang: string | null) => {
+    if (region === lang) return;
+    // (Arabic's environment is Arabic: \\arabic is LaTeX's own)
+    const env = (l: string) => (l === 'arabic' ? 'Arabic' : l);
+    if (region) out.push(`\\end{${env(region)}}\n`);
+    if (lang) out.push(`\\begin{${env(lang)}}`), rtlLangs.add(lang);
+    region = lang;
+  };
+  // (a run of a paragraph the other way from it: its language's, \\texthebrew{…}, or English's)
+  const runs = new Map<number, (string | null)[]>();
+  const dirCode = (b: number, o: number): string => {
+    if (!RUNS.has(doc.blocks[b]?.kind)) return '';
+    let r = runs.get(b);
+    if (!r) {
+      const items = doc.blocks[b].items, base = dirs[b], each = itemDirs(items, base);
+      r = items.map(() => null);
+      for (let k = 0; k < items.length; ) {
+        if (each[k] === base) { k++; continue; }
+        let e = k;
+        while (e < items.length && each[e] !== base) e++;
+        const strong = items.slice(k, e).find((it) => it.t === 'c' && strongDir(it.ch)) as Char | undefined;
+        const lang = base === 'ltr' ? (strong ? rtlLang(strong.ch) : 'hebrew') : 'english';
+        for (let j = k; j < e; j++) r[j] = lang;
+        k = e;
+      }
+      runs.set(b, r);
+    }
+    const lang = r[o];
+    if (!lang) return '';
+    if (lang !== 'english') rtlLangs.add(lang);
+    return codeOf(`d${lang}`, `\\text${lang}{`, '}', false, false);
+  };
   // (the math font, for LaTeX too: Cambria Math has no package for pdfLaTeX)
   if (c.formulas.font && c.formulas.font !== 'cambria' && c.formulas.font in PKG) need.add(c.formulas.font as keyof typeof PKG);
   /** More TikZ libraries a diagram uses (see marksLibraries), loaded with TikZ. */
@@ -630,7 +678,7 @@ export function docToLatex(doc: Doc, num: Numbering = numberingOf(doc.settings),
         letGo(fr.end - 1);
         return;
       }
-      const st = styleOf(it);
+      const st = dirCode(b, o) + styleOf(it);
       if (st.includes('s') || st.includes('u')) need.add('ulem');
       if (/[RGBP]/.test(st)) need.add('xcolor');
       if (st.includes('h')) need.add('soul'), need.add('xcolor');
@@ -859,6 +907,14 @@ export function docToLatex(doc: Doc, num: Numbering = numberingOf(doc.settings),
   doc.blocks.forEach((blk, b) => {
     if (defBlocks.has(b)) return;
     const box = blk.box;
+    // right to left: a run of such paragraphs in its language's environment, switched only where
+    // no list or box goes on (closing a list first for a paragraph after it); tables and code
+    // always left to right
+    const inBox = !!box && doc.blocks[b - 1]?.box?.id === box.id, item = blk.kind === 'li' || blk.kind === 'ol';
+    if (!inBox && !(item && lists.length)) {
+      const lang = RUNS.has(blk.kind) ? (dirs[b] === 'rtl' ? langs[b] : null) : blk.kind === 'tr' || blk.kind === 'code' || blk.kind === 'fence' ? null : region;
+      if (lang !== region) closeLists(), setRegion(lang);
+    }
     // (a box opens on its first line, after any list before it; see emit)
     if (box && doc.blocks[b - 1]?.box?.id !== box.id) closeLists(), boxes.add(box.k);
     if (box && doc.blocks[b - 1]?.box?.id !== box.id && (blk.kind === 'img' || blk.kind === 'diagram' || blk.kind === 'tr' || blk.kind === 'fence' || blk.kind === 'code' || blk.kind === 'li' || blk.kind === 'ol'))
@@ -867,6 +923,7 @@ export function docToLatex(doc: Doc, num: Numbering = numberingOf(doc.settings),
     if (box && doc.blocks[b + 1]?.box?.id !== box.id) closeLists(), out.push(closeBox(box));
   });
   closeLists();
+  setRegion(null);
   // the sources written out ([@rudin]: …), in the order they're first cited
   const sources = [...written].filter(([k]) => k.startsWith('cite:')).map(([k, w]) => ({ key: k.slice(5), ...w }));
   if (sources.length) {
@@ -939,6 +996,10 @@ export function docToLatex(doc: Doc, num: Numbering = numberingOf(doc.settings),
   for (const p of packagesFor(out.join('\n'))) need.add(p);
   // (hyperref last, as it asks to be)
   const pre = [...setupLines, ...[...need].sort((x, y) => +(x === 'hyperref') - +(y === 'hyperref')).map((p) => (p === 'tikz' && tikzLibs.size ? `${PKG.tikz} \\usetikzlibrary{${[...tikzLibs].join(',')}}` : PKG[p]))];
+  // (right-to-left text: polyglossia, last, as the bidi package it loads must be; fonts TeX Live
+  // has for its scripts, GNU FreeSerif's Hebrew and Amiri's Arabic)
+  if (rtlLangs.size)
+    pre.push('\\usepackage{fontspec}', '\\usepackage{polyglossia}', '\\setdefaultlanguage{english}', ...[...rtlLangs].sort().flatMap((l) => [`\\setotherlanguage{${l}}`, `\\newfontfamily\\${l}font[Script=${l === 'hebrew' ? 'Hebrew' : 'Arabic'}]{${l === 'hebrew' ? 'FreeSerif.otf' : 'Amiri'}}`]));
   // the boxes' environments (theorems… examples numbered together, problems and exercises each
   // by themselves)
   const thm = [...boxes].filter((k) => NUMBERED_BOX.has(k) || k === 'remark' || ANSWER_BOX.has(k));
@@ -967,6 +1028,7 @@ export function docToLatex(doc: Doc, num: Numbering = numberingOf(doc.settings),
   }
   if (subFirst) pre.push(plainFirst('subsection'));
   const notes: string[] = [];
+  if (rtlLangs.size) notes.push('% (right-to-left text: compile with XeLaTeX)');
   if (names.size) notes.push('% (drawings use tikzmark: compile twice)');
   if (images) notes.push(`% ${images} image(s): save them from the note as image1, image2, …`);
   if (doc.ink?.length) notes.push(`% ${doc.ink.length} drawing(s) on the note itself are not exported (diagrams are)`);
