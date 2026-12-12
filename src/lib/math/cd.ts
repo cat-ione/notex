@@ -197,6 +197,13 @@ export function cdDrawn(n: MCmd, a: CdArrow): CdDrawn[] {
 }
 
 /**
+ * Room over and under the line, in ems: phantoms of a raised and a lowered x (not a rule, which
+ * KaTeX draws with borders, and a PDF's copy of the page as a bar).
+ */
+const room = (up: number, down: number) =>
+  (up > 0 ? `\\vphantom{\\raisebox{${(up - 0.43).toFixed(2)}em}{x}}` : '') + (down > 0 ? `\\vphantom{\\raisebox{-${down.toFixed(2)}em}{x}}` : '');
+
+/**
  * A commutative diagram as LaTeX, an array (`tex`, its cells' LaTeX; `part(s, p)`, a part of cell
  * `s`): an object as it is; between two objects across, an arrow to the right with what's typed
  * over it, between two down the page, an arrow down with it beside (none next to an empty object,
@@ -228,7 +235,7 @@ export function cdLatex(n: MCmd, tex: string[], part: (s: number, p: CdPart) => 
     // arrows' labels, over and under); down the page, as wide
     const bends = ls.map((l) => Math.sign(l.bend || l.shift) * (row % 2 ? l.rows : -l.cols));
     const far = (k: number) => (bends.includes(k) ? (ls.some((l) => Math.abs(l.bend) > 40) ? 2.8 : ls.some((l) => l.bend) ? 2.2 : 1.4) : 0);
-    if (row % 2 === 0) return `${els.join('')}\\hspace{1.2em}\\rule[-${Math.max(0.3, far(1) - 0.4)}em]{0pt}{${Math.max(0.3, far(1) - 0.4) + Math.max(0.9, far(-1))}em}`;
+    if (row % 2 === 0) return `${els.join('')}\\hspace{1.2em}${room(Math.max(0.9, far(-1)), Math.max(0.3, far(1) - 0.4))}`;
     const m = Math.max(far(1), far(-1)), w = m ? `\\hspace{${m - 0.6}em}` : '';
     return `${w}${els.join('')}${w}\\vphantom{\\Big\\downarrow}`;
   };
@@ -241,7 +248,7 @@ export function cdLatex(n: MCmd, tex: string[], part: (s: number, p: CdPart) => 
       // a loop on it, drawn over the diagram at its side, with room for it there
       const data = [`nxloop=${at(s)}`, `nxside=${l.side}`, ...(l.anticlockwise ? ['nxacw=1'] : []), ...(l.dash ? ['nxdash=1'] : [])];
       const obj = `\\htmlData{nxcd=${at(s)}}{${part(s, { from: 0, to: l.at })}}\\mathrlap{\\htmlData{${data.join(', ')}}{\\htmlClass{nx-diag}{${label(s, l.label)}}}}`;
-      return { up: `${obj}\\rule{0pt}{2.6em}`, down: `${obj}\\rule[-2.2em]{0pt}{2.2em}`, left: `\\hspace{2.6em}${obj}\\hspace{2.6em}`, right: `\\hspace{2.6em}${obj}\\hspace{2.6em}` }[l.side];
+      return { up: `${obj}${room(2.6, 0)}`, down: `${obj}${room(0, 2.2)}`, left: `\\hspace{2.6em}${obj}\\hspace{2.6em}`, right: `\\hspace{2.6em}${obj}\\hspace{2.6em}` }[l.side];
     }
     const a = cdArrow(n, s);
     if (a === null || a === 'none') return x;

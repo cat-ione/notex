@@ -125,7 +125,7 @@ describe('commutative diagrams with bent, longer and looping arrows', () => {
     const { tex } = tikzcdToArray(String.raw`A \arrow[r, bend left, "f"] & B`);
     const root = parseLatex(tex).row, id = (root[0] as MCmd).id, page = toLatex(root, true);
     expect(page).toContain(`\\htmlData{nxfrom=${id}-0, nxto=${id}-2, nxbend=30}`);
-    expect(page).toMatch(/\\rule\[-[\d.]+em\]\{0pt\}\{[\d.]+em\}/);
+    expect(page).toMatch(/\\vphantom\{\\raisebox\{[\d.]+em\}\{x\}\}/);
     // (in a file, an arrow of its cell)
     expect(toLatex(root)).toContain('\\xrightarrow{\\;f\\;}');
   });
