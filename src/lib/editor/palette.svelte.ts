@@ -23,10 +23,11 @@ import { block, BOX_KINDS, ch, chars, cmd, isFigure, itemAt, itemLines, math, sy
 import type { Editor } from '../editor.svelte';
 import { picture } from '../picture';
 /** A formula as a picture: its palette names, what each does, and how it's described. */
-const PICTURES: [string, 'copy' | 'svg' | 'png', string][] = [
+const PICTURES: [string, 'copy' | 'svg' | 'png' | 'pdf', string][] = [
   ['picture', 'copy', 'copy this formula as a picture (image)'],
   ['savepicture', 'svg', 'save this formula as a picture, an SVG image…'],
   ['savepng', 'png', 'save this formula as a PNG image…'],
+  ['savepicturepdf', 'pdf', 'save this formula as a PDF of its own…'],
 ];
 import { type PaletteEntry, type PaletteCtx, type PaletteItem, MATH_COMMON, MATH_WRAP, TABLE_ACTIONS, gridActions, SIZED, plainText, keyLabel, describeInserter, inserterTex, TAGS, BOX_DESC, BOX_SHORT, MARK_DESC } from './shared';
 

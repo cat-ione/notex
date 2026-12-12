@@ -8,7 +8,7 @@
 
 import { untrack } from 'svelte';
 import type { DrawingAction, Editor } from '../editor.svelte';
-import { block, uid, type Block, type Id } from '../model';
+import { block, uid, type Block, type Doc, type Id } from '../model';
 import { INKS } from '../marks';
 import { mendShapes } from '../mend';
 import { getPath } from '../config';
@@ -2152,12 +2152,22 @@ export class Sketcher {
             { name: 'picture', desc: 'copy the diagram as a picture', keys: [''], run: () => void import('../picture').then((m) => m.picture(this.ed, 'diagram', 'copy')), sep: true as const },
             { name: 'savepicture', desc: 'save the diagram as an SVG picture…', keys: [''], run: () => void import('../picture').then((m) => m.picture(this.ed, 'diagram', 'svg')) },
             { name: 'savepng', desc: 'save the diagram as a PNG picture…', keys: [''], run: () => void import('../picture').then((m) => m.picture(this.ed, 'diagram', 'png')) },
+            { name: 'savepicturepdf', desc: 'save the diagram as a PDF of its own…', keys: [''], run: () => void import('../picture').then((m) => m.picture(this.ed, 'diagram', 'pdf')) },
+            { name: 'copytikz', desc: 'copy the diagram as TikZ, for a LaTeX file', keys: [''], run: () => this.copyTikz() },
           ]
         : []),
       { name: 'undo', desc: 'undo', keys: ['C-z'], run: () => this.ed.undo(), sep: true },
       { name: 'redo', desc: 'redo', keys: ['C-y'], run: () => this.ed.redo() },
       { name: 'done', desc: 'back to the text', keys: ['Escape'], run: () => this.exit() },
     ];
+  }
+
+  /** The diagram being drawn in, copied as a tikzpicture (what it needs in a comment at its top). */
+  async copyTikz() {
+    const t = this.on, blk = t?.kind === 'block' ? this.blockOf(t.id) : undefined;
+    if (!blk) return this.ed.flash('not in a diagram');
+    const { diagramToLatex } = await import('../export');
+    this.ed.copyText(diagramToLatex($state.snapshot(this.ed.doc) as Doc, $state.snapshot(blk) as Block), 'TikZ');
   }
 
   /** The selection to the front (d = 1: drawn last, over the rest) or to the back. */

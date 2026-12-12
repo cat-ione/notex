@@ -195,6 +195,18 @@ const ENUM_LABEL: Record<ListMarker, string> = {
   '1)': '\\arabic*)', 'a.': '\\alph*.', 'a)': '\\alph*)', '(a)': '(\\alph*)', 'i.': '\\roman*.', 'i)': '\\roman*)', '(i)': '(\\roman*)',
 };
 
+/** What a note defines (a = 2, f(x) = ...), for its graphs. */
+const noteDefs = (doc: Doc) => definitions(doc.blocks.flatMap((b) => b.items.flatMap((it) => (it.t === 'm' && it.root.some((n) => n.k === 'sym' && n.v === '=') ? [toLatex(it.root)] : []))));
+
+/** One diagram as a tikzpicture, what it needs in a preamble written in a comment at its top (to paste into a LaTeX file). */
+export function diagramToLatex(doc: Doc, blk: Block): string {
+  const shapes = blk.shapes ?? [];
+  const pic = diagramTikz(shapes, blk.w ?? 720, (c) => INK_TEX[c] ?? c, escText, shapes.some((s) => s.k === 'plot') ? noteDefs(doc) : undefined);
+  const libs = marksLibraries(pic.join('\n'));
+  const needs = [`\\usepackage{tikz}${libs.length ? ` \\usetikzlibrary{${libs.join(',')}}` : ''}`, ...(shapes.some((s) => s.color) ? ['\\usepackage{xcolor}'] : [])];
+  return [`% needs ${needs.join(' ')}`, ...pic].join('\n') + '\n';
+}
+
 /**
  * The note as LaTeX; `num`: how it's numbered (the editor's settings, else its own); `setup`:
  * the note's settings in full (the editor's, else its own over the defaults), for its document
@@ -214,7 +226,7 @@ export function docToLatex(doc: Doc, num: Numbering = numberingOf(doc.settings),
   let titleTex = '';
   // (what the note defines, for its graphs: only worked out if it has one)
   let defs: ReturnType<typeof definitions> | undefined;
-  const defsOf = () => (defs ??= definitions(doc.blocks.flatMap((b) => b.items.flatMap((it) => (it.t === 'm' && it.root.some((n) => n.k === 'sym' && n.v === '=') ? [toLatex(it.root)] : [])))));
+  const defsOf = () => (defs ??= noteDefs(doc));
   // numbered within headings (when anything is numbered): headings count as sections
   const eqs = doc.blocks.some((b) => b.items[0]?.t === 'm' && b.items[0].display && b.items[0].num);
   const thms = doc.blocks.some((b) => b.box && NUMBERED_BOX.has(b.box.k));

@@ -1764,6 +1764,36 @@ test('. marks a point where it’s clicked, . again on it gives it the next sign
   expect(label.x).toBeGreaterThan(c.x + 155);
 });
 
+test('a diagram’s right-click menu saves it as a PDF of its own, and copies it as TikZ with what it needs', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  const c = await diagram(page);
+  await page.keyboard.press('r');
+  await drag(page, c.at(100, 60), c.at(200, 120));
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('>');
+  const choose = async (what: string) => {
+    await page.mouse.click(...c.at(500, 220), { button: 'right' });
+    await page.locator('.dmenu .opt', { hasText: what }).click();
+  };
+  await page.keyboard.press('a');
+  await drag(page, c.at(220, 90), c.at(320, 90));
+  await page.keyboard.press('Escape');
+  const dl = page.waitForEvent('download');
+  await choose('save the diagram as a PDF');
+  const d = await dl;
+  expect(d.suggestedFilename()).toMatch(/ diagram\.pdf$/);
+  const parts: Uint8Array[] = [];
+  for await (const ch of (await d.createReadStream()) as unknown as AsyncIterable<Uint8Array>) parts.push(ch);
+  expect(await new Blob(parts as BlobPart[]).text()).toMatch(/^%PDF-/);
+  await choose('copy the diagram as TikZ');
+  await expect(page.locator('.status .msg, .toast')).toContainText('TikZ');
+  const tikz: string = await page.evaluate(() => navigator.clipboard.readText());
+  expect(tikz).toMatch(/^% needs \\usepackage\{tikz\}/);
+  expect(tikz).toContain('\\begin{tikzpicture}');
+  expect(tikz).toContain('rectangle');
+  expect(tikz.trim().endsWith('\\end{tikzpicture}')).toBe(true);
+});
+
 // ── snapping to shapes, and joints ──
 
 /** Two lines drawn with the mouse: the second starting a little off the first's end. */
