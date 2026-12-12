@@ -1153,7 +1153,8 @@ test('drawing on the note shows the edges of what a PDF shows (the text’s, as 
 test('nothing is drawn beside the page: a stroke started there draws nothing, one going past its side is cut off there; the eraser still works there', async ({ page }) => {
   await type(page, 'some text');
   const pg = (await page.locator('.page').boundingBox())!;
-  const y = pg.y + 80;
+  // (low enough to be clear of the drawing bar over the page, and its shadow, wider than the page)
+  const y = pg.y + 160;
   // (the window wider than the page: room beside it)
   expect(pg.x).toBeGreaterThan(60);
   await stroke(page, 'pen', line(pg.x - 50, y, pg.x - 10, y + 20));
