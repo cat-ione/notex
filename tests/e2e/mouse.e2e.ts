@@ -108,7 +108,7 @@ test('help: typing finds a key, esc clears what was typed and then closes it, an
   for (const t of await rows.allTextContents()) expect(t.toLowerCase()).toContain('fold');
   // every word, anywhere in the row
   await page.keyboard.press('Control+a');
-  await type(page, 'matrix row');
+  await type(page, 'matrix backspace');
   await expect(rows.filter({ hasText: '\\addrow' })).toHaveCount(1);
   await type(page, 'zzz');
   await expect(rows).toHaveCount(0);
