@@ -1052,6 +1052,40 @@ test('a 3D graph in its window: contours on its floor, colours by height with th
   expect((await shapes(page))[0].view).toBeUndefined();
 });
 
+test('a 3D graph saved as a web page of its own: one file with the graph in it, which draws it and turns it as it’s dragged', async ({ page, browser }) => {
+  await graph(page);
+  await page.keyboard.type('z = x^2 - y^2');
+  const dl = page.waitForEvent('download');
+  await page.locator('.graph-ed').getByRole('button', { name: 'save as a web page' }).click();
+  const d = await dl;
+  expect(d.suggestedFilename()).toMatch(/ graph\.html$/);
+  const parts: Uint8Array[] = [];
+  for await (const ch of (await d.createReadStream()) as unknown as AsyncIterable<Uint8Array>) parts.push(ch);
+  const html = await new Blob(parts as BlobPart[]).text();
+  expect(html).toMatch(/^<!DOCTYPE html>/);
+  expect(html).toContain('<title>z=x^2-y^2</title>');
+  expect(html).not.toMatch(/<script[^>]+src=/);
+  // opened on its own: drawn, and drawn otherwise once turned
+  const other = await browser.newPage();
+  await other.setContent(html);
+  const picture = () => other.locator('canvas').screenshot();
+  const before = await picture();
+  const box = (await other.locator('canvas').boundingBox())!;
+  const inked = await other.evaluate(() => {
+    const c = document.querySelector('canvas')!, d = c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data;
+    let n = 0;
+    for (let k = 3; k < d.length; k += 4) if (d[k] > 0) n++;
+    return n / (d.length / 4);
+  });
+  expect(inked).toBeGreaterThan(0.05);
+  await other.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await other.mouse.down();
+  await other.mouse.move(box.x + box.width / 2 + 80, box.y + box.height / 2, { steps: 4 });
+  await other.mouse.up();
+  expect((await picture()).equals(before)).toBe(false);
+  await other.close();
+});
+
 /** A drag across the graph's window with a mouse button. */
 async function paneDrag(page: Page, button: 'left' | 'middle' | 'right', dx: number, dy = 0) {
   const p = (await page.locator('.graph-ed .pane').boundingBox())!;

@@ -195,7 +195,7 @@ export function welcomeDoc(touch = touchFirst()): Doc {
     h: 230,
     shapes: [boxShape('plot', { x: 80, y: 12, w: 520, h: 206 }, { label: '$y=\\sin x$\n$y=\\sin x+\\frac{\\sin 3x}{3}+\\frac{\\sin 5x}{5}$\n$x:-2\\pi ..2\\pi $' })],
   });
-  const graph3d = Object.assign(block(chars('Graphs that use z are drawn in 3D. Select one, then drag to rotate it and scroll to zoom. In the graph window, colour it by height, put its contour lines on the floor, or look from the front, the side or above'), 'diagram'), {
+  const graph3d = Object.assign(block(chars('Graphs that use z are drawn in 3D. Select one, then drag to rotate it and scroll to zoom. In the graph window, colour it by height, put its contour lines on the floor, look from the front, the side or above, or save it as a web page to turn in any browser'), 'diagram'), {
     w: 680,
     h: 300,
     shapes: [

@@ -13,7 +13,8 @@
   import { markAt, traceAt } from '$lib/sketch/trace';
   import { compile, curveColor, niceRange, valueAt, wheelZoom, zoomRange, withHidden, pan3d, parsePlot, plot3dGeometry, plotGeometry, plotLook, zoom3d, type Frame3d, SLIDER_ROW, sliderName, sliderValue, VIEW, type Slider } from '$lib/sketch/plot';
   import { turned } from '$lib/sketch/sketcher.svelte';
-  import { OPACITY } from '$lib/sketch/render3d';
+  import { OPACITY, cssRgb } from '$lib/sketch/render3d';
+  import { baseName, saveBlobFile } from '$lib/files';
   import { strokePx, type AxesLook, type CurveLook, type Shape } from '$lib/sketch/shapes';
   import MathView from './MathView.svelte';
   import SketchShapes from './SketchShapes.svelte';
@@ -50,6 +51,17 @@
     { c: undefined, name: 'automatic', css: '' },
     ...INKS.map((c) => ({ c, name: c || 'text colour', css: c ? `var(--ink-${c})` : 'var(--fg)' })),
   ];
+  /** The 3D graph as a web page of its own, to turn in a browser, saved where you choose. */
+  async function saveWebPage() {
+    if (!drawnSpec?.three || !shape) return;
+    const { graphHtml } = await import('$lib/sketch/graphhtml');
+    // (its title: what it plots, as plain as LaTeX can be read)
+    const title = drawnSpec.fns.filter((f) => !f.hidden && !f.err).map((f) => f.line.replace(/\$/g, '').replace(/\\(left|right)(?![a-zA-Z])/g, '').replace(/\\([a-zA-Z]+)/g, '$1 ').replace(/[{}]/g, '').replace(/\s+/g, ' ').trim()).join('\n');
+    const html = graphHtml(drawnSpec, { title, rgb: (i) => cssRgb(curveColor(i, shape.color, colors)), opacity: shape.opacity ?? OPACITY, heat: !!shape.colorScale, view: shape.view ?? VIEW });
+    const where = await saveBlobFile(`${(ed.fileName || 'note').replace(/\.\w+$/, '')} graph`, new Blob([html], { type: 'text/html' }), { ext: 'html', label: 'web page' });
+    if (where) ed.flash(`saved ${baseName(where)}`);
+  }
+
   /** A 3D graph's views: as at first, from the front, the side, straight down. */
   const CAMERAS: { view: [number, number]; name: string }[] = [
     { view: [VIEW[0], VIEW[1]], name: 'turned' },
@@ -555,6 +567,7 @@
                 <button class="switch" aria-pressed={shape?.meets !== false} onclick={() => shape && ed.sketch.setGraphLines(shape.id, { meets: shape.meets === false })}>where surfaces meet</button>
                 <button class="switch" aria-pressed={!!shape?.floor} onclick={() => shape && ed.sketch.setGraphLines(shape.id, { floor: !shape.floor })}>contours on the floor</button>
                 <button class="switch" aria-pressed={!!shape?.colorScale} onclick={() => shape && ed.sketch.setGraphLines(shape.id, { colorScale: !shape.colorScale })}>colour by height</button>
+                <button class="switch" onclick={() => void saveWebPage()}>save as a web page</button>
               </div>
               <!-- (how it's turned: as at first, or looking from the front, the side, or straight down) -->
               <div class="zoom">
