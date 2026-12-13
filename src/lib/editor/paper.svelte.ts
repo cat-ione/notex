@@ -6,7 +6,7 @@ import { flushSync, tick } from 'svelte';
 import { parseInline } from '../markdown';
 import * as F from '../files';
 import { hexColour, pdfOf, type PdfLink, type PdfRun } from '../pdf';
-import { blockElements, wall } from '../tables';
+import { blockElements, rowGroup, wall } from '../tables';
 import { sideBrace } from '../marks';
 import * as C from '../config';
 import * as P from '../page';
@@ -181,14 +181,23 @@ export class Paper {
     // (on paper, every block is on its sheet already: see Sheets)
     const paged = this.ed.sheets.paged;
     // A block that would straddle a page break gets a spacer before it, up to the break.
-    // (Not a margin: margins at a break are dropped in print.)
+    // (Not a margin: margins at a break are dropped in print.) A table's rows: those a merge
+    // down joins together as one, the spacer an empty row.
     const els = blockElements(page);
     let spacers: HTMLElement[] = [];
     for (let round = 0; round < (paged ? 0 : 2); round++) {
       spacers.forEach((x) => x.remove());
       spacers = [];
       const top = page.getBoundingClientRect().top;
-      for (const e of els) {
+      for (const [bi, e] of els.entries()) {
+        let last = e;
+        const t = e.tagName === 'TR' ? this.ed.tables.grid(bi) : null;
+        if (t) {
+          // (a row a merge from a row over it reaches into goes with that row)
+          const [i0, i1] = rowGroup(t.g, t.i);
+          if (i0 < t.i) continue;
+          last = els[t.g.rows[i1]] ?? e;
+        }
         // a page break (\newpage): what follows starts the next page
         if (e.classList.contains('pagebreak')) {
           const b = e.getBoundingClientRect().bottom - top;
@@ -202,15 +211,17 @@ export class Paper {
           continue;
         }
         // (a formula's limits can reach out of its block's box and its own, and glyphs a little beyond theirs)
-        const rs = [e, ...e.querySelectorAll('.math'), ...e.querySelectorAll('.math.display .katex-html span')]
+        const rs = [e, last, ...e.querySelectorAll('.math'), ...e.querySelectorAll('.math.display .katex-html span')]
           .map((x) => x.getBoundingClientRect())
           .filter((r) => r.height > 0);
-        const t = Math.max(0, Math.min(e.getBoundingClientRect().top - parseFloat(getComputedStyle(e).marginTop), ...rs.map((r) => r.top - 6)) - top);
+        const at = Math.max(0, Math.min(e.getBoundingClientRect().top - parseFloat(getComputedStyle(e).marginTop), ...rs.map((r) => r.top - 6)) - top);
         const b = Math.max(...rs.map((r) => r.bottom)) - top;
-        if (b - t > height || Math.floor(t / height) === Math.floor((b - 1) / height)) continue;
-        const sp = document.createElement('div');
-        sp.className = 'nx-page-push';
-        sp.style.height = `${Math.ceil(t / height) * height - t}px`;
+        if (b - at > height || Math.floor(at / height) === Math.floor((b - 1) / height)) continue;
+        const sp = document.createElement(t ? 'tr' : 'div');
+        sp.className = t ? 'nx-page-push tpush' : 'nx-page-push';
+        const room = `${Math.ceil(at / height) * height - at}px`;
+        if (t) sp.innerHTML = `<td colspan="${t.g.cols}" style="height: ${room}"></td>`;
+        else sp.style.height = room;
         e.before(sp);
         spacers.push(sp);
       }

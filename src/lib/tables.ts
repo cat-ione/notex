@@ -87,6 +87,19 @@ export function cellRegion(g: Grid, i: number, c: number): { i0: number; i1: num
   return { i0, i1, c0, c1 };
 }
 
+/** Rows i0…i1 of a grid, grown to take in every merge across their edges: rows a merge down joins go together. */
+export function rowGroup(g: Grid, i0: number, i1 = i0): [number, number] {
+  for (let again = true; again; ) {
+    again = false;
+    for (let k = i0; k <= i1; k++)
+      for (let c = 0; c < g.cols; c++) {
+        const m = cellRegion(g, k, c);
+        if (m.i0 < i0 || m.i1 > i1) (i0 = Math.min(i0, m.i0)), (i1 = Math.max(i1, m.i1)), (again = true);
+      }
+  }
+  return [i0, i1];
+}
+
 /**
  * The cell of a table another cell's merge takes in (see CellLook's `span` and `down`): the
  * cell it's merged into, as [row block, column]; null if none does.

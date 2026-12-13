@@ -145,6 +145,36 @@ test('on paper, no block straddles a page break: each is within a sheet’s marg
   await expect(page.locator('.sheet-bg')).toHaveCount(await ed(page, (e) => e.sheets.count));
 });
 
+test('on paper, a long table goes on over the next sheets between its rows, rows a merge joins kept together', async ({ page }) => {
+  await setNote(page, { 'page.size': 'Letter' });
+  await fill(page, 6);
+  const tsv = ['n\tsquare', ...Array.from({ length: 60 }, (_, i) => `${i + 1}\t${(i + 1) ** 2}`)].join('\r\n');
+  await page.evaluate((t) => {
+    const e = (window as any).__nx.ed;
+    e.b = e.doc.blocks.length - 1;
+    e.o = e.doc.blocks[e.b].items.length;
+    e.clipboard.paste({ clipboardData: { getData: (k: string) => (k === 'text/plain' ? t : ''), types: ['text/plain'], files: [] }, preventDefault() {} });
+  }, tsv);
+  // rows 30 to 33 joined by a merge down their first column
+  await ed(page, (e) => {
+    const h = e.doc.blocks.findIndex((x: any) => x.head);
+    e.doc.blocks[h + 30].cells = [{ down: 3 }];
+    e.touch();
+  });
+  await page.waitForTimeout(600);
+  const blocks = await onSheets(page);
+  expect(Math.max(...blocks.map((b) => b.sheet))).toBeGreaterThan(1);
+  for (const b of blocks) {
+    expect(b.top).toBeGreaterThanOrEqual(b.from - 1);
+    expect(b.bottom).toBeLessThanOrEqual(b.to + 1);
+  }
+  const rows = await ed(page, (e) => {
+    const h = e.doc.blocks.findIndex((x: any) => x.head), pitch = e.sheets.pitch, top = (e.page as HTMLElement).getBoundingClientRect().top;
+    return [h + 30, h + 33].map((b) => Math.floor(((e.page as HTMLElement).querySelector(`[data-bid="${e.doc.blocks[b].id}"]`)!.getBoundingClientRect().top - top) / pitch));
+  });
+  expect(rows[0]).toBe(rows[1]);
+});
+
 test('the header and footer fill in their fields on each sheet, none on the first when asked', async ({ page }) => {
   await setNote(page, { 'page.size': 'A4', 'details.author': 'Ada', 'page.header.right': '{author} · {section}', 'page.footer.center': 'page {page} of {pages}', 'page.firstHeader': false });
   await fill(page, 24);

@@ -38,7 +38,7 @@ html.nx-print .page .block.h3 { margin-top: 0; padding-top: var(--h3-before, 0px
    no characters to see or reach */
 /* (lines drawn in a style of their own, in one colour; no line at all shows faintly on screen, as
    a word processor's gridlines do, and not on paper) */
-:root .ntable { border-collapse: collapse; --tline: color-mix(in srgb, var(--fg) 55%, transparent); --tnone: 1px dashed color-mix(in srgb, var(--border) 70%, transparent); }
+:root .ntable { border-collapse: collapse; --tline: color-mix(in srgb, var(--fg) 55%, transparent); --tnone: 1px dotted color-mix(in srgb, var(--accent) 30%, transparent); }
 html.nx-print .ntable { --tnone: hidden; }
 @media print { :root .ntable { --tnone: hidden; } }
 /* (columns given widths: as wide as that, a long word broken to fit) */
@@ -55,6 +55,8 @@ html.nx-print .block.tr.folded { display: table-row; }
 :root .block.tr > .td { display: table-cell; padding: 0 0.7em; min-width: 3em; border: 1px solid var(--border); }
 :root .block.tr.thead > .td { font-weight: 600; color: var(--heading); background-color: color-mix(in srgb, var(--fg) 4%, transparent); }
 :root .block.tr > .td.covered { display: none; }
+/* (a page breaking in a table: the room to the next page, no lines of its own) */
+:root .ntable > tbody > tr.tpush > td { padding: 0; border: none; }
 /* (selected: over its shading) */
 :root .block.tr > .td.csel { background-image: linear-gradient(var(--text-sel), var(--text-sel)); }
 :root .page.colresize, :root .page.colresize * { cursor: col-resize; }

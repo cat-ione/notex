@@ -422,6 +422,33 @@ test('alt+arrows: rows within the body, the header moves the table, lines go pas
   expect(await view(page)).toEqual(['H a | b', '  3 | 4', '  1 | 2', 'Above', 'Below']);
 });
 
+test('alt+arrows move rows a merge joins together, past the rows joined next to them', async ({ page }) => {
+  await table(page);
+  await ed(page, (e) => (e.b = 3));
+  await command(page, 'addrow');
+  await type(page, '5');
+  // "3" and "5" merged down: those two rows go together
+  await ed(page, (e) => { e.anchor = { b: 3, o: 1 }; e.b = 4; e.o = 1; });
+  await command(page, 'mergecells');
+  expect(await view(page)).toEqual(['Above', 'H a | b', '  1 | 2', '  3 5 | 4', '   | ', 'Below']);
+  await page.keyboard.press('Alt+ArrowUp');
+  expect(await view(page)).toEqual(['Above', 'H a | b', '  3 5 | 4', '   | ', '  1 | 2', 'Below']);
+  expect(await looks(page)).toEqual([null, [{ down: 1 }], null, null]);
+  // from "1": down past both
+  await ed(page, (e) => { e.anchor = null; e.b = 4; e.o = 1; });
+  await page.keyboard.press('Alt+ArrowUp');
+  expect(await view(page)).toEqual(['Above', 'H a | b', '  1 | 2', '  3 5 | 4', '   | ', 'Below']);
+});
+
+test('a table pasted into a cell a merge joins to the rows under it goes in under them', async ({ page }) => {
+  await table(page);
+  await ed(page, (e) => { e.anchor = { b: 2, o: 1 }; e.b = 3; e.o = 1; });
+  await command(page, 'mergecells');
+  await ed(page, (e) => { e.anchor = null; e.b = 2; e.o = e.tables.cellSpans(2)[1][1]; });
+  await paste(page, '| p | q |\n| - | - |\n| r | s |');
+  expect(await view(page)).toEqual(['Above', 'H a | b', '  1 3 | 2', '   | 4', '  p | q', '  r | s', 'Below']);
+});
+
 test('pasting lines into a cell makes one line; a pasted table adds rows', async ({ page }) => {
   await table(page);
   await page.keyboard.press('ArrowDown');
@@ -830,6 +857,12 @@ test('the table bar: lines round the cells in the style picked, shading, and esc
   expect(await looks(page)).toEqual([null, null, null]);
   await bar('no line').click();
   expect(await looks(page)).toEqual(round('none'));
+  // (no line: a faint guide on screen, nothing on paper)
+  const style = () => page.locator('.block.tr').nth(0).locator('.td').first().evaluate((td) => getComputedStyle(td).borderTopStyle);
+  expect(await style()).toBe('dotted');
+  await page.evaluate(() => document.documentElement.classList.add('nx-print'));
+  expect(await style()).toBe('hidden');
+  await page.evaluate(() => document.documentElement.classList.remove('nx-print'));
   await bar('no lines round or between the cells').click();
   await page.locator('.tbar button[aria-label="cyan shading"]').click();
   expect((await looks(page))[1]).toEqual([{ t: 'none', r: 'none', b: 'none', l: 'none', bg: '#80deea' }, { t: 'none', r: 'none', b: 'none', l: 'none', bg: '#80deea' }]);

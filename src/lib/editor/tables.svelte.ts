@@ -3,7 +3,7 @@
 // Editor (see editor.svelte.ts).
 
 import { inlineItems } from '../paste';
-import { blockElements, cellRegion, cellSpans, emptyRow, findTables, isSeparator, isWall, markdownCells, MIN_COLUMN, rowItems, rowLike, structureTables, tableBlocks, tableGrid, tableRowAt, wall, type Grid } from '../tables';
+import { blockElements, cellRegion, cellSpans, emptyRow, findTables, isSeparator, isWall, markdownCells, MIN_COLUMN, rowGroup, rowItems, rowLike, structureTables, tableBlocks, tableGrid, tableRowAt, wall, type Grid } from '../tables';
 import { addColumns, addRows, expandRect, mergeCells, removeColumn, removeRow, setEdges, setLook, shadeCells, splitCell, type Rect, type Sides } from '../tablegrid';
 import { MORE_HIGHLIGHTS } from '../textcolour';
 import * as C from '../config';
@@ -825,11 +825,15 @@ export class Tables {
     return true;
   }
 
-  /** Paste in a cell: a pasted table's rows go in as rows under this one, else one line of text. */
+  /**
+   * Paste in a cell: a pasted table's rows go in as rows under this one (under the rows a merge
+   * joins it to), else one line of text.
+   */
   pasteInTable(text: string) {
     const lines = text.split(/\r?\n/).filter((l) => l.trim());
     const row = this.tableRow()!;
     if (lines.length > 1 && lines.every(rowLike)) {
+      const t = this.grid()!, under = t.g.rows[rowGroup(t.g, t.i)[1]];
       const n = this.columns(row.table);
       const rows = lines
         .filter((l) => !isSeparator(l))
@@ -838,8 +842,9 @@ export class Tables {
           while (cells.length < n) cells.push([]);
           return block(rowItems(cells), 'tr');
         });
-      this.ed.doc.blocks.splice(this.ed.b + 1, 0, ...rows);
-      this.ed.b += rows.length;
+      this.ed.doc.blocks.splice(under + 1, 0, ...rows);
+      this.ed.anchor = null;
+      this.ed.b = under + rows.length;
       this.ed.o = this.cellSpans(this.ed.b)![0][0];
       return this.ed.touch();
     }

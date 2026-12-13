@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { block, chars, type Block } from './model';
-import { cellSpans, cellView, rowItems, tableGrid } from './tables';
+import { cellSpans, cellView, rowGroup, rowItems, tableGrid } from './tables';
 import { addColumns, addRows, expandRect, mergeCells, removeColumn, removeRow, setEdges, shadeCells, splitCell } from './tablegrid';
 
 /** A table of these rows of cells' text (the first its header). */
@@ -26,6 +26,13 @@ describe('a table as a grid', () => {
     t[0].cells = [null, { span: 1 }];
     t[1].cells = [{ span: 5, down: 4 }];
     expect(owners(t)).toEqual(['00 01 01', '10 10 10']);
+  });
+  it('keeps rows a merge down joins together, and those joined to them', () => {
+    const t = table(['a', 'b'], ['c', 'd'], ['e', 'f'], ['g', 'h'], ['i', 'j']);
+    t[1].cells = [{ down: 1 }];
+    t[2].cells = [null, { down: 1 }];
+    const g = tableGrid(t, 0);
+    expect([rowGroup(g, 0), rowGroup(g, 2), rowGroup(g, 3), rowGroup(g, 4)]).toEqual([[0, 0], [1, 3], [1, 3], [4, 4]]);
   });
   it('grows a selection until no merge sticks out of it', () => {
     const t = table(['a', 'b', 'c'], ['d', 'e', 'f'], ['g', 'h', 'i']);

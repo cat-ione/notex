@@ -1,7 +1,9 @@
-// Tables under random editing: seeded random sequences of keys, clicks, drags, pastes and
-// undo in and around a table. After every step every table must still be whole: each row
-// between walls, with its header's cells, no wall anywhere but in a row, the caret in a
-// cell. A failure prints the seed, the steps and the note before and after.
+// Tables under random editing: seeded random sequences of keys, clicks, drags, pastes, undo
+// and the table's own commands (rows and columns, merging and splitting, lines, shading, a line
+// dragged) in and around a table. After every step every table must still be whole: each row
+// between walls, with its header's cells, no wall anywhere but in a row, the caret shown in a
+// cell it can be in, no text hidden in a cell a merge takes in. A failure prints the seed, the
+// steps and the note before and after.
 import { test, expect, open, fresh, type } from './helpers';
 import type { Page } from '@playwright/test';
 
@@ -18,13 +20,40 @@ function rng(seed: number) {
 }
 
 type Row = { b: number; head: boolean; walls: number[]; len: number; table: number };
-type State = { text: string[]; rows: Row[]; b: number; o: number; mode: string; anchor: { b: number; o: number } | null; leaks: number[] };
+type State = { text: string[]; rows: Row[]; b: number; o: number; mode: string; anchor: { b: number; o: number } | null; leaks: number[]; caret: string; hidden: string[] };
 
 const state = (page: Page): Promise<State> =>
-  page.evaluate(() => {
+  page.evaluate(async () => {
     const nx = (window as any).__nx;
     const e = nx.ed;
+    // (laid out: the caret where it's drawn)
+    await new Promise((f) => requestAnimationFrame(() => requestAnimationFrame(f)));
     const blocks = e.doc.blocks;
+    // the caret: shown, in its cell (not one a merge takes in)
+    let caret = '';
+    if (e.mode === 'text' && e.tables.tableRow()) {
+      const c = e.tables.cellAt(e.b, e.o);
+      const td = document.querySelector(`[data-bid="${blocks[e.b].id}"] > .td[data-c="${c}"]`);
+      if (!e.caret) caret = `no caret at ${e.b}:${e.o}`;
+      else if (!td || getComputedStyle(td).display === 'none') caret = `the caret in a cell a merge takes in, at ${e.b}:${e.o}`;
+      else {
+        const p = document.querySelector('.page')!.getBoundingClientRect(), r = td.getBoundingClientRect();
+        const x = e.caret.r.x + p.left, y = e.caret.r.y + p.top;
+        if (x < r.left - 2 || x > r.right + 2 || y < r.top - 2 || y > r.bottom + 2) caret = `the caret outside its cell at ${e.b}:${e.o}`;
+      }
+    }
+    // text in the places merges take in (it would be hidden)
+    const hidden: string[] = [];
+    blocks.forEach((blk: any, b: number) => {
+      const t = blk.kind === 'tr' && blk.head ? e.tables.grid(b) : null;
+      if (!t) return;
+      t.g.rows.forEach((rb: number, i: number) => {
+        e.tables.cellSpans(rb).forEach(([s, z]: [number, number], c: number) => {
+          const o = t.g.owner[i][c];
+          if ((o[0] !== i || o[1] !== c) && z > s) hidden.push(`text in row ${rb}'s cell ${c}, which a merge takes in`);
+        });
+      });
+    });
     const rows: Row[] = [];
     let table = -1;
     blocks.forEach((blk: any, b: number) => {
@@ -39,6 +68,8 @@ const state = (page: Page): Promise<State> =>
       o: e.o,
       mode: e.mode,
       anchor: e.anchor,
+      caret,
+      hidden,
       // cell walls anywhere but a table row
       leaks: blocks.flatMap((blk: any, b: number) => (blk.kind !== 'tr' && blk.items.some((i: any) => i.cell) ? [b] : [])),
     };
@@ -60,7 +91,45 @@ function problems(s: State): string[] {
   }
   const here = s.rows.find((r) => r.b === s.b);
   if (s.mode === 'text' && here && (s.o <= here.walls[0] || s.o >= here.len)) out.push(`caret off the cells: row ${s.b} at ${s.o} in ${JSON.stringify(s.text[s.b])}`);
+  if (s.caret) out.push(s.caret);
+  out.push(...s.hidden);
   return out;
+}
+
+/** The table's own commands, as the table bar and the palette run them. */
+const TABLE_OPS = ['row^', 'row+', 'col<', 'col+', 'row-', 'col-', 'merge', 'merge', 'split', 'split', 'v-top', 'even', 'fit', 'center', 'lines', 'lines', 'style', 'shade', 'drag'];
+async function tableStep(page: Page, r: () => number): Promise<string> {
+  const op = TABLE_OPS[Math.floor(r() * TABLE_OPS.length)], a = r(), b = r();
+  if (op === 'drag') {
+    // a line between columns (or under a row) of a cell, dragged
+    const at = await page.evaluate(([a, b]) => {
+      const tds = [...document.querySelectorAll('.ntable .td')].filter((td) => getComputedStyle(td).display !== 'none');
+      const td = tds[Math.floor(a * tds.length)];
+      if (!td) return null;
+      const rr = td.getBoundingClientRect();
+      return b < 0.7 ? { x: rr.right - 1, y: rr.top + rr.height / 2, dx: Math.round((b - 0.35) * 200), dy: 0 } : { x: rr.left + rr.width / 2, y: rr.bottom - 1, dx: 0, dy: Math.round((b - 0.85) * 200) };
+    }, [a, b]);
+    if (!at) return 'drag: no table';
+    await page.mouse.move(at.x, at.y);
+    await page.mouse.down();
+    await page.mouse.move(at.x + at.dx, at.y + at.dy, { steps: 3 });
+    await page.mouse.up();
+    return `drag a line at ${Math.round(at.x)},${Math.round(at.y)} by ${at.dx},${at.dy}`;
+  }
+  return page.evaluate(([op, a, b]) => {
+    const e = (window as any).__nx.ed, t = e.tables;
+    const styles = ['thin', 'thick', 'double', 'dashed', 'dotted', 'none'];
+    const sides = ['all', 'outside', 'inside', 'insideh', 'insidev', 'top', 'bottom', 'left', 'right', 'none'];
+    let what = op;
+    if (e.mode !== 'text') return `${op}: not in text`;
+    if (op === 'split') (t.split(1 + Math.floor(a * 3), 1 + Math.floor(b * 2)), (what = `split ${1 + Math.floor(a * 3)} × ${1 + Math.floor(b * 2)}`));
+    else if (op === 'lines') (t.lineStyle = styles[Math.floor(b * 6)]), t.lines(sides[Math.floor(a * 10)]), (what = `lines ${sides[Math.floor(a * 10)]} ${styles[Math.floor(b * 6)]}`);
+    else if (op === 'style') t.setLineStyle(styles[Math.floor(a * 6)]), (what = `style ${styles[Math.floor(a * 6)]}`);
+    else if (op === 'shade') t.shade(a < 0.3 ? undefined : '#ffd54f');
+    else t.tableCommand(op);
+    e.touch();
+    return what;
+  }, [op, a, b] as const);
 }
 
 const KEYS = [
@@ -73,6 +142,7 @@ const TYPED = ['a', 'b', 'x', ' ', ' ', '|', '-', '1', 'Q'];
 
 async function step(page: Page, r: () => number): Promise<string> {
   const pick = <T>(xs: T[]) => xs[Math.floor(r() * xs.length)];
+  if (r() < 0.15) return tableStep(page, r);
   const roll = r();
   if (roll < 0.45) {
     const k = pick(KEYS);

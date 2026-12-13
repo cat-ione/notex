@@ -6,7 +6,7 @@ import type { Editor } from '../editor.svelte';
 import { tick } from 'svelte';
 import { OBJ, parseInline } from '../markdown';
 import * as L from '../library';
-import { findTables, isWall } from '../tables';
+import { findTables, isWall, rowGroup, tableGrid } from '../tables';
 import * as C from '../config';
 import * as M from '../math/edit';
 import { MATH_OF, TEXT_OPS, mathStart } from '../math/automath';
@@ -695,12 +695,22 @@ export class Typing {
       return [t, e] as const;
     };
     const inRange = [...Array(last - first + 1)].map((_, i) => rows.get(first + i)).filter((r) => !!r);
+    // (rows a merge down joins move together, past the rows joined next to them)
+    let past = 0;
     if (inRange.length) {
       const t = inRange[0]!.table;
-      // body rows: within the body
-      if (inRange.length === last - first + 1 && inRange.every((r) => r!.role === 'body' && r!.table === t)) {
-        const to = rows.get(d < 0 ? first - 1 : last + 1);
-        if (to?.role !== 'body' || to.table !== t) return;
+      const body = inRange.length === last - first + 1 && inRange.every((r) => r!.role === 'body' && r!.table === t);
+      const g = body ? tableGrid(blocks, t) : null;
+      const [g0, g1] = g ? rowGroup(g, g.rows.indexOf(first), g.rows.indexOf(last)) : [0, 0];
+      // body rows: within the body (rows joined to the header: the whole table)
+      if (g && g0 > 0) {
+        first = g.rows[g0];
+        last = g.rows[g1];
+        const to = d < 0 ? g0 - 1 : g1 + 1;
+        if (to < 0 || to >= g.rows.length) return;
+        const [n0, n1] = rowGroup(g, to);
+        if (n0 === 0) return;
+        past = n1 - n0 + 1;
       } else {
         // the header or separator: the whole table (and what else is selected) moves
         for (const r of inRange) {
@@ -724,7 +734,8 @@ export class Typing {
     const [from, to] = itemRun(d < 0 ? first - 1 : last + 1);
     let span = to - from + 1;
     const next = rows.get(d < 0 ? first - 1 : last + 1);
-    if (next && !(inRange.length && inRange.every((r) => r!.role === 'body'))) {
+    if (past) span = past;
+    else if (next && !(inRange.length && inRange.every((r) => r!.role === 'body'))) {
       const [a, z] = extent(next.table);
       span = z - a + 1;
     }

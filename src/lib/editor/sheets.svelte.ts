@@ -8,6 +8,7 @@ import * as P from '../page';
 import * as C from '../config';
 import type { Editor } from '../editor.svelte';
 import { headingText, pageBreakBlock } from '../markdown';
+import { rowGroup, tableGrid } from '../tables';
 import { boundsOf } from '../sketch/shapes';
 
 /** How much of the text an endless canvas keeps in view at the most it scrolls away (CSS px). */
@@ -103,11 +104,13 @@ export class Sheets {
   paginate(): boolean {
     const page = this.ed.page, g = this.geo;
     if (!page || !g || !this.paged) return this.clear();
-    // (a table is one, its rows in it: none of them can be pushed on its own)
     const els = [...page.children].filter((e): e is HTMLElement => e instanceof HTMLElement && (e.classList.contains('block') || e.classList.contains('tdetails') || e.classList.contains('ntable')));
     const blocks = this.ed.doc.blocks;
     const byId = new Map(blocks.map((b, i) => [b.id, i]));
-    // the units laid out down the page: each block (a table's rows together), the details
+    const sheetsView = this.asSheets;
+    // the units laid out down the page: each block, the details; a table's rows in groups (those
+    // a merge down joins together, its header with the rows after it), a page breaking between
+    // them; with columns, a whole table (its rows can't be moved apart)
     type U = P.Unit & { key: string; last: string; heading?: string; level?: string };
     const units: U[] = [];
     let pushed = 0;
@@ -115,9 +118,27 @@ export class Sheets {
     const headingsBreak = this.setup.breakHeadings;
     for (const el of els) {
       const key = el.dataset.bid ?? el.dataset.table ?? 'details';
-      const own = this.push[key] ?? 0;
       // (hidden, a folded line: nothing to place)
       if (!el.offsetParent) continue;
+      const hb = el.classList.contains('ntable') && !(sheetsView && g.columns > 1) ? byId.get(key) : undefined;
+      if (hb !== undefined) {
+        const tg = tableGrid(blocks, hb), trs = [...(el.querySelector(':scope > tbody')?.children ?? [])].filter((r): r is HTMLElement => r instanceof HTMLElement && r.classList.contains('block'));
+        for (let i = 0; i < tg.rows.length && trs[i]; ) {
+          const j = Math.min(rowGroup(tg, i)[1], trs.length - 1);
+          const rowKey = i ? blocks[tg.rows[i]].id : key;
+          pushed += this.push[rowKey] ?? 0;
+          // (to the fraction of a pixel, as rows' heights add up; the first and last with the
+          // table's own edge, half its line outside them)
+          const tt = el.getBoundingClientRect(), a = i ? trs[i].getBoundingClientRect().top : tt.top;
+          const z = j === trs.length - 1 ? tt.bottom : trs[j].getBoundingClientRect().bottom;
+          const top = el.offsetTop + (a - tt.top) - pushed, h = z - a;
+          units.push({ key: rowKey, last: blocks[tg.rows[j]].id, top, h, breakBefore: !i && breakNext, keep: !i && j < tg.rows.length - 1 });
+          i = j + 1;
+        }
+        breakNext = false;
+        continue;
+      }
+      const own = this.push[key] ?? 0;
       pushed += own;
       const top = el.offsetTop - pushed, h = el.offsetHeight;
       const bi = byId.get(key);
@@ -145,7 +166,6 @@ export class Sheets {
       if (tg) units[0].breakBefore = false;
       for (let i = 0; i < tg; i++) units[i].span = true;
     }
-    const sheetsView = this.asSheets;
     const pitch = this.pitch;
     const geo = { pitch: sheetsView ? pitch : g.h, top: g.top, bottom: g.h - g.bottom, columns: sheetsView ? g.columns : 1 };
     const r = P.paginate(units, geo, { titleGroup: tg, titlePage: style === 'page' });
