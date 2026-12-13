@@ -886,33 +886,51 @@ export class PointerInput {
 
   // ── a table's columns and rows, as wide and as tall as they're dragged ──
 
-  /** A table's line pressed: dragging it starts (one undo step), or, double-clicked, the columns (or row) beside it fit their text again. */
+  /**
+   * A table's line pressed: moved a little way, it's dragged (one undo step); double-clicked,
+   * the columns (or row) beside it fit their text again. Pressed and let go, nothing changes.
+   */
   private startTableDrag(e: MouseEvent, edge: NonNullable<ReturnType<PointerInput['tableEdge']>>) {
     this.ed.learned('table-drag');
-    this.ed.checkpoint('style');
     if (e.detail === 2) {
+      this.ed.checkpoint('style');
       if (edge.kind === 'col') this.ed.tables.setColumnWidth(edge.head, edge.c, null);
       else this.ed.tables.setRowHeight(edge.b, null);
       this.ed.flash(edge.kind === 'col' ? 'the column fits its text' : 'the row fits its text');
       return this.ed.touch();
     }
-    if (edge.kind === 'row') {
-      this.rowDrag = { b: edge.b, y: e.clientY, h: edge.size };
-      return;
-    }
-    const g = this.ed.tables.grid(edge.head)!.g, shown = this.ed.tables.shownWidths(edge.head, g);
-    this.ed.tables.fixWidths(edge.head);
+    if (edge.kind === 'row') this.rowDrag = { b: edge.b, y: e.clientY, h: edge.size, go: false };
+    else this.colDrag = { head: edge.head, c: edge.c, x: e.clientX, shift: e.shiftKey, w: 0, next: 0, k: 1, room: 0, go: false };
+  }
+
+  /** A line between columns starts to move: every column is given the width it's shown at first, and how far the line can go. */
+  private beginColumnDrag(cd: NonNullable<PointerInput['colDrag']>) {
+    const g = this.ed.tables.grid(cd.head)!.g, shown = this.ed.tables.shownWidths(cd.head, g);
+    this.ed.tables.fixWidths(cd.head);
+    // (from the widths the columns have, so the line moves only as far as the pointer; from
+    // the widths shown when the page is too narrow for them, so the line still follows it)
+    const set = this.ed.doc.blocks[cd.head].widths ?? [];
+    const width = (c: number) => (set[c] && Math.abs(set[c] - shown[c]) < 1 ? set[c] : shown[c]);
     // (the column after it narrower as it widens, the table as wide; shift held, or the
     // table's right edge: the table wider, and a table in the middle of the page twice as
     // much, as it grows on both sides)
-    const next = !e.shiftKey && edge.c + 1 < g.cols ? shown[edge.c + 1] : 0;
-    const k = !next && this.ed.doc.blocks[edge.head].align === 'center' ? 2 : 1;
-    this.colDrag = { head: edge.head, c: edge.c, x: e.clientX, w: shown[edge.c], next, k, room: this.ed.tables.room(edge.head) };
+    cd.w = width(cd.c);
+    cd.next = !cd.shift && cd.c + 1 < g.cols ? width(cd.c + 1) : 0;
+    cd.k = !cd.next && this.ed.doc.blocks[cd.head].align === 'center' ? 2 : 1;
+    // (the page's room less what the widths just set (rounded up) add, not yet shown)
+    cd.room = Math.max(0, this.ed.tables.room(cd.head) - shown.reduce((a, w, c) => a + Math.max(0, (set[c] ?? w) - w), 0));
   }
 
-  /** The pointer moved while a table's line is dragged: the columns (or row) beside it follow it. */
+  /** The pointer moved while a table's line is pressed: the columns (or row) beside it follow it. */
   private moveTableDrag(e: MouseEvent): boolean {
-    const cd = this.colDrag, rd = this.rowDrag;
+    const cd = this.colDrag, rd = this.rowDrag, drag = cd ?? rd;
+    // (a press that wobbles a pixel or two isn't a drag yet: the line stays where it is)
+    if (drag && !drag.go) {
+      if (Math.abs(cd ? e.clientX - cd.x : e.clientY - rd!.y) < 3) return true;
+      drag.go = true;
+      this.ed.checkpoint('style');
+      if (cd) this.beginColumnDrag(cd);
+    }
     if (cd)
       this.ed.withFrame(() => {
         // (neither column narrower than a little, the table no wider than the page)
@@ -941,7 +959,7 @@ export class PointerInput {
       removeEventListener('pointermove', move);
       removeEventListener('pointerup', up);
       removeEventListener('pointercancel', up);
-      if (this.colDrag || this.rowDrag) (this.colDrag = this.rowDrag = null), this.ed.changed(), this.ed.touch();
+      this.endTableDrag();
     };
     addEventListener('pointermove', move);
     addEventListener('pointerup', up);
@@ -949,10 +967,22 @@ export class PointerInput {
     return true;
   }
 
-  /** A line between columns being dragged: its table's header, the column before it, where it started, how wide that was and the next (0: left as it is), how much wider for each pixel moved, and how much wider the table can be. */
-  private colDrag: { head: number; c: number; x: number; w: number; next: number; k: number; room: number } | null = null;
-  /** A line under a row being dragged: the row, where it started and how tall the row was. */
-  private rowDrag: { b: number; y: number; h: number } | null = null;
+  /** A table's line let go: the drag saved, if it moved. */
+  private endTableDrag() {
+    const drag = this.colDrag ?? this.rowDrag;
+    this.colDrag = this.rowDrag = null;
+    if (drag?.go) this.ed.changed(), this.ed.touch();
+  }
+
+  /**
+   * A line between columns pressed: its table's header, the column before it, where it was
+   * pressed, with shift or not, whether it has moved yet; once it has, how wide the column was
+   * and the next (0: left as it is), how much wider for each pixel moved, and how much wider
+   * the table can be.
+   */
+  private colDrag: { head: number; c: number; x: number; shift: boolean; w: number; next: number; k: number; room: number; go: boolean } | null = null;
+  /** A line under a row pressed: the row, where it was pressed, how tall the row was, and whether it has moved yet. */
+  private rowDrag: { b: number; y: number; h: number; go: boolean } | null = null;
   /**
    * The line of a table under the pointer (within a few pixels), if any: one down between
    * columns (the column before it, by its table's header), or one across under a row (that
@@ -1023,7 +1053,7 @@ export class PointerInput {
   }
 
   mouseUp() {
-    if (this.colDrag || this.rowDrag) (this.colDrag = this.rowDrag = null), this.ed.changed(), this.ed.touch();
+    this.endTableDrag();
     if (this.altDraw) this.endAltDraw();
     // (a pause in the drag may have saved it partway)
     if (this.noteDrag?.moved || this.bodyDrag?.moved || (this.ed.handleDrag && !this.ed.pick)) this.ed.changed(), this.ed.touch();

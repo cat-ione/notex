@@ -616,13 +616,14 @@ export class Tables {
 
   /**
    * Before a column of a table is sized: every column as wide as it's shown (as a word
-   * processor's columns all have a width), so the others stay as they are.
+   * processor's columns all have a width), so the others stay as they are. (Rounded up: a
+   * column a fraction of a pixel narrower than its text would wrap its last letter.)
    */
   fixWidths(head: number) {
     const blk = this.ed.doc.blocks[head], g = tableGrid(this.ed.doc.blocks, head);
     if (blk.widths?.length === g.cols && blk.widths.every(Boolean)) return;
     const shown = this.shownWidths(head, g);
-    blk.widths = shown.map((w) => Math.round(Math.max(MIN_COLUMN, w)));
+    blk.widths = shown.map((w) => Math.ceil(Math.max(MIN_COLUMN, w) - 0.01));
     this.ed.forgetBlock(blk);
   }
 

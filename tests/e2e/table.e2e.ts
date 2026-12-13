@@ -1093,3 +1093,35 @@ test('a pen drags a table’s line too, even when the pen draws, and draws in th
   await pen([[a.x + 6, y], [a.x + 16, y + 3], [a.x + 26, y]]);
   await until(page, () => ((window as any).__nx.ed.doc.ink ?? []).length > 0);
 });
+
+test('pressing a table’s line, or wobbling it a pixel, changes nothing; dragged, the header’s words stay whole, at any zoom', async ({ page }) => {
+  await command(page, 'table');
+  const heights = () => page.evaluate(() => [...document.querySelectorAll('.ntable tr.tr')].map((x) => Math.round(x.getBoundingClientRect().height)));
+  const widths = () => ed(page, (e) => e.doc.blocks.find((b: any) => b.head).widths ?? null);
+  for (const z of [1, 1.25, 1.5, 1.75]) {
+    await page.evaluate((z) => (window as any).__nx.ed.setZoom(z), z);
+    await page.waitForTimeout(200);
+    const before = await heights();
+    const td = (await page.locator('.ntable tr.thead > .td').first().boundingBox())!;
+    const x = td.x + td.width, y = td.y + td.height / 2;
+    // pressed, wobbled and let go: the table as it was
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + 1, y);
+    await page.mouse.move(x - 1, y);
+    expect(await heights()).toEqual(before);
+    await page.mouse.up();
+    expect(await widths()).toBeNull();
+    // dragged wider (the next column too: shift), the header still one line
+    await page.keyboard.down('Shift');
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + 20, y, { steps: 4 });
+    await page.mouse.up();
+    await page.keyboard.up('Shift');
+    expect(await heights()).toEqual(before);
+    expect(await widths()).not.toBeNull();
+    await page.keyboard.press('Control+z');
+    expect(await widths()).toBeNull();
+  }
+});
