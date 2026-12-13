@@ -1042,3 +1042,54 @@ test('selecting cells shows the table bar, unless the setting is off', async ({ 
   await page.keyboard.press('Shift+ArrowDown');
   await expect(page.locator('.tbar')).toHaveCount(0);
 });
+
+test('in a long table the table bar stays in view, over the rows at the top of the window', async ({ page }) => {
+  await type(page, 'Above');
+  await page.keyboard.press('Enter');
+  await paste(page, ['n\tsquare', ...Array.from({ length: 80 }, (_, i) => `${i + 1}\t${(i + 1) ** 2}`)].join('\n'));
+  // cells selected far down: the table's top is out of view, and its bottom too
+  await ed(page, (e) => {
+    const h = e.doc.blocks.findIndex((x: any) => x.head);
+    e.anchor = { b: h + 40, o: 1 };
+    e.b = h + 41;
+    e.o = 1;
+    e.touch();
+  });
+  await page.evaluate(() => {
+    const e = (window as any).__nx.ed, h = e.doc.blocks.findIndex((x: any) => x.head);
+    (e.page as HTMLElement).querySelector(`[data-bid="${e.doc.blocks[h + 40].id}"]`)!.scrollIntoView({ block: 'center' });
+  });
+  await expect(page.locator('.tbar')).toBeVisible();
+  const inView = () =>
+    page.evaluate(() => {
+      const r = document.querySelector('.tbar')!.getBoundingClientRect(), v = (window as any).__nx.ed.page.parentElement.getBoundingClientRect();
+      return r.top >= v.top - 1 && r.bottom <= v.bottom + 1;
+    });
+  await expect.poll(inView).toBe(true);
+  // scrolled on, it follows
+  await page.mouse.move(400, 400);
+  await page.mouse.wheel(0, 300);
+  await expect.poll(inView).toBe(true);
+});
+
+test('a pen drags a table’s line too, even when the pen draws, and draws in the cells', async ({ page }) => {
+  await table(page);
+  await ed(page, (e) => e.updateConfig({ sketch: { ...e.config.sketch, penDraws: true } }));
+  const cell = (r: number, c: number) => page.locator('.block.tr').nth(r).locator(':scope > .td').nth(c);
+  const a = (await cell(2, 0).boundingBox())!;
+  const pen = (pts: [number, number][]) =>
+    page.evaluate((pts) => {
+      const ev = (type: string, [x, y]: [number, number], buttons: number) =>
+        (document.elementFromPoint(x, y) ?? document.body).dispatchEvent(new PointerEvent(type, { pointerType: 'pen', pointerId: 7, isPrimary: true, clientX: x, clientY: y, pressure: buttons ? 0.5 : 0, buttons, button: type === 'pointermove' ? -1 : 0, bubbles: true, cancelable: true, composed: true }));
+      ev('pointerdown', pts[0], 1);
+      for (const p of pts.slice(1)) ev('pointermove', p, 1);
+      ev('pointerup', pts[pts.length - 1], 0);
+    }, pts);
+  const y = a.y + a.height / 2, x = a.x + a.width;
+  await pen([[x, y], [x + 6, y], [x + 12, y]]);
+  expect(Math.abs((await ed(page, (e) => e.doc.blocks[1].widths[0])) - (a.width + 12))).toBeLessThan(2);
+  expect(await ed(page, (e) => (e.doc.ink ?? []).length)).toBe(0);
+  // (in the middle of a cell, the pen draws)
+  await pen([[a.x + 6, y], [a.x + 16, y + 3], [a.x + 26, y]]);
+  await until(page, () => ((window as any).__nx.ed.doc.ink ?? []).length > 0);
+});

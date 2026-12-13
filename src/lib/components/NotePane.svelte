@@ -470,8 +470,9 @@
     // (a drawing on the text, or its handle, takes a pen or finger itself: see MarkLayer)
     if (!ed.sketch.active && t.closest?.('.marks .hit, .marks .handle, .arrows .handle')) return;
     if (!ed.sketch.active && e.pointerType === 'pen' && t.closest?.('.arrows .hit, .dlabel')) return;
-    // (an image's corner too: see resizeImage)
+    // (an image's corner too: see resizeImage; and a table's line, to a pen)
     if (t.closest?.('.grip')) return;
+    if (e.pointerType === 'pen' && !ed.sketch.active && ed.mouse.penOnTableLine(e)) return void (e.preventDefault(), e.stopPropagation());
     const svg = t.closest?.('svg.canvas');
     const canvas = svg ? ((svg.closest('[data-diagram]') as HTMLElement | null)?.dataset.diagram ?? null) : null;
     if (ed.sketch.pointerDown(e, canvas)) {

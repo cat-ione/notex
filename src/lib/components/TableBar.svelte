@@ -27,20 +27,36 @@
     if (!r) return null;
     return { h: ed.doc.blocks[r.head].aligns?.[r.c0] ?? 'left', v: ed.doc.blocks[r.g.rows[r.i0]].cells?.[r.c0]?.v ?? 'middle' };
   });
-  // where the table is on the page (measured again after each layout: see caret)
+  // (the page scrolled: where the bar goes again, as the table is somewhere else in view)
+  let scrolls = $state(0);
+  $effect(() => {
+    const sc = open ? ed.page?.parentElement : null;
+    if (!sc) return;
+    const moved = () => scrolls++;
+    sc.addEventListener('scroll', moved, { passive: true });
+    return () => sc.removeEventListener('scroll', moved);
+  });
+  // where the table is on the page (measured again after each layout: see caret), and the part
+  // of the page in view
   const at = $derived.by(() => {
-    void ed.caret, innerWidth.current, ed.doc.blocks.length;
+    void ed.caret, innerWidth.current, ed.doc.blocks.length, scrolls;
     if (!row || !ed.page) return null;
     const head = ed.doc.blocks[row.table];
     const t = head && ed.page.querySelector(`.ntable[data-table="${head.id}"]`);
     if (!t) return null;
-    const p = ed.page.getBoundingClientRect(), r = t.getBoundingClientRect();
-    return { x: r.left - p.left, y: r.top - p.top, h: r.height, pageLeft: p.left, pageTop: p.top };
+    const p = ed.page.getBoundingClientRect(), r = t.getBoundingClientRect(), v = ed.page.parentElement?.getBoundingClientRect() ?? { top: 0, bottom: window.innerHeight };
+    return { x: r.left - p.left, y: r.top - p.top, h: r.height, pageLeft: p.left, viewTop: v.top - p.top, viewBottom: v.bottom - p.top };
   });
   // (kept in the window by its own width)
   let width = $state(0), height = $state(0);
-  // (above the table, or under it when there's no room above it in the window)
-  const below = $derived(!!at && at.pageTop + at.y - height - 6 < 40);
+  // above the table; with no room for it there in view, under it; with none there either (a
+  // long table), at the top of the view, over the rows there
+  const pos = $derived.by(() => {
+    if (!at) return { top: 0, below: false };
+    if (at.y - 6 - height >= at.viewTop + 4) return { top: at.y - 6, below: false };
+    if (at.y + at.h + 6 + height <= at.viewBottom - 4) return { top: at.y + at.h + 6, below: true };
+    return { top: Math.max(at.y, at.viewTop + 4), below: true };
+  });
   const left = $derived(at ? Math.max(8 - at.pageLeft, Math.min((innerWidth.current ?? window.innerWidth) - 8 - width - at.pageLeft, at.x)) : 0);
 
   const act = (what: TableWhat) => TABLE_ACTIONS.find((a) => a[0] === what)!;
@@ -110,7 +126,7 @@
 {/if}
 {#if open && at}
   <!-- svelte-ignore a11y_no_static_element_interactions -->
-  <div class="tbar" role="toolbar" aria-label="table" tabindex="-1" bind:offsetWidth={width} bind:offsetHeight={height} class:below style="left: {left}px; top: {below ? at.y + at.h + 6 : at.y - 6}px;" onmousedown={down} transition:fly={{ y: 4, duration: 120, easing: cubicOut }}>
+  <div class="tbar" role="toolbar" aria-label="table" tabindex="-1" bind:offsetWidth={width} bind:offsetHeight={height} class:below={pos.below} style="left: {left}px; top: {pos.top}px;" onmousedown={down} transition:fly={{ y: 4, duration: 120, easing: cubicOut }}>
     <div class="line">
       <div class="group">
         {#each SIDES as s (s)}<button class:on={drawn === s} {...lineTip(s)} onclick={() => run(() => ed.tables.lines(s))}>{@render lineIcon(s)}</button>{/each}

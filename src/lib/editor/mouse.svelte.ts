@@ -172,27 +172,7 @@ export class PointerInput {
     const edge = e.button === 0 && this.ed.mode === 'text' ? this.tableEdge(e) : null;
     if (edge) {
       e.preventDefault();
-      this.ed.learned('table-drag');
-      this.ed.checkpoint('style');
-      if (e.detail === 2) {
-        if (edge.kind === 'col') this.ed.tables.setColumnWidth(edge.head, edge.c, null);
-        else this.ed.tables.setRowHeight(edge.b, null);
-        this.ed.flash(edge.kind === 'col' ? 'the column fits its text' : 'the row fits its text');
-        return this.ed.touch();
-      }
-      if (edge.kind === 'row') {
-        this.rowDrag = { b: edge.b, y: e.clientY, h: edge.size };
-        return;
-      }
-      const g = this.ed.tables.grid(edge.head)!.g, shown = this.ed.tables.shownWidths(edge.head, g);
-      this.ed.tables.fixWidths(edge.head);
-      // (the column after it narrower as it widens, the table as wide; shift held, or the
-      // table's right edge: the table wider, and a table in the middle of the page twice as
-      // much, as it grows on both sides)
-      const next = !e.shiftKey && edge.c + 1 < g.cols ? shown[edge.c + 1] : 0;
-      const k = !next && this.ed.doc.blocks[edge.head].align === 'center' ? 2 : 1;
-      this.colDrag = { head: edge.head, c: edge.c, x: e.clientX, w: shown[edge.c], next, k, room: this.ed.tables.room(edge.head) };
-      return;
+      return this.startTableDrag(e, edge);
     }
     // (the find bar stays open, but typing goes to the page again: its matches still
     // highlighted, Ctrl+F to go back to it)
@@ -906,6 +886,69 @@ export class PointerInput {
 
   // ── a table's columns and rows, as wide and as tall as they're dragged ──
 
+  /** A table's line pressed: dragging it starts (one undo step), or, double-clicked, the columns (or row) beside it fit their text again. */
+  private startTableDrag(e: MouseEvent, edge: NonNullable<ReturnType<PointerInput['tableEdge']>>) {
+    this.ed.learned('table-drag');
+    this.ed.checkpoint('style');
+    if (e.detail === 2) {
+      if (edge.kind === 'col') this.ed.tables.setColumnWidth(edge.head, edge.c, null);
+      else this.ed.tables.setRowHeight(edge.b, null);
+      this.ed.flash(edge.kind === 'col' ? 'the column fits its text' : 'the row fits its text');
+      return this.ed.touch();
+    }
+    if (edge.kind === 'row') {
+      this.rowDrag = { b: edge.b, y: e.clientY, h: edge.size };
+      return;
+    }
+    const g = this.ed.tables.grid(edge.head)!.g, shown = this.ed.tables.shownWidths(edge.head, g);
+    this.ed.tables.fixWidths(edge.head);
+    // (the column after it narrower as it widens, the table as wide; shift held, or the
+    // table's right edge: the table wider, and a table in the middle of the page twice as
+    // much, as it grows on both sides)
+    const next = !e.shiftKey && edge.c + 1 < g.cols ? shown[edge.c + 1] : 0;
+    const k = !next && this.ed.doc.blocks[edge.head].align === 'center' ? 2 : 1;
+    this.colDrag = { head: edge.head, c: edge.c, x: e.clientX, w: shown[edge.c], next, k, room: this.ed.tables.room(edge.head) };
+  }
+
+  /** The pointer moved while a table's line is dragged: the columns (or row) beside it follow it. */
+  private moveTableDrag(e: MouseEvent): boolean {
+    const cd = this.colDrag, rd = this.rowDrag;
+    if (cd)
+      this.ed.withFrame(() => {
+        // (neither column narrower than a little, the table no wider than the page)
+        let d = ((e.clientX - cd.x) * cd.k) / (this.ed.zoom || 1);
+        d = Math.max(MIN_COLUMN - cd.w, Math.min(cd.next ? cd.next - MIN_COLUMN : cd.room, d));
+        this.ed.tables.setColumnWidth(cd.head, cd.c, cd.w + d);
+        if (cd.next) this.ed.tables.setColumnWidth(cd.head, cd.c + 1, cd.next - d);
+        this.ed.touch();
+      });
+    else if (rd) this.ed.withFrame(() => (this.ed.tables.setRowHeight(rd.b, rd.h + (e.clientY - rd.y) / (this.ed.zoom || 1)), this.ed.touch()));
+    return !!(cd || rd);
+  }
+
+  /**
+   * A pen pressed on a table's line drags it, as the mouse does, even when the pen draws (as
+   * an image's corner takes it too). Fingers scroll the page instead.
+   */
+  penOnTableLine(e: PointerEvent): boolean {
+    const edge = e.button === 0 && this.ed.mode === 'text' ? this.tableEdge(e, 4) : null;
+    if (!edge) return false;
+    this.startTableDrag(e, edge);
+    const id = e.pointerId;
+    const move = (m: PointerEvent) => m.pointerId === id && this.moveTableDrag(m);
+    const up = (m: PointerEvent) => {
+      if (m.pointerId !== id) return;
+      removeEventListener('pointermove', move);
+      removeEventListener('pointerup', up);
+      removeEventListener('pointercancel', up);
+      if (this.colDrag || this.rowDrag) (this.colDrag = this.rowDrag = null), this.ed.changed(), this.ed.touch();
+    };
+    addEventListener('pointermove', move);
+    addEventListener('pointerup', up);
+    addEventListener('pointercancel', up);
+    return true;
+  }
+
   /** A line between columns being dragged: its table's header, the column before it, where it started, how wide that was and the next (0: left as it is), how much wider for each pixel moved, and how much wider the table can be. */
   private colDrag: { head: number; c: number; x: number; w: number; next: number; k: number; room: number } | null = null;
   /** A line under a row being dragged: the row, where it started and how tall the row was. */
@@ -915,13 +958,13 @@ export class PointerInput {
    * columns (the column before it, by its table's header), or one across under a row (that
    * row, and how tall it is).
    */
-  private tableEdge(e: MouseEvent): { kind: 'col'; head: number; c: number } | { kind: 'row'; head: number; b: number; size: number } | null {
+  private tableEdge(e: MouseEvent, near = 3): { kind: 'col'; head: number; c: number } | { kind: 'row'; head: number; b: number; size: number } | null {
     const td = (e.target as Element | null)?.closest?.('.ntable .td') as HTMLElement | null;
     if (!td) return null;
     const id = (td.closest('[data-bid]') as HTMLElement | null)?.dataset.bid, b = this.ed.doc.blocks.findIndex((x) => x.id === id);
     const t = b < 0 ? null : this.ed.tables.grid(b);
     if (!t) return null;
-    const r = td.getBoundingClientRect(), m = cellRegion(t.g, t.i, +td.dataset.c!), near = 3;
+    const r = td.getBoundingClientRect(), m = cellRegion(t.g, t.i, +td.dataset.c!);
     if (Math.abs(e.clientX - r.right) <= near) return { kind: 'col', head: t.head, c: m.c1 };
     if (Math.abs(e.clientX - r.left) <= near && m.c0 > 0) return { kind: 'col', head: t.head, c: m.c0 - 1 };
     const row = (i: number) => {
@@ -936,17 +979,7 @@ export class PointerInput {
   mouseMove(e: MouseEvent) {
     const lk = this.wheelLock;
     if (lk && Math.hypot(e.clientX - lk.x, e.clientY - lk.y) >= 4) this.wheelLock = null;
-    const cd = this.colDrag, rd = this.rowDrag;
-    if (cd)
-      return void this.ed.withFrame(() => {
-        // (neither column narrower than a little, the table no wider than the page)
-        let d = ((e.clientX - cd.x) * cd.k) / (this.ed.zoom || 1);
-        d = Math.max(MIN_COLUMN - cd.w, Math.min(cd.next ? cd.next - MIN_COLUMN : cd.room, d));
-        this.ed.tables.setColumnWidth(cd.head, cd.c, cd.w + d);
-        if (cd.next) this.ed.tables.setColumnWidth(cd.head, cd.c + 1, cd.next - d);
-        this.ed.touch();
-      });
-    if (rd) return void this.ed.withFrame(() => (this.ed.tables.setRowHeight(rd.b, rd.h + (e.clientY - rd.y) / (this.ed.zoom || 1)), this.ed.touch()));
+    if (this.moveTableDrag(e)) return;
     // (over a table's line: the pointer says it can be dragged)
     if (!this.ed.dragging && e.buttons === 0) {
       const edge = this.ed.mode === 'text' ? this.tableEdge(e) : null;

@@ -11,7 +11,7 @@
       ['ctrl+b  ctrl+i', 'bold, italic (or **bold**, *italic*)'], ['ctrl+shift+x  h', 'strikethrough, highlight (or ~~struck~~, ==highlighted==)'], ['x^2  a_n', 'converted to math automatically, with the math around it: f(x) = x^2 + 1 is one formula'],
       ['`code`  ctrl+e', 'inline code'], ['```py  enter', 'code block (the closing ``` is added for you)'],
       ['\\table   | a | b |', 'table: tab next cell, enter new row, ↓ on the last row leaves the table'],
-      ['in a table', 'home / end go to the start / end of the cell, press again for the row; to delete a table, \\deletetable or select every cell and delete'],
+      ['in a table', 'home / end go to the start / end of the cell, press again for the row; alt+↑ / alt+↓ move the row (with the rows a merge joins it to); to delete a table, \\deletetable or select every cell and delete. On paper a long table goes on over the next pages, broken between its rows'],
       ['\\mergecells  \\splitcells', 'in a table: the cells selected merged into one cell (their text in it), or a cell split into columns and rows (a merged one back into its cells); \\celltop, \\cellmiddle and \\cellbottom set where a cell’s text sits'],
       ['\\addrow  \\addrowabove', 'rows and columns: \\addrow, \\addrowabove, \\addcolumn and \\addcolumnbefore add as many as are selected, \\deleterow and \\deletecolumn delete the ones selected; a merge they cut through grows or shrinks with them'],
       ['⊞ at a table’s corner', 'the table bar (or \\celllines, or select cells): lines round and between the cells, shading, where the text sits, merging and splitting, rows and columns. Pick which lines, then a style (thin, thick, double, dashed, dotted, or no line) to draw them in it; thin is how lines usually are'],
