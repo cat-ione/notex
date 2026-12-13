@@ -141,6 +141,7 @@ test('cells merged into one, their text where it sits, a line under them and a c
   expect((await doc())[3].cells).toEqual([{ t: 'thick' }]);
   expect(await ada.getAttribute('style')).toContain('border-bottom: 2px solid');
   // the first column dragged 60px wider by its line in Grace's row; shift held, the table wider
+  // (the others given the widths they had, as a word processor's columns all have one)
   const grace = page.locator('.block.tr').nth(3).locator('.td').first();
   const r = (await grace.boundingBox())!;
   await page.mouse.move(r.x + r.width - 1, r.y + r.height / 2);
@@ -152,7 +153,7 @@ test('cells merged into one, their text where it sits, a line under them and a c
   await page.keyboard.up('Shift');
   const w = (await doc())[0].widths[0];
   expect(Math.abs(w - (r.width + 60))).toBeLessThan(4);
-  expect((await doc())[0].widths[1] ?? null).toBeNull();
+  expect((await doc())[0].widths.every((x: number) => x > 20)).toBe(true);
   expect(Math.abs((await grace.boundingBox())!.width - w)).toBeLessThan(4);
   // undone, as it was before the drag
   await page.keyboard.press('Control+z');
@@ -162,7 +163,7 @@ test('cells merged into one, their text where it sits, a line under them and a c
   const tex = await page.evaluate(() => (window as any).__nx.tex() as string);
   expect(tex).toContain('\\multicolumn{2}{r}{Score Note}');
   expect(tex).toContain('\\multirow{2}{*}{Ada Alan}');
-  expect(tex).toMatch(/\\begin\{tabular\}\{>\{\\raggedright\\arraybackslash\}p\{\d+pt\} r l\}/);
+  expect(tex).toMatch(/\\begin\{tabular\}\{>\{\\raggedright\\arraybackslash\}p\{\d+pt\} >\{\\raggedleft\\arraybackslash\}p\{\d+pt\} >\{\\raggedright\\arraybackslash\}p\{\d+pt\}\}/);
   expect(tex).toContain('\\cline{1-1}');
   // split again, into the rows it took in (the field asks, as it was to start with)
   await ed(page, (e) => { const b = e.doc.blocks.findIndex((x: any) => x.head) + 1; e.anchor = null; e.b = b; e.o = e.tables.cellSpans(b)[0][0]; });
@@ -363,6 +364,16 @@ test('copied cells paste as a markdown table, and into Word as a table', async (
   });
   expect(copied['text/plain']).toBe('| 1 | 2 |\n| --- | --- |\n| 3 | 4 |');
   expect(copied['text/html']).toContain('<tr><td>1</td><td>2</td></tr><tr><td>3</td><td>4</td></tr></table>');
+  // "2" and "4" merged: one cell two rows tall, for Word too
+  await ed(page, (e) => { e.anchor = { b: 2, o: e.tables.cellSpans(2)[1][0] }; e.b = 3; e.o = e.tables.cellSpans(3)[1][1]; });
+  await command(page, 'mergecells');
+  await page.keyboard.press('Control+a');
+  const html = await page.evaluate(() => {
+    let out = '';
+    (window as any).__nx.ed.clipboard.copy({ clipboardData: { setData: (k: string, t: string) => k === 'text/html' && (out = t) }, preventDefault() {} }, false);
+    return out;
+  });
+  expect(html).toContain('<tr><td>1</td><td rowspan="2">2 4</td></tr><tr><td>3</td></tr>');
 });
 
 // ── around a table ──
@@ -803,13 +814,23 @@ test('the table bar: lines round the cells in the style picked, shading, and esc
   await expect(page.locator('.tbar')).toBeVisible();
   // double lines round the whole table: the cells selected from "a" to "4"
   await ed(page, (e) => { e.anchor = { b: 1, o: 1 }; e.b = 3; e.o = 4; });
-  await page.locator('.tbar button[aria-label="double lines"]').click();
-  await page.locator('.tbar button[aria-label="lines round the cells"]').click();
-  expect(await looks(page)).toEqual([[{ t: 'double', l: 'double' }, { t: 'double', r: 'double' }], [{ l: 'double' }, { r: 'double' }], [{ b: 'double', l: 'double' }, { r: 'double', b: 'double' }]]);
-  // again: they go (as Word's borders button)
-  await page.locator('.tbar button[aria-label="lines round the cells"]').click();
-  expect((await looks(page))[0]).toEqual([{ t: 'none', l: 'none' }, { t: 'none', r: 'none' }]);
-  await page.locator('.tbar button[aria-label="no lines round or between the cells"]').click();
+  const bar = (label: string) => page.locator(`.tbar button[aria-label="${label}"]`);
+  await bar('double lines').click();
+  expect(await looks(page)).toEqual([null, null, null]);
+  await bar('lines round the cells').click();
+  const round = (s: string) => [[{ t: s, l: s }, { t: s, r: s }], [{ l: s }, { r: s }], [{ b: s, l: s }, { r: s, b: s }]];
+  expect(await looks(page)).toEqual(round('double'));
+  await expect(bar('lines round the cells')).toHaveClass(/\bon\b/);
+  // again: they stay; a style picked draws those lines in it, thin as lines usually are
+  await bar('lines round the cells').click();
+  expect(await looks(page)).toEqual(round('double'));
+  await bar('dashed lines').click();
+  expect(await looks(page)).toEqual(round('dashed'));
+  await bar('thin lines').click();
+  expect(await looks(page)).toEqual([null, null, null]);
+  await bar('no line').click();
+  expect(await looks(page)).toEqual(round('none'));
+  await bar('no lines round or between the cells').click();
   await page.locator('.tbar button[aria-label="cyan shading"]').click();
   expect((await looks(page))[1]).toEqual([{ t: 'none', r: 'none', b: 'none', l: 'none', bg: '#80deea' }, { t: 'none', r: 'none', b: 'none', l: 'none', bg: '#80deea' }]);
   expect(await page.locator('.block.tr').nth(1).locator('.td').first().getAttribute('style')).toContain('background-color');
@@ -844,15 +865,15 @@ test('a table’s lines dragged: any column’s, the next column narrower as it 
   const cell = (r: number, c: number) => page.locator('.block.tr').nth(r).locator(':scope > .td').nth(c);
   const widths = () => ed(page, (e) => e.doc.blocks[1].widths ?? null);
   const a = (await cell(2, 0).boundingBox())!, b = (await cell(2, 1).boundingBox())!;
-  // the line between the columns, in the last row: 20px to the right
+  // the line between the columns, in the last row: 12px to the right
   await page.mouse.move(a.x + a.width, a.y + a.height / 2);
   await expect(page.locator('.page.colresize')).toHaveCount(1);
   await page.mouse.down();
-  await page.mouse.move(a.x + a.width + 20, a.y + a.height / 2, { steps: 3 });
+  await page.mouse.move(a.x + a.width + 12, a.y + a.height / 2, { steps: 3 });
   await page.mouse.up();
   const [w0, w1] = (await widths())!;
-  expect(Math.abs(w0 - (a.width + 20))).toBeLessThan(4);
-  expect(Math.abs(w1 - (b.width - 20))).toBeLessThan(4);
+  expect(Math.abs(w0 - (a.width + 12))).toBeLessThan(2);
+  expect(Math.abs(w1 - (b.width - 12))).toBeLessThan(2);
   // the line under the first row: 30px lower
   const r = (await cell(1, 0).boundingBox())!;
   await page.mouse.move(r.x + 10, r.y + r.height);
@@ -877,6 +898,105 @@ test('a table’s lines dragged: any column’s, the next column narrower as it 
   expect((await cell(0, 0).boundingBox())!.width).toBeGreaterThan(before + 3);
   await page.keyboard.press('Alt+Shift+ArrowDown');
   expect(await ed(page, (e) => e.doc.blocks[1].height)).toBeGreaterThan(20);
+});
+
+/** Where the caret is against the cell it's in: '' when it's shown inside that cell. */
+const caretInCell = (page: Page) =>
+  page.evaluate(() => {
+    const e = (window as any).__nx.ed;
+    if (!e.tables.tableRow()) return '';
+    const c = e.tables.cellAt(e.b, e.o);
+    const td = document.querySelector(`[data-bid="${e.doc.blocks[e.b].id}"] > .td[data-c="${c}"]`);
+    if (!e.caret) return `no caret at ${e.b}:${e.o}`;
+    if (!td || getComputedStyle(td).display === 'none') return `in a cell a merge takes in, at ${e.b}:${e.o}`;
+    const p = document.querySelector('.page')!.getBoundingClientRect(), r = td.getBoundingClientRect();
+    const x = e.caret.r.x + p.left, y = e.caret.r.y + p.top;
+    return x >= r.left - 1 && x <= r.right + 1 && y >= r.top - 1 && y <= r.bottom + 1 ? '' : `outside its cell at ${e.b}:${e.o}`;
+  });
+
+test('the caret shows in its cell everywhere in a table with merges: at a merged cell’s end, by arrows, by tab', async ({ page }) => {
+  await table(page);
+  await command(page, 'addcolumn');
+  // "a" and "b" merged across; "1" and "3" merged down
+  await ed(page, (e) => { e.anchor = { b: 1, o: 1 }; e.b = 1; e.o = e.tables.cellSpans(1)[1][1]; });
+  await command(page, 'mergecells');
+  expect(await caretInCell(page)).toBe('');
+  await ed(page, (e) => { e.anchor = { b: 2, o: 1 }; e.b = 3; e.o = 2; });
+  await command(page, 'mergecells');
+  expect(await caretInCell(page)).toBe('');
+  expect(await looks(page)).toEqual([[{ span: 1 }], [{ down: 1 }], null]);
+  const walk = async (key: string, n: number) => {
+    const seen: string[] = [];
+    for (let k = 0; k < n && (await ed(page, (e) => !!e.tables.tableRow())); k++) {
+      seen.push(await caretInCell(page));
+      await page.keyboard.press(key);
+    }
+    return seen.filter(Boolean);
+  };
+  await ed(page, (e) => { e.anchor = null; e.b = 1; e.o = 1; e.touch(); });
+  expect(await walk('ArrowRight', 40)).toEqual([]);
+  await page.keyboard.press('ArrowLeft');
+  expect(await walk('ArrowLeft', 40)).toEqual([]);
+  for (const c of [0, 1, 2]) {
+    await page.evaluate((c) => { const e = (window as any).__nx.ed; e.anchor = null; e.goalX = null; e.b = 1; e.o = e.tables.cellSpans(1)[c][0]; e.touch(); }, c);
+    expect(await walk('ArrowDown', 6)).toEqual([]);
+  }
+  await ed(page, (e) => { e.anchor = null; e.b = 1; e.o = 1; e.touch(); });
+  expect(await walk('Tab', 6)).toEqual([]);
+});
+
+test('every row of a table is a line tall at least, even one a merge covers all of', async ({ page }) => {
+  await table(page);
+  await command(page, 'addcolumn');
+  await ed(page, (e) => (e.b = 3));
+  await command(page, 'addrow');
+  // "1" and "3" merged down, and "4" with the cells beside and under it: row "3" has no cell of its own
+  await ed(page, (e) => { e.anchor = { b: 2, o: 1 }; e.b = 3; e.o = 2; });
+  await command(page, 'mergecells');
+  await ed(page, (e) => { e.anchor = { b: 3, o: e.tables.cellSpans(3)[1][0] }; e.b = 4; e.o = e.tables.cellSpans(4)[2][1]; });
+  await command(page, 'mergecells');
+  const heights = await page.locator('.ntable tr').evaluateAll((rows) => rows.map((r) => r.getBoundingClientRect().height));
+  expect(Math.min(...heights)).toBeGreaterThan(heights[0] - 3);
+});
+
+test('a column dragged narrower than its longest word, the next one wider; the last line no further than the page; zoomed, the line under the pointer', async ({ page }) => {
+  await table(page);
+  await page.keyboard.press('End');
+  await type(page, 'supercalifragilistic');
+  const cell = (r: number, c: number) => page.locator('.block.tr').nth(r).locator(':scope > .td').nth(c);
+  const lineAt = async () => {
+    const a = (await cell(2, 0).boundingBox())!;
+    return { x: a.x + a.width, y: a.y + a.height / 2 };
+  };
+  const dragLine = async (from: { x: number; y: number }, dx: number) => {
+    await page.mouse.move(from.x - 1, from.y);
+    await page.mouse.down();
+    await page.mouse.move(from.x - 1 + dx, from.y, { steps: 4 });
+    await page.mouse.up();
+  };
+  const tableBox = async () => (await page.locator('.ntable').boundingBox())!;
+  const t0 = await tableBox(), l0 = await lineAt();
+  await dragLine(l0, -60);
+  expect(Math.abs((await lineAt()).x - (l0.x - 60))).toBeLessThan(3);
+  // (the table as wide: the next column gave way)
+  expect(Math.abs((await tableBox()).width - t0.width)).toBeLessThan(3);
+  expect(await ed(page, (e) => e.doc.blocks[1].widths.every((w: number) => w > 0))).toBe(true);
+  // the table's right edge, far right: no wider than the page
+  const last = (await cell(2, 1).boundingBox())!;
+  await dragLine({ x: last.x + last.width, y: last.y + last.height / 2 }, 3000);
+  const inner = await page.locator('.page').evaluate((p) => {
+    const r = p.getBoundingClientRect(), css = getComputedStyle(p);
+    return r.left + parseFloat(css.paddingLeft) + p.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight);
+  });
+  const t1 = await tableBox();
+  expect(t1.x + t1.width).toBeLessThan(inner + 3);
+  expect(t1.x + t1.width).toBeGreaterThan(inner - 30);
+  // zoomed: a line dragged stays under the pointer
+  await ed(page, (e) => e.setZoom(1.5));
+  await page.waitForTimeout(200);
+  const l1 = await lineAt();
+  await dragLine(l1, 30);
+  expect(Math.abs((await lineAt()).x - (l1.x + 30))).toBeLessThan(3);
 });
 
 test('selecting cells shows the table bar, unless the setting is off', async ({ page }) => {

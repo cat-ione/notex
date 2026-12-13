@@ -697,7 +697,7 @@ export class Palette {
         ? [
             ...TABLE_ACTIONS.map(([what, name, desc]): PaletteEntry => ({ name, desc, run: () => this.ed.tables.tableCommand(what), tags: 'table', ...(/^(v-|merge|split|even|fit)/.test(what) ? { keep: true as const } : {}) })),
             ...TABLE_LINES.map(([which, name, desc]): PaletteEntry => ({ name, desc: `${desc}, ${EDGE_NAME[this.ed.tables.lineStyle]} (\\linestyle changes the style)`, run: () => this.ed.tables.lines(which), keep: true, tags: 'table lines borders border' })),
-            { name: 'linestyle', desc: `the style lines are drawn in: ${EDGE_NAME[this.ed.tables.lineStyle]} now (thin, thick, double, dashed, dotted)`, run: () => this.ed.tables.nextLineStyle(), keep: true as const, tags: 'table lines borders border' },
+            { name: 'linestyle', desc: `the next style for lines, ${EDGE_NAME[this.ed.tables.lineStyle]} now (thin, thick, double, dashed, dotted, no line); the lines just drawn change to it`, run: () => this.ed.tables.nextLineStyle(), keep: true as const, tags: 'table lines borders border' },
             { name: 'shading', desc: 'shade the cells (each time the next colour, then none)', run: () => this.ed.tables.nextShade(), keep: true as const, tags: 'table colour color fill background' },
           ]
         : []),

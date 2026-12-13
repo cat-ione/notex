@@ -52,6 +52,16 @@ describe('copying as HTML', () => {
       ]),
     ).toBe('<table border="1" style="border-collapse: collapse"><tr><th>x</th><th style="text-align: center">y</th></tr><tr><td>1</td><td style="text-align: center">2</td></tr></table><p><img src="data:image/png;base64,AA" alt=""></p><p>a graph</p>');
   });
+  it('copies merged cells as one cell, the places they take in left out, and cells’ shading', () => {
+    const one = { span: 1, down: 1, covered: false };
+    expect(
+      blocksHtml([
+        { kind: 'tr', items: [], head: true, cells: [chars('x'), chars('y'), chars('')], looks: [one, { span: 2, down: 1, covered: false }, { ...one, covered: true }] },
+        { kind: 'tr', items: [], cells: [chars('1'), chars('2'), chars('3')], looks: [{ span: 1, down: 2, covered: false, bg: '#ffd54f' }, one, one] },
+        { kind: 'tr', items: [], cells: [chars(''), chars('5'), chars('6')], looks: [{ ...one, covered: true }, one, one] },
+      ]),
+    ).toBe('<table border="1" style="border-collapse: collapse"><tr><th>x</th><th colspan="2">y</th></tr><tr><td rowspan="2" style="background-color: #ffd54f">1</td><td>2</td><td>3</td></tr><tr><td>5</td><td>6</td></tr></table>');
+  });
   it('puts list items next to each other in one list, and headings and paragraphs round them', () => {
     const html = blocksHtml([
       { kind: 'h2', items: chars('Limits') },

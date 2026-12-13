@@ -57,8 +57,14 @@ export function itemsHtml(items: Item[]): string {
   return out;
 }
 
-/** A line to copy: what it is, and its text (a table's row: its `cells`, `aligns` a column each; `src`: a picture, its text the caption; `rtl`: it runs right to left). */
-export type HtmlLine = { kind: BlockKind; items: Item[]; more?: boolean; indent?: number; check?: boolean; src?: string; head?: boolean; cells?: Item[][]; aligns?: ('left' | 'center' | 'right' | null)[]; rtl?: boolean };
+/**
+ * A line to copy: what it is, and its text (a table's row: its `cells`, `aligns` a column each,
+ * `looks` each cell's merge and shading; `src`: a picture, its text the caption; `rtl`: it runs
+ * right to left).
+ */
+export type HtmlLine = { kind: BlockKind; items: Item[]; more?: boolean; indent?: number; check?: boolean; src?: string; head?: boolean; cells?: Item[][]; aligns?: ('left' | 'center' | 'right' | null)[]; looks?: CellHtml[]; rtl?: boolean };
+/** A table cell as copied: how many columns and rows it takes, whether another's merge takes it in (it isn't copied then), its shading. */
+export type CellHtml = { span: number; down: number; covered: boolean; bg?: string };
 
 /**
  * Lines copied as an HTML fragment: each a paragraph, a heading or a list item (items next to
@@ -92,7 +98,15 @@ export function blocksHtml(lines: HtmlLine[]): string {
       if (table && l.head) (out += '</table>'), (table = false);
       if (!table) (out += '<table border="1" style="border-collapse: collapse">'), (table = true), (aligns = l.aligns ?? []);
       const cell = l.head ? 'th' : 'td';
-      out += `<tr>${(l.cells ?? [items]).map((c, k) => `<${cell}${aligns?.[k] ? ` style="text-align: ${aligns[k]}"` : ''}>${itemsHtml(c)}</${cell}>`).join('')}</tr>`;
+      // (merged cells as one, the places they take in left out, as Word has them)
+      const td = (c: Item[], k: number) => {
+        const look = l.looks?.[k];
+        if (look?.covered) return '';
+        const style = [aligns?.[k] ? `text-align: ${aligns[k]}` : '', look?.bg ? `background-color: ${look.bg}` : ''].filter(Boolean).join('; ');
+        const attrs = (look && look.span > 1 ? ` colspan="${look.span}"` : '') + (look && look.down > 1 ? ` rowspan="${look.down}"` : '') + (style ? ` style="${style}"` : '');
+        return `<${cell}${attrs}>${itemsHtml(c)}</${cell}>`;
+      };
+      out += `<tr>${(l.cells ?? [items]).map(td).join('')}</tr>`;
     } else if (kind === 'h1' || kind === 'h2' || kind === 'h3') out += `<${kind}${dir}>${itemsHtml(items)}</${kind}>`;
     else if (kind === 'code') out += `<pre>${esc(items.map((i) => (i.t === 'c' ? i.ch : `$${toLatex(i.root)}$`)).join(''))}</pre>`;
     else if (kind === 'img' && l.src) out += `<p><img src="${esc(l.src)}" alt=""></p>${items.length ? `<p>${itemsHtml(items)}</p>` : ''}`;

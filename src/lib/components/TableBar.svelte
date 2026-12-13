@@ -9,7 +9,8 @@
   import type { Edge } from '$lib/model';
 
   // A table's bar, over it, as a word processor's table tools: lines round and between the
-  // cells (in the style chosen) and shading, merging and splitting, rows and columns. It shows
+  // cells (which lines, drawn in the style chosen; a style picked then draws those again in it,
+  // as Google Docs does), shading, merging and splitting, rows and columns. It shows
   // when cells are selected (see the table bar setting), or when its handle at the table's
   // corner is clicked (or \celllines); each button's tooltip names its command, for the keys.
   let { ed }: { ed: Editor } = $props();
@@ -17,6 +18,15 @@
   const row = $derived(ed.mode === 'text' && !ed.noteEd.note ? ed.tables.tableRow() : null);
   const cells = $derived(!!row && !!ed.tables.cellSelection);
   const open = $derived(!!row && (ed.tables.barOpen || (cells && ed.config.ui.tableBar)));
+  // (the lines last drawn round these cells: a style picked draws them again in it)
+  const drawn = $derived(open ? ed.tables.drawnLines : null);
+  // where the text of the caret's cell sits, across (its column's) and up and down (its own;
+  // as a table's cells have it, in the middle)
+  const place = $derived.by(() => {
+    const r = open ? ed.tables.rect() : null;
+    if (!r) return null;
+    return { h: ed.doc.blocks[r.head].aligns?.[r.c0] ?? 'left', v: ed.doc.blocks[r.g.rows[r.i0]].cells?.[r.c0]?.v ?? 'middle' };
+  });
   // where the table is on the page (measured again after each layout: see caret)
   const at = $derived.by(() => {
     void ed.caret, innerWidth.current, ed.doc.blocks.length;
@@ -40,7 +50,9 @@
     const l = TABLE_LINES.find((x) => x[0] === which)!;
     return tipOf(l[1], l[2]);
   };
+  // (used, it stays open: a merge, say, leaves no cells selected, which opened it)
   const run = (f: () => void) => {
+    ed.tables.barOpen = true;
     f();
     ed.touch();
   };
@@ -55,7 +67,7 @@
     top: ['t'], bottom: ['b'], left: ['l'], right: ['r'], none: [],
   };
   const SIDES: Sides[] = ['all', 'outside', 'inside', 'insideh', 'insidev', 'top', 'bottom', 'left', 'right', 'none'];
-  const STYLES: Edge[] = ['thin', 'thick', 'double', 'dashed', 'dotted'];
+  const STYLES: Edge[] = ['thin', 'thick', 'double', 'dashed', 'dotted', 'none'];
   // the rows and columns buttons: a grid, the strip added (or taken away) filled
   const STRIPS: Partial<Record<TableWhat, string>> = { 'row^': 'M2,2H14V6H2Z', 'row+': 'M2,10H14V14H2Z', 'col<': 'M2,2H6V14H2Z', 'col+': 'M10,2H14V14H10Z', 'row-': 'M2,6H14V10H2Z', 'col-': 'M6,2H10V14H6Z' };
 </script>
@@ -68,6 +80,7 @@
 {#snippet styleIcon(s: Edge)}
   <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
     {#if s === 'double'}<path d="M2,6.5H14M2,9.5H14" />
+    {:else if s === 'none'}<path class="faint dashed" d="M2,8H14" /><path d="M4,12L12,4" />
     {:else}<path class={s} d="M2,8H14" />{/if}
   </svg>
 {/snippet}
@@ -75,6 +88,11 @@
   <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
     <path class="fill" class:del={what.endsWith('-')} d={STRIPS[what]} />
     <path class="faint" d="M2,2H14V14H2ZM2,6H14M2,10H14M6,2V14M10,2V14" />
+  </svg>
+{/snippet}
+{#snippet alignIcon(h: 'left' | 'center' | 'right')}
+  <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+    <path d={h === 'left' ? 'M3,4H13M3,8H9M3,12H11' : h === 'center' ? 'M3,4H13M5,8H11M4,12H12' : 'M3,4H13M7,8H13M5,12H13'} />
   </svg>
 {/snippet}
 {#snippet placeIcon(v: 'top' | 'middle' | 'bottom')}
@@ -95,11 +113,11 @@
   <div class="tbar" role="toolbar" aria-label="table" tabindex="-1" bind:offsetWidth={width} bind:offsetHeight={height} class:below style="left: {left}px; top: {below ? at.y + at.h + 6 : at.y - 6}px;" onmousedown={down} transition:fly={{ y: 4, duration: 120, easing: cubicOut }}>
     <div class="line">
       <div class="group">
-        {#each SIDES as s (s)}<button {...lineTip(s)} onclick={() => run(() => ed.tables.lines(s))}>{@render lineIcon(s)}</button>{/each}
+        {#each SIDES as s (s)}<button class:on={drawn === s} {...lineTip(s)} onclick={() => run(() => ed.tables.lines(s))}>{@render lineIcon(s)}</button>{/each}
       </div>
       <div class="group">
         {#each STYLES as s (s)}
-          <button class:on={ed.tables.lineStyle === s} aria-pressed={ed.tables.lineStyle === s} data-tip="draw lines {EDGE_NAME[s]}" data-tip-key="\linestyle" aria-label="{EDGE_NAME[s]} lines" onclick={() => (ed.tables.lineStyle = s)}>{@render styleIcon(s)}</button>
+          <button class:on={ed.tables.lineStyle === s} aria-pressed={ed.tables.lineStyle === s} data-tip={s === 'none' ? 'take lines away' : s === 'thin' ? 'draw lines thin, as lines usually are' : `draw lines ${EDGE_NAME[s]}`} data-tip-key="\linestyle" aria-label={s === 'none' ? 'no line' : `${EDGE_NAME[s]} lines`} onclick={() => run(() => ed.tables.setLineStyle(s))}>{@render styleIcon(s)}</button>
         {/each}
       </div>
       <div class="group">
@@ -115,7 +133,8 @@
         <button class="txt" {...tip('split')} onclick={() => run(() => ed.tables.tableCommand('split'))}>split</button>
       </div>
       <div class="group">
-        {#each ['top', 'middle', 'bottom'] as const as v (v)}<button {...tip(`v-${v}`)} onclick={() => run(() => ed.tables.tableCommand(`v-${v}`))}>{@render placeIcon(v)}</button>{/each}
+        {#each ['left', 'center', 'right'] as const as h (h)}<button class:on={place?.h === h} {...tip(h)} onclick={() => run(() => ed.tables.tableCommand(h))}>{@render alignIcon(h)}</button>{/each}
+        {#each ['top', 'middle', 'bottom'] as const as v (v)}<button class:on={place?.v === v} {...tip(`v-${v}`)} onclick={() => run(() => ed.tables.tableCommand(`v-${v}`))}>{@render placeIcon(v)}</button>{/each}
       </div>
       <div class="group">
         {#each ['row^', 'row+', 'col<', 'col+', 'row-', 'col-'] as const as w (w)}<button class:danger={w.endsWith('-')} {...tip(w)} onclick={() => run(() => ed.tables.tableCommand(w))}>{@render stripIcon(w)}</button>{/each}

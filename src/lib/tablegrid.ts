@@ -4,7 +4,7 @@
 // `i`th row (its header 0), column `c` its `c`th.
 
 import { type Block, type CellLook, type Edge, type Item, chars, spliceItems } from './model';
-import { cellRegion, cellSpans, emptyRow, tableGrid, wall, type Grid } from './tables';
+import { cellRegion, cellSpans, emptyRow, MIN_COLUMN, tableGrid, wall, type Grid } from './tables';
 
 /** Rows i0…i1 and columns c0…c1 of a table. */
 export type Rect = { i0: number; i1: number; c0: number; c1: number };
@@ -87,7 +87,11 @@ export function addColumns(blocks: Block[], head: number, at: number, n: number)
   }
   const h = blocks[head];
   h.aligns = widen(h.aligns ?? Array<null>(g.cols).fill(null), at, n);
-  if (h.widths) h.widths = widen(h.widths, at, n);
+  // (columns given widths: each new one as wide as the one beside it, as in a word processor)
+  if (h.widths) {
+    const w = h.widths[at - 1] ?? h.widths[at] ?? null;
+    h.widths = widen(h.widths, at, n)!.map((x, k) => (k >= at && k < at + n ? w : x));
+  }
 }
 
 /**
@@ -182,7 +186,7 @@ export function splitCell(blocks: Block[], head: number, i: number, c: number, c
       if (m.c1 === c1) setLook(blocks[g.rows[oi]], oc, { span: m.c1 - m.c0 + n });
     }
     // (its column's width, shared)
-    if (w) for (let k = c1; k <= c1 + n; k++) blocks[head].widths![k] = Math.max(24, Math.round(w / (n + 1)));
+    if (w) for (let k = c1; k <= c1 + n; k++) blocks[head].widths![k] = Math.max(MIN_COLUMN, Math.round(w / (n + 1)));
     c1 += n;
   }
   if (rows > i1 - i0 + 1) {
@@ -217,23 +221,30 @@ export function splitCell(blocks: Block[], head: number, i: number, c: number, c
   return { i0, i1, c0, c1 };
 }
 
-/** The cells in `r` merged into one (`r` grown to take in whole merges), their text in the first. Returns what it took. */
+/**
+ * The cells in `r` merged into one (`r` grown to take in whole merges), their text in the first,
+ * which keeps its look but for its lines at the right and under it: those of the cells there.
+ * Returns what it took.
+ */
 export function mergeCells(blocks: Block[], head: number, r: Rect): Rect {
   const g = tableGrid(blocks, head);
   r = expandRect(g, r);
   const first = blocks[g.rows[r.i0]];
+  const look = (i: number, c: number) => blocks[g.rows[i]].cells?.[c] ?? {};
+  const edges = { r: look(r.i0, r.c1).r, b: look(r.i1, r.c0).b };
   const moved: Item[] = [];
   for (let i = r.i0; i <= r.i1; i++)
     for (let c = r.c0; c <= r.c1; c++) {
       if (i === r.i0 && c === r.c0) continue;
       const blk = blocks[g.rows[i]], text = takeText(blk, c);
       if (text.some((it) => it.t !== 'c' || it.ch.trim())) moved.push(...chars(' '), ...text);
-      setLook(blk, c, { span: undefined, down: undefined });
+      // (a place the merge takes in: nothing of its own)
+      setLook(blk, c, { span: undefined, down: undefined, v: undefined, bg: undefined, t: undefined, r: undefined, b: undefined, l: undefined });
     }
   const [, end] = cellSpans(first.items)[r.c0];
   if (moved.length && end === cellSpans(first.items)[r.c0][0]) moved.shift();
   spliceItems(first, end, 0, moved);
-  setLook(first, r.c0, { span: r.c1 > r.c0 ? r.c1 - r.c0 : undefined, down: r.i1 > r.i0 ? r.i1 - r.i0 : undefined });
+  setLook(first, r.c0, { span: r.c1 > r.c0 ? r.c1 - r.c0 : undefined, down: r.i1 > r.i0 ? r.i1 - r.i0 : undefined, ...edges });
   return r;
 }
 
@@ -241,13 +252,14 @@ const OPPOSITE = { t: 'b', b: 't', l: 'r', r: 'l' } as const;
 type Side = keyof typeof OPPOSITE;
 
 /**
- * Lines drawn round the cells in `r` (grown to take in whole merges): `which` of them, in
- * `style`. As Word's borders button, lines that are all that already go (none). Each line is
- * kept on both cells it lies between. Returns the style the lines now have.
+ * Lines drawn round the cells in `r` (grown to take in whole merges): `which` of them (none: all
+ * of them, taken away), in `style` (thin: as lines usually are). Each line is kept on both cells
+ * it lies between. Returns the style the lines now have.
  */
 export function setEdges(blocks: Block[], head: number, r: Rect, which: Sides, style: Edge): Edge {
   const g = tableGrid(blocks, head);
   r = expandRect(g, r);
+  if (which === 'none') style = 'none';
   const want: { i: number; c: number; side: Side }[] = [];
   for (let i = r.i0; i <= r.i1; i++)
     for (let c = r.c0; c <= r.c1; c++) {
@@ -266,9 +278,7 @@ export function setEdges(blocks: Block[], head: number, r: Rect, which: Sides, s
         if (on) want.push({ i, c, side });
       }
     }
-  const has = (i: number, c: number, side: Side): Edge => blocks[g.rows[i]].cells?.[c]?.[side] ?? 'thin';
-  const to: Edge = which === 'none' || (want.length && want.every((w) => has(w.i, w.c, w.side) === style)) ? 'none' : style;
-  const value = to === 'thin' ? undefined : to;
+  const to = style, value = to === 'thin' ? undefined : to;
   for (const { i, c, side } of want) {
     setLook(blocks[g.rows[i]], c, { [side]: value });
     // (and the cells on the other side of the line)

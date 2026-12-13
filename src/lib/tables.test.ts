@@ -140,7 +140,7 @@ describe('cells with looks of their own', () => {
   it('drawn with its own alignment up and down, and its lines', () => {
     const t = grid(2);
     t[1].cells = [{ v: 'bottom', b: 'none', r: 'double' }];
-    expect(cellView(t, 1, 0, { table: 0, aligns: ['center'] }).style).toBe('text-align: center; vertical-align: bottom; border-right: 3px double color-mix(in srgb, var(--fg) 65%, transparent); border-bottom: hidden');
+    expect(cellView(t, 1, 0, { table: 0, aligns: ['center'] }).style).toBe('text-align: center; vertical-align: bottom; border-right: 3px double var(--tline); border-bottom: var(--tnone)');
   });
   it('are kept in a note’s file, and what a file has that isn’t one is left out', () => {
     const t = grid(2);

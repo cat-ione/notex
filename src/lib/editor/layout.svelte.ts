@@ -72,14 +72,15 @@ export class PageLayout {
       const blk = this.ed.blk;
       const r = this.ed.stopRect(this.ed.b, this.ed.o);
       const prev = this.ed.o > 0 ? blk.items[this.ed.o - 1] : null;
-      const pr = prev?.t === 'c' ? this.ed.el(prev.id, this.ed.b)?.getBoundingClientRect() : null;
+      // (not a cell's wall: at a cell's start, the wall before it ends the cell before)
+      const pr = prev?.t === 'c' && !prev.cell ? this.ed.el(prev.id, this.ed.b)?.getBoundingClientRect() : null;
       // right after a display formula: at its end, not on a line of its own below it
       const dm = prev?.t === 'm' && prev.display ? this.ed.el(prev.id, this.ed.b)?.querySelector('.katex')?.getBoundingClientRect() : null;
       if (dm) caret = { r: relTo({ x: dm.right + 3, y: dm.top, w: 2, h: dm.height }, origin), shape: 'bar' };
       else if (r) {
         // Prefer the previous char's line when wrapping put the next item on a new line.
         const nextIsMath = blk.items[this.ed.o]?.t === 'm';
-        // (before a cell wall: the end of the cell, right after its text or at its start)
+        // (before a cell wall: the end of the cell, right after its text)
         const useprev = pr && (blk.items[this.ed.o]?.t !== 'c' || isWall(blk.items[this.ed.o]) || Math.abs(pr.top - r.top) > 4);
         // (at the side the text runs from: a character running right to left has it at its right)
         const f = this.ed.formatting;

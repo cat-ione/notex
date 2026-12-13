@@ -3,7 +3,7 @@
 // Editor (see editor.svelte.ts).
 
 import { inlineItems } from '../paste';
-import { blockElements, cellRegion, cellSpans, emptyRow, findTables, isSeparator, isWall, markdownCells, rowItems, rowLike, structureTables, tableBlocks, tableGrid, tableRowAt, wall, type Grid } from '../tables';
+import { blockElements, cellRegion, cellSpans, emptyRow, findTables, isSeparator, isWall, markdownCells, MIN_COLUMN, rowItems, rowLike, structureTables, tableBlocks, tableGrid, tableRowAt, wall, type Grid } from '../tables';
 import { addColumns, addRows, expandRect, mergeCells, removeColumn, removeRow, setEdges, setLook, shadeCells, splitCell, type Rect, type Sides } from '../tablegrid';
 import { MORE_HIGHLIGHTS } from '../textcolour';
 import * as C from '../config';
@@ -463,13 +463,13 @@ export class Tables {
     const blocks = this.ed.doc.blocks;
     if (what.startsWith('v-')) {
       this.ed.checkpoint();
+      // (in the middle: as a table's cells usually have it)
       const v = what.slice(2) as CellLook['v'];
       const owners: [number, number][] = [];
       for (let i = r.i0; i <= r.i1; i++) for (let c = r.c0; c <= r.c1; c++) if (r.g.owner[i][c][0] === i && r.g.owner[i][c][1] === c) owners.push([r.g.rows[i], c]);
-      const all = owners.every(([b, c]) => blocks[b].cells?.[c]?.v === v);
-      for (const [b, c] of owners) setLook(blocks[b], c, { v: all ? undefined : v });
+      for (const [b, c] of owners) setLook(blocks[b], c, { v: v === 'middle' ? undefined : v });
       this.forgetTable(r.head);
-      return this.ed.flash(all ? 'text where it usually is' : `text at the ${v} of the cell${owners.length > 1 ? 's' : ''}`);
+      return this.ed.flash(`text at the ${v} of the cell${owners.length > 1 ? 's' : ''}`);
     }
     if (what === 'split') {
       // (several cells selected: each merge among them back into the cells it took in)
@@ -529,21 +529,52 @@ export class Tables {
     this.ed.flash(cols * rows === 1 ? 'one cell' : `split into ${cols} × ${rows} cells`);
   }
 
-  /** \lines…: lines round and between the cells (as Word's borders button), in the style chosen. */
+  /** The lines last drawn: which, round which cells (see `cellsKey`); a style picked for those cells draws them again in it. */
+  private drawn = $state<{ key: string; which: Sides } | null>(null);
+
+  /** Which cells a table command acts on, as a key: its table and its places. */
+  private cellsKey(r: Rect & { head: number }) {
+    return `${this.ed.doc.blocks[r.head]?.id}:${r.i0},${r.i1},${r.c0},${r.c1}`;
+  }
+
+  /** The lines last drawn round the cells the caret is in (or those selected), if any: the bar shows them picked. */
+  get drawnLines(): Sides | null {
+    const r = this.rect();
+    return r && this.drawn?.key === this.cellsKey(r) ? this.drawn.which : null;
+  }
+
+  /**
+   * \lines…: lines round and between the cells, in the style chosen (as Word's borders button);
+   * \linesnone takes them all away. Picking a style then draws the same lines in it.
+   */
   lines(which: Sides) {
     const r = this.rect();
     if (!r) return this.ed.flash('not in a table');
     this.ed.checkpoint();
     const to = setEdges(this.ed.doc.blocks, r.head, r, which, this.lineStyle);
     this.forgetTable(r.head);
-    this.ed.flash(to === 'none' ? (which === 'none' ? 'no lines' : 'those lines taken away') : `${EDGE_NAME[to]} lines`);
+    this.drawn = { key: this.cellsKey(r), which: which === 'none' ? 'all' : which };
+    this.ed.flash(to === 'none' ? (which === 'none' ? 'no lines (thin brings them back)' : 'those lines taken away') : `${EDGE_NAME[to]} lines`);
   }
 
-  /** \linestyle: the next style lines are drawn in (thin, thick, double, dashed, dotted). */
+  /**
+   * A style for lines (the table bar's, \linestyle): the lines just drawn round these cells drawn
+   * again in it; else the style the next lines are drawn in.
+   */
+  setLineStyle(s: Edge) {
+    this.lineStyle = s;
+    const r = this.rect(), which = this.drawnLines;
+    if (!r || !which) return this.ed.flash(s === 'none' ? 'pick the lines to take away: all, outside, between…' : `lines drawn ${EDGE_NAME[s]}: pick which (all, outside, between…)`);
+    this.ed.checkpoint();
+    setEdges(this.ed.doc.blocks, r.head, r, which, s);
+    this.forgetTable(r.head);
+    this.ed.flash(s === 'none' ? 'those lines taken away' : `${EDGE_NAME[s]} lines`);
+  }
+
+  /** \linestyle: the next style for lines (thin, thick, double, dashed, dotted, none). */
   nextLineStyle() {
-    const styles: Edge[] = EDGES.filter((e) => e !== 'none');
-    this.lineStyle = styles[(styles.indexOf(this.lineStyle) + 1) % styles.length];
-    this.ed.flash(`lines drawn ${EDGE_NAME[this.lineStyle]} (\\linesall, \\linesoutside… draw them)`);
+    const styles: Edge[] = [...EDGES.filter((e) => e !== 'none'), 'none'];
+    this.setLineStyle(styles[(styles.indexOf(this.lineStyle) + 1) % styles.length]);
   }
 
   /** The cells shaded `bg` (undefined: not shaded). */
@@ -565,24 +596,41 @@ export class Tables {
     this.shade(k === SHADES.length - 1 ? undefined : SHADES[k + 1][0]);
   }
 
-  /** Each column's width on the page now (px), from its cells there. */
+  /** Each column's width on the page now (px, unzoomed), from its table's columns there. */
   shownWidths(head: number, g: Grid): number[] {
-    const els = this.ed.page ? blockElements(this.ed.page) : [];
+    const id = this.ed.doc.blocks[head]?.id;
+    const cols = id ? this.ed.page?.querySelectorAll(`.ntable[data-table="${id}"] > colgroup > col`) : undefined;
     return Array.from({ length: g.cols }, (_, c) => {
-      for (const [i, b] of g.rows.entries()) {
-        if (g.owner[i][c][0] !== i || g.owner[i][c][1] !== c || cellRegion(g, i, c).c1 !== c) continue;
-        const td = els[b]?.querySelector(`:scope > .td[data-c="${c}"]`);
-        if (td) return td.getBoundingClientRect().width / (this.ed.zoom || 1);
-      }
-      return this.ed.doc.blocks[head].widths?.[c] ?? 80;
+      const w = cols?.[c]?.getBoundingClientRect().width;
+      return w ? w / (this.ed.zoom || 1) : (this.ed.doc.blocks[head].widths?.[c] ?? 80);
     });
+  }
+
+  /** How much wider (px, unzoomed) the table whose header is block `head` can be and still fit the page's width. */
+  room(head: number): number {
+    const page = this.ed.page, t = page?.querySelector(`.ntable[data-table="${this.ed.doc.blocks[head]?.id}"]`);
+    if (!page || !t) return Infinity;
+    const css = getComputedStyle(page), inner = page.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight);
+    return Math.max(0, (inner - t.getBoundingClientRect().width) / (this.ed.zoom || 1));
+  }
+
+  /**
+   * Before a column of a table is sized: every column as wide as it's shown (as a word
+   * processor's columns all have a width), so the others stay as they are.
+   */
+  fixWidths(head: number) {
+    const blk = this.ed.doc.blocks[head], g = tableGrid(this.ed.doc.blocks, head);
+    if (blk.widths?.length === g.cols && blk.widths.every(Boolean)) return;
+    const shown = this.shownWidths(head, g);
+    blk.widths = shown.map((w) => Math.round(Math.max(MIN_COLUMN, w)));
+    this.ed.forgetBlock(blk);
   }
 
   /** Column `c` of the table whose header is block `head` set `w` px wide (null: as wide as it needs). */
   setColumnWidth(head: number, c: number, w: number | null) {
     const blk = this.ed.doc.blocks[head], widths = [...(blk.widths ?? [])];
     while (widths.length <= c) widths.push(null);
-    widths[c] = w === null ? null : Math.round(Math.max(24, Math.min(2000, w)));
+    widths[c] = w === null ? null : Math.round(Math.max(MIN_COLUMN, Math.min(2000, w)));
     if (widths.every((x) => x === null)) delete blk.widths;
     else blk.widths = widths;
     this.ed.forgetBlock(blk);
@@ -602,7 +650,14 @@ export class Tables {
     if (!r) return;
     this.ed.checkpoint('style');
     const shown = this.shownWidths(r.head, r.g);
-    for (let c = r.c0; c <= r.c1; c++) this.setColumnWidth(r.head, c, shown[c] * (dir > 0 ? 1.1 : 1 / 1.1));
+    this.fixWidths(r.head);
+    // (wider: no wider than the page has room for)
+    let room = this.room(r.head);
+    for (let c = r.c0; c <= r.c1; c++) {
+      const d = dir > 0 ? Math.min(room, shown[c] * 0.1) : -shown[c] * (1 - 1 / 1.1);
+      room -= Math.max(0, d);
+      this.setColumnWidth(r.head, c, shown[c] + d);
+    }
     this.ed.flash(dir > 0 ? 'column wider' : 'column narrower');
   }
 
@@ -677,6 +732,7 @@ export class Tables {
         // (the columns selected, or all: each as wide as they are together, shared)
         const [a, z] = many ? [r.c0, r.c1] : [0, r.g.cols - 1];
         const shown = this.shownWidths(r.head, r.g), w = shown.slice(a, z + 1).reduce((x, y) => x + y, 0) / (z - a + 1);
+        this.fixWidths(r.head);
         for (let c = a; c <= z; c++) this.setColumnWidth(r.head, c, w);
       }
       this.forgetTable(r.head);

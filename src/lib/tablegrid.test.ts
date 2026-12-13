@@ -43,6 +43,13 @@ describe('a table changed', () => {
     addColumns(t, 0, 3, 1);
     expect([text(t)[1], t[0].cells, t[0].aligns]).toEqual([['c', '', 'd', ''], [{ span: 2 }], [null, null, null, null]]);
   });
+  it('a column put in where columns have widths is as wide as the one before it (the first: after it)', () => {
+    const t = table(['a', 'b'], ['c', 'd']);
+    t[0].widths = [80, 120];
+    addColumns(t, 0, 2, 2);
+    addColumns(t, 0, 0, 1);
+    expect(t[0].widths).toEqual([80, 80, 120, 120, 120]);
+  });
   it('a column taken away: a merge starting in it starts in the next one, its text with it', () => {
     const t = table(['a', 'b', 'c'], ['d', 'e', 'f']);
     t[0].cells = [{ span: 1, bg: '#ffd54f' }];
@@ -67,6 +74,13 @@ describe('a table changed', () => {
     t[1].cells = [null, { down: 1 }];
     expect(mergeCells(t, 0, { i0: 1, i1: 1, c0: 0, c1: 1 })).toEqual({ i0: 1, i1: 2, c0: 0, c1: 1 });
     expect([text(t)[1][0], t[1].cells, owners(t)[2]]).toEqual(['d e g h', [{ span: 1, down: 1 }], '10 10 22']);
+  });
+  it('a merge keeps the lines round the cells it took in: at its right, the right one’s, under it, the lower one’s', () => {
+    const t = table(['a', 'b'], ['c', 'd'], ['e', 'f']);
+    t[1].cells = [{ t: 'thick', l: 'double', r: 'dashed', bg: '#ffd54f' }, { l: 'dashed', r: 'dotted' }];
+    t[2].cells = [{ b: 'thick' }, { b: 'none', bg: '#80deea' }];
+    mergeCells(t, 0, { i0: 1, i1: 2, c0: 0, c1: 1 });
+    expect([t[1].cells, t[2].cells]).toEqual([[{ t: 'thick', l: 'double', r: 'dotted', b: 'thick', bg: '#ffd54f', span: 1, down: 1 }], undefined]);
   });
   it('splits a cell into columns: a new column, the cells over and under it growing over it', () => {
     const t = table(['a', 'b'], ['c', 'd']);
@@ -97,12 +111,19 @@ describe('lines and shading', () => {
     expect(t[1].cells).toEqual([{ t: 'thick', b: 'thick', l: 'thick' }, { t: 'thick', r: 'thick', b: 'thick' }, { l: 'thick' }]);
     expect([t[0].cells, t[2].cells]).toEqual([[{ b: 'thick' }, { b: 'thick' }], [{ t: 'thick' }, { t: 'thick' }]]);
   });
-  it('takes lines away when they’re all already as asked, as Word’s borders button does', () => {
+  it('draws lines as asked, again and again (no line, then thin: as they were)', () => {
     const t = table(['a', 'b'], ['c', 'd']);
-    expect(setEdges(t, 0, { i0: 1, i1: 1, c0: 0, c1: 0 }, 'bottom', 'thin')).toBe('none');
+    expect(setEdges(t, 0, { i0: 1, i1: 1, c0: 0, c1: 0 }, 'bottom', 'thick')).toBe('thick');
+    expect(setEdges(t, 0, { i0: 1, i1: 1, c0: 0, c1: 0 }, 'bottom', 'thick')).toBe('thick');
+    expect(t[1].cells).toEqual([{ b: 'thick' }]);
+    expect(setEdges(t, 0, { i0: 1, i1: 1, c0: 0, c1: 0 }, 'bottom', 'none')).toBe('none');
     expect(t[1].cells).toEqual([{ b: 'none' }]);
     setEdges(t, 0, { i0: 1, i1: 1, c0: 0, c1: 0 }, 'bottom', 'thin');
     expect(t[1].cells).toBeUndefined();
+    expect(setEdges(t, 0, { i0: 0, i1: 1, c0: 0, c1: 1 }, 'none', 'thick')).toBe('none');
+    expect(t[0].cells).toEqual([{ t: 'none', r: 'none', b: 'none', l: 'none' }, { t: 'none', r: 'none', b: 'none', l: 'none' }]);
+    setEdges(t, 0, { i0: 0, i1: 1, c0: 0, c1: 1 }, 'all', 'thin');
+    expect([t[0].cells, t[1].cells]).toEqual([undefined, undefined]);
     setEdges(t, 0, { i0: 0, i1: 1, c0: 0, c1: 1 }, 'insidev', 'double');
     expect([t[0].cells, t[1].cells]).toEqual([[{ r: 'double' }, { l: 'double' }], [{ r: 'double' }, { l: 'double' }]]);
   });
@@ -113,6 +134,6 @@ describe('lines and shading', () => {
     // (the merge reaches up into the header: its row is shaded too)
     expect([t[0].cells, t[1].cells]).toEqual([[{ down: 1, bg: '#ffd54f' }, { bg: '#ffd54f' }], [null, { bg: '#ffd54f' }]]);
     t[1].cells = [null, { b: 'dashed', bg: '#ffd54f' }];
-    expect(cellView(t, 1, 1, { table: 0, aligns: [null, 'right'] }).style).toBe('text-align: right; border-bottom: 1px dashed color-mix(in srgb, var(--fg) 60%, transparent); background-color: color-mix(in srgb, #ffd54f 38%, transparent)');
+    expect(cellView(t, 1, 1, { table: 0, aligns: [null, 'right'] }).style).toBe('text-align: right; border-bottom: 1px dashed var(--tline); background-color: color-mix(in srgb, #ffd54f 38%, transparent)');
   });
 });

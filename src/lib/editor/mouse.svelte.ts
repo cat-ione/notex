@@ -13,7 +13,7 @@ import * as M from '../math/edit';
 import { type MCursor, type Step, slotPath } from '../math/latex';
 import { type Rect, fromDOM, relTo, sharedRange, union } from '../geom';
 import { attachAt, curveThrough } from '../arrows';
-import { blockElements, cellRegion, isWall } from '../tables';
+import { blockElements, cellRegion, isWall, MIN_COLUMN } from '../tables';
 import { labelOffsetAt } from '../labels';
 import type { Pt } from '../sketch/shapes';
 import { dragHeld } from '../keymap';
@@ -185,10 +185,13 @@ export class PointerInput {
         return;
       }
       const g = this.ed.tables.grid(edge.head)!.g, shown = this.ed.tables.shownWidths(edge.head, g);
+      this.ed.tables.fixWidths(edge.head);
       // (the column after it narrower as it widens, the table as wide; shift held, or the
-      // table's right edge: the table wider)
+      // table's right edge: the table wider, and a table in the middle of the page twice as
+      // much, as it grows on both sides)
       const next = !e.shiftKey && edge.c + 1 < g.cols ? shown[edge.c + 1] : 0;
-      this.colDrag = { head: edge.head, c: edge.c, x: e.clientX, w: shown[edge.c], next };
+      const k = !next && this.ed.doc.blocks[edge.head].align === 'center' ? 2 : 1;
+      this.colDrag = { head: edge.head, c: edge.c, x: e.clientX, w: shown[edge.c], next, k, room: this.ed.tables.room(edge.head) };
       return;
     }
     // (the find bar stays open, but typing goes to the page again: its matches still
@@ -903,8 +906,8 @@ export class PointerInput {
 
   // ── a table's columns and rows, as wide and as tall as they're dragged ──
 
-  /** A line between columns being dragged: its table's header, the column before it, where it started, how wide that was and the next (0: left as it is). */
-  private colDrag: { head: number; c: number; x: number; w: number; next: number } | null = null;
+  /** A line between columns being dragged: its table's header, the column before it, where it started, how wide that was and the next (0: left as it is), how much wider for each pixel moved, and how much wider the table can be. */
+  private colDrag: { head: number; c: number; x: number; w: number; next: number; k: number; room: number } | null = null;
   /** A line under a row being dragged: the row, where it started and how tall the row was. */
   private rowDrag: { b: number; y: number; h: number } | null = null;
   /**
@@ -936,9 +939,9 @@ export class PointerInput {
     const cd = this.colDrag, rd = this.rowDrag;
     if (cd)
       return void this.ed.withFrame(() => {
-        // (neither column narrower than a little)
-        let d = (e.clientX - cd.x) / (this.ed.zoom || 1);
-        d = Math.max(24 - cd.w, cd.next ? Math.min(cd.next - 24, d) : d);
+        // (neither column narrower than a little, the table no wider than the page)
+        let d = ((e.clientX - cd.x) * cd.k) / (this.ed.zoom || 1);
+        d = Math.max(MIN_COLUMN - cd.w, Math.min(cd.next ? cd.next - MIN_COLUMN : cd.room, d));
         this.ed.tables.setColumnWidth(cd.head, cd.c, cd.w + d);
         if (cd.next) this.ed.tables.setColumnWidth(cd.head, cd.c + 1, cd.next - d);
         this.ed.touch();

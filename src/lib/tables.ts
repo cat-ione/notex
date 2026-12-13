@@ -98,14 +98,20 @@ export function mergedInto(blocks: Block[], b: number, c: number): [number, numb
   return o && (o[0] !== i || o[1] !== c) ? [g.rows[o[0]], o[1]] : null;
 }
 
-/** How a cell's line on a side is drawn (`none` as hidden: over the usual line of the cell beside it). */
+/** The narrowest a column is made (px): room for a letter beside the cell's padding. */
+export const MIN_COLUMN = 32;
+
+/**
+ * How a cell's line on a side is drawn (see .ntable in app.css: `none` faint on screen and
+ * hidden on paper, the styles drawn in one colour). The cell beside it has the same line.
+ */
 export const EDGE_CSS: Record<Edge, string> = {
-  none: 'hidden',
+  none: 'var(--tnone)',
   thin: '1px solid var(--border)',
-  thick: '2px solid color-mix(in srgb, var(--fg) 75%, transparent)',
-  double: '3px double color-mix(in srgb, var(--fg) 65%, transparent)',
-  dashed: '1px dashed color-mix(in srgb, var(--fg) 60%, transparent)',
-  dotted: '1.5px dotted color-mix(in srgb, var(--fg) 60%, transparent)',
+  thick: '2px solid var(--tline)',
+  double: '3px double var(--tline)',
+  dashed: '1px dashed var(--tline)',
+  dotted: '2px dotted var(--tline)',
 };
 
 /**

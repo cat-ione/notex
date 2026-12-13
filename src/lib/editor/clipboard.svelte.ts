@@ -13,7 +13,7 @@ import { likeLine, linesFor, standsAlone, takeLines, type Clip } from '../clip';
 import { InkList } from '../sketch/shapes';
 import { parsePaste, type PastedBlock } from '../paste';
 import { blocksHtml, itemsHtml, mathML, type HtmlLine } from '../copyhtml';
-import { cellSpans, rowMarkdown, separatorLine, tsvTable } from '../tables';
+import { cellRegion, cellSpans, rowMarkdown, separatorLine, tsvTable } from '../tables';
 import type { Editor } from '../editor.svelte';
 import { NOTE_B } from './shared';
 
@@ -89,7 +89,17 @@ export class Clipboard {
         const [from, to] = cs ? [cs.cols[0], cs.cols[1] + 1] : [0, undefined];
         // (cells from the middle of a table: lined up as its columns are)
         const top = cs && !i ? this.ed.doc.blocks[cs.table] : blk;
-        return { kind: 'tr', items, head: blk.head, aligns: top.aligns?.slice(from, to), cells: cellSpans(blk.items).slice(from, to).map(([s, e]) => blk.items.slice(s, e)) };
+        // (each cell's merge, within the rows copied, and its shading; a place a merge from a
+        // row not copied takes in: a cell of its own)
+        const t = this.ed.tables.grid(b), row = (p: number, or: number) => (t?.g.rows.includes(p) ? t.g.rows.indexOf(p) : or);
+        const first = t ? row(r.s.b, 0) : 0, last = t ? row(r.e.b, t.g.rows.length - 1) : 0;
+        const looks = cellSpans(blk.items).map((_, c) => {
+          const o = t?.g.owner[t.i]?.[c];
+          if (!t || !o || o[0] < first) return { span: 1, down: 1, covered: false };
+          const m = cellRegion(t.g, t.i, c);
+          return { span: m.c1 - m.c0 + 1, down: Math.min(m.i1, last) - m.i0 + 1, covered: o[0] !== t.i || o[1] !== c, bg: blk.cells?.[c]?.bg };
+        });
+        return { kind: 'tr', items, head: blk.head, aligns: top.aligns?.slice(from, to), looks: looks.slice(from, to), cells: cellSpans(blk.items).slice(from, to).map(([s, e]) => blk.items.slice(s, e)) };
       });
       e.clipboardData?.setData('text/html', lines.length === 1 && !cs ? itemsHtml(lines[0].items) : blocksHtml(lines));
     }
