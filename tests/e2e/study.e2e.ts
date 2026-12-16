@@ -90,25 +90,27 @@ async function farDown(page: Page) {
   await page.waitForTimeout(400);
   const reveal = page.locator('.reveal');
   await reveal.scrollIntoViewIfNeeded();
-  const sc = page.locator('.scroller');
-  const top = await sc.evaluate((e) => e.scrollTop);
-  expect(top).toBeGreaterThan(1000);
-  return { reveal, top, scrolled: () => sc.evaluate((e) => e.scrollTop) };
+  expect(await page.locator('.scroller').evaluate((e) => e.scrollTop)).toBeGreaterThan(1000);
+  // (where the button is on the screen: the page may scroll by the toolbar's height as the
+  // toolbar fades or comes back with the mouse, but what's on it stays where it is)
+  const at = async () => (await reveal.boundingBox())!.y;
+  const y = await at();
+  return { reveal, stays: async () => expect(Math.abs((await at()) - y)).toBeLessThan(1) };
 }
 
 test('show and hide on a hint far down the note leave the view where it is, the caret out of sight above', async ({ page }) => {
-  const { reveal, top, scrolled } = await farDown(page);
+  const { reveal, stays } = await farDown(page);
   for (const now of ['hide', 'show']) {
     await reveal.click();
     await expect(reveal).toHaveText(now);
     await page.waitForTimeout(400);
-    expect(await scrolled()).toBe(top);
+    await stays();
   }
   expect(await ed(page, (e) => [e.b, e.o])).toEqual([0, 0]);
 });
 
 test('a finger tapping a hint’s button shows it, as a click does, while a pen draws', async ({ page }) => {
-  const { reveal, top, scrolled } = await farDown(page);
+  const { reveal, stays } = await farDown(page);
   // (a pen used here: fingers scroll the page, a tap acting as a click)
   await ed(page, (e) => (e.sketch.penSeen = true));
   const b = (await reveal.boundingBox())!;
@@ -118,7 +120,7 @@ test('a finger tapping a hint’s button shows it, as a click does, while a pen 
   }, [b.x + b.width / 2, b.y + b.height / 2]);
   await expect(reveal).toHaveText('hide');
   await page.waitForTimeout(400);
-  expect(await scrolled()).toBe(top);
+  await stays();
   expect(await ed(page, (e) => [e.b, e.o])).toEqual([0, 0]);
 });
 
