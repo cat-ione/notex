@@ -109,6 +109,7 @@ bring it back at any time with `\welcome`.
 | Ctrl+N | New note (Alt+N in a browser tab) |
 | Ctrl+O | Open a note (in the browser, a file in place of the note) |
 | Ctrl+Shift+E | Show the notes explorer (desktop) |
+| Alt+S | The scratchpad, a note on the side kept till you clear it |
 | Ctrl+S | Save to a folder on disk (in the browser, download the note) |
 | Ctrl+P | Export as PDF |
 | Ctrl+, | Settings |

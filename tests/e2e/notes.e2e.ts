@@ -666,3 +666,28 @@ test('a note file dropped on the page opens as a note of its own, kept with an i
   await expect.poll(() => text(page)).toBe('dropped in');
   expect(await ed(page, (e) => e.file.id)).toMatch(/^n[0-9a-z]{14,}$/);
 });
+
+test('a note opened again has the caret where it was left, and is scrolled as it was', async ({ page }) => {
+  await open(page);
+  await fresh(page);
+  for (let k = 1; k <= 80; k++) await page.keyboard.type(`line ${k}\n`);
+  await page.keyboard.press('Control+Home');
+  for (let k = 0; k < 60; k++) await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('End');
+  await saved(page);
+  const id = await ed(page, (e) => e.file.id);
+  const top = await ed(page, (e) => e.page.parentElement.scrollTop);
+  expect(top).toBeGreaterThan(100);
+  await fresh(page);
+  await type(page, 'another note');
+  await saved(page);
+  const other = await ed(page, (e) => e.file.id);
+  await page.evaluate((id) => (window as any).__nx.ed.files.openKept(id), id);
+  await expect.poll(() => ed(page, (e) => e.file.id)).toBe(id);
+  expect(await ed(page, (e) => [e.b, e.o])).toEqual([60, 'line 61'.length]);
+  await expect.poll(() => ed(page, (e) => e.page.parentElement.scrollTop)).toBeCloseTo(top, -1);
+  // (and the other note too, at the end of what was typed in it)
+  await page.evaluate((id) => (window as any).__nx.ed.files.openKept(id), other);
+  await expect.poll(() => ed(page, (e) => e.file.id)).toBe(other);
+  expect(await ed(page, (e) => [e.b, e.o])).toEqual([0, 'another note'.length]);
+});

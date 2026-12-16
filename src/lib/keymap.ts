@@ -58,6 +58,7 @@ export const KEY_ACTIONS: KeyAction[] = [
   a('explorer', 'notes explorer', any, ['C-S-e'], 'view'),
   a('outline', 'outline', any, ['C-S-o'], 'view'),
   a('focus', 'focus mode', any, ['C-S-f'], 'view'),
+  a('scratchpad', 'scratchpad', any, ['A-s'], 'view'),
   a('screenreader', 'screen reader', any, ['A-S-z'], 'view'),
   a('zoomin', 'zoom in', any, ['C-=', 'C-+', 'C-S-+'], 'view'),
   a('zoomout', 'zoom out', any, ['C--'], 'view'),

@@ -141,6 +141,34 @@ test('any size by its name: \pmatrix2x3, offered in the palette as it is typed',
   expect(await tex(page)).toBe(env([['', '', ''], ['', '', '']]).replace(/pmatrix/g, 'bmatrix'));
 });
 
+test('a size typed after a misspelt name is that matrix’s size: \\pmtrix3z4', async ({ page }) => {
+  await type(page, 'M = $' + B + 'pmtrix3z4');
+  await expect(page.locator('.palette .opt .name').first()).toHaveText('pmatrix3x4');
+  await page.keyboard.press('Enter');
+  expect(await tex(page)).toBe(env([['', '', '', ''], ['', '', '', ''], ['', '', '', '']]));
+});
+
+test('a size typed after the matrix the palette has highlighted is that matrix’s size, and a key after it ends the name', async ({ page }) => {
+  await type(page, 'M = $' + B + 'bmat');
+  await expect(page.locator('.palette .opt .name').first()).toHaveText('bmatrix');
+  await type(page, '2*3');
+  await expect(page.locator('.palette .opt .name').first()).toHaveText('bmatrix2x3');
+  await type(page, ' ');
+  expect(await tex(page)).toBe(env([['', '', ''], ['', '', '']]).replace(/pmatrix/g, 'bmatrix'));
+});
+
+test('a number after a command that takes no size still ends its name: \\alpha2', async ({ page }) => {
+  await type(page, 'M = $' + B + 'alpha2');
+  expect(await tex(page)).toBe(B + 'alpha 2');
+});
+
+test('a misspelt sized matrix typed in text starts a formula with it', async ({ page }) => {
+  await type(page, B + 'vmatrx2x2');
+  await expect(page.locator('.palette .opt .name').first()).toHaveText('vmatrix2x2');
+  await page.keyboard.press('Enter');
+  expect(await tex(page)).toBe(env([['', ''], ['', '']]).replace(/pmatrix/g, 'vmatrix'));
+});
+
 test('an augmented matrix: \\vline and \\hline put a line between the columns and under the row, drawn on the page; again takes them away', async ({ page }) => {
   await matrix(page);
   await type(page, 'a&b');

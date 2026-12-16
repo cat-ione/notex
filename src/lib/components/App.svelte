@@ -27,6 +27,7 @@
   import Onboarding from './Onboarding.svelte';
   import UpdateNotice from './UpdateNotice.svelte';
   import ResetDialog from './ResetDialog.svelte';
+  import Scratchpad from './Scratchpad.svelte';
   import { needsOnboarding } from '$lib/onboarding';
   import Help from './Help.svelte';
   import Settings from './Settings.svelte';
@@ -139,7 +140,9 @@
         // (a PDF's pane active: no typing into the note beside it; but its keys (ctrl+o and the
         // like) still go, and typing into what they open, the palette say)
         if (ws.activePane?.kind === 'pdf' && (ws.ed.mode === 'text' || ws.ed.mode === 'math') && !e.ctrlKey && !e.metaKey && !e.altKey && !/^F\d/.test(e.key)) return;
-        const ed = ws.ed;
+        // (the scratchpad open: keys to it, and esc closes it once there's nothing else for esc to close)
+        if (ws.keysTo !== ws.ed && e.key === 'Escape' && ws.scratchIdle()) return ws.closeScratch();
+        const ed = ws.keysTo;
         ed.reader.before();
         ed.key(e);
         ed.reader.after(keyName(e));
@@ -157,9 +160,9 @@
       }),
       // (a drag over: no pane shown as where it would land)
       on('dragend', () => (dropAt = null)),
-      on('copy', (e) => ws.ed.clipboard.copy(e, false)),
-      on('cut', (e) => ws.ed.clipboard.copy(e, true)),
-      on('paste', (e) => ws.ed.clipboard.paste(e)),
+      on('copy', (e) => ws.keysTo.clipboard.copy(e, false)),
+      on('cut', (e) => ws.keysTo.clipboard.copy(e, true)),
+      on('paste', (e) => ws.keysTo.clipboard.paste(e)),
       // no browser menu (Back, Reload, Inspect…): the page and drawings have their own;
       // text fields keep theirs, for spelling and the like
       on('contextmenu', (e) => {
@@ -356,6 +359,9 @@
   {/if}
   {#if ws.resetting}
     <ResetDialog {ws} />
+  {/if}
+  {#if ws.showScratch && ws.scratch}
+    <Scratchpad {ws} ed={ws.scratch} />
   {/if}
 
   {#if ws.showHelp}

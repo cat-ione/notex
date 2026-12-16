@@ -256,6 +256,11 @@ export class PageLayout {
     this.ed.touch();
     if (this.ed.b === b && this.ed.o === o) this.stayAt = this.ed.version;
   }
+  /** The view left where it is now, the caret not followed into it (a note opened where it was left). */
+  stay() {
+    this.stayAt = this.ed.version;
+    this.followUntil = 0;
+  }
   /** The action, by the version it left (see Editor.touch), after which the caret isn't kept in view. */
   private stayAt = -1;
   /** Rows of notes that change while typing follow their shapes; see placeLabels. */

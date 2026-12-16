@@ -16,6 +16,7 @@ import { imageSrc } from '../images';
 import { fromStartText, longDate } from '../starttext';
 import { titleOf } from '../library';
 import { oneNote, usesLibrary, vault } from '../vault.svelte';
+import { placeOf, rememberPlace } from '../places';
 import type { Editor } from '../editor.svelte';
 
 /** (localStorage) The id of the web version's note while it has changes that weren't downloaded. */
@@ -56,6 +57,8 @@ export class NoteFiles {
    */
   async persist(): Promise<boolean> {
     if (this.ed.note.waiting) return true;
+    // (the scratchpad: kept as its backup alone)
+    if (this.ed.scratch) return this.ed.writeBackup(), true;
     // caret moves bump the version too: only write when something was edited (or the note is
     // new and not kept yet, or the last save failed)
     const unkept = this.leavingUnkept();
@@ -163,6 +166,31 @@ export class NoteFiles {
     if (quietly || L.isBlank(deserialize(row.doc)) || (this.made?.id === id && sameNote(this.made.text, row.doc))) return L.forgetNote(id);
     await L.deleteNote(id);
     this.ed.flash(`“${L.shownName(row)}” is under recently deleted in the file menu for ${this.ed.config.files.keepDeletedDays} days`);
+  }
+
+  /** Where the caret is in this note and how far down it's scrolled, kept for when it's opened again (see places.ts). */
+  keepPlace() {
+    const f = this.ed.file;
+    if (!f.id && !f.path) return;
+    rememberPlace(f.id ?? f.path!, { b: this.ed.b, o: this.ed.o, top: this.ed.page?.parentElement?.scrollTop ?? 0 });
+  }
+
+  /** The caret put back where it was when this note was last left, and the view scrolled as it was. */
+  backToPlace() {
+    const f = this.ed.file, at = placeOf(f.id ?? f.path ?? undefined);
+    // (the note changed elsewhere since, shorter: its last line)
+    const b = at ? Math.min(at.b, this.ed.doc.blocks.length - 1) : -1;
+    if (!at || b < 0) return;
+    this.ed.b = b;
+    this.ed.o = Math.min(at.o, this.ed.doc.blocks[b].items.length);
+    this.ed.touch();
+    // (once the page is laid out: the caret would be followed into view otherwise, at an edge of it)
+    const scroll = () => {
+      const sc = this.ed.page?.parentElement;
+      if (sc) sc.scrollTop = at.top;
+      this.ed.pageLayout.stay();
+    };
+    requestAnimationFrame(() => (scroll(), requestAnimationFrame(scroll)));
   }
 
   /** The web version's one note, replaced by the next one put in without asking (an empty one, or the tour's, which nobody downloads). */

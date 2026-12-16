@@ -154,6 +154,8 @@ const withScript = (v: string, script: 'sub' | 'subsup', big = false): Inserter 
 export const MATRICES = ['pmatrix', 'bmatrix', 'vmatrix', 'Bmatrix', 'Vmatrix', 'matrix'];
 
 /** A matrix of any size by its name, as typed: pmatrix2x3 is 2 rows of 3 (up to 9 each way). */
+/** The commands a size can be typed after (pmatrix3x4, array2x5). */
+export const SIZABLE = [...MATRICES, 'array'];
 export function sizedMatrix(name: string): Inserter | null {
   const m = /^([pbvBV]?matrix|array)([1-9])x([1-9])$/.exec(name);
   return m && (MATRICES.includes(m[1]) || m[1] === 'array') ? grid(m[1], +m[2], +m[3]) : null;

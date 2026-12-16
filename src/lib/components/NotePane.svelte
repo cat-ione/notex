@@ -101,7 +101,7 @@
   });
   // a screen reader: typing goes to the field whenever nothing else has the focus
   $effect(() => {
-    if (!ed.config.ui.screenReader || !wantKeys() || !sink || ed.ws.ed !== ed) return;
+    if (!ed.config.ui.screenReader || !wantKeys() || !sink || ed.ws.keysTo !== ed) return;
     const a = document.activeElement;
     if (a === sink || (a && a !== document.body && a.closest('input, textarea, select, button, [role="dialog"]'))) return;
     resetSink();
@@ -689,7 +689,7 @@
       <span class="dgrip" data-dgrip={blk.id} data-tip="drag to make it taller or shorter"></span>
     </div>{/if}{#if !level(blk) && ed.labels.has(blk.id)}<span class="fignum">{ed.labels.get(blk.id)}.</span>{/if}{/snippet}
 
-<div class="pane-note" class:active={ed.ws.ed === ed} bind:this={root}>
+<div class="pane-note" class:active={ed.ws.keysTo === ed} bind:this={root}>
   <DrawingMenu {ed} />
   <ColourPicker {ed} />
   {#if ed.menus.ask}{#key ed.menus.ask}<AskField {ed} />{/key}{/if}

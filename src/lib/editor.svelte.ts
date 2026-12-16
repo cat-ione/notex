@@ -214,7 +214,7 @@ export class Editor {
   /** `draw` is the drawing menu (Ctrl+D), available from text and math. */
   /** The palette open: what for, what's typed, which is chosen; for notes, the notes listed, and (`open`) whether picking one opens it rather than linking to it. */
   /** (`at`: the caret in what's typed; `mark`: the other end of a selection in it, or null) */
-  palette = $state<{ ctx: PaletteCtx; query: string; sel: number; at: number; mark: number | null; notes?: PaletteItem[]; open?: boolean | 'pane' } | null>(null);
+  palette = $state<{ ctx: PaletteCtx; query: string; sel: number; at: number; mark: number | null; notes?: PaletteItem[]; open?: boolean | 'pane'; sizeFor?: { letters: string; name: string } } | null>(null);
   /** Choosing a target: for an arrow (two phases) or a mark (one). */
   pick = $state<{ phase: 'from' | 'to'; loc: Loc; from?: Loc; purpose: 'arrow' | MarkKind; edit?: { id: Id; end: 'from' | 'to' | 'at' } } | null>(null);
   styling = $state<Id | null>(null);
@@ -356,13 +356,17 @@ export class Editor {
    * time, from the pane's backup (`pane`) or, the first time after panes came in, the one
    * backup there was then (`old`); else an empty note.
    */
+  /** The scratchpad's editor (see Workspace.scratch): not one of your notes, kept only as its backup. */
+  readonly scratch: boolean;
+
   constructor(
     readonly ws: Workspace,
     readonly paneId: string,
-    opts: { restore?: 'pane' | 'old' } = {},
+    opts: { restore?: 'pane' | 'old'; scratch?: true } = {},
   ) {
+    this.scratch = !!opts.scratch;
     if (!opts.restore) {
-      this.file = { path: null, name: 'untitled', ...(usesLibrary() ? { id: noteId() } : {}) };
+      this.file = opts.scratch ? { path: null, name: 'scratchpad' } : { path: null, name: 'untitled', ...(usesLibrary() ? { id: noteId() } : {}) };
       this.derive(0, Infinity);
       return;
     }
@@ -745,6 +749,8 @@ export class Editor {
 
   /** A note put in this editor, in place of the one it had. False: it's open in another pane, which is made active instead. */
   load(doc: Doc, file: NoteFile): boolean {
+    // (a note opened from the scratchpad: in the window's pane, the scratchpad closed)
+    if (this.scratch) return this.ws.closeScratch(), this.ws.ed.load(doc, file);
     const there = this.ws.paneWithNote(file, this);
     if (there) {
       this.ws.activate(there.id);
@@ -752,6 +758,8 @@ export class Editor {
     }
     // (a drawing's note still being typed: kept with the note being left, see NoteFiles.leave)
     if (this.noteEd.note) this.noteEd.commitNote();
+    // (where the caret was in the note being left, for when it's opened again)
+    this.files.keepPlace();
     // (a note shared with another view: that one keeps it, this one gets one of its own)
     if (this.ws.twinsOf(this).length) this.note = new NoteDoc();
     // (the note being left: a version of it kept, as it is)
@@ -780,6 +788,7 @@ export class Editor {
     this.styling = null;
     this.sketch.exit();
     this.setMode('text');
+    this.files.backToPlace();
     return true;
   }
 
@@ -1427,6 +1436,11 @@ export class Editor {
       // (shown, or the keys put in it if it is; ctrl+shift+e there hides it)
       if (this.ws.showExplorer) this.ws.explorerFocus++;
       else this.ws.toggleExplorer();
+      return;
+    }
+    if (k === 'A-s') {
+      e.preventDefault();
+      this.ws.toggleScratch();
       return;
     }
     if (k === 'C-S-o') {

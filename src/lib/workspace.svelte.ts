@@ -10,6 +10,10 @@ import type { UpdateOffer } from './updates';
 import { forgetPdf, keepPdf, loadPdf } from './pdfstore';
 import { getRow, loadNote, titleOf } from './library';
 import { Editor, dropBackupOf } from './editor.svelte';
+import { block } from './model';
+
+/** The scratchpad's pane id (its backup's key: see Workspace.scratch). */
+const SCRATCH = 'scratch';
 import type { Page } from './slides';
 
 /** A pane: a note's editor, or a PDF's pages (`pdf`: where they're kept, see pdfstore.ts). */
@@ -213,6 +217,52 @@ export class Workspace {
     if (p?.kind === 'note') return p.ed;
     const last = this.panes.find((q) => q.id === this.noteId);
     return last?.kind === 'note' ? last.ed : (this.panes.find((q) => q.kind === 'note') as Extract<Pane, { kind: 'note' }>).ed;
+  }
+
+  /**
+   * The scratchpad (alt+s, Scratchpad.svelte): a note of its own over the window, for working
+   * something out on the side. Not one of your notes: it's kept only as its pane's session backup
+   * (under the pane id `scratch`), so it comes back as it was till it's cleared.
+   */
+  scratch = $state<Editor | null>(null);
+  showScratch = $state(false);
+
+  /** Where the keys (and the clipboard) go: the scratchpad while it's open, else the note being edited. */
+  get keysTo(): Editor {
+    return this.showScratch && this.scratch ? this.scratch : this.ed;
+  }
+
+  toggleScratch() {
+    if (this.showScratch) return this.closeScratch();
+    this.ed.closeMenus();
+    // (nothing kept yet: an empty one, not the welcome note a pane starts with)
+    this.scratch ??= new Editor(this, SCRATCH, { scratch: true, ...(localStorage.getItem(`notex.pane.${SCRATCH}.doc`) ? { restore: 'pane' as const } : {}) });
+    this.showScratch = true;
+    this.scratch.applyTyping();
+  }
+
+  closeScratch() {
+    const s = this.scratch;
+    if (!s || !this.showScratch) return;
+    if (s.noteEd.note) s.noteEd.commitNote();
+    s.closeMenus();
+    s.writeBackup();
+    this.showScratch = false;
+    this.ed.applyTyping();
+  }
+
+  /** The scratchpad emptied (one undo step, so ctrl+z brings it back while it's open). */
+  clearScratch() {
+    const s = this.scratch;
+    if (!s) return;
+    s.replaceDoc({ blocks: [block()], arrows: [], marks: [] });
+    s.writeBackup();
+  }
+
+  /** Nothing open in the scratchpad that esc would close first (a selection, the palette, a menu, find): esc closes the scratchpad. */
+  scratchIdle(): boolean {
+    const s = this.scratch;
+    return !!s && s.mode === 'text' && !s.anchor && !s.find && !s.menus.menu && !s.noteEd.note;
   }
 
   /** Every note pane's editor. */
@@ -449,6 +499,8 @@ export class Workspace {
       if (this.twinsOf(p.ed).length) await p.ed.files.persist();
       else if (!(await (usesLibrary() ? p.ed.files.leave() : p.ed.files.okToReplace()))) return false;
       p.ed.dropBackup();
+      // (opened again later: where it was left)
+      p.ed.files.keepPlace();
     } else if (p.pdf) void forgetPdf(p.pdf).catch(() => {});
     // (the rest share the room equally)
     const next = this.panes[at + 1] ?? this.panes[at - 1];

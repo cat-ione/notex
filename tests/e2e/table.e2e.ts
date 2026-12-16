@@ -505,6 +505,8 @@ test('a note opened again from the notes kept has the same table, before and aft
   await again();
   expect(await view(page)).toEqual(['Above', 'H a | b', '  1 | 2', '  3 | 4', 'Below']);
   await expect(page.locator('.block.tr').first().locator('.td')).toHaveCount(2);
+  // (the note opens where its caret was left, in the table: to the first line)
+  await page.keyboard.press('Control+Home');
   await page.keyboard.press('End');
   await type(page, '!');
   await expect.poll(() => ed(page, (e) => e.dirty)).toBe(false);

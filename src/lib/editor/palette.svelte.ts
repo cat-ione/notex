@@ -17,12 +17,31 @@ import * as L from '../library';
 import { sources } from '../sources.svelte';
 import * as C from '../config';
 import * as M from '../math/edit';
-import { MATH_PALETTE, MATH_WORDS, sizedMatrix } from '../math/defs';
+import { MATH_PALETTE, MATH_WORDS, SIZABLE, sizedMatrix } from '../math/defs';
 import { parseLatex } from '../math/parse';
 import { block, BOX_KINDS, ch, chars, cmd, isFigure, itemAt, itemLines, math, sym, TEXT_COLOURS, type BlockKind, type Doc, type MRow, spliceItems } from '../model';
 import type { Editor } from '../editor.svelte';
 import { picture } from '../picture';
 /** A formula as a picture: its palette names, what each does, and how it's described. */
+/**
+ * A size typed after a name: pmatrix3x4, and with the letter between forgiven, pmtrix3z4 or
+ * pmatrix3*4 (a letter, *, × or a comma between). `whole` false: one on its way too (pmtrix3, pmtrix3x).
+ */
+const sizeTyped = (q: string, whole = true) => (whole ? /^([a-zA-Z]+)([1-9])[a-zA-Z*×,]?([1-9])$/ : /^([a-zA-Z]+)([1-9])(?:[a-zA-Z*×,][1-9]?|[1-9])?$/).exec(q);
+/** A sized command's name without its size: pmatrix3x3 is pmatrix. */
+const unsized = (n: string) => n.replace(/\d+x\d+$/, '');
+/**
+ * The command a size was typed after, as its whole name (pmtrix3z4 is pmatrix3x4): the one that was
+ * highlighted when the size began (`hint`, for those letters), else the name nearest the letters.
+ */
+function sizedName(q: string, hint?: { letters: string; name: string }): string | null {
+  const m = sizeTyped(q);
+  // (another command's whole name is that command, with its own number: blank20, lines12)
+  if (!m || (!SIZABLE.includes(m[1]) && (MATH_PALETTE[m[1]] || m[1] === 'lines'))) return null;
+  // (a near name only from a few letters: x2y3 is no matrix)
+  const base = SIZABLE.includes(m[1]) ? m[1] : hint?.letters === m[1] ? hint.name : m[1].length >= 3 ? rank(SIZABLE, m[1])[0] : undefined;
+  return base ? `${base}${m[2]}x${m[3]}` : null;
+}
 const PICTURES: [string, 'copy' | 'svg' | 'png' | 'pdf', string][] = [
   ['picture', 'copy', 'copy this formula as a picture (image)'],
   ['savepicture', 'svg', 'save this formula as a picture, an SVG image…'],
@@ -86,7 +105,11 @@ export class Palette {
       const mathUse = (n: string) => use(n) + Math.min(10, local.get(n) ?? 0) * 0.3;
       const desc = (n: string) => `${MATH_WORDS[n] ?? ''} ${user[n] !== undefined ? '' : describeInserter(n).replace(/\\/g, '')}`;
       // (nothing typed: the most used first, the rest in the order listed)
-      const ranked = q ? rank(listed, q, mathUse, desc) : [...listed].sort((a, b) => mathUse(b) - mathUse(a));
+      // (a size on its way, pmtrix3: found by the letters, the command the size is for first)
+      const going = sizeTyped(q, false), rq = going ? going[1] : q;
+      const ranked = rq ? rank(listed, rq, mathUse, desc) : [...listed].sort((a, b) => mathUse(b) - mathUse(a));
+      const hinted = going && p.sizeFor?.letters === rq ? ranked.indexOf(p.sizeFor.name) : -1;
+      if (hinted > 0) ranked.unshift(...ranked.splice(hinted, 1));
       // (a snippet's # is where the caret goes: a box there)
       const math = ranked.map((n) => ({ name: n, desc: user[n] !== undefined ? user[n] : describeInserter(n), tex: user[n] !== undefined ? user[n].replace(/#/g, '\\square ') : inserterTex(n) }));
       // in a matrix: its rows and columns first
@@ -94,7 +117,9 @@ export class Palette {
       const grid = at ? gridActions(at.node.name) : [];
       const gridItems = find(grid.map(([, n]) => n), (n) => grid.find(([, m]) => m === n)![2]).map((n) => ({ name: n, desc: grid.find(([, m]) => m === n)![2] }));
       // (a matrix of any size, as typed: pmatrix2x3)
-      const sized = q && !names.includes(q) && sizedMatrix(q) ? [{ name: q, desc: `\\${q.replace(/\d+x\d+$/, '')}  ${q.replace(/^\D+/, '').replace('x', '×')}` }] : [];
+      // (and as near: pmtrix3z4 is pmatrix3x4)
+      const sn = q && !names.includes(q) ? sizedName(q, p.sizeFor) : null;
+      const sized = sn ? [{ name: sn, desc: `\\${unsized(sn)}  ${sn.replace(/^\D+/, '').replace('x', '×')}` }] : [];
       // (in a display formula: \tag, as in LaTeX, a tag of its own for it)
       const tag = q === 'tag' && this.ed.mathItem?.display ? [{ name: 'tag', desc: 'a tag of its own for this formula, (1a) or (*), in place of its number' }] : [];
       // (the formula as a picture, copied or saved: asked for by name, or by picture, image, svg, png)
@@ -136,6 +161,9 @@ export class Palette {
     });
     // (a math command typed whole comes first, unless a text command has that name)
     const exact = maths.findIndex((m) => m.name === q);
+    // (a matrix with its size, pmatrix3x4 or as near, pmtrix3z4: first)
+    const sn = this.ed.config.allow.typing && !MATH_PALETTE[q] ? sizedName(q) : null;
+    if (sn) return [{ name: sn, desc: `\\${unsized(sn)}  ${sn.replace(/^\D+/, '').replace('x', '×')}`, math: true }, ...items, ...maths];
     return exact >= 0 && !items.some((i) => i.name === q) ? [maths[exact], ...items, ...maths.filter((_, i) => i !== exact)] : [...items, ...maths];
   }
 
@@ -464,7 +492,12 @@ export class Palette {
         return true;
       }
       // (unless the name goes on with it: pmatrix3x3)
-      const goesOn = (n: string) => n.startsWith(p.query + k) || /^[pbvBV]?matrix[1-9](x[1-9]?)?$/.test(p.query + k);
+      // (or a size, after a command that takes one: pmatrix3x4, and as near, pmtrix3z4; the size's
+      // command is the one highlighted as it begins)
+      const sizable = (n?: string) => !!n && SIZABLE.includes(unsized(n));
+      const sizing = p.ctx === 'math' && !!sizeTyped(p.query + k, false) && (/\d/.test(p.query) || sizable(items[p.sel]?.name));
+      if (sizing && !/\d/.test(p.query)) p.sizeFor = { letters: p.query, name: unsized(items[p.sel].name) };
+      const goesOn = (n: string) => sizing || n.startsWith(p.query + k);
       // (only typed at the end: a letter put in the middle of the name is only that)
       const atEnd = p.at === p.query.length && !this.querySel;
       if (p.ctx === 'math' && p.query && atEnd && !/[a-zA-Z]/.test(k) && !Object.keys(MATH_PALETTE).some(goesOn) && !Object.keys(this.ed.config.snippets.math).some(goesOn)) {
@@ -545,6 +578,8 @@ export class Palette {
       this.ed.cmdSel = null;
       return;
     }
+    // (a size typed after a command: pmatrix3x4, or as near, pmtrix3z4)
+    const sized = [q, name].map((n) => n && sizedName(n, p.sizeFor)).find((n) => n && sizedMatrix(n)) ?? null;
     if (p.ctx === 'math') {
       const item = this.ed.mathItem!;
       // a matrix's rows and columns
@@ -577,7 +612,7 @@ export class Palette {
       this.ed.learned('sub-names');
       if (key && user[key] !== undefined) M.insertParsed(item.root, this.ed.mc, parseLatex(user[key]));
       else if (key && MATH_PALETTE[key]) M.applyInserter(item.root, this.ed.mc, MATH_PALETTE[key]);
-      else if (sizedMatrix(q)) picks(q.replace(/\d+x\d+$/, '')), M.applyInserter(item.root, this.ed.mc, sizedMatrix(q)!);
+      else if (sized) picks(unsized(sized)), M.applyInserter(item.root, this.ed.mc, sizedMatrix(sized)!);
       else if (q) M.insertNode(item.root, this.ed.mc, sym('\\' + q));
       return;
     }
@@ -587,6 +622,13 @@ export class Palette {
     if (!cmds.some((c) => c.name === q)) {
       const user = this.ed.config.snippets.math;
       const key = user[q] !== undefined || MATH_PALETTE[q] ? q : picked?.math ? picked.name : undefined;
+      if (sized && !(key && (user[key] !== undefined || MATH_PALETTE[key])) && this.ed.config.allow.typing) {
+        if (this.ed.config.rememberCommands) U.used('math', unsized(sized));
+        this.ed.insertMath(false);
+        const item = this.ed.mathItem;
+        if (item) M.applyInserter(item.root, this.ed.mc, sizedMatrix(sized)!);
+        return;
+      }
       if (key && this.ed.config.allow.typing) {
         if (this.ed.config.rememberCommands) U.used('math', key);
         this.ed.insertMath(false);
@@ -826,6 +868,8 @@ export class Palette {
       { name: 'history', desc: 'note history: past versions of this note', run: () => void this.ed.history.show() },
       { name: 'forget', desc: 'forget which commands you use most', run: () => (U.forget(), this.ed.flash('command order reset')) },
       { name: 'help', desc: 'keyboard shortcuts  F1', run: () => (this.ed.showHelp = !this.ed.showHelp) },
+      { name: 'scratchpad', desc: `${this.ed.scratch ? 'close' : 'open'} the scratchpad, a note on the side that's kept till you clear it  alt+s`, run: () => this.ed.ws.toggleScratch(), tags: 'scratch side jot quick working rough' },
+      ...(this.ed.scratch ? [{ name: 'clearscratchpad', desc: 'clear the scratchpad (ctrl+z brings it back)', run: () => this.ed.ws.clearScratch(), tags: 'scratch empty' }] : []),
     ];
   }
 }
