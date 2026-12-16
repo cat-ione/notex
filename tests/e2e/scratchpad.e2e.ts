@@ -1,6 +1,6 @@
 // The scratchpad (alt+s): a note of its own over the window, kept till it's cleared, and not one
 // of your notes.
-import { test, expect, open, fresh, type, text, ed, saved } from './helpers';
+import { test, expect, open, fresh, type, text, ed, saved, until } from './helpers';
 import type { Page } from '@playwright/test';
 
 test.beforeEach(async ({ page }) => {
@@ -35,7 +35,7 @@ test('the scratchpad opened again shows what was left in it, after a reload too,
   await page.keyboard.press('Alt+s');
   await saved(page);
   await page.reload();
-  await expect.poll(() => ed(page, (e) => !!e)).toBe(true);
+  await until(page, () => (window as any).__nx?.ws?.ed?.page);
   await page.keyboard.press('Alt+s');
   await expect(pad(page)).toBeVisible();
   expect(await padText(page)).toBe('working');
