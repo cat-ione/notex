@@ -85,3 +85,34 @@ test('lines copied in one pane and pasted in another note keep what they are', a
   await paste(page);
   expect(await page.evaluate(() => (window as any).__nx.ws.ed.doc.blocks.map((b: any) => b.kind))).toEqual(['li', 'li']);
 });
+
+test('display formulas pasted from elsewhere into a list item stay in it', async ({ page }) => {
+  await type(page, '- one\n');
+  expect((await lines(page)).map((l: any) => l[0])).toEqual(['li', 'li']);
+  await page.evaluate(() => ((window as any).__clip = '$$a+b$$\n$$c+d$$'));
+  await paste(page);
+  expect((await lines(page)).map((l: any) => l[0])).toEqual(['li', 'li', 'li']);
+  expect(await ed(page, (e) => e.doc.blocks.slice(1).map((b: any) => [!!b.more, b.items.length]))).toEqual([[false, 1], [true, 1]]);
+});
+
+test('display formulas pasted after a list item’s text go on in it', async ({ page }) => {
+  await type(page, '- one ');
+  await page.evaluate(() => ((window as any).__clip = '$$a+b$$\n$$c+d$$'));
+  await paste(page);
+  expect((await lines(page)).map((l: any) => l[0])).toEqual(['li', 'li']);
+  expect(await ed(page, (e) => e.doc.blocks.map((b: any) => !!b.more))).toEqual([false, true]);
+});
+
+test('lines of display formulas copied in notex and pasted into a list item stay in it', async ({ page }) => {
+  await page.evaluate(() => ((window as any).__clip = '$$a+b$$\n$$c+d$$'));
+  await paste(page);
+  await page.keyboard.press('Control+Home');
+  await page.keyboard.press('Shift+Control+End');
+  await take(page, false);
+  await page.keyboard.press('Control+End');
+  await page.keyboard.press('Enter');
+  await type(page, '- one\n');
+  await paste(page);
+  expect((await lines(page)).map((l: any) => l[0])).toEqual(['p', 'p', 'li', 'li', 'li']);
+  expect(await ed(page, (e) => e.doc.blocks.slice(3).map((b: any) => !!b.more))).toEqual([false, true]);
+});

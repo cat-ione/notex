@@ -8,7 +8,7 @@ import { pickImageFiles } from '../images';
 import * as M from '../math/edit';
 import { toLatex } from '../math/latex';
 import { parseLatex } from '../math/parse';
-import { block, chars, isFigure, itemAt, noteId, uid, type Doc, type Item, spliceItems, appendItems } from '../model';
+import { block, chars, isFigure, isListKind, itemAt, noteId, uid, type Block, type Doc, type Item, spliceItems, appendItems } from '../model';
 import { likeLine, linesFor, standsAlone, takeLines, type Clip } from '../clip';
 import { InkList } from '../sketch/shapes';
 import { parsePaste, type PastedBlock } from '../paste';
@@ -253,10 +253,13 @@ export class Clipboard {
         ? text.replace(/\r\n?/g, '\n').replace(/\t/g, '  ').split('\n').map((l) => ({ kind: 'p', items: chars(l) }))
         : parsePaste(text);
     const blk = this.ed.blk;
+    // (in a list item, plain lines pasted go on in it: display formulas, paragraphs)
+    if (this.ed.b !== NOTE_B) inItem(blk, blocks);
     // pasted onto an empty line: it takes the first pasted line's kind (a heading, a list item)
     if (!blk.items.length && blocks.length > 1 && this.ed.b !== NOTE_B) {
       blk.kind = blocks[0].kind;
       delete blk.more;
+      if (blocks[0].more) blk.more = true;
       if (blocks[0].indent) blk.indent = blocks[0].indent;
       if (blocks[0].marker) blk.marker = blocks[0].marker;
       if (blocks[0].start !== undefined) blk.start = blocks[0].start;
@@ -294,7 +297,10 @@ export class Clipboard {
       const cut = new Set(from.ink.map(([id]) => id));
       if (doc.ink?.some((s) => s.at === old)) doc.ink = InkList.keep(doc.ink.map((s) => (s.at === old && !cut.has(s.id) ? { ...s, at: left.id } : s)));
     }
-    const got = linesFor(doc, from), [first, ...rest] = got.lines;
+    const got = linesFor(doc, from);
+    // (in a list item, plain lines pasted go on in it, as from elsewhere)
+    if (at !== NOTE_B) inItem(blk, got.lines);
+    const [first, ...rest] = got.lines;
     // whole lines put in at a line's start: before it, which stays as it is
     const before = from.whole && !ed.o && at !== NOTE_B && !standsAlone(blk) && !rest.at(-1)!.items.length && !standsAlone(rest.at(-1)!);
     const tail = before ? [] : spliceItems(blk, ed.o, Infinity);
@@ -331,6 +337,25 @@ export class Clipboard {
     if (pins.size && doc.ink) doc.ink = InkList.keep(doc.ink.map((s) => (pins.has(s.id) ? { ...s, at: pins.get(s.id)! } : s)));
     if (at !== NOTE_B) ed.derive(at - 1, at + rest.length + 1);
     ed.touch();
+  }
+}
+
+/**
+ * Lines pasted into a list item: the plain ones at their start (up to a heading, a fence, a list
+ * or anything else of its own) made lines of that item, so the item isn't turned into a
+ * paragraph and what's pasted stays in the list. The first is the item's own line (where the
+ * caret is), the rest go on in it. Changed in place.
+ */
+function inItem(blk: Block, lines: (PastedBlock | Block)[]) {
+  if (!isListKind(blk.kind)) return;
+  for (const [k, l] of lines.entries()) {
+    const f = l.items[0], lead = f?.t === 'c' ? f.ch : '';
+    if (l.kind !== 'p' || lead === '#' || lead === '`' || ('box' in l && l.box) || ('align' in l && l.align)) break;
+    l.kind = blk.kind;
+    if (blk.indent) l.indent = blk.indent;
+    if (blk.marker) l.marker = blk.marker;
+    if (blk.bullet) Object.assign(l, { bullet: blk.bullet });
+    if (k > 0 || blk.more) l.more = true;
   }
 }
 
