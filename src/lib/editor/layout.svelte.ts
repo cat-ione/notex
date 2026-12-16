@@ -224,10 +224,11 @@ export class PageLayout {
     // (an endless canvas: room past what's drawn, measured as it is now)
     this.ed.sheets.reachOut();
 
-    // Keep the caret in view (after an action; not while the page is being scrolled)
+    // Keep the caret in view (after an action; not while the page is being scrolled, nor after
+    // a click away from the caret: see inPlace)
     if (this.ed.version !== this.followed) {
       this.followed = this.ed.version;
-      this.followUntil = performance.now() + 300;
+      this.followUntil = this.ed.version === this.stayAt ? 0 : performance.now() + 300;
     }
     if (performance.now() < this.followUntil && caret) {
       // from the caret just computed: the caret element still shows the old position until
@@ -243,6 +244,20 @@ export class PageLayout {
   }
   private followed = -1;
   private followUntil = 0;
+  /**
+   * An action done by a click away from the caret (a box ticked, a fold mark, a hint's show
+   * button): done as any other, but the view stays where it is, as the click was on what's in
+   * view and the caret may be screens away; unless the action moved the caret (out of what it
+   * folded away), which is then followed.
+   */
+  inPlace(run: () => void) {
+    const { b, o } = this.ed;
+    run();
+    this.ed.touch();
+    if (this.ed.b === b && this.ed.o === o) this.stayAt = this.ed.version;
+  }
+  /** The action, by the version it left (see Editor.touch), after which the caret isn't kept in view. */
+  private stayAt = -1;
   /** Rows of notes that change while typing follow their shapes; see placeLabels. */
   private quickLabels = true;
   /** How long placing notes may spend solving rows, while settling them. */

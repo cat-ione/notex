@@ -537,13 +537,12 @@
     for (const end of ['pointerup', 'pointercancel']) window.addEventListener(end, up);
   }
   const level = (blk: Block) => ed.sections.level(blk);
-  /** A click on a box to tick, a heading's fold mark, a hidden solution's button: does it (the caret stays where it was). */
+  /** A click on a box to tick, a heading's fold mark, a hidden solution's button: does it (the caret and the view stay where they were). */
   function press(e: MouseEvent, run: () => void) {
     if (e.button !== 0) return;
     e.preventDefault();
     e.stopPropagation();
-    run();
-    ed.touch();
+    ed.pageLayout.inPlace(run);
   }
 
   // numbered headings: the number, after the #s (which hang in the margin while shown), by block id
@@ -669,7 +668,7 @@
 {#snippet cellWall(w: Item)}<span class="ch wall" data-nx={w.id}>|</span>{/snippet}
 
 <!-- What comes before a block's text: an image, a box to tick, a box's name, a fold (a heading's, a box's, a list item's). -->
-{#snippet blockHead(blk: Block, b: number)}{#if blk.kind === 'li' && blk.check !== undefined && itemAt(ed.doc.blocks, b) === b}<span class="tick" class:on={blk.check} data-tick={b} role="checkbox" aria-checked={blk.check} tabindex="-1" onmousedown={(e) => press(e, () => ed.lists.toggleCheck(b))}></span>{/if}{#if blk.fold || ed.sections.foldEnd(b) > b + 1}<span class="foldbtn" class:folded={blk.fold} data-fold={b} role="button" tabindex="-1" data-tip={blk.fold ? 'unfold' : 'fold'} data-tip-key="ctrl+." onmousedown={(e) => press(e, () => ed.sections.toggleFold(b))}></span>{/if}{#if blk.box && blk.box.k !== 'quote' && ed.boxStarts(b)}{@const id = blk.box.id}<span class="boxhead">{ed.labels.get(id) ?? BOX_NAME[blk.box.k]}.</span>{#if ed.config.study && ANSWER_BOX.has(blk.box.k)}<span class="reveal" role="button" tabindex="-1" onmousedown={(e) => press(e, () => (ed.study.hidden[b] ? ed.study.show(id) : ed.study.hide(id)))}>{ed.study.hidden[b] ? 'show' : 'hide'}</span>{/if}{/if}{#if blk.kind === 'img'}<div class="figure">
+{#snippet blockHead(blk: Block, b: number)}{#if blk.kind === 'li' && blk.check !== undefined && itemAt(ed.doc.blocks, b) === b}<span class="tick" class:on={blk.check} data-tick={b} role="checkbox" aria-checked={blk.check} tabindex="-1" onmousedown={(e) => press(e, () => ed.lists.toggleCheck(b))}></span>{/if}{#if blk.fold || ed.sections.foldEnd(b) > b + 1}<span class="foldbtn" class:folded={blk.fold} data-fold={b} role="button" tabindex="-1" data-tip={blk.fold ? 'unfold' : 'fold'} data-tip-key="ctrl+." onmousedown={(e) => press(e, () => ed.sections.toggleFold(b))}></span>{/if}{#if blk.box && blk.box.k !== 'quote' && ed.boxStarts(b)}{@const id = blk.box.id}<span class="boxhead">{ed.labels.get(id) ?? BOX_NAME[blk.box.k]}.</span>{#if ed.config.study && ANSWER_BOX.has(blk.box.k)}<span class="reveal" data-reveal={b} role="button" tabindex="-1" onmousedown={(e) => press(e, () => ed.study.showOrHide(b))}>{ed.study.hidden[b] ? 'show' : 'hide'}</span>{/if}{/if}{#if blk.kind === 'img'}<div class="figure">
       <!-- (an image's id is on the picture: drawings on it are on the picture, not its caption) -->
       <img src={shown(blk.src, ed.config.linkImages)} alt={isLink(blk.src) ? 'image from a link, not loaded' : ''} title={isLink(blk.src) && !ed.config.linkImages ? 'images from links are off (settings › notes & files)' : undefined} draggable="false" data-nx={blk.id} onload={() => blk.float && ed.pageLayout.relayoutAll()} style:width={blk.w ? `calc(${blk.w}px * var(--zoom, 1))` : undefined} />
       <!-- svelte-ignore a11y_no_static_element_interactions -->

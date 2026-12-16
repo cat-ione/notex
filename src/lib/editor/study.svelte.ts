@@ -29,6 +29,14 @@ export class Study {
     this.shown = { ...this.shown, [id]: true };
   }
 
+  /** The hint or solution line `b` is in shown, or hidden again (its button, clicked or tapped). */
+  showOrHide(b: number) {
+    const box = this.ed.doc.blocks[b]?.box;
+    if (!box) return;
+    if (this.hidden[b]) this.show(box.id);
+    else this.hide(box.id);
+  }
+
   /** The hint or solution line `b` is in shown, if it's hidden (gone to by a search, a reference, the outline). */
   showAt(b: number) {
     const box = this.ed.doc.blocks[b]?.box;

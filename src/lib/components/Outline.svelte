@@ -29,8 +29,7 @@
   function fold(e: MouseEvent, b: number) {
     e.preventDefault();
     e.stopPropagation();
-    ed.sections.toggleFold(b);
-    ed.touch();
+    ed.pageLayout.inPlace(() => ed.sections.toggleFold(b));
   }
 </script>
 

@@ -81,6 +81,47 @@ test('a hidden hint hides its formulas with its words, on its first line as on t
   for (const m of await math.all()) await expect(m).toBeVisible();
 });
 
+/** A long note with a problem and its hint far down it, in study mode, the caret at the top and the hint's button scrolled to. */
+async function farDown(page: Page) {
+  await type(page, 'top\n' + 'line\n'.repeat(60) + 'Problem. Add 1 to 10.\nHint. Pair them up.\n\n' + 'after\n'.repeat(40));
+  await command(page, 'study');
+  await page.keyboard.press('Control+Home');
+  // (an action keeps the caret in view for a moment after it: scrolled away once that's over)
+  await page.waitForTimeout(400);
+  const reveal = page.locator('.reveal');
+  await reveal.scrollIntoViewIfNeeded();
+  const sc = page.locator('.scroller');
+  const top = await sc.evaluate((e) => e.scrollTop);
+  expect(top).toBeGreaterThan(1000);
+  return { reveal, top, scrolled: () => sc.evaluate((e) => e.scrollTop) };
+}
+
+test('show and hide on a hint far down the note leave the view where it is, the caret out of sight above', async ({ page }) => {
+  const { reveal, top, scrolled } = await farDown(page);
+  for (const now of ['hide', 'show']) {
+    await reveal.click();
+    await expect(reveal).toHaveText(now);
+    await page.waitForTimeout(400);
+    expect(await scrolled()).toBe(top);
+  }
+  expect(await ed(page, (e) => [e.b, e.o])).toEqual([0, 0]);
+});
+
+test('a finger tapping a hint’s button shows it, as a click does, while a pen draws', async ({ page }) => {
+  const { reveal, top, scrolled } = await farDown(page);
+  // (a pen used here: fingers scroll the page, a tap acting as a click)
+  await ed(page, (e) => (e.sketch.penSeen = true));
+  const b = (await reveal.boundingBox())!;
+  await page.evaluate(([x, y]) => {
+    for (const type of ['pointerdown', 'pointerup'])
+      document.elementFromPoint(x, y)!.dispatchEvent(new PointerEvent(type, { pointerType: 'touch', pointerId: 31, isPrimary: true, clientX: x, clientY: y, buttons: type === 'pointerup' ? 0 : 1, button: 0, bubbles: true, cancelable: true, composed: true }));
+  }, [b.x + b.width / 2, b.y + b.height / 2]);
+  await expect(reveal).toHaveText('hide');
+  await page.waitForTimeout(400);
+  expect(await scrolled()).toBe(top);
+  expect(await ed(page, (e) => [e.b, e.o])).toEqual([0, 0]);
+});
+
 test('a search for words in a hidden solution shows it', async ({ page }) => {
   await exercise(page);
   await command(page, 'study');

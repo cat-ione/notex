@@ -155,11 +155,13 @@ export class PointerInput {
 
   /** A tap (a finger, when fingers don't reach the page by themselves): a click there. */
   tap(x: number, y: number) {
-    // (a box to tick, a fold mark: as a click on them; a link or a reference: followed)
+    // (a box to tick, a fold mark, a hint's show button: as a click on them; a link or a reference: followed)
     const el = document.elementFromPoint(x, y);
-    const tick = el?.closest('[data-tick]') as HTMLElement | null, fold = el?.closest('[data-fold]') as HTMLElement | null;
-    if (tick) return this.ed.lists.toggleCheck(+tick.dataset.tick!), this.ed.touch();
-    if (fold) return this.ed.sections.toggleFold(+fold.dataset.fold!), this.ed.touch();
+    const at = (attr: string) => (el?.closest(`[data-${attr}]`) as HTMLElement | null)?.dataset[attr];
+    const tick = at('tick'), fold = at('fold'), reveal = at('reveal');
+    if (tick) return this.ed.pageLayout.inPlace(() => this.ed.lists.toggleCheck(+tick));
+    if (fold) return this.ed.pageLayout.inPlace(() => this.ed.sections.toggleFold(+fold));
+    if (reveal) return this.ed.pageLayout.inPlace(() => this.ed.study.showOrHide(+reveal));
     const follow = !!el?.closest('.ch.ln, .math.ref');
     const ev = { clientX: x, clientY: y, button: 0, detail: 1, shiftKey: false, altKey: false, ctrlKey: follow, preventDefault() {} } as unknown as MouseEvent;
     this.mouseDown(ev);
