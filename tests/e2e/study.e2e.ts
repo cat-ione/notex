@@ -68,6 +68,19 @@ test('\\study hides hints and solutions behind a button that shows them; the car
   expect(await ed(page, (e) => e.doc.settings)).toBeUndefined();
 });
 
+test('a hidden hint hides its formulas with its words, on its first line as on the rest', async ({ page }) => {
+  await type(page, 'Problem. Add 1 to 10.\nHint. Pair $n$ with $11-n$.\nThere are $5$ pairs.\n\nafter');
+  expect(await boxes(page)).toEqual(['problem', 'hint', 'hint', null]);
+  const math = page.locator('.block[data-box="hint"] .math');
+  await expect(math).toHaveCount(3);
+  await command(page, 'study');
+  await expect(page.locator('.boxhead')).toHaveText(['Problem 1.', 'Hint.']);
+  for (const m of await math.all()) await expect(m).toBeHidden();
+  // (shown again, they're all back)
+  await page.locator('.reveal').click();
+  for (const m of await math.all()) await expect(m).toBeVisible();
+});
+
 test('a search for words in a hidden solution shows it', async ({ page }) => {
   await exercise(page);
   await command(page, 'study');

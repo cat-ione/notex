@@ -1193,10 +1193,11 @@
     border-radius: 3px;
     user-select: none;
   }
-  /* what a folded heading hides; a hint or solution hidden in study mode (all but its name and button) */
+  /* what a folded heading hides; a hint or solution hidden in study mode (all but its name and
+     button; global, so its formulas, which MathView draws, go too) */
   .block.folded,
   .block.unseen:not(.bfirst),
-  .block.unseen > :not(.boxhead, .reveal) {
+  .block.unseen > :global(:not(.boxhead, .reveal)) {
     display: none;
   }
   .reveal {
