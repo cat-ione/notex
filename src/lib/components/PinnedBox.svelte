@@ -1,8 +1,10 @@
 <!--
-  The box pinned to the top of the screen (alt+p, see Lists.togglePin): a copy of it, as the
-  page draws it, kept over the top of the pane while the note scrolls, to read a problem while
-  writing its solution further down. It shows only while the box itself is out of view (some of
-  it at least) and the caret isn't in it. A click on it goes to the box; × unpins it.
+  The box pinned to the screen (alt+p, see Lists.togglePin): a copy of it, as the page draws it,
+  kept over the top of the pane while the note scrolls, to read a problem while writing its
+  solution further down; and over the bottom while it's below the view. It takes over from the
+  box as the box gets to the edge, just where the box is, so the box seems to stop there, and
+  wherever the caret is (the caret, kept in view, stays clear of it). A click on it goes to the
+  box; × or its right-click menu unpins it.
 -->
 <script lang="ts">
   import type { Editor } from '$lib/editor.svelte';
@@ -10,9 +12,18 @@
 
   let { ed, scroller }: { ed: Editor; scroller: HTMLElement | undefined } = $props();
 
+  /** The room above and below the box in the copy (CSS px). */
+  const PAD = 6;
+  /** Its border, on the side towards the note (CSS px). */
+  const EDGE = 1;
+
   let host: HTMLDivElement | undefined = $state();
-  /** Where it goes in the pane, over the scroller's view (null: not shown). */
-  let at = $state<{ left: number; top: number; width: number; x: number } | null>(null);
+  /**
+   * Where it goes in the pane, over the scroller's view (null: not shown): at its top, or at its
+   * bottom (`low`); where the page is across it and how wide, for the copy to be drawn just where
+   * the page draws the box; and how tall it can be (a long box scrolls in it).
+   */
+  let at = $state<{ left: number; top: number; bottom: number; low: boolean; width: number; x: number; w: number; max: number } | null>(null);
   const range = $derived(ed.paper.printing ? null : ed.lists.pinned);
   const name = $derived(range ? (ed.labels.get(ed.doc.blocks[range[0]].box!.id) ?? BOX_NAME[ed.doc.blocks[range[0]].box!.k]) || 'quote' : '');
 
@@ -39,16 +50,25 @@
     return out;
   }
 
-  /** Shown or not, and where: the box out of view and the caret not in it. */
+  /** Shown or not, and where: the box gone up past the copy's place at the top, or down past its place at the bottom. */
   function place() {
     const els = blockEls();
+    const page = ed.page;
     const view = scroller?.getBoundingClientRect(), pane = scroller?.parentElement?.getBoundingClientRect();
-    if (!range || !els.length || !view || !pane || !scroller) return (at = null);
-    const inBox = ed.b >= range[0] && ed.b <= range[1] && (ed.mode === 'text' || ed.mode === 'math');
-    const top = view.top + (parseFloat(getComputedStyle(scroller).paddingTop) || 0);
-    const first = els[0].getBoundingClientRect(), last = els[els.length - 1].getBoundingClientRect();
-    const seen = first.top >= top - 1 && last.bottom <= view.bottom + 1;
-    at = inBox || seen ? null : { left: view.left - pane.left, top: top - pane.top, width: scroller.clientWidth, x: scroller.scrollLeft };
+    if (!range || !els.length || !view || !pane || !scroller || !page) return (at = null);
+    // (the view: under the toolbar's room, over a scrollbar across it on paper)
+    const top = view.top + (parseFloat(getComputedStyle(scroller).paddingTop) || 0), bottom = view.top + scroller.clientHeight;
+    const first = els[0].getBoundingClientRect().top, last = els[els.length - 1].getBoundingClientRect().bottom;
+    const max = Math.round(pane.height * 0.4);
+    // The copy's box is PAD in from the edge: from the moment the box itself gets there, the copy
+    // stands in for it, in the same place, and stays as the box goes on out of view. (At the
+    // bottom, its top is where the box's would be with the copy as tall as it: a long box's
+    // copy, cut short, shows its start there, as the box does then.)
+    const high = first < top + PAD;
+    const low = !high && first > bottom - Math.min(last - first + 2 * PAD + EDGE, max) + EDGE + PAD;
+    // (the page as it sits across the view: in the middle, beside the outline, scrolled across on paper)
+    const pr = page.getBoundingClientRect();
+    at = high || low ? { left: view.left - pane.left, top: top - pane.top, bottom: pane.bottom - bottom, low, width: scroller.clientWidth, x: pr.left - view.left, w: pr.width, max } : null;
   }
 
   /** The copy made again from the page as it is drawn now. */
@@ -57,15 +77,22 @@
     if (!host || !page) return;
     const els = blockEls();
     const sheet = page.cloneNode(false) as HTMLElement;
-    // (the page's own room above and below, and its height, aren't the copy's; nor is focus
-    // mode's fading of the lines the caret isn't on)
+    // (the page's own room above and below, its height and its place across aren't the copy's,
+    // which is as wide as the page and put where it is; nor is focus mode's fading of the lines
+    // the caret isn't on)
     sheet.classList.remove('focusing');
-    Object.assign(sheet.style, { transform: '', transformOrigin: '', paddingTop: '6px', paddingBottom: '6px', minHeight: '0', height: 'auto', marginTop: '0', marginBottom: '0', boxShadow: 'none' });
-    for (const el of els) {
+    Object.assign(sheet.style, {
+      transform: '', transformOrigin: '', paddingTop: `${PAD}px`, paddingBottom: `${PAD}px`, minHeight: '0', height: 'auto',
+      margin: '0', width: '100%', maxWidth: 'none', boxSizing: 'border-box', boxShadow: 'none',
+    });
+    els.forEach((el, i) => {
       const c = el.cloneNode(true) as HTMLElement;
       scrub(c);
+      // (the box's room above and below it on the page is the copy's PAD)
+      if (i === 0) c.style.marginTop = '0';
+      if (i === els.length - 1) c.style.marginBottom = '0';
       sheet.append(c);
-    }
+    });
     host.replaceChildren(sheet);
   }
 
@@ -73,8 +100,6 @@
   $effect(() => {
     void ed.pageLayout.laid;
     void range;
-    void ed.b;
-    void ed.mode;
     place();
   });
   const showing = $derived(!!at);
@@ -99,21 +124,11 @@
     return () => (s.removeEventListener('scroll', scrolled), ro.disconnect());
   });
 
-  /** A press on it is its own (not the page's under it, nor a click on the page). */
-  function own(e: Event) {
+  /** A press on it is its own (not the page's under it, nor a click on the page), and closes a menu open. */
+  function own(e: MouseEvent) {
     e.preventDefault();
     e.stopPropagation();
-  }
-  /**
-   * To the box itself, at the top of the view (the caret left where it is).
-   */
-  function go(e: MouseEvent) {
-    own(e);
-    const el = blockEls()[0];
-    if (!el || !scroller) return;
-    // (the caret, far below, not followed back into view)
-    ed.pageLayout.stay();
-    scroller.scrollBy({ top: el.getBoundingClientRect().top - scroller.getBoundingClientRect().top - 24 });
+    if (e.button !== 2) ed.menus.closeMenu();
   }
   /** The wheel over it scrolls the note (unless the copy, a long box, scrolls itself). */
   function wheel(e: WheelEvent) {
@@ -132,18 +147,23 @@
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
   <div
     class="pinned"
+    class:low={at.low}
     style:left="{at.left}px"
-    style:top="{at.top}px"
+    style:top={at.low ? undefined : `${at.top}px`}
+    style:bottom={at.low ? `${at.bottom}px` : undefined}
     style:width="{at.width}px"
+    style:max-height="{at.max}px"
+    style:--edge="{EDGE}px"
     aria-label="pinned {name}"
     data-tip="go to the {name.toLowerCase()}"
     onpointerdown={(e) => e.stopPropagation()}
     onmousedown={own}
-    onclick={go}
+    onclick={(e) => (own(e), ed.lists.goToPinned())}
+    oncontextmenu={(e) => (own(e), ed.menus.openPinMenu(e.clientX, e.clientY))}
     onwheel={wheel}
   >
-    <!-- (a page wider than the pane, on paper: as far across as the page is scrolled) -->
-    <div class="copy" bind:this={host} style:transform={at.x ? `translateX(${-at.x}px)` : undefined}></div>
+    <!-- (just where the page is across the view, as wide) -->
+    <div class="copy" bind:this={host} style:width="{at.w}px" style:transform="translateX({at.x}px)"></div>
     <span class="unpin" role="button" tabindex="-1" aria-label="unpin" data-tip="unpin" data-tip-key="alt+p" onclick={unpin}>×</span>
   </div>
 {/if}
@@ -152,20 +172,32 @@
   .pinned {
     position: absolute;
     z-index: 5;
-    max-height: 40%;
     overflow: hidden auto;
     background: var(--bg);
-    border-bottom: 1px solid var(--border);
+    border-bottom: var(--edge) solid var(--border);
     box-shadow: 0 4px 12px rgba(0, 0, 0, 0.18);
     cursor: pointer;
+  }
+  .pinned.low {
+    border-bottom: none;
+    border-top: var(--edge) solid var(--border);
+    box-shadow: 0 -4px 12px rgba(0, 0, 0, 0.18);
   }
   /* (the copy's text as the page's, not to be edited or selected) */
   .copy {
     pointer-events: none;
     user-select: none;
   }
+  /* (each line drawn; and what's in it with room of its own above and below, as a display
+     formula, keeps that room inside the line, not between lines, where it would leave a gap in
+     the box's band. On the page the line's containment keeps it in, but contained lines are
+     rounded to whole pixels each on its own and can overlap by one, the band tinted twice
+     there: so flow-root here. Low, so a folded line or a table row keeps its own display.) */
   .copy :global(.block) {
     content-visibility: visible;
+  }
+  .copy :global(:where(.block)) {
+    display: flow-root;
   }
   .unpin {
     position: absolute;

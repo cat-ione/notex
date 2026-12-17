@@ -21,10 +21,11 @@ export class Menus {
   // ── right-click menu ──
 
   /** The open right-click menu, at a window position: a drawing's (`id`), or the page's. */
-  menu = $state<{ id: Id | null; x: number; y: number; sel: number; table?: true; sketch?: true; files?: true; format?: true; image?: true } | null>(null);
+  menu = $state<{ id: Id | null; x: number; y: number; sel: number; table?: true; sketch?: true; files?: true; format?: true; image?: true; pin?: true } | null>(null);
 
   get menuItems(): DrawingAction[] {
     if (!this.menu) return [];
+    if (this.menu.pin) return this.pinActions();
     if (this.menu.table) return this.tableActions();
     if (this.menu.files) return this.fileActions();
     if (this.menu.format) return this.ed.formatting.actions();
@@ -63,6 +64,21 @@ export class Menus {
           ]),
       { name: 'undo', desc: 'undo', keys: ['C-z'], run: () => this.runKey('C-z'), sep: true },
       { name: 'redo', desc: 'redo', keys: ['C-y'], run: () => this.runKey('C-y') },
+    ];
+  }
+
+  /** The pinned box's menu (a right-click on it, see PinnedBox.svelte). */
+  openPinMenu(x: number, y: number) {
+    this.menu = { id: null, x, y, sel: 0, pin: true };
+  }
+
+  /** What the pinned box's menu offers: back to the box, or unpinned from where you are. */
+  pinActions(): DrawingAction[] {
+    const p = this.ed.lists.pinned;
+    if (!p) return [];
+    return [
+      { name: 'gotopin', desc: 'go to the box', keys: [''], run: () => this.ed.lists.goToPinned(), more: 'or click it', inPlace: true },
+      { name: 'unpin', desc: 'unpin the box', keys: ['A-p'], run: () => this.ed.lists.togglePin(p[0]), inPlace: true },
     ];
   }
 
@@ -314,6 +330,7 @@ export class Menus {
     if (a?.off) return;
     this.menu = null;
     this.ed.withFrame(() => {
+      if (a?.inPlace) return this.ed.pageLayout.inPlace(() => a.run());
       a?.run();
       this.ed.touch();
     });

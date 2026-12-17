@@ -74,10 +74,12 @@ export const NOTE_B = -1;
 export type FindMatch = { b: number; s: number; e: number; math?: true; note?: Id };
 /**
  * Something a menu entry, a key, a toolbar button or the palette can do. `more`: another
- * way to do it (for tooltips); `off`: not possible right now; `sep`: a menu rule before it.
+ * way to do it (for tooltips); `off`: not possible right now; `sep`: a menu rule before it;
+ * `inPlace`: chosen in the menu, the view stays where it is, the caret not followed into it
+ * (see PageLayout.inPlace).
  */
 /** (`on`: a choice that's in effect, ticked in the menu) */
-export type DrawingAction = { name: string; desc: string; keys: string[]; run: (key?: string) => void; menu?: false; keyOnly?: true; more?: string; off?: boolean; on?: boolean; sep?: true };
+export type DrawingAction = { name: string; desc: string; keys: string[]; run: (key?: string) => void; menu?: false; keyOnly?: true; more?: string; off?: boolean; on?: boolean; sep?: true; inPlace?: true };
 /** (`tex`: what a math command makes, typeset beside it) */
 export type PaletteItem = { name: string; desc: string; draw?: boolean; rule?: true; tex?: string; math?: true };
 export type Spacer = { above?: number; below?: number };

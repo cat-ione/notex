@@ -1846,6 +1846,12 @@
   .page.paged .block {
     content-visibility: visible;
   }
+  /* (and so not contained as on screen: a display formula in a box keeps the room above and below
+     it in its line, as there, and not between lines, a gap in the box's band) */
+  .page.paged .block.boxed:has(> :global(.math.display)):not(.folded, .unseen, .tr),
+  :global(html.nx-print) .block.boxed:has(> :global(.math.display)):not(.unseen, .tr) {
+    display: flow-root;
+  }
   /* (in columns: the one long column they're laid out in is moved onto the sheets; what's left
      of it below them isn't there) */
   .page.cols {

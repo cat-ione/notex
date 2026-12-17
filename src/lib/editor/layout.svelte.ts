@@ -239,12 +239,14 @@ export class PageLayout {
       const scroller = page.parentElement!;
       const view = scroller.getBoundingClientRect();
       // (clear of the faded toolbar the page reaches up under, as it comes back: see Toolbar)
-      // (and of a box pinned over the top: see PinnedBox)
-      const pin = scroller.parentElement?.querySelector(':scope > .pinned')?.getBoundingClientRect();
-      const vtop = Math.max(view.top + (Number(scroller.dataset.under) || 0), pin ? pin.bottom : -Infinity);
+      // (and of a box pinned over the top or the bottom: see PinnedBox)
+      const pin = scroller.parentElement?.querySelector(':scope > .pinned');
+      const pr = pin?.getBoundingClientRect(), low = !!pin?.classList.contains('low');
+      const vtop = Math.max(view.top + (Number(scroller.dataset.under) || 0), pr && !low ? pr.bottom : -Infinity);
+      const vbottom = pr && low ? Math.min(view.bottom, pr.top) : view.bottom;
       const top = origin.top + caret.r.y, bottom = top + caret.r.h, M = 8;
       if (top < vtop + M) scroller.scrollTop -= vtop + M - top;
-      else if (bottom > view.bottom - M) scroller.scrollTop += bottom - (view.bottom - M);
+      else if (bottom > vbottom - M) scroller.scrollTop += bottom - (vbottom - M);
     }
   }
   private followed = -1;

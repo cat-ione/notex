@@ -147,8 +147,18 @@ test('alt+p pins a problem to the top of the screen while writing its solution f
   await page.keyboard.press('Control+Home');
   await page.keyboard.press('Alt+p');
   expect(await ed(page, (e) => e.doc.blocks[0].box)).toMatchObject({ k: 'problem', pin: true });
-  // (the problem in view, and the caret in it: no copy over it)
+  // (the problem in view: no copy over it)
   const pinned = page.locator('.pinned');
+  await expect(pinned).toHaveCount(0);
+  // scrolled away with the wheel, the caret still in it: it stays at the top; scrolled back, the problem itself
+  await page.mouse.move(400, 400);
+  await expect(page.locator('.toolbar')).not.toHaveClass(/quiet/);
+  // (once the caret is no longer followed after alt+p, as a person's wheel would come)
+  await page.waitForTimeout(400);
+  await page.mouse.wheel(0, 500);
+  await expect(pinned).toBeVisible();
+  expect(await ed(page, (e) => e.b)).toBe(0);
+  await page.mouse.wheel(0, -1000);
   await expect(pinned).toHaveCount(0);
   // far below it: the problem at the top, as the page draws it, and nothing in it the page's own
   await page.keyboard.press('Control+End');
@@ -178,6 +188,101 @@ test('alt+p pins a problem to the top of the screen while writing its solution f
   await page.keyboard.press('Control+End');
   await expect(pinned).toBeVisible();
   await pinned.locator('.unpin').click();
+  await expect(pinned).toHaveCount(0);
+  expect(await ed(page, (e) => e.doc.blocks[0].box.pin)).toBeUndefined();
+});
+
+
+test('a pinned box stops at the top as it scrolls up, and at the bottom as it scrolls down: the copy shows just where the box is, each line where the page draws it (no gap above a display formula), on screen and on paper', async ({ page }) => {
+  // (on paper, the box on the first sheet)
+  const lines = (w: string) => Array.from({ length: 20 }, (_, i) => w + ' ' + i).join('\n');
+  await type(page, lines('before') + '\n\nProblem. Add 1 to 10.');
+  await page.keyboard.press('Alt+p');
+  await type(page, '\nShow your work:\n$$x^2+1');
+  await page.keyboard.press('Escape');
+  await type(page, ' and check it\n\n' + lines('after'));
+  expect(await ed(page, (e) => e.doc.blocks.filter((b: any) => b.box?.pin).length)).toBe(3);
+  // (the mouse moved: the toolbar back, and the top of the view where it stays)
+  await page.mouse.move(300, 300);
+  await expect(page.locator('.toolbar')).not.toHaveClass(/quiet/);
+  /** The note scrolled so the box is `d` in from the view's top or bottom edge: where the box's lines are then, and the copy's. */
+  const boxAt = (edge: 'top' | 'bottom', d: number) =>
+    page.evaluate(
+      async ([edge, d]) => {
+        const sc = document.querySelector('.scroller') as HTMLElement;
+        const top = () => sc.getBoundingClientRect().top + (parseFloat(getComputedStyle(sc).paddingTop) || 0);
+        const bottom = () => sc.getBoundingClientRect().top + sc.clientHeight;
+        const box = () => [...sc.querySelectorAll('.page .block.boxed')].map((b) => b.getBoundingClientRect());
+        const off = () => {
+          const b = box();
+          return edge === 'top' ? b[0].top - (top() + d) : b[b.length - 1].bottom - (bottom() - d);
+        };
+        // (again while the page still moves, as it's laid out on paper; the copy follows on the next frame)
+        for (let k = 0; k < 10 && (k === 0 || Math.abs(off()) >= 1); k++) {
+          sc.scrollTop += off();
+          await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+        }
+        const at = (r: DOMRect) => ({ x: r.left, y: r.top, w: r.width, h: r.height, bottom: r.bottom });
+        const pin = document.querySelector('.pinned');
+        return { top: top(), bottom: bottom(), low: !!pin?.classList.contains('low'), box: box().map(at), copy: [...document.querySelectorAll('.pinned .block')].map((b) => at(b.getBoundingClientRect())) };
+      },
+      [edge, d] as const,
+    );
+  for (const paper of [false, true]) {
+    if (paper) {
+      await ed(page, (e) => (e.config.page.size = 'A4'));
+      await until(page, () => document.querySelector('.scroller.paged'));
+    }
+    for (const edge of ['top', 'bottom'] as const) {
+      // a little in from where the copy goes (6px in from the edge): the box itself
+      expect((await boxAt(edge, 9)).copy).toHaveLength(0);
+      // a little past it: the copy, just where the box was
+      const at = await boxAt(edge, 3);
+      expect(at.copy).toHaveLength(3);
+      expect(at.low).toBe(edge === 'bottom');
+      if (edge === 'top') expect(at.copy[0].y - at.top).toBeCloseTo(6, 1);
+      else expect(at.bottom - at.copy[2].bottom).toBeCloseTo(6, 1);
+      // each line where the page has it: as far across, as wide, as far down the box, as tall
+      for (const [i, c] of at.copy.entries()) {
+        const b = at.box[i];
+        expect([c.x, c.w, c.y - at.copy[0].y, c.h].map((v) => v.toFixed(1))).toEqual([b.x, b.w, b.y - at.box[0].y, b.h].map((v) => v.toFixed(1)));
+      }
+      // and on out of view, it stays at that edge
+      const far = await boxAt(edge, -300);
+      expect([far.copy.length, far.low]).toEqual([3, edge === 'bottom']);
+    }
+  }
+});
+
+test('right-click on the pinned box: go back to it, or unpin it from where you are; alt+p outside a box unpins it too', async ({ page }) => {
+  await type(page, 'Problem. Add 1 to 10.\n\n' + Array.from({ length: 60 }, (_, i) => 'line ' + i).join('\n'));
+  await page.keyboard.press('Control+Home');
+  await page.keyboard.press('Alt+p');
+  await page.keyboard.press('Control+End');
+  const pinned = page.locator('.pinned');
+  await expect(pinned).toBeVisible();
+  const opt = (s: string) => page.locator('.dmenu .opt', { hasText: s });
+  // go to the box
+  await pinned.click({ button: 'right', position: { x: 60, y: 12 } });
+  await expect(page.locator('.dmenu .opt')).toHaveCount(2);
+  await opt('go to the box').click();
+  await expect(pinned).toHaveCount(0);
+  await expect(page.locator('.page .block.boxed').first()).toBeInViewport();
+  // unpin it, the note staying where it is
+  await page.keyboard.press('Control+End');
+  await expect(pinned).toBeVisible();
+  const scrolled = await page.locator('.scroller').evaluate((s) => s.scrollTop);
+  await pinned.click({ button: 'right', position: { x: 60, y: 12 } });
+  await opt('unpin the box').click();
+  await expect(pinned).toHaveCount(0);
+  expect(await ed(page, (e) => e.doc.blocks[0].box.pin)).toBeUndefined();
+  expect(Math.abs((await page.locator('.scroller').evaluate((s) => s.scrollTop)) - scrolled)).toBeLessThan(2);
+  // pinned again: alt+p with the caret far below it, out of any box, unpins it
+  await page.keyboard.press('Control+Home');
+  await page.keyboard.press('Alt+p');
+  await page.keyboard.press('Control+End');
+  await expect(pinned).toBeVisible();
+  await page.keyboard.press('Alt+p');
   await expect(pinned).toHaveCount(0);
   expect(await ed(page, (e) => e.doc.blocks[0].box.pin)).toBeUndefined();
 });

@@ -334,11 +334,13 @@ export class Lists {
 
   /**
    * The box at block `b` (the caret's) pinned to the top of the screen, to keep it in view while
-   * writing under it; pinned already, unpinned. One box is pinned at a time.
+   * writing under it; pinned already, unpinned. One box is pinned at a time. (Not in a box: the
+   * pinned one unpinned, from wherever the caret is.)
    */
   togglePin(b = this.ed.b) {
     const blocks = this.ed.doc.blocks;
-    const box = blocks[b]?.box;
+    const pinned = this.pinned;
+    const box = blocks[b]?.box ?? (pinned ? blocks[pinned[0]].box : undefined);
     if (!box) return this.ed.flash('to pin a box, put the caret in it (a problem, a theorem…)');
     this.ed.checkpoint();
     const on = !box.pin;
@@ -351,6 +353,18 @@ export class Lists {
       this.ed.forgetBlock(x);
     }
     this.ed.flash(on ? 'pinned to the top of the screen' : 'unpinned');
+  }
+
+  /** The note scrolled back to the pinned box, near the top of the view (the caret left where it is). */
+  goToPinned() {
+    const p = this.pinned, page = this.ed.page, scroller = page?.parentElement;
+    const el = p && page?.querySelector<HTMLElement>(`:scope > .block[data-bid="${this.ed.doc.blocks[p[0]].id}"]`);
+    if (!el || !scroller) return;
+    // (the caret, far away, not followed back into view)
+    this.ed.pageLayout.stay();
+    // (under the room the toolbar left at the top, if any)
+    const top = scroller.getBoundingClientRect().top + (parseFloat(getComputedStyle(scroller).paddingTop) || 0);
+    scroller.scrollBy({ top: el.getBoundingClientRect().top - top - 24 });
   }
 
   /** The blocks after `b` still in its box (now that `b` left it) become a box of their own. */
