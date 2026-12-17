@@ -262,8 +262,15 @@ test('right-click on the pinned box: go back to it, or unpin it from where you a
   const pinned = page.locator('.pinned');
   await expect(pinned).toBeVisible();
   const opt = (s: string) => page.locator('.dmenu .opt', { hasText: s });
+  /** A right-click on it, as a mouse comes to it: the toolbar back first, and the copy under it (the faded toolbar is over it till then). */
+  const rightClick = async () => {
+    await page.mouse.move(300, 300);
+    await expect(page.locator('.toolbar')).not.toHaveClass(/quiet/);
+    await until(page, () => document.querySelector('.pinned')!.getBoundingClientRect().top >= document.querySelector('.toolbar')!.getBoundingClientRect().bottom);
+    await pinned.click({ button: 'right', position: { x: 60, y: 12 } });
+  };
   // go to the box
-  await pinned.click({ button: 'right', position: { x: 60, y: 12 } });
+  await rightClick();
   await expect(page.locator('.dmenu .opt')).toHaveCount(2);
   await opt('go to the box').click();
   await expect(pinned).toHaveCount(0);
@@ -271,8 +278,8 @@ test('right-click on the pinned box: go back to it, or unpin it from where you a
   // unpin it, the note staying where it is
   await page.keyboard.press('Control+End');
   await expect(pinned).toBeVisible();
+  await rightClick();
   const scrolled = await page.locator('.scroller').evaluate((s) => s.scrollTop);
-  await pinned.click({ button: 'right', position: { x: 60, y: 12 } });
   await opt('unpin the box').click();
   await expect(pinned).toHaveCount(0);
   expect(await ed(page, (e) => e.doc.blocks[0].box.pin)).toBeUndefined();
