@@ -44,6 +44,7 @@
       ['[lines 4]  \\lines5', 'lines to write an answer on, alone on a line (three with [lines] or \\lines); the − and + at their right give a line fewer or more; they print, and a pen writes on them'],
       ['\\blank  \\blank20', 'a blank to fill in: click anywhere on it (or arrow into it) and type the answer, which sits in its middle; alt+← → beside or in it make it shorter or longer (or right-click it); \\blank20 for a long one'],
       ['____', 'three underscores or more show as a line, as long as they are'],
+      ['alt+p  \\pin', 'pin the box at the caret (a problem, a theorem…) to the top of the screen, so it stays in view while you write its solution further down; click it to go back to it, × or alt+p in it again to unpin it'],
       ['\\study', 'study mode: hints and solutions hidden, each behind a show button, so you can try a problem first; a PDF leaves the hidden ones out, and in LaTeX export \\solutionsfalse leaves the solutions out and \\hintsfalse the hints'],
       ['> ␣', 'a quote'], ['Theorem. ␣  Def: ␣  Proof. ␣', 'at the start of a line: a theorem, definition or proof box (Lemma, Example, Remark, Problem and the short forms Thm., Def., Pf. too); backspace right after takes it back'],
       ['[^1]   [^1]: …', 'a footnote, with its text on a separate line; ctrl+click or alt+enter jumps between them'],

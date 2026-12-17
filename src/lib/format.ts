@@ -119,7 +119,7 @@ function encodeBlock(b: Block): FileBlock {
     ...(b.w ? { w: b.w } : {}),
     ...(b.kind === 'diagram' ? { h: b.h ?? 0, shapes: b.shapes ?? [] } : {}),
     ...(b.check !== undefined && b.kind === 'li' ? { check: b.check } : {}),
-    ...(b.box ? { box: { k: b.box.k, id: b.box.id } } : {}),
+    ...(b.box ? { box: { k: b.box.k, id: b.box.id, ...(b.box.pin ? { pin: true as const } : {}) } } : {}),
     ...(b.fold ? { fold: 1 as const } : {}),
     ...(b.kind === 'ol' && b.marker ? { marker: b.marker } : {}),
     ...(b.kind === 'li' && b.bullet ? { bullet: b.bullet } : {}),
@@ -169,7 +169,7 @@ export function decode(file: NoteFile): Doc {
     if (fb.w) blk.w = fb.w;
     if (fb.kind === 'diagram') (blk.shapes = fb.shapes ?? []), (blk.h = fb.h ?? 240);
     if (fb.kind === 'li' && typeof fb.check === 'boolean') blk.check = fb.check;
-    if (fb.box) blk.box = { k: fb.box.k, id: fb.box.id };
+    if (fb.box) blk.box = { k: fb.box.k, id: fb.box.id, ...(fb.box.pin ? { pin: true as const } : {}) };
     if (fb.fold) blk.fold = true;
     if (fb.kind === 'ol' && fb.marker) blk.marker = fb.marker;
     if (fb.kind === 'li' && BULLETS.includes(fb.bullet!)) blk.bullet = fb.bullet;

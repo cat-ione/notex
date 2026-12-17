@@ -52,6 +52,8 @@ export class Menus {
       // (the text's styles and the paragraph's alignment: the format menu, opened here)
       ...(this.ed.mode === 'text' ? [{ name: 'format', desc: 'format', keys: [''], more: 'styles, alignment', run: () => this.openFormatMenu(this.menuAt), sep: true } as DrawingAction] : []),
       ...(this.ed.mode === 'text' ? [{ name: 'formula', desc: 'insert math', keys: ['$'], run: () => this.runKey('$'), more: '$$ for display math', sep: true } as DrawingAction] : []),
+      // (in a box: kept at the top of the screen, or not any more)
+      ...(this.ed.mode === 'text' && this.ed.blk.box ? [{ name: 'pin', desc: this.ed.blk.box.pin ? 'unpin the box' : 'pin the box to the top', keys: ['A-p'], run: () => this.ed.lists.togglePin() } as DrawingAction] : []),
       // (annotations, unless the note turns them off)
       ...(!this.ed.config.allow.annotations
         ? []

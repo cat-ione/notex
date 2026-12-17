@@ -29,6 +29,7 @@
   import UndoNotice from './UndoNotice.svelte';
   import CommandPalette from './CommandPalette.svelte';
   import GraphDial from './GraphDial.svelte';
+  import PinnedBox from './PinnedBox.svelte';
   import { ANSWER_BOX, BOX_NAME, isFigure, itemAt, type Block, type Char, type Item } from '$lib/model';
   import { isTableCaption, listLabels, rowTags } from '$lib/numbering';
   import { highlight, preload, whenReady, type Tk } from '$lib/highlight';
@@ -41,7 +42,7 @@
   let { ed }: { ed: Editor } = $props();
   let page: HTMLElement;
   /** The pane's element: its own look (its note's theme, text size, zoom) is set on it. */
-  let root = $state<HTMLElement>();
+  let root = $state<HTMLElement>(), scroller = $state<HTMLElement>();
   /** A gesture (a press, then moves, then letting go) started in this pane: the moves are its too. */
   let mine = false;
   const inPane = (e: Event) => mine || (e.target instanceof Node && root?.contains(e.target));
@@ -731,8 +732,10 @@
     {@const pr = ed.page?.getBoundingClientRect()}
     <div class="over-win" style:left="{pr?.left ?? 0}px" style:top="{pr?.top ?? 0}px"><CommandPalette {ed} pane={root} /></div>
   {/if}
+  <PinnedBox {ed} {scroller} />
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div
+    bind:this={scroller}
     class="scroller"
     class:paged={!!geo}
     class:endless={ed.sheets.canvas}

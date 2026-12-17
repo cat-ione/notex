@@ -312,9 +312,45 @@ export class Lists {
     }
     // (a line already in a box: that whole box changes kind, and takes in the rest)
     const id = blocks.slice(a, z + 1).find((x) => x.box)?.box?.id ?? uid();
+    // (a pinned box stays pinned as another kind)
+    const pin = blocks.some((x) => x.box?.id === id && x.box.pin) || undefined;
     for (let i = 0; i < blocks.length; i++)
-      if ((i >= a && i <= z) || blocks[i].box?.id === id) (blocks[i].box = { k, id }), this.ed.forgetBlock(blocks[i]);
+      if ((i >= a && i <= z) || blocks[i].box?.id === id) (blocks[i].box = { k, id, ...(pin ? { pin } : {}) }), this.ed.forgetBlock(blocks[i]);
     this.ed.learned('boxes');
+  }
+
+  // ── a box pinned to the top of the screen ──
+
+  /** Where the pinned box starts and ends (blocks), or null with none pinned. */
+  get pinned(): [number, number] | null {
+    const blocks = this.ed.doc.blocks;
+    const a = blocks.findIndex((x) => x.box?.pin);
+    if (a < 0) return null;
+    const id = blocks[a].box!.id;
+    let z = a;
+    while (blocks[z + 1]?.box?.id === id) z++;
+    return [a, z];
+  }
+
+  /**
+   * The box at block `b` (the caret's) pinned to the top of the screen, to keep it in view while
+   * writing under it; pinned already, unpinned. One box is pinned at a time.
+   */
+  togglePin(b = this.ed.b) {
+    const blocks = this.ed.doc.blocks;
+    const box = blocks[b]?.box;
+    if (!box) return this.ed.flash('to pin a box, put the caret in it (a problem, a theorem…)');
+    this.ed.checkpoint();
+    const on = !box.pin;
+    for (const x of blocks) {
+      if (!x.box || (x.box.id !== box.id && !x.box.pin)) continue;
+      const nb = { ...x.box };
+      if (on && nb.id === box.id) nb.pin = true;
+      else delete nb.pin;
+      x.box = nb;
+      this.ed.forgetBlock(x);
+    }
+    this.ed.flash(on ? 'pinned to the top of the screen' : 'unpinned');
   }
 
   /** The blocks after `b` still in its box (now that `b` left it) become a box of their own. */

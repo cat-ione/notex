@@ -39,6 +39,7 @@ export class PageLayout {
     } finally {
       this.ed.frame = outer;
       this.laidHeight = this.ed.page.offsetHeight;
+      this.laid++;
     }
   }
   /** Lay out again once what changed is drawn: once, however many ask (a second pass would measure the page before the first one's changes are in it). */
@@ -56,6 +57,8 @@ export class PageLayout {
   }
   private queued = false;
   private roomAsked = false;
+  /** How many times the page has been laid out: what follows the page (the pinned box) reads it. */
+  laid = $state(0);
   /** The page's height when it was last laid out (a change since: see NotePane.svelte's ResizeObserver). */
   laidHeight = 0;
 
@@ -236,7 +239,9 @@ export class PageLayout {
       const scroller = page.parentElement!;
       const view = scroller.getBoundingClientRect();
       // (clear of the faded toolbar the page reaches up under, as it comes back: see Toolbar)
-      const vtop = view.top + (Number(scroller.dataset.under) || 0);
+      // (and of a box pinned over the top: see PinnedBox)
+      const pin = scroller.parentElement?.querySelector(':scope > .pinned')?.getBoundingClientRect();
+      const vtop = Math.max(view.top + (Number(scroller.dataset.under) || 0), pin ? pin.bottom : -Infinity);
       const top = origin.top + caret.r.y, bottom = top + caret.r.h, M = 8;
       if (top < vtop + M) scroller.scrollTop -= vtop + M - top;
       else if (bottom > view.bottom - M) scroller.scrollTop += bottom - (view.bottom - M);

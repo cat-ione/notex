@@ -219,6 +219,7 @@ export class Typing {
       case 'C-u': this.ed.formatting.toggleStyle('u'); return true;
       case 'C-Enter': this.ed.lists.tickLines(); return true;
       case 'C-.': this.ed.sections.toggleFold(); return true;
+      case 'A-p': this.ed.lists.togglePin(); return true;
       case 'A-Enter': this.ed.links.openAtCaret(); return true;
       case 'C-S-h': this.ed.formatting.toggleStyle('h'); return true;
       case 'Enter': case 'S-Enter': {

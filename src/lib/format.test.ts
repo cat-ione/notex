@@ -198,6 +198,11 @@ describe('boxes, numbered formulas and references', () => {
     expect(back.blocks[3].items[0]).toMatchObject({ t: 'm', display: true, num: true, id: eq.id });
     expect(back.blocks[4].items[3]).toMatchObject({ t: 'm', root: [{ ref: eq.id, v: '(1)' }] });
   });
+  it('keep a box pinned to the top of the screen pinned', () => {
+    const p = Object.assign(block(chars('Add 1 to 10.')), { box: { k: 'problem' as const, id: 'bx1', pin: true as const } });
+    const back = deserialize(serialize({ blocks: [p, block(chars('after'))], arrows: [], marks: [] }));
+    expect(back.blocks.map((b) => b.box)).toEqual([{ k: 'problem', id: 'bx1', pin: true }, undefined]);
+  });
 });
 
 describe("a note's own settings", () => {

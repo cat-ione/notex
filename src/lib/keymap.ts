@@ -74,6 +74,7 @@ export const KEY_ACTIONS: KeyAction[] = [
   a('highlight', 'highlight', text, ['C-S-h'], 'text'),
   a('tick', 'tick a checkbox', text, ['C-Enter'], 'text'),
   a('fold', 'fold a section', text, ['C-.'], 'text'),
+  a('pin', 'pin a box to the top of the screen', text, ['A-p'], 'text'),
   a('openlink', 'open the link at the caret', text, ['A-Enter'], 'text'),
   a('indent', 'indent (in a table, the next cell)', text, ['Tab'], 'text'),
   a('outdent', 'indent less (in a table, the cell before)', text, ['S-Tab'], 'text'),

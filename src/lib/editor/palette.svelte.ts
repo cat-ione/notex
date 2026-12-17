@@ -809,6 +809,7 @@ export class Palette {
       { name: 'link', desc: 'link to a note with [[note name]] (web addresses become links on their own)', run: () => (this.ed.typeText('[[]]', 2), this.ed.config.suggestNotes && this.openNotes(false)), needs: 'links' },
       ...(!keepsNotes() ? [] : [{ name: 'backlinks', desc: 'notes that link here', run: () => this.openNotes(true, 'backlinks'), tags: 'link', needs: 'links' as const }]),
       { name: 'fold', desc: 'fold or unfold the section under this heading, the rest of this box, or the items under this one  ctrl+.', run: () => this.ed.sections.toggleFold(), tags: 'collapse expand toggle hide' },
+      { name: 'pin', desc: `${this.ed.blk.box?.pin ? 'unpin this box' : 'pin this box to the top of the screen, to keep it in view as you write under it'}  alt+p`, run: () => this.ed.lists.togglePin(), tags: 'box problem theorem keep sticky top' },
       { name: 'foldall', desc: 'fold every section', run: () => this.ed.sections.foldAll(true) },
       { name: 'unfoldall', desc: 'unfold every section', run: () => this.ed.sections.foldAll(false) },
       { name: 'outline', desc: `${this.ed.sections.showOutline ? 'hide' : 'show'} the outline of headings and theorems  ctrl+shift+o`, run: () => this.ed.sections.toggleOutline() },

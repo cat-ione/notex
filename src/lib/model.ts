@@ -143,7 +143,8 @@ export const BULLETS: Bullet[] = ['dot', 'circle', 'square', 'dash', 'star', 'ar
  * hint and a solution (to the problem above) are hidden in study mode.
  */
 export type BoxKind = 'theorem' | 'lemma' | 'proposition' | 'corollary' | 'definition' | 'example' | 'problem' | 'exercise' | 'hint' | 'solution' | 'remark' | 'proof' | 'quote' | 'abstract';
-export type Box = { k: BoxKind; id: Id };
+/** `pin`: the box kept in view at the top of the screen while the note scrolls (each of its blocks has it). */
+export type Box = { k: BoxKind; id: Id; pin?: true };
 export const BOX_KINDS: BoxKind[] = ['theorem', 'lemma', 'proposition', 'corollary', 'definition', 'example', 'problem', 'exercise', 'hint', 'solution', 'remark', 'proof', 'quote', 'abstract'];
 /** Boxes study mode hides, each behind a button to show it (see editor/study.svelte.ts). */
 export const ANSWER_BOX = new Set<BoxKind>(['hint', 'solution']);

@@ -1,5 +1,5 @@
 // Exercises: hints and solutions, and study mode hiding them.
-import { test, expect, open, fresh, type, ed } from './helpers';
+import { test, expect, open, fresh, type, ed, until } from './helpers';
 import type { Page } from '@playwright/test';
 
 const B = String.fromCharCode(92);
@@ -140,4 +140,44 @@ test('hints and solutions go to LaTeX each in a switch, \\hintsfalse and \\solut
   const tex: string = await page.evaluate(() => (window as any).__nx.tex());
   expect(tex).toContain(B + 'ifhints\n' + B + 'begin{hint}');
   expect(tex).toContain(B + 'newif' + B + 'ifsolutions');
+});
+
+test('alt+p pins a problem to the top of the screen while writing its solution far below it; a click on it goes back to it, and × unpins it', async ({ page }) => {
+  await type(page, 'Problem. Add 1 to 10.\n\n' + Array.from({ length: 60 }, (_, i) => 'line ' + i).join('\n'));
+  await page.keyboard.press('Control+Home');
+  await page.keyboard.press('Alt+p');
+  expect(await ed(page, (e) => e.doc.blocks[0].box)).toMatchObject({ k: 'problem', pin: true });
+  // (the problem in view, and the caret in it: no copy over it)
+  const pinned = page.locator('.pinned');
+  await expect(pinned).toHaveCount(0);
+  // far below it: the problem at the top, as the page draws it, and nothing in it the page's own
+  await page.keyboard.press('Control+End');
+  await type(page, '\nSolution. Pair them up');
+  await expect(pinned).toBeVisible();
+  await expect(pinned.locator('.boxhead')).toHaveText('Problem 1.');
+  await expect(pinned).toContainText('Add 1 to 10.');
+  await expect(pinned.locator('[data-nx], [data-bid]')).toHaveCount(0);
+  // (at the top of the pane's view, which moves up as the toolbar fades)
+  await until(page, () => Math.abs(document.querySelector('.pinned')!.getBoundingClientRect().top - document.querySelector('.scroller')!.getBoundingClientRect().top) < 2);
+  // the caret going up stays in view under it, not behind it
+  for (let i = 0; i < 30; i++) await page.keyboard.press('ArrowUp');
+  await expect(pinned).toBeVisible();
+  const caretTop = await ed(page, (e) => e.page.getBoundingClientRect().top + e.caret.r.y);
+  expect(caretTop).toBeGreaterThanOrEqual((await pinned.boundingBox())!.y + (await pinned.boundingBox())!.height);
+  // a click on it: back up to the problem (the caret left where it was)
+  const b = await ed(page, (e) => e.b);
+  // (the mouse moved: the toolbar back, and the copy under it)
+  await page.mouse.move(300, 300);
+  await expect(page.locator('.toolbar')).not.toHaveClass(/quiet/);
+  await until(page, () => document.querySelector('.pinned')!.getBoundingClientRect().top >= document.querySelector('.toolbar')!.getBoundingClientRect().bottom);
+  await pinned.click({ position: { x: 40, y: 10 } });
+  await expect(pinned).toHaveCount(0);
+  await expect(page.locator('.page .block.boxed').first()).toBeInViewport();
+  expect(await ed(page, (e) => e.b)).toBe(b);
+  // × unpins it
+  await page.keyboard.press('Control+End');
+  await expect(pinned).toBeVisible();
+  await pinned.locator('.unpin').click();
+  await expect(pinned).toHaveCount(0);
+  expect(await ed(page, (e) => e.doc.blocks[0].box.pin)).toBeUndefined();
 });

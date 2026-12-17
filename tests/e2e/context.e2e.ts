@@ -656,3 +656,17 @@ test('one command for each thing: copylatex copies LaTeX, and the doubles (notes
   for (const n of ['notes', 'newfrom', 'json', 'import', 'backslash', 'export']) expect(all).not.toContain(n);
   expect(all.filter((n: string) => n === 'open')).toHaveLength(1);
 });
+
+test('right-click in a box: pin it to the top, and unpin it', async ({ page }) => {
+  await type(page, 'Theorem. Every prime is odd.\n\nafter');
+  await rightClick(page, await rectOfText(page, 'prime'));
+  expect(await menu(page)).toContain('pin the box to the top');
+  await page.locator('.dmenu .opt', { hasText: 'pin the box to the top' }).click();
+  expect(await ed(page, (e) => e.doc.blocks[0].box.pin)).toBe(true);
+  await rightClick(page, await rectOfText(page, 'prime'));
+  await page.locator('.dmenu .opt', { hasText: 'unpin the box' }).click();
+  expect(await ed(page, (e) => e.doc.blocks[0].box.pin)).toBeUndefined();
+  // (not in a box: nothing to pin)
+  await rightClick(page, await rectOfText(page, 'after'));
+  expect((await menu(page)).join()).not.toContain('pin the box');
+});
