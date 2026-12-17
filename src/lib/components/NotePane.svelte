@@ -1067,6 +1067,15 @@
     padding-right: var(--bx);
     background: color-mix(in srgb, var(--box-c) 6%, transparent);
     box-shadow: inset 2px 0 0 var(--box-c);
+    /* (always drawn: a line skipped off screen is contained, and contained lines are rounded to
+       whole pixels each on its own, overlapping by one now and then, the band tinted twice there) */
+    content-visibility: visible;
+  }
+  /* (what's in a line with room of its own above and below, as a display formula, keeps it in the
+     line, not between lines, a gap in the band; not after a floated image, which the text goes
+     round. Low, so a folded line or a table row keeps its own display.) */
+  .block:where(.boxed:not(.img[data-float] + *, .img[data-float] + * + *, .img[data-float] + * + * + *)) {
+    display: flow-root;
   }
   /* (a list in a box: its own room for its markers, past the box's line) */
   .block.boxed.li,
@@ -1845,12 +1854,6 @@
   /* (every block drawn: where each goes on its sheet is measured from them all) */
   .page.paged .block {
     content-visibility: visible;
-  }
-  /* (and so not contained as on screen: a display formula in a box keeps the room above and below
-     it in its line, as there, and not between lines, a gap in the box's band) */
-  .page.paged .block.boxed:has(> :global(.math.display)):not(.folded, .unseen, .tr),
-  :global(html.nx-print) .block.boxed:has(> :global(.math.display)):not(.unseen, .tr) {
-    display: flow-root;
   }
   /* (in columns: the one long column they're laid out in is moved onto the sheets; what's left
      of it below them isn't there) */

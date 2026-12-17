@@ -285,6 +285,24 @@ test('a display formula is in the middle of the page in a box and in a list; typ
   for (const d of await off()) expect(d).toBeLessThan(1);
 });
 
+test("a box's band is one even tint from its first line to its last: no gap above a display formula, and no line tinted twice where two lines meet", async ({ page }) => {
+  await type(page, 'Theorem. one\n' + Array.from({ length: 12 }, (_, i) => 'row ' + i).join('\n') + '\n$$x=1');
+  await page.keyboard.press('Escape');
+  await type(page, ' and so\n\nafter');
+  expect((await blocks(page)).filter((b) => b.box)).toHaveLength(14);
+  // (the toolbar back, so the page stays where it is)
+  await page.mouse.move(5, 700);
+  await expect(page.locator('.toolbar')).not.toHaveClass(/quiet/);
+  // where the lines meet, and the rows either side, at the band's right (in its padding: no text there)
+  const at = await page.locator('.page .block.boxed').evaluateAll((els) => {
+    const rs = els.map((e) => e.getBoundingClientRect());
+    return { x: Math.floor(rs[0].right - 8), mid: Math.floor(rs[0].top + rs[0].height / 2), meets: rs.slice(1).map((r) => Math.floor(r.top)) };
+  });
+  const pixel = (y: number) => page.screenshot({ clip: { x: at.x, y, width: 1, height: 1 } });
+  const tint = await pixel(at.mid);
+  for (const y of at.meets) for (const dy of [-1, 0, 1]) expect((await pixel(y + dy)).equals(tint), `the band ${dy} from where a line starts, at ${y}`).toBe(true);
+});
+
 test.describe('numbered formulas and references', () => {
   /** A display formula of `keys`, then back to a new line of text. */
   async function display(page: Page, keys: string) {
