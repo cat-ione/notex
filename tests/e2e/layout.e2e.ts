@@ -301,6 +301,35 @@ test('a heading’s #s and its fold mark never overlap, the window wide or narro
   }
 });
 
+test('a formula in a heading stays as it was when a click in the heading shows its #s, and one in an indented paragraph isn’t moved along by the indent', async ({ page }) => {
+  await open(page);
+  await page.keyboard.press('Control+n');
+  await page.keyboard.press('Enter');
+  await ed(page, (e) => e.setNoteSetting('page.indent', true));
+  await page.keyboard.type('# Limits of $f(x)$ at infinity\nFirst $f(x)$ here.\nThen $f(x)$ again.');
+  // each formula's box, how far in its glyphs start, and the right of the space before it
+  const formulas = () =>
+    page.evaluate(() =>
+      [...document.querySelectorAll('.page .block')].map((b) => {
+        const m = b.querySelector('.math')!, box = m.getBoundingClientRect(), glyphs = m.querySelector('.katex')!.getBoundingClientRect();
+        return { left: box.left, width: box.width, inset: glyphs.left - box.left, space: m.previousElementSibling!.getBoundingClientRect().right };
+      }),
+    );
+  const [h, first, then] = await formulas();
+  // (the second paragraph is indented, its formula with it, not inside its box)
+  expect(then.inset).toBeCloseTo(first.inset, 0);
+  expect(then.width).toBeCloseTo(first.width, 0);
+  expect(h.inset).toBeCloseTo(first.inset, 0);
+  const box = (await page.locator('.block.h1').boundingBox())!;
+  await page.mouse.click(box.x + box.width - 10, box.y + box.height / 2);
+  await expect(page.locator('.block.h1.hang')).toHaveCount(1);
+  const [shown] = await formulas();
+  expect(shown.left).toBeCloseTo(h.left, 0);
+  expect(shown.width).toBeCloseTo(h.width, 0);
+  expect(shown.inset).toBeCloseTo(h.inset, 0);
+  expect(shown.left + shown.inset).toBeGreaterThanOrEqual(shown.space);
+});
+
 /** The last `n` words before the caret get a shape of `kind` and a note saying `text`. */
 async function noteOn(page: Page, kind: string, n: number, text: string) {
   for (let i = 0; i < n; i++) await page.keyboard.press('Control+Shift+ArrowLeft');

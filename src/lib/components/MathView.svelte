@@ -71,6 +71,10 @@
     padding: 0 2px;
     border-radius: 4px;
     transition: background-color 160ms ease, box-shadow 160ms ease;
+    /* (a block of its own inside the line: the line's first-line indent, inherited, would move
+       the formula inside its box, a heading's #s hanging in the margin pulling it back over the
+       words before it, or a paragraph's indent pushing it on) */
+    text-indent: 0;
   }
   /* (centred, or at the left and indented: the setting "display formulas") */
   .math.display {
